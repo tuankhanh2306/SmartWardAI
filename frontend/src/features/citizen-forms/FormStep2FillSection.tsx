@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { SpecializedFormFields } from './SpecializedFormFields';
 import { FormStep2ContactAndSubmit } from './FormStep2ContactAndSubmit';
+import { isWebVisionGateBlocked } from '../../services/tesseractOcr';
 import type { useFormPrecheckWizard } from './useFormPrecheckWizard';
 
 interface FormStep2FillSectionProps {
@@ -27,13 +28,7 @@ export const FormStep2FillSection: React.FC<FormStep2FillSectionProps> = ({ wiza
     ocr,
   } = wizard;
 
-  const visionBlocked = Boolean(
-    ocr.visionGateResult &&
-      (ocr.visionGateResult.isBlurry ||
-        ocr.visionGateResult.isTooDark ||
-        ocr.visionGateResult.isGlared ||
-        !ocr.visionGateResult.templateMatched)
-  );
+  const visionBlocked = isWebVisionGateBlocked(ocr.visionGateResult);
 
   return (
     <div className="p-5 sm:p-6 rounded-2xl bg-white border border-[#CBD5E1] shadow-xs flex flex-col gap-5">

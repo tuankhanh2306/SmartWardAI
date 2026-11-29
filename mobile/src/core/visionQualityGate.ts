@@ -146,8 +146,56 @@ function normalizeReadabilityStatus(
   return null;
 }
 
+const PROSE_ARTICLE_PATTERNS = [
+  'BÀI BÁO',
+  'BAI BAO',
+  'BÀI VIẾT',
+  'BAI VIET',
+  'GIỚI THIỆU VỀ',
+  'GIOI THIEU VE',
+  'TIN TỨC',
+  'TIN TUC',
+  'TÌM HIỂU VỀ',
+  'TIM HIEU VE',
+  'NHÀ XUẤT BẢN',
+  'NHA XUAT BAN',
+  'VÍ DỤ VỀ',
+  'VI DU VE',
+];
+
+const OFFICIAL_FORM_STRUCTURE_CUES = [
+  'CỘNG HÒA XÃ HỘI',
+  'CONG HOA XA HOI',
+  'ĐỘC LẬP - TỰ DO',
+  'DOC LAP - TU DO',
+  'KÍNH GỬI',
+  'KINH GUI',
+  'HỌ, CHỮ ĐỆM',
+  'HO, CHU DEM',
+  'HỌ VÀ TÊN:',
+  'HO VA TEN:',
+  'NGÀY, THÁNG, NĂM SINH',
+  'SỐ ĐỊNH DANH CÁ NHÂN',
+  'SO DINH DANH CA NHAN',
+  'BỆNH VIỆN',
+  'BENH VIEN',
+  'TRẠM Y TẾ',
+  'TRAM Y TE',
+];
+
+function isLikelyProseOrArticle(upperText: string): boolean {
+  const hasProseMarker =
+    PROSE_ARTICLE_PATTERNS.some((p) => upperText.includes(p)) ||
+    /\bCHƯƠNG\s+\d+/.test(upperText) ||
+    /\bCHUONG\s+\d+/.test(upperText);
+  if (!hasProseMarker) return false;
+  const hasOfficialCue = OFFICIAL_FORM_STRUCTURE_CUES.some((cue) => upperText.includes(cue));
+  return !hasOfficialCue;
+}
+
 /**
  * Classifies document type STRICTLY from real OCR text content (NEVER from fileName).
+ * Rejects casual prose/articles that merely mention administrative phrases like "đăng ký khai sinh".
  * Distinguishes Tờ khai đăng ký khai sinh (TK-KS) from Giấy chứng sinh (BIRTH_CERT).
  */
 export function verifyTemplateMatch(
@@ -168,46 +216,57 @@ export function verifyTemplateMatch(
     };
   }
 
+  if (isLikelyProseOrArticle(text)) {
+    return {
+      templateMatched: false,
+      detectedFormCode: 'OTHER_TEXT',
+      templateMessage: 'Nội dung là văn bản/bài viết thông thường, không phải biểu mẫu hành chính.',
+    };
+  }
+
   let detected: DetectedDocumentType = 'UNKNOWN';
 
   // Distinguish Giấy chứng sinh (BIRTH_CERT) BEFORE Tờ khai đăng ký khai sinh (TK-KS)
   if (
     text.includes('GIẤY CHỨNG SINH') ||
     text.includes('GIAY CHUNG SINH') ||
-    text.includes('BIRTH_CERT') ||
-    (text.includes('CHỨNG SINH') && !text.includes('TỜ KHAI ĐĂNG KÝ KHAI SINH'))
+    /\bBIRTH_CERT\b/.test(text)
   ) {
     detected = 'BIRTH_CERT';
   } else if (
-    text.includes('CT01') ||
-    text.includes('THAY ĐỔI THÔNG TIN CƯ TRÚ') ||
-    text.includes('THAY DOI THONG TIN CU TRU') ||
-    text.includes('TT 116/2026')
+    /\bCT01\b/.test(text) ||
+    text.includes('MẪU CT01') ||
+    text.includes('MAU CT01') ||
+    text.includes('TỜ KHAI THAY ĐỔI THÔNG TIN CƯ TRÚ') ||
+    text.includes('TO KHAI THAY DOI THONG TIN CU TRU') ||
+    text.includes('TT 116/2026') ||
+    text.includes('66/2023/TT-BCA')
   ) {
     detected = 'CT01';
   } else if (
-    text.includes('TK-KS') ||
-    text.includes('ĐĂNG KÝ KHAI SINH') ||
-    text.includes('DANG KY KHAI SINH') ||
+    /\bTK[-_]KS\b/.test(text) ||
+    text.includes('TỜ KHAI ĐĂNG KÝ KHAI SINH') ||
+    text.includes('TO KHAI DANG KY KHAI SINH') ||
     text.includes('TỜ KHAI KHAI SINH') ||
+    text.includes('TO KHAI KHAI SINH') ||
     text.includes('TT 04/2020')
   ) {
     detected = 'TK-KS';
   } else if (
-    text.includes('TK-KH') ||
-    text.includes('ĐĂNG KÝ KẾT HÔN') ||
-    text.includes('DANG KY KET HON') ||
-    text.includes('TÌNH TRẠNG HÔN NHÂN') ||
-    text.includes('TINH TRANG HON NHAN')
+    /\bTK[-_]KH\b/.test(text) ||
+    text.includes('TỜ KHAI ĐĂNG KÝ KẾT HÔN') ||
+    text.includes('TO KHAI DANG KY KET HON') ||
+    text.includes('TỜ KHAI CẤP GIẤY XÁC NHẬN TÌNH TRẠNG HÔN NHÂN') ||
+    text.includes('GIẤY XÁC NHẬN TÌNH TRẠNG HÔN NHÂN')
   ) {
     detected = 'TK-KH';
   } else if (
-    text.includes('TK-BTXH') ||
-    text.includes('TRỢ GIÚP XÃ HỘI') ||
-    text.includes('TRO GIUP XA HOI') ||
-    text.includes('BẢO TRỢ XÃ HỘI') ||
-    text.includes('BAO TRO XA HOI') ||
-    text.includes('20/2021')
+    /\bTK[-_]BTXH\b/.test(text) ||
+    text.includes('TỜ KHAI TRỢ GIÚP XÃ HỘI') ||
+    text.includes('TO KHAI TRO GIUP XA HOI') ||
+    text.includes('TỜ KHAI ĐỀ NGHỊ TRỢ CẤP XÃ HỘI') ||
+    text.includes('20/2021/NĐ-CP') ||
+    text.includes('20/2021/ND-CP')
   ) {
     detected = 'TK-BTXH';
   } else if (
