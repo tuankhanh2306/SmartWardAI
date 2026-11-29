@@ -1,69 +1,130 @@
-# SmartWard AI — Đặc tả Vận hành Thí điểm 8 Tuần (Tuần 1: TASK-059 → 060 → 062 → 061)
+# SmartWard AI — Đặc tả Vận hành Thí điểm 8 Tuần (Khớp đúng mã TODO: 059 · 060 · 062 · 061 · 056)
 
-> **Phạm vi:** Đặc tả phát triển & thí điểm giai đoạn 8 tuần (`Thí điểm 8 tuần`). Mọi vai trò cán bộ bên dưới được đánh dấu rõ là **vai trò mô phỏng** cho đến khi đơn vị vận hành thực tế ký xác nhận quy trình và thẩm quyền.
+> **Nguyên tắc ghi nhận trạng thái:** Chỉ đánh dấu hoàn thành khi đã đáp ứng đủ tiêu chí thực tế. Mọi vai trò cán bộ hiện tại là **vai trò mô phỏng** cho đến khi đơn vị vận hành thực xác nhận; **không** đánh dấu `TASK-056` hay Tuần 1 là `DONE` khi còn hạng mục chưa đo/chưa thử thực tế trên thiết bị.
 
 ---
 
-## 1. TASK-059 — Chốt Địa bàn Thí điểm & Hai Dòng Định tuyến Vận hành
+## 1. TASK-059 — Chốt Địa bàn, Đầu mối Hai Bàn & Hiện trạng Ban đầu
 
+- **Trạng thái:** `IN_PROGRESS` *(đã chốt phạm vi mô phỏng; số liệu hiện trạng thực tế tại đơn vị CHƯA ĐO)*
 - **Địa bàn thí điểm duy nhất:** **Phường Long Xuyên** (`wardCode = AG_P_LONGXUYEN`), Tỉnh An Giang.
-- **Nguyên tắc phân tách cứng:**
-  1. Hồ sơ thủ tục hành chính (`SW_DRAFT` → `SW_RECEIPT`) đi qua **Bàn TTPVHCC • Hồ sơ TTHC**, tách biệt hoàn toàn khỏi sự cố hiện trường và KHÔNG nhận hồ sơ cư trú thuộc Công an (`W1`: `CR-01`, `CR-03`, `CR-06`, `CR-07`, `CR-08`).
-  2. Phản ánh sự cố hiện trường (gắn GPS + ảnh) đi qua **Bàn UBND • Sự cố Địa bàn** rồi chuyển đơn vị thi công thực hiện.
+- **Đầu mối 2 bàn thí điểm (vai trò mô phỏng):**
+  1. **Bàn TTPVHCC • Hồ sơ TTHC:** Cán bộ Tiếp nhận TTPVHCC Phường Long Xuyên *(mô phỏng: `CC-AG-8942` — Trần Quốc Bảo, Tư pháp - Hộ tịch)*. Nhận bản nháp `SW_DRAFT` (thí điểm đầu tiên: `TK-KS` khai sinh), kiểm tra ảnh/tờ khai, đánh dấu bổ sung (`SUPPLEMENT_REQUIRED`) hoặc đối chiếu cấp biên nhận (`SW_RECEIPT`), phản hồi về **Tra cứu / Ví QR** người dân.
+  2. **Bàn UBND • Sự cố Địa bàn:** Cán bộ Tiếp nhận Phản ánh Địa bàn UBND Phường Long Xuyên *(mô phỏng: `CC-AG-1001` — Nguyễn Thị Minh Khai, Địa chính - Đô thị)*. Nhận ảnh sự cố gắn GPS (thí điểm: `ROAD_DAMAGE` ổ gà), xác minh hiện trường và chuyển **Tổ Duy tu Hạ tầng – Đô thị Phường Long Xuyên** *(vai trò mô phỏng)* xác nhận nhận việc và cập nhật kết quả.
 
-### Hai câu hỏi điều phối bắt buộc (Đã chốt)
+### Hiện trạng số liệu vận hành ban đầu (Baseline)
 
-| Luồng thí điểm | Gửi đến ai? | Phản hồi / Chuyển xử lý ở đâu? |
-| :--- | :--- | :--- |
-| **1. Bản khai sinh (`TK-KS`, mã `SW_DRAFT`)** | **Cán bộ Tiếp nhận TTPVHCC Phường Long Xuyên** *(vai trò mô phỏng: `CC-AG-8942` — Trần Quốc Bảo, Tư pháp - Hộ tịch)* | Cán bộ mở ảnh đính kèm & tờ khai ngay trên **Bàn Cán bộ → Tab `TTPVHCC • Hồ sơ TTHC`** (Web `/officer/ward/AG_P_LONGXUYEN` hoặc Mobile Officer), đánh dấu ô sai (`NEEDS_REVISION`) hoặc đối chiếu & xác nhận biên nhận chính thức (`SW_RECEIPT` → `RECEIVED`). Phản hồi trả thẳng về **Tra cứu / Ví QR** trên app người dân (và email nếu có). |
-| **2. Ảnh ổ gà (`ROAD_DAMAGE`, gắn GPS)** | **Cán bộ Tiếp nhận Phản ánh Địa bàn UBND Phường Long Xuyên** *(vai trò mô phỏng: `CC-AG-1001` — Nguyễn Thị Minh Khai, Địa chính - Đô thị)* | Cán bộ xem vị trí GPS + ảnh trên **Bàn Cán bộ → Tab `UBND • Sự cố Địa bàn`**, xác minh hiện trường và chuyển cho **Đơn vị thi công / Tổ Duy tu Hạ tầng – Đô thị Phường Long Xuyên** *(vai trò mô phỏng)* để đơn vị xác nhận nhận việc và cập nhật kết quả sửa chữa; người dân tra cứu được rõ 2 mốc *"Đã chuyển đơn vị"* và *"Đơn vị đã nhận"*. |
-
----
-
-## 2. TASK-060 — Ma trận Phân quyền & Cô lập Địa bàn (`AG_P_LONGXUYEN`)
-
-| Vai trò | Tài khoản thí điểm (dev/test) | Phạm vi địa bàn | Quyền được phép | Ràng buộc chặn cứng |
-| :--- | :--- | :--- | :--- | :--- |
-| **Người dân (`CITIZEN`)** | Không cần đăng nhập | Chọn phường (`AG_P_LONGXUYEN` mặc định thí điểm) | Tra cứu 40 TTHC, hỏi đáp AI RAG, kiểm tra tờ khai, tải/chụp giấy tờ, gửi bản nháp `SW_DRAFT`, xuất mẫu `CT01`, báo sự cố GPS, tra cứu trạng thái bằng mã/QR | Không truy cập `/officer/*`, `/admin/*`; không tự nâng trạng thái bản nháp thành `RECEIVED` |
-| **Cán bộ TTPVHCC (`OFFICER`)** | `CC-AG-8942` (`Trần Quốc Bảo — Tư pháp - Hộ tịch`, vai trò mô phỏng) | Chỉ `AG_P_LONGXUYEN` | Xem/sơ duyệt hồ sơ `AG_P_LONGXUYEN`, yêu cầu bổ sung (`NEEDS_REVISION`), quét QR & xác nhận biên nhận chính thức (`confirm-intake` → `SW_RECEIPT`), cập nhật `RESULT_READY` / `RETURNED` | Chặn truy cập chéo phường (`SEC-09`); không nhận hồ sơ `W1` Công an (`CT01`); chức năng ký Đợt 3 bị khóa cho tới khi `SigningDelegationService` xác thực đúng `job_title`, đơn vị, thủ tục và hiệu lực văn bản ủy quyền |
-| **Cán bộ UBND Địa bàn (`OFFICER`)** | `CC-AG-1001` (`Nguyễn Thị Minh Khai — Địa chính - Đô thị`, vai trò mô phỏng) | Chỉ `AG_P_LONGXUYEN` | Xem bản đồ & danh sách sự cố GPS thuộc `AG_P_LONGXUYEN`, gộp phản ánh trùng, chuyển nhầm địa bàn, phân công cho Tổ Duy tu Hạ tầng – Đô thị và theo dõi xác nhận nhận việc | Tách hàng đợi khỏi hồ sơ TTHC; chặn truy cập dữ liệu phường khác (`SEC-09`) |
-| **Quản trị Tỉnh (`ADMIN`)** | `ADM-AG-0001`, `ADM-AG-0002` | `AG_PROVINCE` (Liên xã — chỉ đọc) | Xem thống kê liên xã (read-only), duyệt đề xuất chỉnh sửa danh mục 40 TTHC | `OfficerGuard` chặn tuyệt đối không cho `ADMIN` vào `/officer/*` xử lý hồ sơ hay sự cố trực tiếp |
+| Chỉ số ban đầu tại Phường Long Xuyên | Trạng thái đo | Ghi chú |
+| :--- | :---: | :--- |
+| Số hồ sơ TTHC tiếp nhận trung bình/ngày tại TTPVHCC | **CHƯA ĐO** | Chưa có đơn vị vận hành thực cung cấp số liệu |
+| Tỷ lệ hồ sơ phải bổ sung do thiếu/sai tờ khai ban đầu | **CHƯA ĐO** | Sẽ ghi nhận trước ngày chạy thí điểm thực tế |
+| Số phản ánh sự cố địa bàn trung bình/tuần & thời gian phản hồi | **CHƯA ĐO** | Đang vận hành bằng bộ dữ liệu thử mô phỏng |
 
 ---
 
-## 3. TASK-062 — Kiến trúc 3 Lối vào Rõ ràng cho Người dân (Web & Mobile)
+## 2. TASK-060 — Bảng Định tuyến `Ai gửi → Nơi nhận đầu tiên → Đơn vị xử lý tiếp` (40/40 TTHC & 5/5 Nhóm Sự cố)
 
-Người dân không cần biết phân cấp nội bộ UBND hay TTPVHCC; mọi thao tác đi qua đúng **3 lối vào chính**:
+- **Trạng thái:** Đã lập đầy đủ bảng đối chiếu **40/40 thủ tục** (trích trực tiếp từ `backend/src/main/resources/db/seed/procedures/*.json`; tổng kiểm đếm `W1: 5 · W2: 1 · W3: 29 · W4: 2 · W5: 1 · W6: 2 = 40`) và **5/5 nhóm sự cố**.
 
-| Lối vào | Mục đích cho người dân | Mobile (`BottomTabNavigator`) | Web (`Header` & Routes) | Nguyên tắc điều hướng |
-| :--- | :--- | :--- | :--- | :--- |
-| **1. Tra cứu & Hỏi đáp 40 TTHC** | Hỏi cần giấy tờ gì, lệ phí, nơi nộp; xem danh mục 40 thủ tục đã phân nhóm `W1–W6` | Tab **`40 TTHC`** (`LegalRagChatScreen`) | **`Hỏi Đáp AI`** (`/citizen`) + **`40 Thủ Tục`** (`/citizen/procedures`) | Chọn thủ tục nào → hệ thống tự xác định kênh nộp: `W1/W2` dẫn sang Công an / Liên thông; `W3/W4` mở nút chuẩn bị tờ khai; 6 mã chưa xác minh chỉ cho tra cứu |
-| **2. Chuẩn bị & Kiểm tra Tờ khai** | Chụp ảnh giấy tờ (Vision Gate), điền tờ khai, đối chiếu chéo, gửi bản nháp `SW_DRAFT` hoặc xuất mẫu `CT01` | Tab **`Kiểm tra tờ khai`** (`SmartFormPrecheckScreen`) | **`Kiểm Tra Tờ Khai`** (`/citizen/form#form`) | Chỉ ảnh đúng mẫu + đọc rõ mới được đề xuất điền dữ liệu (`TASK-056`); `CT01` không gửi vào hàng đợi UBND; `TK-KS` tạo `SW_DRAFT` trước khi đối chiếu biên nhận |
-| **3. Báo Sự cố Hiện trường (GPS)** | Chụp ảnh ổ gà, đèn hỏng, rác thải, ngập úng kèm tọa độ GPS | Tab **`Báo cáo sự cố`** (`FieldIncidentReportScreen`) | **`Báo Sự Cố`** (`/citizen/form#incident`) | Độc lập hoàn toàn với giấy tờ hành chính; tự định tuyến về đúng bàn UBND của phường xảy ra sự cố (dù người báo đang cư trú ở phường khác) |
+### 2.1. Bảng định tuyến 40 thủ tục hành chính
+
+| STT | Mã nội bộ | Tên thủ tục | Luồng | Ai gửi / thao tác | Nơi nhận đầu tiên | Đơn vị thẩm định → Thẩm quyền ký/quyết định |
+| :---: | :--- | :--- | :---: | :--- | :--- | :--- |
+| 1 | `TTHC-BT-01` | Thực hiện trợ cấp xã hội và nhận chăm sóc, nuôi dưỡng, hỗ trợ kinh phí nhận chăm sóc, nuôi dưỡng hằng tháng | `W3` | Công dân (Web/Mobile • Bản nháp) | Trung tâm Phục vụ hành chính công bất kỳ trong tỉnh An Giang | Phòng Văn hóa - Xã hội → Chủ tịch UBND cấp xã |
+| 2 | `TTHC-BT-02` | Hỗ trợ chi phí mai táng cho đối tượng bảo trợ xã hội | `W3` | Công dân (Web/Mobile • Bản nháp) | Trung tâm Phục vụ hành chính công cấp xã | Công chức Văn hóa - Xã hội → Chủ tịch / Phó Chủ tịch UBND cấp xã |
+| 3 | `TTHC-BT-03` | Tiếp nhận đối tượng bảo trợ xã hội có hoàn cảnh đặc biệt khó khăn vào cơ sở trợ giúp xã hội | `W4` | Công dân (Web/Mobile • Bản nháp) | Trung tâm Phục vụ hành chính công cấp xã | Công chức Văn hóa - Xã hội cấp xã → UBND xã ký đề nghị → Người đứng đầu Cơ sở trợ giúp xã hội quyết định tiếp nhận |
+| 4 | `TTHC-BT-04` | Hỗ trợ chi phí mai táng đối với đối tượng hưởng trợ cấp hưu trí xã hội | `W3` | Công dân (Web/Mobile • Bản nháp) | Trung tâm Phục vụ hành chính công cấp xã | Công chức Văn hóa - Xã hội → Chủ tịch / Phó Chủ tịch UBND cấp xã |
+| 5 | `TTHC-BT-05` | [Chờ xác minh An Giang] Hỗ trợ chi phí mai táng / Trợ cấp xã hội đột xuất (đang đối chiếu QĐ 4937/QĐ-UBND) | `W3` | Công dân (Chỉ tra cứu) | Trung tâm Phục vụ hành chính công cấp xã | Công chức Văn hóa - Xã hội → Chủ tịch / Phó Chủ tịch UBND cấp xã |
+| 6 | `TTHC-CR-01` | Đăng ký thường trú | `W1` | Công dân (Kê khai/Kênh ngoài — không vào bàn UBND) | Công an cấp xã / VNeID / Cổng DVC Bộ Công an | Cán bộ đăng ký cư trú - Công an cấp xã → Trưởng Công an cấp xã |
+| 7 | `TTHC-CR-02` | Liên thông điện tử: Đăng ký khai tử, xóa đăng ký thường trú, giải quyết mai táng phí, tử tuất | `W2` | Công dân (Kê khai/Kênh liên thông) | Cổng Dịch vụ công Quốc gia / VNeID (Liên thông NĐ 63/2024/NĐ-CP) | Tư pháp xã • Công an xã • VH-XH / BHXH → Nhiều cơ quan độc lập (Khai tử, Xóa thường trú, Mai táng phí/Tử tuất) |
+| 8 | `TTHC-CR-03` | Đăng ký tạm trú | `W1` | Công dân (Kê khai/Kênh ngoài — không vào bàn UBND) | Công an cấp xã / VNeID / Cổng DVC Bộ Công an | Cán bộ đăng ký cư trú - Công an cấp xã → Trưởng Công an cấp xã |
+| 9 | `TTHC-CR-04` | Thủ tục gia hạn tạm trú, cấp thị thực mới cho người nước ngoài đang tạm trú ở Việt Nam tại cơ quan có thẩm quyền ở trong nước của Bộ Ngoại giao | `W6` | Công dân (Chỉ tra cứu) | Cơ quan có thẩm quyền của Bộ Ngoại giao | Cục Lãnh sự / Sở Ngoại vụ → Bộ Ngoại giao |
+| 10 | `TTHC-CR-06` | Thông báo lưu trú | `W1` | Công dân (Kê khai/Kênh ngoài — không vào bàn UBND) | Công an cấp xã / VNeID / Cổng DVC Bộ Công an | Cán bộ đăng ký cư trú - Công an cấp xã → Trưởng Công an cấp xã |
+| 11 | `TTHC-CR-07` | Khai báo tạm vắng | `W1` | Công dân (Kê khai/Kênh ngoài — không vào bàn UBND) | Công an cấp xã / VNeID / Cổng DVC Bộ Công an | Cán bộ đăng ký cư trú - Công an cấp xã → Trưởng Công an cấp xã |
+| 12 | `TTHC-CR-08` | Xác nhận thông tin về cư trú | `W1` | Công dân (Kê khai/Kênh ngoài — không vào bàn UBND) | Công an cấp xã / VNeID / Cổng DVC Bộ Công an | Cán bộ đăng ký cư trú - Công an cấp xã → Trưởng Công an cấp xã |
+| 13 | `TTHC-CR-09` | Xác nhận của Ủy ban nhân dân cấp xã nơi hộ gia đình cư trú về việc hộ gia đình đang gặp khó khăn về kinh tế | `W3` | Công dân (Web/Mobile • Bản nháp) | Trung tâm Phục vụ hành chính công cấp xã | Công chức chuyên môn cấp xã → Chủ tịch / Phó Chủ tịch UBND cấp xã |
+| 14 | `TTHC-CR-10` | Thủ tục xác nhận thông tin hộ tịch | `W3` | Công dân (Web/Mobile • Bản nháp) | Trung tâm Phục vụ hành chính công cấp xã | Công chức Tư pháp - Hộ tịch → Chủ tịch / Phó Chủ tịch UBND cấp xã |
+| 15 | `TTHC-CT-01` | Thủ tục Chứng thực bản sao từ bản chính các giấy tờ, văn bản do cơ quan có thẩm quyền cấp hoặc chứng nhận | `W3` | Công dân (Web/Mobile • Bản nháp) | Trung tâm Phục vụ hành chính công cấp xã | Chuyên viên tiếp nhận / Công chức Tư pháp tại TTPVHCC → Chủ tịch UBND cấp xã (hoặc Lãnh đạo TTPVHCC khi có QĐ ủy quyền còn hiệu lực) |
+| 16 | `TTHC-CT-02` | Thủ tục Chứng thực chữ ký trong các giấy tờ, văn bản | `W3` | Công dân (Web/Mobile • Bản nháp) | Trung tâm Phục vụ hành chính công cấp xã | Chuyên viên tiếp nhận / Công chức Tư pháp tại TTPVHCC → Chủ tịch UBND cấp xã (hoặc Lãnh đạo TTPVHCC khi có QĐ ủy quyền còn hiệu lực) |
+| 17 | `TTHC-CT-04` | Chứng thực văn bản phân chia di sản mà di sản là động sản, quyền sử dụng đất, nhà ở | `W3` | Công dân (Web/Mobile • Bản nháp) | Trung tâm Phục vụ hành chính công cấp xã | Công chức Tư pháp - Hộ tịch → Chủ tịch / Phó Chủ tịch UBND cấp xã |
+| 18 | `TTHC-CT-05` | Thủ tục ghi vào Sổ hộ tịch việc ly hôn, hủy việc kết hôn của công dân Việt Nam đã được giải quyết tại cơ quan có thẩm quyền của nước ngoài | `W3` | Công dân (Web/Mobile • Bản nháp) | Trung tâm Phục vụ hành chính công cấp xã | Công chức Tư pháp - Hộ tịch → Chủ tịch / Phó Chủ tịch UBND cấp xã |
+| 19 | `TTHC-CT-06` | Thủ tục ghi vào Sổ hộ tịch việc hộ tịch khác của công dân Việt Nam đã được giải quyết tại cơ quan có thẩm quyền của nước ngoài | `W3` | Công dân (Web/Mobile • Bản nháp) | Trung tâm Phục vụ hành chính công cấp xã | Công chức Tư pháp - Hộ tịch → Chủ tịch / Phó Chủ tịch UBND cấp xã |
+| 20 | `TTHC-CT-07` | Chứng thực văn bản từ chối nhận di sản | `W3` | Công dân (Web/Mobile • Bản nháp) | Trung tâm Phục vụ hành chính công cấp xã | Công chức Tư pháp - Hộ tịch → Chủ tịch / Phó Chủ tịch UBND cấp xã |
+| 21 | `TTHC-CT-08` | Chứng thực di chúc | `W3` | Công dân (Web/Mobile • Bản nháp) | Trung tâm Phục vụ hành chính công cấp xã | Công chức Tư pháp - Hộ tịch → Chủ tịch / Phó Chủ tịch UBND cấp xã |
+| 22 | `TTHC-DC-01` | Đăng ký biến động quyền sử dụng đất, quyền sở hữu tài sản gắn liền với đất | `W5` | Công dân (Chỉ tra cứu) | Trung tâm Phục vụ hành chính công (phi địa giới trong tỉnh) | Chi nhánh Văn phòng Đăng ký đất đai (+ Cơ quan Thuế) → Chi nhánh Văn phòng Đăng ký đất đai |
+| 23 | `TTHC-DC-02` | Đăng ký đất đai, tài sản gắn liền với đất, cấp Giấy chứng nhận lần đầu cho hộ gia đình, cá nhân, cộng đồng dân cư | `W3` | Công dân (Chỉ tra cứu) | Trung tâm Phục vụ hành chính công cấp xã | Công chức Kinh tế - Hạ tầng - Địa chính - Môi trường → Chủ tịch / Phó Chủ tịch UBND cấp xã |
+| 24 | `TTHC-HT-01` | Thủ tục đăng ký khai sinh | `W3` | Công dân (Web/Mobile • Bản nháp) | Trung tâm Phục vụ hành chính công cấp xã | Công chức Tư pháp - Hộ tịch → Chủ tịch / Phó Chủ tịch UBND cấp xã |
+| 25 | `TTHC-HT-02` | Thủ tục đăng ký kết hôn | `W3` | Công dân (Web/Mobile • Bản nháp) | Trung tâm Phục vụ hành chính công cấp xã | Công chức Tư pháp - Hộ tịch → Chủ tịch / Phó Chủ tịch UBND cấp xã |
+| 26 | `TTHC-HT-03` | Thủ tục đăng ký khai tử có yếu tố nước ngoài tại khu vực biên giới | `W3` | Công dân (Web/Mobile • Bản nháp) | Trung tâm Phục vụ hành chính công cấp xã | Công chức Tư pháp - Hộ tịch → Chủ tịch / Phó Chủ tịch UBND cấp xã |
+| 27 | `TTHC-HT-04` | Cấp bản sao Trích lục hộ tịch, bản sao Giấy khai sinh | `W3` | Công dân (Web/Mobile • Bản nháp) | Trung tâm Phục vụ hành chính công cấp xã | Công chức Tư pháp - Hộ tịch → Chủ tịch / Phó Chủ tịch UBND cấp xã |
+| 28 | `TTHC-HT-05` | Thủ tục đăng ký nhận cha, mẹ, con có yếu tố nước ngoài | `W3` | Công dân (Web/Mobile • Bản nháp) | Trung tâm Phục vụ hành chính công cấp xã | Công chức Tư pháp - Hộ tịch → Chủ tịch / Phó Chủ tịch UBND cấp xã |
+| 29 | `TTHC-HT-06` | Thủ tục đăng ký giám hộ | `W3` | Công dân (Web/Mobile • Bản nháp) | Trung tâm Phục vụ hành chính công cấp xã | Công chức Tư pháp - Hộ tịch → Chủ tịch / Phó Chủ tịch UBND cấp xã |
+| 30 | `TTHC-HT-07` | Thủ tục đăng ký chấm dứt giám hộ có yếu tố nước ngoài | `W3` | Công dân (Web/Mobile • Bản nháp) | Trung tâm Phục vụ hành chính công cấp xã | Công chức Tư pháp - Hộ tịch → Chủ tịch / Phó Chủ tịch UBND cấp xã |
+| 31 | `TTHC-HT-08` | Thủ tục đăng ký lại khai sinh có yếu tố nước ngoài | `W3` | Công dân (Web/Mobile • Bản nháp) | Trung tâm Phục vụ hành chính công cấp xã | Công chức Tư pháp - Hộ tịch → Chủ tịch / Phó Chủ tịch UBND cấp xã |
+| 32 | `TTHC-HT-09` | Thủ tục đăng ký lại kết hôn có yếu tố nước ngoài | `W3` | Công dân (Web/Mobile • Bản nháp) | Trung tâm Phục vụ hành chính công cấp xã | Công chức Tư pháp - Hộ tịch → Chủ tịch / Phó Chủ tịch UBND cấp xã |
+| 33 | `TTHC-HT-10` | Thủ tục đăng ký lại khai tử có yếu tố nước ngoài | `W3` | Công dân (Web/Mobile • Bản nháp) | Trung tâm Phục vụ hành chính công cấp xã | Công chức Tư pháp - Hộ tịch → Chủ tịch / Phó Chủ tịch UBND cấp xã |
+| 34 | `TTHC-HT-11` | Thủ tục cấp Giấy xác nhận tình trạng hôn nhân | `W3` | Công dân (Web/Mobile • Bản nháp) | Trung tâm Phục vụ hành chính công cấp xã | Công chức Tư pháp - Hộ tịch → Chủ tịch / Phó Chủ tịch UBND cấp xã |
+| 35 | `TTHC-HT-12` | Thủ tục thay đổi, cải chính, bổ sung thông tin hộ tịch, xác định lại dân tộc có yếu tố nước ngoài | `W3` | Công dân (Web/Mobile • Bản nháp) | Trung tâm Phục vụ hành chính công cấp xã | Công chức Tư pháp - Hộ tịch → Chủ tịch / Phó Chủ tịch UBND cấp xã |
+| 36 | `TTHC-HT-13` | Thủ tục Đăng ký khai tử (trong nước) | `W3` | Công dân (Web/Mobile • Bản nháp) | Trung tâm Phục vụ hành chính công cấp xã | Công chức Tư pháp - Hộ tịch → Chủ tịch / Phó Chủ tịch UBND cấp xã |
+| 37 | `TTHC-MT-01` | Thủ tục Đăng ký môi trường cấp xã | `W3` | Công dân (Web/Mobile • Bản nháp) | Trung tâm Phục vụ hành chính công cấp xã | Công chức Kinh tế - Hạ tầng - Địa chính - Môi trường → Chủ tịch / Phó Chủ tịch UBND cấp xã |
+| 38 | `TTHC-NCC-01` | Tiếp nhận hồ sơ giải quyết chế độ ưu đãi đối với Người có công với cách mạng | `W4` | Công dân (Web/Mobile • Bản nháp) | Trung tâm Phục vụ hành chính công cấp xã | Công chức Văn hóa - Xã hội cấp xã → UBND xã xác nhận → Cơ quan chuyên ngành cấp tỉnh quyết định chế độ |
+| 39 | `TTHC-XD-01` | Cấp giấy phép xây dựng mới đối với nhà ở riêng lẻ | `W3` | Công dân (Chỉ tra cứu) | Trung tâm Phục vụ hành chính công cấp xã | Công chức Kinh tế - Hạ tầng - Địa chính - Môi trường → Chủ tịch / Phó Chủ tịch UBND cấp xã |
+| 40 | `TTHC-XD-02` | Thông báo khởi công xây dựng công trình nhà ở riêng lẻ (Chỉ tra cứu hướng dẫn diện miễn thủ tục) | `W6` | Công dân (Chỉ tra cứu) | UBND cấp xã (chỉ áp dụng diện bắt buộc) | Bộ phận Quản lý trật tự xây dựng → Miễn thủ tục đối với nhà ở riêng lẻ thông thường |
+
+### 2.2. Bảng định tuyến 5 nhóm sự cố hiện trường
+
+| STT | Mã danh mục (Backend) | Nhóm sự cố | Ai gửi | Nơi nhận đầu tiên | Đơn vị xử lý tiếp theo (vai trò mô phỏng tại Long Xuyên) |
+| :---: | :--- | :--- | :--- | :--- | :--- |
+| 1 | `ROAD_DAMAGE` | Đường / Ổ gà, hư hỏng mặt đường | Người dân (Web/Mobile + ảnh + GPS) | Cán bộ UBND phường nơi xảy ra sự cố (`CC-AG-1001` tại `AG_P_LONGXUYEN`) | Tổ Duy tu Hạ tầng – Đô thị Phường Long Xuyên |
+| 2 | `FLOODING` | Ngập nước / Nghẹt cống thoát nước | Người dân (Web/Mobile + ảnh + GPS) | Cán bộ UBND phường nơi xảy ra sự cố (`CC-AG-1001`) | Tổ Thoát nước & Hạ tầng Kỹ thuật Đô thị |
+| 3 | `LIGHTING_ELECTRICAL` | Đèn đường / Sự cố chiếu sáng – lưới điện | Người dân (Web/Mobile + ảnh + GPS) | Cán bộ UBND phường nơi xảy ra sự cố (`CC-AG-1001`) | Đội Chiếu sáng Công cộng / Điện lực khu vực Long Xuyên |
+| 4 | `ENVIRONMENT` | Rác thải tồn đọng / Ô nhiễm môi trường | Người dân (Web/Mobile + ảnh + GPS) | Cán bộ UBND phường nơi xảy ra sự cố (`CC-AG-1001`) | Công ty Môi trường Đô thị / Tổ Thu gom Rác Phường |
+| 5 | `ORDER_SECURITY` | Trật tự đô thị / Lấn chiếm lòng lề đường | Người dân (Web/Mobile + ảnh + GPS) | Cán bộ UBND phường nơi xảy ra sự cố (`CC-AG-1001`) | Tổ Trật tự Đô thị phối hợp Công an Phường Long Xuyên |
 
 ---
 
-## 4. TASK-061 — Cổng Chuyển bước (Exit Criteria) & Nhật ký Kiểm thử `TESTING`
+## 3. TASK-062 — Ma trận Quyền & Bộ Dữ liệu Thử
 
-### Tiêu chí chuyển bước giữa các tuần
+- **Trạng thái:** `IN_PROGRESS` *(đã có ma trận quyền + tài khoản thử + chặn chéo phường `SEC-09` + chặn `ADMIN` vào bàn cán bộ; **CHƯA** có chốt chặn API tách bàn giữa 2 cán bộ cùng phường `CC-AG-8942` vs `CC-AG-1001`)*
 
-| Thứ tự | Tuần | Chuỗi Task | Điều kiện bắt buộc trước khi sang tuần tiếp theo |
-| :---: | :---: | :--- | :--- |
-| 1 | Tuần 1 | `059 → 060 → 062 → 061` | Đã chốt `AG_P_LONGXUYEN`, ghi rõ 2 dòng vai trò mô phỏng, hoàn thiện `jobTitle` + ma trận quyền, chốt 3 lối vào Web/Mobile |
-| 2 | Tuần 2 | `056 → 057 → 063` | Chạy thử 3 ca ảnh (`TASK-056`) — chỉ ca giấy đúng & đọc được mới đề xuất điền dữ liệu; lập bảng đối chiếu từng ô 4 mẫu giấy (`057`, `063`) |
-| 3 | Tuần 3 | `065 → 064 → 066 → 067` | Quét CCCD người đi khai không ghi đè tên/ngày sinh trẻ (`TK-KS`); CT01 nhiều thành viên; 2 nhánh hộ tịch; trợ cấp & tìm kiếm dẫn đúng mẫu |
-| 4 | Tuần 4 | `058 → 068 → 069` | **Mốc demo #1:** Khai sinh iPhone → Cán bộ mở đúng ảnh, đánh dấu 1 ô sai → Người dân sửa cùng hồ sơ → Quét QR, cấp biên nhận `SW_RECEIPT` → Trả kết quả |
-| 5 | Tuần 5 | `070 → 071 → 072` | Ổ gà ở phường B do người phường A báo về đúng bàn phường B; gộp 2 người báo cùng vụ; chuyển sự cố khi chọn nhầm địa bàn |
-| 6 | Tuần 6 | `073 → 074` | **Mốc demo #2:** Cán bộ phân công → Đơn vị xác nhận nhận việc → Cập nhật kết quả → Người báo tra được rõ *"Đã chuyển"* vs *"Đơn vị đã nhận"* |
-| 7 | Tuần 7 | `075 → 076 → 077` | Kiểm thử mất mạng, máy chủ tắt, gửi lại không tạo bản trùng |
-| 8 | Tuần 8 | `008` | Nghiệm thu cuối đợt toàn bộ luồng thí điểm |
+### 3.1. Ma trận quyền & thực trạng thực thi ở Backend
 
-### Nhật ký Kiểm thử `TASK-056` (Cập nhật trực tiếp trong quá trình thực hiện)
+| Vai trò / Tài khoản thử (`dev`/`test`) | Phạm vi địa bàn | Quyền thiết kế | Đã thực thi ở Backend? | Khoảng trống cần làm |
+| :--- | :--- | :--- | :---: | :--- |
+| **Người dân (`CITIZEN`)** — không đăng nhập | Chọn phường (`AG_P_LONGXUYEN`) | Tra cứu 40 TTHC, lập bản nháp `SW_DRAFT`, xuất `CT01`, báo sự cố GPS, tra cứu trạng thái/QR | ✅ Đã chặn `/officer/*`, `/admin/*` | Giữ nguyên |
+| **Cán bộ TTPVHCC (`CC-AG-8942`)** — Tư pháp - Hộ tịch | `AG_P_LONGXUYEN` | Chỉ xử lý bàn **Hồ sơ TTHC** (`SW_DRAFT` → `SW_RECEIPT`), không sửa/phân công bàn Sự cố | ⚠️ Chặn chéo phường (`SEC-09`) & chặn `CT01` vào hàng đợi; **CHƯA chặn gọi API Sự cố cùng phường** | Cần thêm `deskScope` (`TTPVHCC_DOSSIER` vs `UBND_INCIDENT`) vào `Officer` + JWT + `TriageController`/`CitizenDossierController` |
+| **Cán bộ UBND (`CC-AG-1001`)** — Địa chính - Đô thị | `AG_P_LONGXUYEN` | Chỉ xử lý bàn **Sự cố Địa bàn** (xác minh, gộp cụm, phân công đơn vị thi công), không duyệt hồ sơ TTHC | ⚠️ Chặn chéo phường (`SEC-09`); **CHƯA chặn gọi API Hồ sơ TTHC cùng phường** | Cần thêm `deskScope` + test 403 chéo bàn giữa `CC-AG-8942` và `CC-AG-1001` |
+| **Quản trị Tỉnh (`ADM-AG-0001`, `ADM-AG-0002`)** | `AG_PROVINCE` | Chỉ đọc liên xã (`/api/v1/admin/wards/{wardCode}/overview`), duyệt đề xuất 40 TTHC | ✅ `OfficerGuard` & `CitizenDossierController` chặn 403 tuyệt đối | Giữ nguyên |
 
-> Quy tắc `TESTING`: Luôn ghi lại kết quả trên bản hiện tại TRƯỚC khi sửa, chỉ sửa các phần thất bại, và chạy lại để xác nhận PASS 100%.
+### 3.2. Bộ dữ liệu thử thí điểm (`AG_P_LONGXUYEN`)
 
-| Ca kiểm thử (`TASK-056`) | Mô tả đầu vào | Kết quả kỳ vọng | Bản trước khi sửa | Sau khi sửa |
-| :--- | :--- | :--- | :---: | :---: |
-| **Ca A — Trang sách chụp rất rõ** | Ảnh nét (`CLEAR`), `detectedDocumentType = OTHER_TEXT`/`UNKNOWN`, kể cả đổi tên file thành `TK-KS.jpg` / `CT01.jpg` | Từ chối khớp mẫu (`templateMatched = false`, `isVerifiedForSubmission = false`), **KHÔNG** đề xuất điền dữ liệu | **Mobile:** PASS · **Web:** FAIL (`verifyTemplateMatch` trả `templateMatched: true` khi `UNKNOWN` hoặc dựa vào tên file) · **Backend:** FAIL (thiếu lỗi `UNIDENTIFIED_DOCUMENT`) | **PASS 100%** (Mobile + Web + Backend đều chặn & từ chối điền dữ liệu) |
-| **Ca B — Giấy đúng nhưng bị lóa (`GLARE`) / mờ (`BLURRY`)** | Ảnh đúng loại mẫu (`TK-KS` / `BIRTH_CERT` / `CT01`) nhưng `readabilityStatus = GLARE`/`BLURRY` (dù OCR có đọc được vài trường) | Chặn chất lượng (`qualityStatus = GLARE/BLURRY`, `isVerifiedForSubmission = false`), **KHÔNG** đề xuất điền dữ liệu | **Mobile:** FAIL (`BirthDocumentCaptureCard` chỉ kiểm tra `templateMatchStatus === 'MATCHED_FILLED'`, vẫn hiện khung điền dữ liệu khi bị lóa/mờ) · **Web:** FAIL (chưa tính `glareScore`/`isGlared`, `useFormOcrUpload` đặt `templateMatched: true` khi lỗi chất lượng) · **Backend:** FAIL (thiếu lỗi `READABILITY_FAILED`) | **PASS 100%** (`canProposeOcrPrefill` chặn Mobile; Web có `glareScore`/`GLARED` + chặn từ backend; Backend sinh `READABILITY_FAILED`) |
-| **Ca C — Giấy đúng, rõ chữ, đọc được** | Ảnh đúng loại mẫu, `readabilityStatus = CLEAR`, trích xuất được trường dữ liệu | Khớp mẫu (`templateMatchStatus = MATCHED_FILLED`, `isVerifiedForSubmission = true`), **ĐƯỢC** đề xuất đối chiếu & điền dữ liệu | **Mobile:** PASS · **Web:** PASS một phần (`extractFormWithTesseract` chưa trả `rawText` & chỉ phân loại `CT01`/`CCCD`) · **Backend:** PASS | **PASS 100%** (cả 4 mẫu `CT01`, `TK-KS`/`BIRTH_CERT`, `TK-KH`, `TK-BTXH`) |
+1. **Hồ sơ khai sinh (`TTHC-HT-01` / `TK-KS`):** Công dân nhập thông tin trẻ + mẹ + số giấy chứng sinh (`GCS-2026-0099`), gửi về `AG_P_LONGXUYEN` → tạo bản nháp `SW_DRAFT` → `CC-AG-8942` mở ảnh đính kèm, đánh dấu 1 ô sai → công dân sửa trên cùng hồ sơ → `CC-AG-8942` đối chiếu cấp `SW_RECEIPT`.
+2. **Hồ sơ thường trú (`TTHC-CR-01` / `CT01`):** Kê khai nhiều thành viên → xuất mẫu & hướng dẫn nộp Công an cấp xã/VNeID; xác minh **không** xuất hiện trên bàn `CC-AG-8942`.
+3. **Sự cố ổ gà (`ROAD_DAMAGE`):** Công dân đứng/cư trú ở phường khác báo vị trí ổ gà thuộc `AG_P_LONGXUYEN` → vào đúng bàn `CC-AG-1001`; 2 người báo cùng tọa độ trong bán kính 25m → gom cụm.
+
+---
+
+## 4. TASK-061 — Ba Lối vào Người dân & Hiển thị Nơi nhận Trước khi Gửi
+
+- **Trạng thái:** `IN_PROGRESS` *(thiếu lối vào thứ 3 `Cần trợ giúp khẩn cấp` trên Web/Mobile)*
+
+| Lối vào theo tiêu chí đã chốt | Vai trò cho người dân | Hiện trạng trên Web & Mobile | Yêu cầu hiển thị nơi nhận trước khi gửi |
+| :--- | :--- | :--- | :--- |
+| **1. Làm giấy tờ** | Tra cứu 40 TTHC, hỏi đáp AI, chuẩn bị & kiểm tra tờ khai | ⚠️ Đang tách làm 2 tab/mục riêng (*40 TTHC / Hỏi đáp* và *Kiểm tra tờ khai*); chưa gom dưới 1 nhóm lối vào "Làm giấy tờ" | Hiển thị rõ **Nơi nhận hồ sơ** (`Công an cấp xã` cho `W1`, `Cổng DVC liên thông` cho `W2`, `TTPVHCC Phường Long Xuyên` cho `W3/W4`, `Chỉ tra cứu` cho 6 mã khóa gửi) trước khi bấm gửi |
+| **2. Phản ánh địa phương** | Báo sự cố hạ tầng, ngập, đèn, rác, trật tự đô thị kèm GPS + ảnh | ✅ Đã tách riêng tab `Báo cáo sự cố` (Mobile) và `Báo Sự Cố` (Web) | Hiển thị rõ **UBND phường/xã tiếp nhận** theo tọa độ/địa chỉ sự cố trước khi bấm gửi |
+| **3. Cần trợ giúp khẩn cấp** | Tiếp cận nhanh số khẩn cấp (113 Công an · 114 PCCC · 115 Cấp cứu), đường dây nóng Công an/UBND/Trạm Y tế Phường Long Xuyên & cảnh báo không nộp đơn hành chính khi khẩn cấp | ❌ **CHƯA CÓ lối vào riêng trên Web/Mobile** (mới chỉ có SĐT liên hệ trong mục sự cố) | Cần bổ sung nút/màn hình `Cần trợ giúp khẩn cấp` gọi trực tiếp 1 chạm (kèm rõ đơn vị tiếp nhận khẩn cấp) trước khi chốt `TASK-061` là DONE |
+
+---
+
+## 5. TASK-056 — Nhật ký Kiểm thử Thực tế (`TESTING` — CHƯA ĐÁNH DẤU DONE)
+
+> **Trạng thái:** **`TESTING`** — Đã sửa các lỗi nhận sai mẫu/chất lượng trên Web & Mobile trong mã nguồn và thêm bộ kiểm thử hành vi (`test_vision_gate_task056.ts` 8/8, `visionQualityGate.test.ts` 12/12, `birthDocumentWorkflow.test.ts` 5/5). **Chưa đóng task** cho tới khi chụp thử đủ **4 ảnh thật trên iPhone** và điền kín bảng nghiệm thu dưới đây.
+
+### Bảng ghi chép nghiệm thu 4 ảnh thật trên iPhone (CHƯA THỬ TRÊN MÁY THẬT)
+
+| STT | Ảnh chụp thật trên iPhone | Loại giấy hệ thống nhận diện | Lý do chặn / kết luận hiển thị | Các ô đã nhập tay trước đó có bị thay đổi/xóa không? | Kết luận |
+| :---: | :--- | :--- | :--- | :---: | :---: |
+| 1 | Trang sách thông thường (chụp rõ nét) | _Chờ thử trên iPhone_ | _Chờ thử trên iPhone_ | _Kỳ vọng: KHÔNG thay đổi_ | `PENDING_IPHONE` |
+| 2 | Bài viết / đoạn báo có chữ **"đăng ký khai sinh"** | _Chờ thử trên iPhone_ | _Chờ thử trên iPhone_ | _Kỳ vọng: KHÔNG thay đổi_ | `PENDING_IPHONE` |
+| 3 | Giấy đúng (`TK-KS` hoặc `Giấy chứng sinh`) bị lóa đèn | _Chờ thử trên iPhone_ | _Chờ thử trên iPhone_ | _Kỳ vọng: KHÔNG thay đổi, KHÔNG đề xuất điền_ | `PENDING_IPHONE` |
+| 4 | Giấy đúng (`TK-KS` hoặc `Giấy chứng sinh`) rõ chữ, đọc được | _Chờ thử trên iPhone_ | _Chờ thử trên iPhone_ | _Kỳ vọng: CHỈ đề xuất điền sau xác nhận, không tự xóa ô khác_ | `PENDING_IPHONE` |

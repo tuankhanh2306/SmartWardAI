@@ -72,6 +72,24 @@ describe('visionQualityGate — Chốt chặn Kiểm định Ảnh Trung Thực 
     expect(gate.fieldsMessage).toContain('0 trường');
   });
 
+  it('TASK-056: bài báo/văn bản thường có nhắc cụm từ "đăng ký khai sinh" -> KHÔNG nhận nhầm là TK-KS', () => {
+    const articleCheck = verifyTemplateMatch(
+      'Một bài báo giới thiệu về đăng ký khai sinh tại phường.',
+      'TK-KS.jpg',
+      'TK-KS'
+    );
+    expect(articleCheck.templateMatched).toBe(false);
+    expect(articleCheck.detectedFormCode).toBe('OTHER_TEXT');
+
+    const articleWithFormName = verifyTemplateMatch(
+      'Bài viết giới thiệu về tờ khai đăng ký khai sinh mới nhất năm 2026.',
+      'TK-KS.jpg',
+      'TK-KS'
+    );
+    expect(articleWithFormName.templateMatched).toBe(false);
+    expect(articleWithFormName.detectedFormCode).toBe('OTHER_TEXT');
+  });
+
   it('TASK-056: tách bạch OCR lỗi mạng (NETWORK_ERROR) với chưa xác định loại (UNIDENTIFIED)', () => {
     const netErr = evaluateDocumentVisionGate({
       expectedFormType: 'TK-KS',

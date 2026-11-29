@@ -281,7 +281,12 @@ export function useFormPrecheckWizard(params: {
   const handlePrecheck = async () => {
     if (
       ocr.visionGateResult &&
-      (ocr.visionGateResult.isBlurry || ocr.visionGateResult.isTooDark || ocr.visionGateResult.isGlared || !ocr.visionGateResult.templateMatched)
+      (ocr.visionGateResult.isBlurry ||
+        ocr.visionGateResult.isTooDark ||
+        ocr.visionGateResult.isGlared ||
+        ocr.visionGateResult.isUnmeasured ||
+        ocr.visionGateResult.qualityStatus === 'NOT_EVALUATED' ||
+        !ocr.visionGateResult.templateMatched)
     ) {
       const reason = !ocr.visionGateResult.templateMatched ? ocr.visionGateResult.templateMessage : ocr.visionGateResult.qualityMessage;
       setSubmitError(`CHỐT CHẶN CHẤT LƯỢNG ẢNH: ${reason}. Vui lòng chụp lại ảnh rõ nét hoặc chọn đúng biểu mẫu ở Bước 1.`);
@@ -461,7 +466,15 @@ export function useFormPrecheckWizard(params: {
   const handleWizardStepClick = (targetStep: 1 | 2 | 3) => {
     if (targetStep === 1) { setFormWizardStep(1); return; }
     if (targetStep === 2) {
-      if (ocr.visionGateResult && (ocr.visionGateResult.isBlurry || ocr.visionGateResult.isTooDark || ocr.visionGateResult.isGlared || !ocr.visionGateResult.templateMatched)) {
+      if (
+        ocr.visionGateResult &&
+        (ocr.visionGateResult.isBlurry ||
+          ocr.visionGateResult.isTooDark ||
+          ocr.visionGateResult.isGlared ||
+          ocr.visionGateResult.isUnmeasured ||
+          ocr.visionGateResult.qualityStatus === 'NOT_EVALUATED' ||
+          !ocr.visionGateResult.templateMatched)
+      ) {
         alert('Ảnh tải lên ở Bước 1 chưa đạt chuẩn chất lượng. Vui lòng kiểm tra lại ảnh trước khi nhập tờ khai.');
         return;
       }

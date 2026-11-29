@@ -1,9 +1,9 @@
 import { useRef, useState } from 'react';
 import { uploadVaultDocument } from '../../api/client';
-import { extractFormWithVision, normalizeDateToYMD, type ExtractedFormFieldsResult } from '../../services/geminiClient';
-import { analyzeImageQuality, verifyTemplateMatch, type VisionQualityGateResult } from '../../services/tesseractOcr';
+import { extractFormWithVision, type ExtractedFormFieldsResult } from '../../services/geminiClient';
+import { analyzeImageQuality, type VisionQualityGateResult } from '../../services/tesseractOcr';
 import { decodeQrFromImageFile } from '../../utils/qrImageDecoder';
-import type { DecodedCccdQr } from '../../utils/cccdQrParser';
+import { executeWebFormUploadFlow } from './visionUploadPolicy';
 
 export type CitizenFormType = 'CT01' | 'TK-KS' | 'TK-KH' | 'TK-BTXH';
 
@@ -82,188 +82,6 @@ export function useFormOcrUpload(
   const [vaultOfflineNote, setVaultOfflineNote] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const runVisionOcr = async (
-    file: File,
-    precomputedQuality?: Awaited<ReturnType<typeof analyzeImageQuality>>
-  ): Promise<boolean> => {
-    setIsOcrProcessing(true);
-    try {
-      let qrData: DecodedCccdQr | null = null;
-      if (file.type.startsWith('image/')) {
-        try {
-          qrData = await decodeQrFromImageFile(file);
-        } catch (qrErr) {
-          console.warn('QR decode error from file:', qrErr);
-        }
-      }
-
-      const quality = precomputedQuality ?? (await analyzeImageQuality(file));
-      if (quality.isBlurry || quality.isTooDark || quality.isGlared) {
-        setVisionGateResult({
-          ...quality,
-          templateMatched: false,
-          detectedFormCode: 'UNKNOWN',
-          detectedFormLabel: 'Chưa thể kiểm định mẫu (ảnh chưa đạt chất lượng)',
-          templateMessage: 'Ảnh bị mờ, tối hoặc lóa sáng — chưa thể đối chiếu hay đề xuất điền dữ liệu.',
-        });
-        setOcrSuccess(false);
-        setOcrConfidence(null);
-        setOcrError(quality.qualityMessage);
-        return false;
-      }
-
-      const result = await extractFormWithVision(file, selectedFormType);
-
-      const failedServerReadabilities = new Set(['GLARE', 'BLURRY', 'TOO_DARK', 'CROPPED', 'UNREADABLE']);
-      if (result.readabilityStatus && failedServerReadabilities.has(result.readabilityStatus.toUpperCase())) {
-        const statusUpper = result.readabilityStatus.toUpperCase();
-        setVisionGateResult({
-          ...quality,
-          isBlurry: statusUpper === 'BLURRY' || statusUpper === 'CROPPED' || statusUpper === 'UNREADABLE',
-          isTooDark: statusUpper === 'TOO_DARK',
-          isGlared: statusUpper === 'GLARE',
-          qualityStatus:
-            statusUpper === 'GLARE' ? 'GLARED' : statusUpper === 'TOO_DARK' ? 'TOO_DARK' : 'BLURRY',
-          qualityMessage: result.message || 'Ảnh chưa đủ rõ nét để đọc chữ.',
-          templateMatched: false,
-          detectedFormCode: 'UNKNOWN',
-          detectedFormLabel: 'Ảnh chưa đủ rõ nét để đề xuất điền dữ liệu',
-          templateMessage: result.message || 'Vui lòng chụp lại ảnh rõ chữ, không bị lóa sáng.',
-        });
-        setOcrDetails(result);
-        setOcrSuccess(false);
-        setOcrConfidence(null);
-        setOcrError(result.message || 'Ảnh bị lóa/mờ không đọc rõ chữ.');
-        return false;
-      }
-
-      if (result.isBlankTemplate) {
-        setVisionGateResult({
-          ...quality,
-          templateMatched: false,
-          detectedFormCode: selectedFormType,
-          detectedFormLabel: `Biểu mẫu ${selectedFormType} (trống)`,
-          templateMessage: result.message || 'Đúng biểu mẫu nhưng tờ khai còn trống thông tin.',
-        });
-        setOcrDetails(result);
-        setOcrSuccess(false);
-        setOcrConfidence(null);
-        setOcrError(result.message || 'Tờ khai còn trống thông tin — chưa thể đề xuất điền dữ liệu.');
-        return false;
-      }
-
-      const tplMatch = verifyTemplateMatch(
-        `${result.rawText || ''} ${result.detectedDocumentType || ''} ${result.detectedDocType || ''}`,
-        '',
-        selectedFormType
-      );
-
-      setVisionGateResult({ ...quality, ...tplMatch });
-      setOcrDetails(result);
-      if (!tplMatch.templateMatched) {
-        setOcrSuccess(false);
-        setOcrConfidence(null);
-        setOcrError(tplMatch.templateMessage);
-        return false;
-      }
-
-      const sanitizeWardText = (val: string): string => val.replace(/\{WARD_NAME\}/gi, wardName);
-      const mappedFullName = (qrData?.fullName || result.fullName || '').trim().toUpperCase();
-      const mappedCccd = (qrData?.cccdNumber || result.cccd || '').trim().replace(/[^0-9]/g, '');
-      const mappedDob = qrData?.dateOfBirth
-        ? normalizeDateToYMD(qrData.dateOfBirth)
-        : result.dob
-        ? normalizeDateToYMD(result.dob)
-        : '';
-      const mappedGender = qrData?.gender || result.gender || '';
-      const mappedAddress = sanitizeWardText((qrData?.address || result.address || '').trim());
-      const mappedIssueDate = qrData?.issueDate
-        ? normalizeDateToYMD(qrData.issueDate)
-        : result.issueDate
-        ? normalizeDateToYMD(result.issueDate)
-        : '';
-
-      const mappedPhone = (result.phone || '').trim();
-      const mappedHostName = (result.hostName || '').trim().toUpperCase();
-      const mappedHostCccd = (result.hostCccd || '').trim().replace(/[^0-9]/g, '');
-      const mappedHostRelation = (result.hostRelation || '').trim();
-      const mappedDeclarationScope = sanitizeWardText((result.declarationScope || '').trim());
-
-      let mappedCount = 0;
-      if (selectedFormType === 'TK-KS' && qrData?.fullName) {
-        setters.setDeclarerName(qrData.fullName);
-        mappedCount++;
-      }
-      if (mappedFullName && selectedFormType !== 'TK-KS') { setters.setFullName(mappedFullName); mappedCount++; }
-      if (mappedCccd && (selectedFormType !== 'TK-KS' || qrData)) { setters.setCccd(mappedCccd); mappedCount++; }
-      if (mappedDob && selectedFormType !== 'TK-KS') { setters.setDob(mappedDob); mappedCount++; }
-      if (mappedGender && selectedFormType !== 'TK-KS') { setters.setGender(mappedGender); mappedCount++; }
-      if (mappedAddress && (selectedFormType !== 'TK-KS' || qrData)) { setters.setAddress(mappedAddress); mappedCount++; }
-      if (mappedPhone) { setters.setPhoneNumber(mappedPhone); setters.setReporterPhone(mappedPhone); mappedCount++; }
-      if (mappedHostRelation) { setters.setHostRelation(mappedHostRelation); mappedCount++; }
-      if (mappedHostName) { setters.setHostName(mappedHostName); mappedCount++; }
-      else if (mappedHostRelation === 'Chủ hộ' && mappedFullName) setters.setHostName(mappedFullName);
-      if (mappedHostCccd) { setters.setHostCccd(mappedHostCccd); mappedCount++; }
-      else if (mappedHostRelation === 'Chủ hộ' && mappedCccd) setters.setHostCccd(mappedCccd);
-      if (mappedDeclarationScope) { setters.setDeclarationScope(mappedDeclarationScope); mappedCount++; }
-      if (mappedIssueDate) { setters.setIssueDate(mappedIssueDate); mappedCount++; }
-
-      if (selectedFormType === 'TK-KS') {
-        if (result.childName) { setters.setFullName(result.childName); mappedCount++; }
-
-        if (result.childEthnicity) setters.setChildEthnicity(result.childEthnicity);
-        if (result.childNationality) setters.setChildNationality(result.childNationality);
-        if (result.birthPlace) { setters.setChildBirthPlace(sanitizeWardText(result.birthPlace)); mappedCount++; }
-        if (result.birthCertNumber) { setters.setBirthCertNumber(result.birthCertNumber); mappedCount++; }
-        if (result.birthCertIssueDate) { setters.setBirthCertIssueDate(result.birthCertIssueDate); mappedCount++; }
-        if (result.motherName) { setters.setMotherName(result.motherName); setters.setHospitalMotherName(result.motherName); mappedCount++; }
-        if (result.fatherName) { setters.setFatherName(result.fatherName); mappedCount++; }
-
-      } else if (selectedFormType === 'TK-KH') {
-        if (result.partnerName) { setters.setPartnerName(result.partnerName); mappedCount++; }
-        if (result.partnerCccd) { setters.setPartnerCccd(result.partnerCccd); mappedCount++; }
-        if (result.partnerDob) { setters.setPartnerDob(result.partnerDob); mappedCount++; }
-        if (result.partnerGender === 'Nam' || result.partnerGender === 'Nữ') setters.setPartnerGender(result.partnerGender);
-        if (result.partnerAddress) { setters.setPartnerAddress(sanitizeWardText(result.partnerAddress)); mappedCount++; }
-        if (result.maritalCertPurpose) { setters.setMaritalCertPurpose(result.maritalCertPurpose); mappedCount++; }
-        if (result.applicantEthnicity) setters.setApplicantEthnicity(result.applicantEthnicity);
-        if (result.partnerEthnicity) setters.setPartnerEthnicity(result.partnerEthnicity);
-      } else if (selectedFormType === 'TK-BTXH') {
-        if (result.disabilityLevel === 'NONE' || result.disabilityLevel === 'SEVERE' || result.disabilityLevel === 'EXTREMELY_SEVERE') {
-          setters.setDisabilityLevel(result.disabilityLevel);
-        }
-        if (result.householdStatus === 'NORMAL' || result.householdStatus === 'POOR' || result.householdStatus === 'NEAR_POOR') {
-          setters.setHouseholdStatus(result.householdStatus);
-        }
-        if (result.poorHouseholdBookNumber) { setters.setPoorHouseholdBookNumber(result.poorHouseholdBookNumber); mappedCount++; }
-        if (result.disabilityCertNumber) { setters.setDisabilityCertNumber(result.disabilityCertNumber); mappedCount++; }
-        if (result.disabilityCertIssueDate) { setters.setDisabilityCertIssueDate(result.disabilityCertIssueDate); mappedCount++; }
-        if (result.guardianName) { setters.setGuardianName(result.guardianName); mappedCount++; }
-        if (result.guardianCccd) { setters.setGuardianCccd(result.guardianCccd); mappedCount++; }
-        if (result.guardianRelation) setters.setGuardianRelation(result.guardianRelation);
-        if (result.guardianPhone) { setters.setGuardianPhone(result.guardianPhone); mappedCount++; }
-        if (result.bankAccount) { setters.setBankAccount(result.bankAccount); mappedCount++; }
-      }
-
-      if (mappedCount > 0) {
-        setOcrConfidence(qrData ? 100 : Number((result.confidence || 95).toFixed(1)));
-        setOcrSuccess(true);
-        return true;
-      }
-      setOcrSuccess(false);
-      setOcrConfidence(null);
-      setOcrError(result.message || 'Không tìm thấy các mục thông tin tương ứng trên tệp này. Quý công dân vui lòng nhập trực tiếp vào các ô bên dưới.');
-      return true;
-    } catch (err: any) {
-      setOcrSuccess(false);
-      setOcrConfidence(null);
-      setOcrError('Không thể đọc nội dung ảnh: ' + (err?.message || 'Vui lòng nhập tay.'));
-      return false;
-    } finally {
-      setIsOcrProcessing(false);
-    }
-  };
-
   const handleFileChange = async (file: File) => {
     if (!file) return;
     const lowerName = file.name.toLowerCase();
@@ -282,6 +100,9 @@ export function useFormOcrUpload(
       return;
     }
 
+    if (previewUrl) {
+      URL.revokeObjectURL(previewUrl);
+    }
     setSelectedFile(file);
     setPreviewUrl(URL.createObjectURL(file));
     setOcrSuccess(false);
@@ -294,42 +115,38 @@ export function useFormOcrUpload(
     setVaultOfflineNote(null);
     setCanvasCheckedLocally(false);
     setIsOcrProcessing(true);
-    setters.resetBasicFields();
 
-    let quality: Awaited<ReturnType<typeof analyzeImageQuality>>;
+    // TASK-056: NEVER call setters.resetBasicFields() here so citizen's typed draft is preserved
+    // if the newly selected photo is blurry, glared, unmeasured, or the wrong document.
+    let shouldUploadVault = false;
     try {
-      quality = await analyzeImageQuality(file);
-    } catch {
-      quality = {
-        sharpnessScore: 90,
-        brightnessScore: 180,
-        glareScore: 0,
-        isBlurry: false,
-        isTooDark: false,
-        isGlared: false,
-        qualityStatus: 'GOOD',
-        qualityMessage: 'Ảnh rõ nét, đạt yêu cầu.',
-      };
-    }
-    setCanvasCheckedLocally(true);
-
-    if (quality.isBlurry || quality.isTooDark || quality.isGlared) {
-      setVisionGateResult({
-        ...quality,
-        templateMatched: true,
-        detectedFormCode: selectedFormType,
-        detectedFormLabel: `Biểu mẫu ${selectedFormType}`,
-        templateMessage: 'Ảnh chưa đạt độ nét để gửi kiểm tra.',
+      const outcome = await executeWebFormUploadFlow({
+        file,
+        selectedFormType,
+        wardName,
+        setters,
+        analyzeQuality: analyzeImageQuality,
+        decodeQr: decodeQrFromImageFile,
+        extractOcr: extractFormWithVision,
+        onQualityMeasured: () => setCanvasCheckedLocally(true),
       });
-      setOcrError(quality.qualityMessage);
+
+      setVisionGateResult(outcome.visionGateResult);
+      setOcrDetails(outcome.ocrDetails);
+      setOcrSuccess(outcome.ok);
+      setOcrConfidence(outcome.ocrConfidence);
+      setOcrError(outcome.ocrError);
+      shouldUploadVault = outcome.shouldUploadVault;
+    } catch (err: any) {
       setOcrSuccess(false);
       setOcrConfidence(null);
+      setOcrError('Không thể đọc nội dung ảnh: ' + (err?.message || 'Vui lòng nhập tay.'));
+      shouldUploadVault = false;
+    } finally {
       setIsOcrProcessing(false);
-      return;
     }
 
-    const templateOk = await runVisionOcr(file, quality);
-    if (!templateOk) return;
+    if (!shouldUploadVault) return;
 
     setIsVaultUploading(true);
     setVaultUploadError(null);

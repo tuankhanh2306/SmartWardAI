@@ -6,19 +6,51 @@ export interface TesseractOcrProgress {
   progress: number;
 }
 
-export interface VisionQualityGateResult {
-  sharpnessScore: number; // 0 - 100
-  brightnessScore: number; // 0 - 255
-  glareScore?: number; // 0 - 100 (%)
+export interface ImageQualityMeasurement {
+  sharpnessScore: number | null; // 0 - 100, null when measurement failed
+  brightnessScore: number | null; // 0 - 255, null when measurement failed
+  glareScore?: number | null; // 0 - 100 (%), null when measurement failed
   isBlurry: boolean;
   isTooDark: boolean;
   isGlared?: boolean;
-  qualityStatus: 'GOOD' | 'BLURRY' | 'TOO_DARK' | 'GLARED';
+  isUnmeasured?: boolean;
+  qualityStatus: 'GOOD' | 'BLURRY' | 'TOO_DARK' | 'GLARED' | 'NOT_EVALUATED';
   qualityMessage: string;
+}
+
+export interface VisionQualityGateResult extends ImageQualityMeasurement {
   templateMatched: boolean;
   detectedFormCode: 'CT01' | 'TK-KS' | 'TK-KH' | 'TK-BTXH' | 'UNKNOWN';
   detectedFormLabel: string;
   templateMessage: string;
+}
+
+export function buildUnmeasuredQualityResult(reason?: string): ImageQualityMeasurement {
+  return {
+    sharpnessScore: null,
+    brightnessScore: null,
+    glareScore: null,
+    isBlurry: false,
+    isTooDark: false,
+    isGlared: false,
+    isUnmeasured: true,
+    qualityStatus: 'NOT_EVALUATED',
+    qualityMessage:
+      reason ||
+      'Không đo được độ nét và ánh sáng của ảnh — chưa thể kết luận ảnh đạt chuẩn. Vui lòng chụp lại hoặc chọn ảnh JPEG/PNG rõ nét.',
+  };
+}
+
+export function isWebVisionGateBlocked(gate: VisionQualityGateResult | null | undefined): boolean {
+  if (!gate) return false;
+  return Boolean(
+    gate.isBlurry ||
+      gate.isTooDark ||
+      gate.isGlared ||
+      gate.isUnmeasured ||
+      gate.qualityStatus === 'NOT_EVALUATED' ||
+      !gate.templateMatched
+  );
 }
 
 /**
@@ -27,16 +59,7 @@ export interface VisionQualityGateResult {
  */
 export async function analyzeImageQuality(
   file: File | Blob
-): Promise<{
-  sharpnessScore: number;
-  brightnessScore: number;
-  glareScore?: number;
-  isBlurry: boolean;
-  isTooDark: boolean;
-  isGlared?: boolean;
-  qualityStatus: 'GOOD' | 'BLURRY' | 'TOO_DARK' | 'GLARED';
-  qualityMessage: string;
-}> {
+): Promise<ImageQualityMeasurement> {
   const fileName = (file as File).name?.toLowerCase() || '';
   if (
     file.type === 'application/pdf' ||
@@ -47,22 +70,20 @@ export async function analyzeImageQuality(
     return {
       sharpnessScore: 100,
       brightnessScore: 220,
+      glareScore: 0,
       isBlurry: false,
       isTooDark: false,
+      isGlared: false,
+      isUnmeasured: false,
       qualityStatus: 'GOOD',
       qualityMessage: 'Tệp văn bản kỹ thuật số (Word/PDF) đạt độ sắc nét tuyệt đối 100%.',
     };
   }
 
   if (typeof document === 'undefined' || !file.type.startsWith('image/')) {
-    return {
-      sharpnessScore: 92,
-      brightnessScore: 185,
-      isBlurry: false,
-      isTooDark: false,
-      qualityStatus: 'GOOD',
-      qualityMessage: 'Hình ảnh đạt chuẩn nhận diện AI Thị giác.',
-    };
+    return buildUnmeasuredQualityResult(
+      'Trình duyệt hiện không thể đo độ nét/ánh sáng tệp ảnh này — chưa thể kết luận ảnh đạt chuẩn.'
+    );
   }
 
   return new Promise((resolve) => {
@@ -81,14 +102,11 @@ export async function analyzeImageQuality(
         const ctx = canvas.getContext('2d');
         if (!ctx) {
           URL.revokeObjectURL(objectUrl);
-          resolve({
-            sharpnessScore: 90,
-            brightnessScore: 180,
-            isBlurry: false,
-            isTooDark: false,
-            qualityStatus: 'GOOD',
-            qualityMessage: 'Hình ảnh rõ nét, đủ điều kiện trích xuất.',
-          });
+          resolve(
+            buildUnmeasuredQualityResult(
+              'Không khởi tạo được bộ đo chất lượng ảnh (Canvas) — chưa thể kết luận ảnh đạt chuẩn.'
+            )
+          );
           return;
         }
 
@@ -192,36 +210,143 @@ export async function analyzeImageQuality(
         }
       } catch {
         URL.revokeObjectURL(objectUrl);
-        resolve({
-          sharpnessScore: 90,
-          brightnessScore: 180,
-          isBlurry: false,
-          isTooDark: false,
-          qualityStatus: 'GOOD',
-          qualityMessage: 'Hình ảnh đạt chuẩn nhận diện.',
-        });
+        resolve(
+          buildUnmeasuredQualityResult(
+            'Phép đo độ nét/ánh sáng gặp lỗi khi đọc điểm ảnh — chưa thể kết luận ảnh đạt chuẩn.'
+          )
+        );
       }
     };
 
     img.onerror = () => {
       URL.revokeObjectURL(objectUrl);
-      resolve({
-        sharpnessScore: 88,
-        brightnessScore: 175,
-        isBlurry: false,
-        isTooDark: false,
-        qualityStatus: 'GOOD',
-        qualityMessage: 'Đã kiểm tra định dạng tệp hợp lệ.',
-      });
+      resolve(
+        buildUnmeasuredQualityResult(
+          'Không giải mã được tệp ảnh để đo chất lượng — vui lòng kiểm tra lại định dạng ảnh (JPG/PNG/WEBP).'
+        )
+      );
     };
 
     img.src = objectUrl;
   });
 }
 
+const WEB_PROSE_ARTICLE_PATTERNS = [
+  'BÀI BÁO',
+  'BAI BAO',
+  'BÀI VIẾT',
+  'BAI VIET',
+  'GIỚI THIỆU VỀ',
+  'GIOI THIEU VE',
+  'TIN TỨC',
+  'TIN TUC',
+  'TÌM HIỂU VỀ',
+  'TIM HIEU VE',
+  'NHÀ XUẤT BẢN',
+  'NHA XUAT BAN',
+  'VÍ DỤ VỀ',
+  'VI DU VE',
+];
+
+const WEB_OFFICIAL_STRUCTURE_CUES = [
+  'CỘNG HÒA XÃ HỘI',
+  'CONG HOA XA HOI',
+  'ĐỘC LẬP - TỰ DO',
+  'DOC LAP - TU DO',
+  'KÍNH GỬI',
+  'KINH GUI',
+  'HỌ, CHỮ ĐỆM',
+  'HO, CHU DEM',
+  'HỌ VÀ TÊN:',
+  'HO VA TEN:',
+  'NGÀY, THÁNG, NĂM SINH',
+  'SỐ ĐỊNH DANH CÁ NHÂN',
+  'SO DINH DANH CA NHAN',
+  'BỆNH VIỆN',
+  'BENH VIEN',
+  'TRẠM Y TẾ',
+  'TRAM Y TE',
+];
+
+function isLikelyWebProseOrArticle(upperText: string): boolean {
+  const hasProseMarker =
+    WEB_PROSE_ARTICLE_PATTERNS.some((p) => upperText.includes(p)) ||
+    /\bCHƯƠNG\s+\d+/.test(upperText) ||
+    /\bCHUONG\s+\d+/.test(upperText);
+  if (!hasProseMarker) return false;
+  const hasOfficialCue = WEB_OFFICIAL_STRUCTURE_CUES.some((cue) => upperText.includes(cue));
+  return !hasOfficialCue;
+}
+
+export function detectWebAdministrativeForm(
+  rawText: string
+): 'CT01' | 'TK-KS' | 'TK-KH' | 'TK-BTXH' | 'UNKNOWN' {
+  const combined = (rawText || '').toUpperCase().trim();
+  if (
+    !combined ||
+    combined.includes('OTHER_TEXT') ||
+    combined.includes('NON_DOCUMENT') ||
+    isLikelyWebProseOrArticle(combined)
+  ) {
+    return 'UNKNOWN';
+  }
+
+  if (
+    /\bCT01\b/.test(combined) ||
+    combined.includes('MẪU CT01') ||
+    combined.includes('MAU CT01') ||
+    combined.includes('TỜ KHAI THAY ĐỔI THÔNG TIN CƯ TRÚ') ||
+    combined.includes('TO KHAI THAY DOI THONG TIN CU TRU') ||
+    combined.includes('66/2023/TT-BCA') ||
+    combined.includes('116/2026/TT-BCA')
+  ) {
+    return 'CT01';
+  }
+
+  if (
+    /\bTK[-_]KS\b/.test(combined) ||
+    /\bBIRTH_CERT\b/.test(combined) ||
+    combined.includes('TỜ KHAI ĐĂNG KÝ KHAI SINH') ||
+    combined.includes('TO KHAI DANG KY KHAI SINH') ||
+    combined.includes('TỜ KHAI KHAI SINH') ||
+    combined.includes('TO KHAI KHAI SINH') ||
+    combined.includes('GIẤY CHỨNG SINH') ||
+    combined.includes('GIAY CHUNG SINH') ||
+    combined.includes('TT 04/2020')
+  ) {
+    return 'TK-KS';
+  }
+
+  if (
+    /\bTK[-_]KH\b/.test(combined) ||
+    combined.includes('TỜ KHAI ĐĂNG KÝ KẾT HÔN') ||
+    combined.includes('TO KHAI DANG KY KET HON') ||
+    combined.includes('TỜ KHAI CẤP GIẤY XÁC NHẬN TÌNH TRẠNG HÔN NHÂN') ||
+    combined.includes('TO KHAI CAP GIAY XAC NHAN TINH TRANG HON NHAN') ||
+    combined.includes('GIẤY XÁC NHẬN TÌNH TRẠNG HÔN NHÂN') ||
+    combined.includes('GIAY XAC NHAN TINH TRANG HON NHAN')
+  ) {
+    return 'TK-KH';
+  }
+
+  if (
+    /\bTK[-_]BTXH\b/.test(combined) ||
+    combined.includes('TỜ KHAI TRỢ GIÚP XÃ HỘI') ||
+    combined.includes('TO KHAI TRO GIUP XA HOI') ||
+    combined.includes('TỜ KHAI ĐỀ NGHỊ TRỢ CẤP XÃ HỘI') ||
+    combined.includes('20/2021/NĐ-CP') ||
+    combined.includes('20/2021/ND-CP')
+  ) {
+    return 'TK-BTXH';
+  }
+
+  return 'UNKNOWN';
+}
+
 /**
  * Kiểm tra tệp tải lên có đúng với mục thủ tục đang chọn hay không (TASK-056).
- * Tuyệt đối KHÔNG dựa vào tên tệp (_fileName) và KHÔNG báo khớp mẫu khi không nhận diện được loại giấy tờ (UNKNOWN).
+ * Tuyệt đối KHÔNG dựa vào tên tệp (_fileName), KHÔNG nhận văn bản/bài báo thường làm tờ khai,
+ * và KHÔNG báo khớp mẫu khi không nhận diện được loại giấy tờ (UNKNOWN).
  */
 export function verifyTemplateMatch(
   rawText: string,
@@ -233,8 +358,6 @@ export function verifyTemplateMatch(
   detectedFormLabel: string;
   templateMessage: string;
 } {
-  const combined = (rawText || '').toUpperCase().trim();
-
   const formNames: Record<'CT01' | 'TK-KS' | 'TK-KH' | 'TK-BTXH', string> = {
     CT01: 'Mẫu CT01 (Thay đổi thông tin cư trú)',
     'TK-KS': 'Tờ khai đăng ký khai sinh (TT 04/2020/TT-BTP)',
@@ -242,73 +365,14 @@ export function verifyTemplateMatch(
     'TK-BTXH': 'Tờ khai trợ cấp bảo trợ xã hội (NĐ 20/2021/NĐ-CP)',
   };
 
-  if (
-    !combined ||
-    combined.includes('OTHER_TEXT') ||
-    combined.includes('NON_DOCUMENT')
-  ) {
-    return {
-      templateMatched: false,
-      detectedFormCode: 'UNKNOWN',
-      detectedFormLabel: 'Chưa xác định loại giấy tờ',
-      templateMessage: `Chưa xác định loại giấy tờ — ảnh không khớp "${formNames[expectedFormType]}". Vui lòng chụp đúng biểu mẫu rõ chữ.`,
-    };
-  }
-
-  let detected: 'CT01' | 'TK-KS' | 'TK-KH' | 'TK-BTXH' | 'UNKNOWN' = 'UNKNOWN';
-
-  if (
-    combined.includes('CT01') ||
-    combined.includes('THÔNG TIN CƯ TRÚ') ||
-    combined.includes('THONG TIN CU TRU') ||
-    combined.includes('66/2023/TT-BCA') ||
-    combined.includes('116/2026/TT-BCA') ||
-    combined.includes('CR-01')
-  ) {
-    detected = 'CT01';
-  } else if (
-    combined.includes('KHAI SINH') ||
-    combined.includes('CHỨNG SINH') ||
-    combined.includes('CHUNG SINH') ||
-    combined.includes('TK-KS') ||
-    combined.includes('TK_KS') ||
-    combined.includes('BIRTH_CERT') ||
-    combined.includes('HT-01')
-  ) {
-    detected = 'TK-KS';
-  } else if (
-    combined.includes('KẾT HÔN') ||
-    combined.includes('KET HON') ||
-    combined.includes('TÌNH TRẠNG HÔN NHÂN') ||
-    combined.includes('TINH TRANG HON NHAN') ||
-    combined.includes('ĐỘC THÂN') ||
-    combined.includes('DOC THAN') ||
-    combined.includes('TK-KH') ||
-    combined.includes('TK_KH') ||
-    combined.includes('HT-02')
-  ) {
-    detected = 'TK-KH';
-  } else if (
-    combined.includes('TRỢ CẤP') ||
-    combined.includes('TRO CAP') ||
-    combined.includes('TRỢ GIÚP XÃ HỘI') ||
-    combined.includes('TRO GIUP XA HOI') ||
-    combined.includes('BẢO TRỢ') ||
-    combined.includes('BAO TRO') ||
-    combined.includes('20/2021/NĐ-CP') ||
-    combined.includes('TK-BTXH') ||
-    combined.includes('TK_BTXH') ||
-    combined.includes('BT-01')
-  ) {
-    detected = 'TK-BTXH';
-  }
+  const detected = detectWebAdministrativeForm(rawText);
 
   if (detected === 'UNKNOWN') {
     return {
       templateMatched: false,
       detectedFormCode: 'UNKNOWN',
       detectedFormLabel: 'Chưa xác định loại giấy tờ',
-      templateMessage: `Chưa xác định loại giấy tờ — không tìm thấy dấu hiệu của "${formNames[expectedFormType]}". Vui lòng chụp đúng biểu mẫu hành chính rõ chữ.`,
+      templateMessage: `Chưa xác định loại giấy tờ — không tìm thấy dấu hiệu chuẩn của "${formNames[expectedFormType]}". Vui lòng chụp đúng biểu mẫu hành chính rõ chữ.`,
     };
   }
 
@@ -790,16 +854,12 @@ export function parseVietnameseAdministrativeText(rawText: string, confidence: n
   if (guardianName) count++;
 
   const upperRaw = rawText.toUpperCase();
+  const detectedForm = detectWebAdministrativeForm(rawText);
   const detectedDocType =
-    upperRaw.includes('CT01') || upperRaw.includes('THÔNG TIN CƯ TRÚ') || upperRaw.includes('THONG TIN CU TRU')
-      ? 'CT01'
-      : upperRaw.includes('KHAI SINH') || upperRaw.includes('CHỨNG SINH') || upperRaw.includes('CHUNG SINH') || upperRaw.includes('TK-KS')
-      ? 'TK-KS'
-      : upperRaw.includes('KẾT HÔN') || upperRaw.includes('KET HON') || upperRaw.includes('TÌNH TRẠNG HÔN NHÂN') || upperRaw.includes('ĐỘC THÂN') || upperRaw.includes('TK-KH')
-      ? 'TK-KH'
-      : upperRaw.includes('TRỢ CẤP') || upperRaw.includes('TRỢ GIÚP XÃ HỘI') || upperRaw.includes('BẢO TRỢ') || upperRaw.includes('TK-BTXH')
-      ? 'TK-BTXH'
-      : upperRaw.includes('CĂN CƯỚC') || upperRaw.includes('IDENTITY')
+    detectedForm !== 'UNKNOWN'
+      ? detectedForm
+      : (upperRaw.includes('CĂN CƯỚC CÔNG DÂN') || upperRaw.includes('CITIZEN IDENTITY CARD')) &&
+        !isLikelyWebProseOrArticle(upperRaw)
       ? 'CCCD'
       : 'UNKNOWN';
 
