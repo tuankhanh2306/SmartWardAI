@@ -96,14 +96,22 @@ export async function analyzeImageQuality(
         const { data } = ctx.getImageData(0, 0, w, h);
         const gray = new Float32Array(w * h);
         let sumLum = 0;
+        let glarePixels = 0;
 
         for (let i = 0, p = 0; i < data.length; i += 4, p++) {
-          const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+          const r = data[i];
+          const g = data[i + 1];
+          const b = data[i + 2];
+          const lum = 0.299 * r + 0.587 * g + 0.114 * b;
           gray[p] = lum;
           sumLum += lum;
+          if (r >= 250 && g >= 250 && b >= 250) {
+            glarePixels++;
+          }
         }
 
         const avgBrightness = Math.round(sumLum / (w * h));
+        const glareScore = Math.round((glarePixels / (w * h)) * 100);
 
         // Compute discrete Laplacian variance for edge sharpness
         let lapSum = 0;
@@ -132,23 +140,41 @@ export async function analyzeImageQuality(
         URL.revokeObjectURL(objectUrl);
 
         const isTooDark = avgBrightness < 42;
+        const isGlared =
+          (glareScore >= 45 && normalizedSharpness < 38) ||
+          (glareScore >= 65 && avgBrightness >= 238);
         const isBlurry = normalizedSharpness < 18;
 
         if (isTooDark) {
           resolve({
             sharpnessScore: normalizedSharpness,
             brightnessScore: avgBrightness,
+            glareScore,
             isBlurry,
             isTooDark: true,
+            isGlared: false,
             qualityStatus: 'TOO_DARK',
             qualityMessage: `Ảnh chụp quá tối (Độ sáng ${avgBrightness}/255). Vui lòng bật đèn hoặc chụp nơi đủ sáng để cán bộ đọc rõ chữ.`,
+          });
+        } else if (isGlared) {
+          resolve({
+            sharpnessScore: normalizedSharpness,
+            brightnessScore: avgBrightness,
+            glareScore,
+            isBlurry,
+            isTooDark: false,
+            isGlared: true,
+            qualityStatus: 'GLARED',
+            qualityMessage: `Ảnh bị lóa đèn / chói sáng mất chữ (Vùng lóa ${glareScore}%). Vui lòng nghiêng nhẹ giấy hoặc tắt đèn flash rồi chụp lại.`,
           });
         } else if (isBlurry) {
           resolve({
             sharpnessScore: normalizedSharpness,
             brightnessScore: avgBrightness,
+            glareScore,
             isBlurry: true,
             isTooDark: false,
+            isGlared: false,
             qualityStatus: 'BLURRY',
             qualityMessage: `Ảnh bị mờ nhòe / rung tay (Độ nét ${normalizedSharpness}/100). Vui lòng giữ chắc tay và chụp vuông góc với tờ khai.`,
           });
@@ -156,8 +182,10 @@ export async function analyzeImageQuality(
           resolve({
             sharpnessScore: normalizedSharpness,
             brightnessScore: avgBrightness,
+            glareScore,
             isBlurry: false,
             isTooDark: false,
+            isGlared: false,
             qualityStatus: 'GOOD',
             qualityMessage: `Ảnh rõ nét (${normalizedSharpness}/100), ánh sáng tốt — Đạt chuẩn gửi cán bộ sơ duyệt.`,
           });
@@ -192,11 +220,12 @@ export async function analyzeImageQuality(
 }
 
 /**
- * Kiểm tra tệp tải lên có đúng với mục thủ tục đang chọn hay không
+ * Kiểm tra tệp tải lên có đúng với mục thủ tục đang chọn hay không (TASK-056).
+ * Tuyệt đối KHÔNG dựa vào tên tệp (_fileName) và KHÔNG báo khớp mẫu khi không nhận diện được loại giấy tờ (UNKNOWN).
  */
 export function verifyTemplateMatch(
   rawText: string,
-  fileName: string,
+  _fileName: string,
   expectedFormType: 'CT01' | 'TK-KS' | 'TK-KH' | 'TK-BTXH'
 ): {
   templateMatched: boolean;
@@ -204,7 +233,7 @@ export function verifyTemplateMatch(
   detectedFormLabel: string;
   templateMessage: string;
 } {
-  const combined = `${rawText} ${fileName}`.toUpperCase();
+  const combined = (rawText || '').toUpperCase().trim();
 
   const formNames: Record<'CT01' | 'TK-KS' | 'TK-KH' | 'TK-BTXH', string> = {
     CT01: 'Mẫu CT01 (Thay đổi thông tin cư trú)',
@@ -213,6 +242,19 @@ export function verifyTemplateMatch(
     'TK-BTXH': 'Tờ khai trợ cấp bảo trợ xã hội (NĐ 20/2021/NĐ-CP)',
   };
 
+  if (
+    !combined ||
+    combined.includes('OTHER_TEXT') ||
+    combined.includes('NON_DOCUMENT')
+  ) {
+    return {
+      templateMatched: false,
+      detectedFormCode: 'UNKNOWN',
+      detectedFormLabel: 'Chưa xác định loại giấy tờ',
+      templateMessage: `Chưa xác định loại giấy tờ — ảnh không khớp "${formNames[expectedFormType]}". Vui lòng chụp đúng biểu mẫu rõ chữ.`,
+    };
+  }
+
   let detected: 'CT01' | 'TK-KS' | 'TK-KH' | 'TK-BTXH' | 'UNKNOWN' = 'UNKNOWN';
 
   if (
@@ -220,13 +262,17 @@ export function verifyTemplateMatch(
     combined.includes('THÔNG TIN CƯ TRÚ') ||
     combined.includes('THONG TIN CU TRU') ||
     combined.includes('66/2023/TT-BCA') ||
+    combined.includes('116/2026/TT-BCA') ||
     combined.includes('CR-01')
   ) {
     detected = 'CT01';
   } else if (
     combined.includes('KHAI SINH') ||
     combined.includes('CHỨNG SINH') ||
+    combined.includes('CHUNG SINH') ||
     combined.includes('TK-KS') ||
+    combined.includes('TK_KS') ||
+    combined.includes('BIRTH_CERT') ||
     combined.includes('HT-01')
   ) {
     detected = 'TK-KS';
@@ -234,23 +280,39 @@ export function verifyTemplateMatch(
     combined.includes('KẾT HÔN') ||
     combined.includes('KET HON') ||
     combined.includes('TÌNH TRẠNG HÔN NHÂN') ||
+    combined.includes('TINH TRANG HON NHAN') ||
     combined.includes('ĐỘC THÂN') ||
+    combined.includes('DOC THAN') ||
     combined.includes('TK-KH') ||
+    combined.includes('TK_KH') ||
     combined.includes('HT-02')
   ) {
     detected = 'TK-KH';
   } else if (
     combined.includes('TRỢ CẤP') ||
+    combined.includes('TRO CAP') ||
     combined.includes('TRỢ GIÚP XÃ HỘI') ||
+    combined.includes('TRO GIUP XA HOI') ||
     combined.includes('BẢO TRỢ') ||
+    combined.includes('BAO TRO') ||
     combined.includes('20/2021/NĐ-CP') ||
     combined.includes('TK-BTXH') ||
+    combined.includes('TK_BTXH') ||
     combined.includes('BT-01')
   ) {
     detected = 'TK-BTXH';
   }
 
-  if (detected !== 'UNKNOWN' && detected !== expectedFormType) {
+  if (detected === 'UNKNOWN') {
+    return {
+      templateMatched: false,
+      detectedFormCode: 'UNKNOWN',
+      detectedFormLabel: 'Chưa xác định loại giấy tờ',
+      templateMessage: `Chưa xác định loại giấy tờ — không tìm thấy dấu hiệu của "${formNames[expectedFormType]}". Vui lòng chụp đúng biểu mẫu hành chính rõ chữ.`,
+    };
+  }
+
+  if (detected !== expectedFormType) {
     return {
       templateMatched: false,
       detectedFormCode: detected,
@@ -261,7 +323,7 @@ export function verifyTemplateMatch(
 
   return {
     templateMatched: true,
-    detectedFormCode: detected === 'UNKNOWN' ? expectedFormType : detected,
+    detectedFormCode: detected,
     detectedFormLabel: formNames[expectedFormType],
     templateMessage: `Khớp chuẩn biểu mẫu: ${formNames[expectedFormType]}.`,
   };
@@ -727,15 +789,22 @@ export function parseVietnameseAdministrativeText(rawText: string, confidence: n
   if (partnerName) count++;
   if (guardianName) count++;
 
+  const upperRaw = rawText.toUpperCase();
   const detectedDocType =
-    rawText.includes('CT01') || rawText.includes('cư trú')
-      ? 'Tờ khai CT01 cư trú (Động cơ OCR Trí tuệ nhân tạo)'
-      : rawText.includes('CĂN CƯỚC') || rawText.includes('IDENTITY')
-      ? 'Thẻ CCCD (Động cơ OCR Trí tuệ nhân tạo)'
-      : 'Tài liệu hành chính (Động cơ OCR Trí tuệ nhân tạo)';
+    upperRaw.includes('CT01') || upperRaw.includes('THÔNG TIN CƯ TRÚ') || upperRaw.includes('THONG TIN CU TRU')
+      ? 'CT01'
+      : upperRaw.includes('KHAI SINH') || upperRaw.includes('CHỨNG SINH') || upperRaw.includes('CHUNG SINH') || upperRaw.includes('TK-KS')
+      ? 'TK-KS'
+      : upperRaw.includes('KẾT HÔN') || upperRaw.includes('KET HON') || upperRaw.includes('TÌNH TRẠNG HÔN NHÂN') || upperRaw.includes('ĐỘC THÂN') || upperRaw.includes('TK-KH')
+      ? 'TK-KH'
+      : upperRaw.includes('TRỢ CẤP') || upperRaw.includes('TRỢ GIÚP XÃ HỘI') || upperRaw.includes('BẢO TRỢ') || upperRaw.includes('TK-BTXH')
+      ? 'TK-BTXH'
+      : upperRaw.includes('CĂN CƯỚC') || upperRaw.includes('IDENTITY')
+      ? 'CCCD'
+      : 'UNKNOWN';
 
   return {
-    success: count > 0,
+    success: count > 0 && detectedDocType !== 'UNKNOWN',
     fullName,
     cccd,
     dob,
@@ -767,12 +836,15 @@ export function parseVietnameseAdministrativeText(rawText: string, confidence: n
     guardianRelation,
     guardianPhone,
     bankAccount,
-    confidence: count > 0 ? confidence : 0,
+    confidence: count > 0 && detectedDocType !== 'UNKNOWN' ? confidence : 0,
     detectedDocType,
+    rawText,
     message:
-      count > 0
+      detectedDocType === 'UNKNOWN'
+        ? 'Chưa xác định loại giấy tờ — ảnh không khớp biểu mẫu hành chính nào.'
+        : count > 0
         ? `Đã nhận diện và trích xuất thành công ${count} trường thông tin từ tệp!`
         : 'Không tìm thấy các mục trường thông tin tương ứng trên ảnh. Vui lòng nhập tay.',
-    extractedFieldsCount: count,
+    extractedFieldsCount: detectedDocType === 'UNKNOWN' ? 0 : count,
   };
 }

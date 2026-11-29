@@ -139,8 +139,10 @@ public class FormPrecheckService {
 
         // 2. Run Deterministic Rule Engine
         List<FormValidationIssue> issues = new ArrayList<>();
+        boolean blockedByVisionGate = false;
 
         if ("UNAVAILABLE".equalsIgnoreCase(ocrStatus)) {
+            blockedByVisionGate = true;
             issues.add(FormValidationIssue.builder()
                     .field("ocr")
                     .errorType("OCR_UNAVAILABLE")
@@ -150,27 +152,81 @@ public class FormPrecheckService {
                     .severity("ERROR")
                     .build());
         } else {
-            // 2.1. Mandatory Fields Check
-            issues.addAll(mandatoryFieldValidator.validate(fields));
+            // 2.0. TASK-056 Vision Quality & Document Type Gate (enforce strictly when OCR metadata is present)
+            String rawReadability = fields.getReadabilityStatus() != null
+                    ? fields.getReadabilityStatus().trim().toUpperCase(Locale.ROOT)
+                    : null;
+            if (rawReadability != null && Set.of("GLARE", "BLURRY", "TOO_DARK", "CROPPED", "UNREADABLE").contains(rawReadability)) {
+                blockedByVisionGate = true;
+                issues.add(FormValidationIssue.builder()
+                        .field("readability")
+                        .errorType("READABILITY_FAILED")
+                        .message(fields.getReadabilityReason() != null && !fields.getReadabilityReason().isBlank()
+                                ? fields.getReadabilityReason()
+                                : "Ảnh bị lóa sáng, mờ nhòe hoặc mất góc — chưa thể đối chiếu hay đề xuất điền dữ liệu.")
+                        .severity("ERROR")
+                        .build());
+            }
 
-            // 2.2. CCCD 12-digit Rules Check
-            issues.addAll(cccdValidator.validate(fields.getCccdNumber(), fields.getBirthDate(), fields.getGender()));
+            String rawDetectedType = fields.getDetectedDocumentType() != null
+                    ? fields.getDetectedDocumentType().trim().toUpperCase(Locale.ROOT)
+                    : null;
+            if (rawDetectedType != null) {
+                String normalizedExpected = normalizeExpectedDocumentType(effectiveFormType);
+                if (Set.of("OTHER_TEXT", "NON_DOCUMENT", "UNKNOWN").contains(rawDetectedType)) {
+                    blockedByVisionGate = true;
+                    issues.add(FormValidationIssue.builder()
+                            .field("documentType")
+                            .errorType("UNIDENTIFIED_DOCUMENT")
+                            .message("Chưa xác định loại giấy tờ — ảnh không khớp biểu mẫu hành chính đang chọn.")
+                            .severity("ERROR")
+                            .build());
+                } else if (!rawDetectedType.equals(normalizedExpected)) {
+                    blockedByVisionGate = true;
+                    issues.add(FormValidationIssue.builder()
+                            .field("documentType")
+                            .errorType("WRONG_DOCUMENT_TYPE")
+                            .message(String.format(
+                                    "Ảnh thuộc loại giấy tờ %s, không khớp với biểu mẫu đang chọn (%s).",
+                                    rawDetectedType, normalizedExpected))
+                            .severity("ERROR")
+                            .build());
+                }
+            }
 
-            // 2.3. Temporal & Age Logic Check
-            issues.addAll(dateLogicValidator.validate(fields.getBirthDate(), fields.getIssueDate()));
+            if (!blockedByVisionGate && isBlankTemplate) {
+                blockedByVisionGate = true;
+                issues.add(FormValidationIssue.builder()
+                        .field("documentType")
+                        .errorType("BLANK_TEMPLATE")
+                        .message("Đúng biểu mẫu nhưng tờ khai còn trống thông tin — chưa thể đề xuất điền dữ liệu.")
+                        .severity("ERROR")
+                        .build());
+            }
 
-            // 2.4. Low Confidence Warning Check (< 0.70)
-            if (fields.getFieldConfidences() != null) {
-                for (Map.Entry<String, Double> entry : fields.getFieldConfidences().entrySet()) {
-                    if (entry.getValue() != null && entry.getValue() < CONFIDENCE_THRESHOLD) {
-                        issues.add(FormValidationIssue.builder()
-                                .field(entry.getKey())
-                                .errorType("MANUAL_REVIEW_REQUIRED")
-                                .message(String.format(Locale.US,
-                                        "Độ tin cậy nhận diện trường '%s' thấp (%.2f < %.2f). Cần đối chiếu kiểm tra thủ công.",
-                                        entry.getKey(), entry.getValue(), CONFIDENCE_THRESHOLD))
-                                .severity("WARNING")
-                                .build());
+            if (!blockedByVisionGate) {
+                // 2.1. Mandatory Fields Check
+                issues.addAll(mandatoryFieldValidator.validate(fields));
+
+                // 2.2. CCCD 12-digit Rules Check
+                issues.addAll(cccdValidator.validate(fields.getCccdNumber(), fields.getBirthDate(), fields.getGender()));
+
+                // 2.3. Temporal & Age Logic Check
+                issues.addAll(dateLogicValidator.validate(fields.getBirthDate(), fields.getIssueDate()));
+
+                // 2.4. Low Confidence Warning Check (< 0.70)
+                if (fields.getFieldConfidences() != null) {
+                    for (Map.Entry<String, Double> entry : fields.getFieldConfidences().entrySet()) {
+                        if (entry.getValue() != null && entry.getValue() < CONFIDENCE_THRESHOLD) {
+                            issues.add(FormValidationIssue.builder()
+                                    .field(entry.getKey())
+                                    .errorType("MANUAL_REVIEW_REQUIRED")
+                                    .message(String.format(Locale.US,
+                                            "Độ tin cậy nhận diện trường '%s' thấp (%.2f < %.2f). Cần đối chiếu kiểm tra thủ công.",
+                                            entry.getKey(), entry.getValue(), CONFIDENCE_THRESHOLD))
+                                    .severity("WARNING")
+                                    .build());
+                        }
                     }
                 }
             }
@@ -184,6 +240,8 @@ public class FormPrecheckService {
 
         String summary = "UNAVAILABLE".equalsIgnoreCase(ocrStatus)
                 ? (fields.getReadabilityReason() != null ? fields.getReadabilityReason() : "Dịch vụ OCR tạm chưa sẵn sàng.")
+                : blockedByVisionGate && !issues.isEmpty()
+                ? issues.get(0).getMessage()
                 : isValid
                 ? "Biểu mẫu hợp lệ. Các thông tin định danh, ngày cấp và nơi thường trú khớp đúng quy chuẩn hành chính."
                 : String.format("Phát hiện %d lỗi sai định dạng hoặc không nhất quán thông tin. Vui lòng sửa lại trên biểu mẫu giấy trước khi nộp tại UBND.", errorCount);
@@ -425,5 +483,19 @@ public class FormPrecheckService {
         return crossCheckEngine.crossCheckLandCertificate(
                 landOwnerName, declaredParcel, certParcel,
                 declaredAddress, certAddress, mapSheetNumber, landArea);
+    }
+
+    private String normalizeExpectedDocumentType(String formType) {
+        if (formType == null || formType.isBlank()) {
+            return "CT01";
+        }
+        String norm = formType.trim().toUpperCase(Locale.ROOT).replace('-', '_');
+        if (norm.startsWith("CT01")) return "CT01";
+        if (norm.equals("TK_KS") || norm.contains("KHAI_SINH")) return "TK_KS";
+        if (norm.equals("BIRTH_CERT") || norm.contains("CHUNG_SINH")) return "BIRTH_CERT";
+        if (norm.equals("TK_KH") || norm.contains("KET_HON")) return "TK_KH";
+        if (norm.equals("TK_BTXH") || norm.contains("TRO_CAP") || norm.contains("BAO_TRO")) return "TK_BTXH";
+        if (norm.contains("CCCD")) return "CCCD";
+        return norm;
     }
 }

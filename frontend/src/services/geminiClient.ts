@@ -495,6 +495,10 @@ export interface ExtractedFormFieldsResult {
   bankAccount?: string;
   confidence: number;
   detectedDocType: string;
+  rawText?: string;
+  readabilityStatus?: string;
+  detectedDocumentType?: string;
+  isBlankTemplate?: boolean;
   message: string;
   extractedFieldsCount: number;
 }
@@ -522,7 +526,10 @@ export function fileToBase64(file: File | Blob): Promise<{ base64Data: string; m
  * 2. Attempts backend precheck (/api/v1/forms/precheck) for server-side rule verification and merges fields.
  * Guarantees that extracted data is never overwritten with empty values.
  */
-export async function extractFormWithVision(file: File | Blob): Promise<ExtractedFormFieldsResult> {
+export async function extractFormWithVision(
+  file: File | Blob,
+  expectedFormType: 'CT01' | 'TK-KS' | 'TK-KH' | 'TK-BTXH' = 'CT01'
+): Promise<ExtractedFormFieldsResult> {
   // 1. Run local client-side extraction directly on user's file
   const localResult = await extractFormWithTesseract(file);
 
@@ -530,7 +537,7 @@ export async function extractFormWithVision(file: File | Blob): Promise<Extracte
   try {
     const formData = new FormData();
     formData.append('file', file);
-    formData.append('formType', 'CT01_RESIDENCE_DECLARATION');
+    formData.append('formType', expectedFormType);
 
     const response = await fetch(resolveBackendApiUrl('/forms/precheck'), {
       method: 'POST',
@@ -541,19 +548,78 @@ export async function extractFormWithVision(file: File | Blob): Promise<Extracte
       const resJson = await response.json();
       const report = resJson?.data || resJson;
       const fields = report?.extractedFields;
+      const serverReadability = String(report?.readabilityStatus || '').toUpperCase();
+      const serverDocType = String(report?.detectedDocumentType || '').toUpperCase();
+      const serverBlank = Boolean(report?.isBlankTemplate);
+
+      const failedReadabilities = new Set(['GLARE', 'BLURRY', 'TOO_DARK', 'CROPPED', 'UNREADABLE']);
+      if (failedReadabilities.has(serverReadability)) {
+        return {
+          ...localResult,
+          success: false,
+          confidence: 0,
+          readabilityStatus: serverReadability,
+          detectedDocumentType: serverDocType || 'UNKNOWN',
+          detectedDocType: serverDocType || 'UNKNOWN',
+          isBlankTemplate: false,
+          extractedFieldsCount: 0,
+          message:
+            report?.readabilityReason ||
+            'Ảnh bị lóa sáng, mờ nhòe hoặc mất góc — chưa thể trích xuất dữ liệu. Vui lòng chụp lại rõ chữ.',
+        };
+      }
+
+      if (
+        serverDocType === 'OTHER_TEXT' ||
+        serverDocType === 'NON_DOCUMENT' ||
+        serverDocType === 'UNKNOWN'
+      ) {
+        return {
+          ...localResult,
+          success: false,
+          confidence: 0,
+          readabilityStatus: serverReadability || 'CLEAR',
+          detectedDocumentType: serverDocType,
+          detectedDocType: serverDocType,
+          isBlankTemplate: false,
+          extractedFieldsCount: 0,
+          message:
+            report?.readabilityReason ||
+            'Chưa xác định loại giấy tờ — ảnh không khớp biểu mẫu hành chính nào.',
+        };
+      }
+
+      if (serverBlank) {
+        return {
+          ...localResult,
+          success: false,
+          confidence: 0,
+          readabilityStatus: serverReadability || 'CLEAR',
+          detectedDocumentType: serverDocType || localResult.detectedDocType,
+          detectedDocType: serverDocType || localResult.detectedDocType,
+          isBlankTemplate: true,
+          extractedFieldsCount: 0,
+          message: 'Đúng biểu mẫu nhưng tờ khai còn trống thông tin — chưa thể đề xuất điền dữ liệu.',
+        };
+      }
 
       if (fields) {
         const mergedFullName = (localResult.fullName || fields.fullName || '').trim().toUpperCase();
-        let mergedCccd = localResult.cccd || (fields.cccdNumber || '').trim().replace(/[^0-9]/g, '');
+        const mergedCccd = localResult.cccd || (fields.cccdNumber || '').trim().replace(/[^0-9]/g, '');
         const mergedDob = localResult.dob || normalizeDateToYMD(fields.birthDate);
         const mergedIssueDate = localResult.issueDate || normalizeDateToYMD(fields.issueDate);
         const mergedGender = localResult.gender || (fields.gender || '').trim();
         const mergedAddress = localResult.address || (fields.permanentAddress || '').trim();
         const mergedPhone = localResult.phone || (fields.phoneNumber || fields.phone || '').trim();
         const mergedHostRelation = localResult.hostRelation || (fields.hostRelation || '').trim();
-        let mergedHostName = (localResult.hostName || fields.hostName || '').trim().toUpperCase();
-        let mergedHostCccd = localResult.hostCccd || (fields.hostCccd || fields.hostCccdNumber || '').trim().replace(/[^0-9]/g, '');
+        const mergedHostName = (localResult.hostName || fields.hostName || '').trim().toUpperCase();
+        const mergedHostCccd = localResult.hostCccd || (fields.hostCccd || fields.hostCccdNumber || '').trim().replace(/[^0-9]/g, '');
         const mergedDeclarationScope = localResult.declarationScope || (fields.declarationScope || '').trim();
+        const mergedChildName = (localResult.childName || fields.childFullName || '').trim().toUpperCase();
+        const mergedMotherName = (localResult.motherName || fields.motherFullName || '').trim().toUpperCase();
+        const mergedFatherName = (localResult.fatherName || fields.fatherFullName || '').trim().toUpperCase();
+        const mergedBirthCertNumber = (localResult.birthCertNumber || fields.birthCertNumber || '').trim();
+        const mergedBirthPlace = (localResult.birthPlace || fields.childBirthPlace || fields.hospitalName || '').trim();
 
         let count = 0;
         if (mergedFullName) count++;
@@ -567,10 +633,14 @@ export async function extractFormWithVision(file: File | Blob): Promise<Extracte
         if (mergedHostRelation) count++;
         if (mergedDeclarationScope) count++;
         if (mergedIssueDate) count++;
-        if (localResult.childName) count++;
-        if (localResult.motherName) count++;
+        if (mergedChildName) count++;
+        if (mergedMotherName) count++;
+        if (mergedFatherName) count++;
+        if (mergedBirthCertNumber) count++;
         if (localResult.partnerName) count++;
         if (localResult.guardianName) count++;
+
+        const combinedRawText = `${localResult.rawText || ''} ${fields.rawTextExcerpt || ''}`.trim();
 
         return {
           ...localResult,
@@ -586,8 +656,17 @@ export async function extractFormWithVision(file: File | Blob): Promise<Extracte
           hostCccd: mergedHostCccd,
           hostRelation: mergedHostRelation,
           declarationScope: mergedDeclarationScope,
+          childName: mergedChildName,
+          motherName: mergedMotherName,
+          fatherName: mergedFatherName,
+          birthCertNumber: mergedBirthCertNumber,
+          birthPlace: mergedBirthPlace,
+          rawText: combinedRawText,
+          readabilityStatus: serverReadability || 'CLEAR',
+          detectedDocumentType: serverDocType || localResult.detectedDocType,
+          isBlankTemplate: false,
           confidence: Math.max(localResult.confidence || 0, typeof report.overallConfidence === 'number' ? Math.round(report.overallConfidence * 100) : 0),
-          detectedDocType: localResult.detectedDocType || report.formType || '',
+          detectedDocType: serverDocType || localResult.detectedDocType || '',
           message: localResult.message || report.summaryMessage || 'Đã trích xuất thông tin thành công!',
           extractedFieldsCount: count,
         };

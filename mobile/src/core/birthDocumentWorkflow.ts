@@ -212,6 +212,20 @@ export function reassignCapturedPageSlot(
 }
 
 /**
+ * TASK-056: Only a verified, clear, filled, matching document may propose prefilling form fields.
+ * Glared, blurry, dark, cropped, blank, unidentified (book page), or wrong-type documents MUST NEVER propose prefill.
+ */
+export function canProposeOcrPrefill(gate: VisionGateResult | null | undefined): boolean {
+  if (!gate) return false;
+  return (
+    gate.isVerifiedForSubmission === true &&
+    gate.qualityStatus === 'PASS' &&
+    gate.ocrStatus === 'COMPLETED' &&
+    gate.templateMatchStatus === 'MATCHED_FILLED'
+  );
+}
+
+/**
  * Computes confirmable prefill diff between OCR extracted fields and current user-entered draft.
  * Never silently overwrites fields already typed by the citizen.
  */

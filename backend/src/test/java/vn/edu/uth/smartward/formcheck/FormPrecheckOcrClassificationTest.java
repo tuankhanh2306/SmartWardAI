@@ -146,5 +146,74 @@ class FormPrecheckOcrClassificationTest {
         assertEquals("TK_KS", blankReport.getDetectedDocumentType());
         assertEquals(Boolean.TRUE, blankReport.getIsBlankTemplate());
         assertEquals(0, blankReport.getMatchedFieldCount());
+        assertFalse(blankReport.isValid());
+        assertTrue(blankReport.getIssues().stream().anyMatch(i -> "BLANK_TEMPLATE".equals(i.getErrorType())));
+    }
+
+    @Test
+    void task056ThreeScenarios_onlyClearMatchingDocumentIsValid() {
+        // Ca A: Trang sách chụp rất rõ (kể cả OCR trả ra text có trường giả hoặc đặt tên file CT01.jpg) -> UNIDENTIFIED_DOCUMENT
+        FormPrecheckService bookService = buildService("""
+                {
+                  "ocrStatus": "COMPLETED",
+                  "readabilityStatus": "CLEAR",
+                  "readabilityReason": "Trang sách in sắc nét.",
+                  "detectedDocumentType": "OTHER_TEXT",
+                  "isBlankTemplate": false,
+                  "fullName": "NGUYỄN VĂN AN",
+                  "birthDate": "15/08/1995",
+                  "gender": "Nam",
+                  "cccdNumber": "079095012345",
+                  "issueDate": "20/09/2021",
+                  "permanentAddress": "Long Xuyên, An Giang",
+                  "overallConfidence": 0.92
+                }
+                """);
+        FormPrecheckReport bookReport = bookService.precheckFormBytes(new byte[]{1, 2, 3}, "image/jpeg", "CT01.jpg", "CT01");
+        assertFalse(bookReport.isValid(), "Sharp book page must NEVER be marked valid");
+        assertTrue(bookReport.getIssues().stream().anyMatch(i -> "UNIDENTIFIED_DOCUMENT".equals(i.getErrorType())));
+
+        // Ca B: Đúng loại giấy (CT01) nhưng bị lóa đèn (GLARE) — dù trích được đủ trường vẫn phải bị chặn READABILITY_FAILED
+        FormPrecheckService glaredService = buildService("""
+                {
+                  "ocrStatus": "COMPLETED",
+                  "readabilityStatus": "GLARE",
+                  "readabilityReason": "Lóa đèn flash ở phần số CCCD.",
+                  "detectedDocumentType": "CT01",
+                  "isBlankTemplate": false,
+                  "fullName": "NGUYỄN VĂN AN",
+                  "birthDate": "15/08/1995",
+                  "gender": "Nam",
+                  "cccdNumber": "079095012345",
+                  "issueDate": "20/09/2021",
+                  "permanentAddress": "Phường Long Xuyên, An Giang",
+                  "overallConfidence": 0.88
+                }
+                """);
+        FormPrecheckReport glaredReport = glaredService.precheckFormBytes(new byte[]{1, 2, 3}, "image/jpeg", "ct01_glare.jpg", "CT01");
+        assertFalse(glaredReport.isValid(), "Glared document must NEVER be marked valid");
+        assertTrue(glaredReport.getIssues().stream().anyMatch(i -> "READABILITY_FAILED".equals(i.getErrorType())));
+
+        // Ca C: Đúng loại giấy (CT01), rõ chữ (CLEAR), dữ liệu hợp lệ -> valid = true
+        FormPrecheckService clearService = buildService("""
+                {
+                  "ocrStatus": "COMPLETED",
+                  "readabilityStatus": "CLEAR",
+                  "readabilityReason": "Ảnh rõ chữ và đủ sáng.",
+                  "detectedDocumentType": "CT01",
+                  "isBlankTemplate": false,
+                  "fullName": "VÕ MAI HƯƠNG",
+                  "birthDate": "13/07/1984",
+                  "gender": "Nữ",
+                  "cccdNumber": "048184451695",
+                  "issueDate": "15/06/2018",
+                  "permanentAddress": "Phường Long Xuyên, An Giang",
+                  "overallConfidence": 0.96
+                }
+                """);
+        FormPrecheckReport clearReport = clearService.precheckFormBytes(new byte[]{1, 2, 3}, "image/jpeg", "ct01_clear.jpg", "CT01");
+        assertTrue(clearReport.isValid(), "Clear matching valid document must pass");
+        assertEquals("CLEAR", clearReport.getReadabilityStatus());
+        assertEquals("CT01", clearReport.getDetectedDocumentType());
     }
 }

@@ -101,10 +101,10 @@ export function useFormOcrUpload(
       if (quality.isBlurry || quality.isTooDark || quality.isGlared) {
         setVisionGateResult({
           ...quality,
-          templateMatched: true,
-          detectedFormCode: selectedFormType,
-          detectedFormLabel: `Biểu mẫu ${selectedFormType}`,
-          templateMessage: 'Ảnh chưa đủ rõ nét, vui lòng chụp lại.',
+          templateMatched: false,
+          detectedFormCode: 'UNKNOWN',
+          detectedFormLabel: 'Chưa thể kiểm định mẫu (ảnh chưa đạt chất lượng)',
+          templateMessage: 'Ảnh bị mờ, tối hoặc lóa sáng — chưa thể đối chiếu hay đề xuất điền dữ liệu.',
         });
         setOcrSuccess(false);
         setOcrConfidence(null);
@@ -112,10 +112,49 @@ export function useFormOcrUpload(
         return false;
       }
 
-      const result = await extractFormWithVision(file);
+      const result = await extractFormWithVision(file, selectedFormType);
+
+      const failedServerReadabilities = new Set(['GLARE', 'BLURRY', 'TOO_DARK', 'CROPPED', 'UNREADABLE']);
+      if (result.readabilityStatus && failedServerReadabilities.has(result.readabilityStatus.toUpperCase())) {
+        const statusUpper = result.readabilityStatus.toUpperCase();
+        setVisionGateResult({
+          ...quality,
+          isBlurry: statusUpper === 'BLURRY' || statusUpper === 'CROPPED' || statusUpper === 'UNREADABLE',
+          isTooDark: statusUpper === 'TOO_DARK',
+          isGlared: statusUpper === 'GLARE',
+          qualityStatus:
+            statusUpper === 'GLARE' ? 'GLARED' : statusUpper === 'TOO_DARK' ? 'TOO_DARK' : 'BLURRY',
+          qualityMessage: result.message || 'Ảnh chưa đủ rõ nét để đọc chữ.',
+          templateMatched: false,
+          detectedFormCode: 'UNKNOWN',
+          detectedFormLabel: 'Ảnh chưa đủ rõ nét để đề xuất điền dữ liệu',
+          templateMessage: result.message || 'Vui lòng chụp lại ảnh rõ chữ, không bị lóa sáng.',
+        });
+        setOcrDetails(result);
+        setOcrSuccess(false);
+        setOcrConfidence(null);
+        setOcrError(result.message || 'Ảnh bị lóa/mờ không đọc rõ chữ.');
+        return false;
+      }
+
+      if (result.isBlankTemplate) {
+        setVisionGateResult({
+          ...quality,
+          templateMatched: false,
+          detectedFormCode: selectedFormType,
+          detectedFormLabel: `Biểu mẫu ${selectedFormType} (trống)`,
+          templateMessage: result.message || 'Đúng biểu mẫu nhưng tờ khai còn trống thông tin.',
+        });
+        setOcrDetails(result);
+        setOcrSuccess(false);
+        setOcrConfidence(null);
+        setOcrError(result.message || 'Tờ khai còn trống thông tin — chưa thể đề xuất điền dữ liệu.');
+        return false;
+      }
+
       const tplMatch = verifyTemplateMatch(
-        `${result.detectedDocType || ''} ${result.message || ''} ${result.fullName || ''} ${result.address || ''} ${qrData ? qrData.fullName : ''}`,
-        file.name || '',
+        `${result.rawText || ''} ${result.detectedDocumentType || ''} ${result.detectedDocType || ''}`,
+        '',
         selectedFormType
       );
 

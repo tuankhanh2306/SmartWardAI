@@ -431,6 +431,10 @@ export function evaluateDocumentVisionGate(
         templateMatchStatus = 'MATCHED_BLANK';
         templateMatched = true;
         templateMessage = `Đúng mẫu ${getDocumentTypeDisplayName(input.expectedFormType)} nhưng tờ khai còn trống thông tin.`;
+      } else if (isReadabilityFailed) {
+        templateMatchStatus = 'MATCHED_FILLED';
+        templateMatched = false;
+        templateMessage = `Đúng loại ${getDocumentTypeDisplayName(input.expectedFormType)} nhưng ảnh bị lóa/mờ — chưa đủ điều kiện đối chiếu hay đề xuất điền dữ liệu.`;
       } else {
         templateMatchStatus = 'MATCHED_FILLED';
         templateMatched = true;

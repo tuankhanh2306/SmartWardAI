@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  canProposeOcrPrefill,
   computePrefillPlan,
   evaluateBirthSlotCompleteness,
   evaluateServerOcrIntoVisionGate,
@@ -247,5 +248,81 @@ describe('birthDocumentWorkflow — TASK-057 (Khung chụp, 4 trạng thái OCR,
     expect(nameItem?.willOverwrite).toBe(true);
     expect(plan.overwriteCount).toBe(1);
     expect(plan.newCount).toBeGreaterThanOrEqual(4);
+  });
+
+  it('TASK-056: 3 ca kiểm thử chuẩn — chỉ giấy đúng và đọc được mới được đề xuất điền dữ liệu (chặn trang sách nét & giấy đúng bị lóa/mờ)', () => {
+    // Ca A: Trang sách chụp rất rõ (kể cả đặt tên file TK-KS.jpg)
+    const sharpBookPage = evaluateServerOcrIntoVisionGate(
+      {
+        valid: false,
+        ocrStatus: 'COMPLETED',
+        readabilityStatus: 'CLEAR',
+        detectedDocumentType: 'OTHER_TEXT',
+        isBlankTemplate: false,
+        matchedFieldCount: 0,
+      },
+      'TK-KS',
+      'TK-KS.jpg',
+      'image/jpeg'
+    );
+    expect(sharpBookPage.templateMatched).toBe(false);
+    expect(sharpBookPage.isVerifiedForSubmission).toBe(false);
+    expect(canProposeOcrPrefill(sharpBookPage)).toBe(false);
+
+    // Ca B: Giấy đúng loại TK-KS nhưng bị lóa đèn (GLARE) — dù OCR có trả vài trường lẻ vẫn tuyệt đối không đề xuất điền!
+    const rightDocGlared = evaluateServerOcrIntoVisionGate(
+      {
+        valid: false,
+        ocrStatus: 'COMPLETED',
+        readabilityStatus: 'GLARE',
+        readabilityReason: 'Bị lóa sáng góc trên mất phần tên.',
+        detectedDocumentType: 'TK_KS',
+        isBlankTemplate: false,
+        matchedFieldCount: 2,
+      },
+      'TK-KS',
+      'tkks_glare.jpg',
+      'image/jpeg'
+    );
+    expect(rightDocGlared.qualityStatus).toBe('GLARE');
+    expect(rightDocGlared.templateMatched).toBe(false);
+    expect(rightDocGlared.isVerifiedForSubmission).toBe(false);
+    expect(canProposeOcrPrefill(rightDocGlared)).toBe(false);
+
+    // Ca B2: Giấy đúng loại nhưng bị mờ (BLURRY)
+    const rightDocBlurry = evaluateServerOcrIntoVisionGate(
+      {
+        valid: false,
+        ocrStatus: 'COMPLETED',
+        readabilityStatus: 'BLURRY',
+        detectedDocumentType: 'BIRTH_CERT',
+        isBlankTemplate: false,
+        matchedFieldCount: 1,
+      },
+      'BIRTH_CERT',
+      'gcs_blur.jpg',
+      'image/jpeg'
+    );
+    expect(rightDocBlurry.isVerifiedForSubmission).toBe(false);
+    expect(canProposeOcrPrefill(rightDocBlurry)).toBe(false);
+
+    // Ca C: Giấy đúng, rõ chữ, đọc được -> CHỈ trường hợp này được đề xuất điền dữ liệu
+    const rightDocClear = evaluateServerOcrIntoVisionGate(
+      {
+        valid: true,
+        ocrStatus: 'COMPLETED',
+        readabilityStatus: 'CLEAR',
+        detectedDocumentType: 'TK_KS',
+        isBlankTemplate: false,
+        matchedFieldCount: 5,
+      },
+      'TK-KS',
+      'tkks_clear.jpg',
+      'image/jpeg'
+    );
+    expect(rightDocClear.qualityStatus).toBe('PASS');
+    expect(rightDocClear.templateMatched).toBe(true);
+    expect(rightDocClear.isVerifiedForSubmission).toBe(true);
+    expect(canProposeOcrPrefill(rightDocClear)).toBe(true);
   });
 });

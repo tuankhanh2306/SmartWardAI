@@ -16,6 +16,7 @@ import {
   Trash2,
 } from 'lucide-react-native';
 import {
+  canProposeOcrPrefill,
   computePrefillPlan,
   evaluateBirthSlotCompleteness,
   type BirthFormCurrentDraft,
@@ -145,7 +146,7 @@ export const BirthDocumentCaptureCard: React.FC<BirthDocumentCaptureCardProps> =
 
             {slotPages.map((page) => {
               const prefillPlan =
-                page.gate.templateMatchStatus === 'MATCHED_FILLED' && page.ocrFields
+                canProposeOcrPrefill(page.gate) && page.ocrFields
                   ? computePrefillPlan(formType, page.slotRole, currentDraft, page.ocrFields)
                   : null;
 
