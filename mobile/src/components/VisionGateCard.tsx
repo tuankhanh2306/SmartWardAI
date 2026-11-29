@@ -125,10 +125,11 @@ export const VisionGateCard: React.FC<VisionGateCardProps> = ({
 
         {/* 2. Nhận diện loại giấy tờ */}
         <View style={styles.criteriaRow}>
-          {gate.templateMatchStatus === 'MATCHED_FILLED' ? (
+          {gate.templateMatchStatus === 'MATCHED_FILLED' && gate.qualityStatus === 'PASS' ? (
             <CheckCircle2 size={15} color={COLORS.successAccent} />
           ) : gate.templateMatchStatus === 'MATCHED_BLANK' ||
-            gate.templateMatchStatus === 'NOT_CHECKED' ? (
+            gate.templateMatchStatus === 'NOT_CHECKED' ||
+            (gate.templateMatchStatus === 'MATCHED_FILLED' && gate.qualityStatus !== 'PASS') ? (
             <HelpCircle size={15} color={COLORS.warningAccent} />
           ) : (
             <FileWarning size={15} color={COLORS.errorAccent} />
@@ -136,10 +137,11 @@ export const VisionGateCard: React.FC<VisionGateCardProps> = ({
           <Text
             style={[
               styles.criteriaText,
-              gate.templateMatchStatus === 'MATCHED_FILLED'
+              gate.templateMatchStatus === 'MATCHED_FILLED' && gate.qualityStatus === 'PASS'
                 ? styles.textOk
                 : gate.templateMatchStatus === 'MATCHED_BLANK' ||
-                  gate.templateMatchStatus === 'NOT_CHECKED'
+                  gate.templateMatchStatus === 'NOT_CHECKED' ||
+                  (gate.templateMatchStatus === 'MATCHED_FILLED' && gate.qualityStatus !== 'PASS')
                 ? styles.textWarn
                 : styles.textErr,
             ]}

@@ -30,13 +30,33 @@ public class DevTestOfficerSeeder implements CommandLineRunner {
     @Value("${smartward.dev-seed.pin:SmartWardDev2026!}")
     private String devDefaultPin;
 
-    private record SeedAccountSpec(String badgeId, String fullName, String wardCode, String role) {}
+    private record SeedAccountSpec(String badgeId, String fullName, String wardCode, String role, String jobTitle) {}
 
     private static final List<SeedAccountSpec> DEV_ACCOUNTS = List.of(
-            new SeedAccountSpec("CC-AG-8942", "Trần Quốc Bảo — Cán bộ Tư pháp - Hộ tịch", "AG_P_LONGXUYEN", "OFFICER"),
-            new SeedAccountSpec("CC-AG-1001", "Nguyễn Thị Minh Khai — Cán bộ Địa chính - Đô thị", "AG_P_LONGXUYEN", "OFFICER"),
-            new SeedAccountSpec("ADM-AG-0001", "Lê Văn Quản Trị — Quản trị viên Hệ thống Tỉnh", "AG_PROVINCE", "ADMIN"),
-            new SeedAccountSpec("ADM-AG-0002", "Phạm Minh Quân — Phó Quản trị viên Kiểm soát TTHC", "AG_PROVINCE", "ADMIN")
+            new SeedAccountSpec(
+                    "CC-AG-8942",
+                    "Trần Quốc Bảo — Cán bộ Tư pháp - Hộ tịch",
+                    "AG_P_LONGXUYEN",
+                    "OFFICER",
+                    "Cán bộ Tư pháp - Hộ tịch (TTPVHCC Phường Long Xuyên — vai trò mô phỏng)"),
+            new SeedAccountSpec(
+                    "CC-AG-1001",
+                    "Nguyễn Thị Minh Khai — Cán bộ Địa chính - Đô thị",
+                    "AG_P_LONGXUYEN",
+                    "OFFICER",
+                    "Cán bộ Địa chính - Đô thị (UBND Phường Long Xuyên — vai trò mô phỏng)"),
+            new SeedAccountSpec(
+                    "ADM-AG-0001",
+                    "Lê Văn Quản Trị — Quản trị viên Hệ thống Tỉnh",
+                    "AG_PROVINCE",
+                    "ADMIN",
+                    "Quản trị viên Hệ thống Tỉnh (Chỉ đọc liên xã)"),
+            new SeedAccountSpec(
+                    "ADM-AG-0002",
+                    "Phạm Minh Quân — Phó Quản trị viên Kiểm soát TTHC",
+                    "AG_PROVINCE",
+                    "ADMIN",
+                    "Phó Quản trị viên Kiểm soát TTHC")
     );
 
     @Override
@@ -58,6 +78,7 @@ public class DevTestOfficerSeeder implements CommandLineRunner {
                             .fullName(spec.fullName())
                             .wardCode(spec.wardCode())
                             .role(spec.role())
+                            .jobTitle(spec.jobTitle())
                             .passwordHash(officerAuthService.encodePassword(effectivePin))
                             .mustChangePin(true)
                             .pinExpiresAt(Instant.now().plus(Duration.ofHours(24)))
@@ -66,14 +87,24 @@ public class DevTestOfficerSeeder implements CommandLineRunner {
                             .build();
                     officerRepository.save(created);
                     seededCount++;
-                } else if (OfficerAuthService.isCompromisedOrRevokedHash(existing.getPasswordHash())) {
-                    existing.setPasswordHash(officerAuthService.encodePassword(effectivePin));
-                    existing.setMustChangePin(true);
-                    existing.setPinExpiresAt(Instant.now().plus(Duration.ofHours(24)));
-                    existing.setFailedAttempts(0);
-                    existing.setLockedUntil(null);
-                    officerRepository.save(existing);
-                    seededCount++;
+                } else {
+                    boolean dirty = false;
+                    if (OfficerAuthService.isCompromisedOrRevokedHash(existing.getPasswordHash())) {
+                        existing.setPasswordHash(officerAuthService.encodePassword(effectivePin));
+                        existing.setMustChangePin(true);
+                        existing.setPinExpiresAt(Instant.now().plus(Duration.ofHours(24)));
+                        existing.setFailedAttempts(0);
+                        existing.setLockedUntil(null);
+                        dirty = true;
+                    }
+                    if (existing.getJobTitle() == null || existing.getJobTitle().isBlank()) {
+                        existing.setJobTitle(spec.jobTitle());
+                        dirty = true;
+                    }
+                    if (dirty) {
+                        officerRepository.save(existing);
+                        seededCount++;
+                    }
                 }
             } catch (Exception e) {
                 log.debug("DevTestOfficerSeeder skipped {} during non-DB test context: {}", spec.badgeId(), e.getMessage());

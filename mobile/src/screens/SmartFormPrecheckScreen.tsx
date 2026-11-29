@@ -45,6 +45,7 @@ import { isNetworkOrTimeoutError, precheckFormDocumentImage } from '../api/clien
 import { useAccessibility } from '../context/AccessibilityContext';
 import { useWard } from '../context/WardContext';
 import {
+  canProposeOcrPrefill,
   computePrefillPlan,
   evaluateServerOcrIntoVisionGate,
   getSlotDocLabel,
@@ -352,7 +353,7 @@ export const SmartFormPrecheckScreen: React.FC = () => {
 
   const handleApplyOcrPrefill = (pageId: string, allowOverwrite: boolean) => {
     const page = capturedPages.find((p) => p.id === pageId);
-    if (!page || !page.ocrFields) return;
+    if (!page || !page.ocrFields || !canProposeOcrPrefill(page.gate)) return;
     const plan = computePrefillPlan(
       formType,
       page.slotRole,
