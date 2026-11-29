@@ -747,12 +747,7 @@ public class CitizenDossierService {
             throw new BusinessException(ErrorCode.INVALID_REQUEST, "Mã QR hoặc mã phiếu hẹn không được để trống.");
         }
 
-        if (principal != null && "ADMIN".equalsIgnoreCase(principal.role())) {
-            throw new BusinessException(
-                    ErrorCode.FORBIDDEN,
-                    "Quản trị viên không truy cập trực tiếp quầy thẩm định hồ sơ cấp xã."
-            );
-        }
+        vn.edu.uth.smartward.security.OfficerDeskAuthorization.requireDossierDesk(principal);
 
         String trimmed = rawCode.trim();
         String candidateDossierCode = null;
@@ -837,11 +832,8 @@ public class CitizenDossierService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND,
                         "Không tìm thấy hồ sơ: " + dossierCode));
 
-        // 1. Cross-ward tenant isolation defense & Admin non-interference (SEC-09 & 5.3)
-        if (principal != null && "ADMIN".equalsIgnoreCase(principal.role())) {
-            throw new BusinessException(ErrorCode.FORBIDDEN,
-                    "Quản trị viên chỉ có quyền xem dữ liệu liên xã, không được phép duyệt hồ sơ thay cán bộ cấp xã.");
-        }
+        // 1. Cross-ward tenant isolation, Admin non-interference & TASK-062 same-ward desk isolation
+        vn.edu.uth.smartward.security.OfficerDeskAuthorization.requireDossierDesk(principal);
         if (principal != null && principal.wardCode() != null && !principal.wardCode().isBlank()) {
             String officerWard = principal.wardCode().trim();
             String dossierWard = dossier.getWardCode() != null ? dossier.getWardCode().trim() : "";

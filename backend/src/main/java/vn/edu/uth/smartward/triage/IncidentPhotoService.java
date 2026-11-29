@@ -119,6 +119,7 @@ public class IncidentPhotoService {
         if (!"OFFICER".equalsIgnoreCase(principal.role())) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "Chỉ cán bộ cấp xã (ROLE_OFFICER) được xem ảnh hiện trường sự cố.");
         }
+        vn.edu.uth.smartward.security.OfficerDeskAuthorization.requireIncidentDesk(principal);
         String cleanKey = validatePhotoKey(photoKey);
         String photoWardCode = extractWardCodeFromKey(cleanKey);
 

@@ -33,6 +33,10 @@ public class Officer {
     @Builder.Default
     private String role = "OFFICER";
 
+    @Column(name = "desk_scope", nullable = false, length = 32)
+    @Builder.Default
+    private String deskScope = OfficerDeskAuthorization.DESK_ALL;
+
     @Column(name = "password_hash", nullable = false, length = 255)
     private String passwordHash;
 

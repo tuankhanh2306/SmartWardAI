@@ -19,6 +19,7 @@ import vn.edu.uth.smartward.common.ClientIpResolver;
 import vn.edu.uth.smartward.common.ErrorCode;
 import vn.edu.uth.smartward.common.RedisRateLimiter;
 import vn.edu.uth.smartward.security.OfficerAuthService.OfficerPrincipal;
+import vn.edu.uth.smartward.security.OfficerDeskAuthorization;
 import vn.edu.uth.smartward.triage.dto.CivicReportRequest;
 import vn.edu.uth.smartward.triage.dto.CivicReportResponse;
 import vn.edu.uth.smartward.triage.dto.IssueClusterDto;
@@ -113,6 +114,7 @@ public class TriageController {
             throw new BusinessException(ErrorCode.STORAGE_UNAVAILABLE, "Dịch vụ lưu trữ ảnh hiện trường chưa sẵn sàng.");
         }
         OfficerPrincipal principal = (OfficerPrincipal) httpRequest.getAttribute("officerPrincipal");
+        OfficerDeskAuthorization.requireIncidentDesk(principal);
         IncidentPhotoService.OfficerPhotoResource resource = incidentPhotoService.loadPhotoForOfficer(photoKey, principal);
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(resource.contentType()))
@@ -156,10 +158,7 @@ public class TriageController {
         if (principal == null) {
             throw new BusinessException(ErrorCode.UNAUTHORIZED, "Yêu cầu xác thực cán bộ.");
         }
-        if ("ADMIN".equalsIgnoreCase(principal.role())) {
-            throw new BusinessException(ErrorCode.FORBIDDEN,
-                    "Quản trị viên không truy cập trực tiếp bàn làm việc sự cố cấp xã.");
-        }
+        OfficerDeskAuthorization.requireIncidentDesk(principal);
         if (requestedWardCode != null && !requestedWardCode.isBlank()
                 && principal.wardCode() != null && !principal.wardCode().isBlank()
                 && !requestedWardCode.trim().equalsIgnoreCase(principal.wardCode().trim())) {
@@ -198,6 +197,7 @@ public class TriageController {
             jakarta.servlet.http.HttpServletRequest httpRequest) {
         vn.edu.uth.smartward.security.OfficerAuthService.OfficerPrincipal principal =
                 (vn.edu.uth.smartward.security.OfficerAuthService.OfficerPrincipal) httpRequest.getAttribute("officerPrincipal");
+        OfficerDeskAuthorization.requireIncidentDesk(principal);
         if (principal != null) {
             log.info("SEC-09: Officer '{}' from ward '{}' updating cluster '{}' status",
                     principal.badgeId(), principal.wardCode(), clusterCode);

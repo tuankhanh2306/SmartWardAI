@@ -87,15 +87,39 @@ public class OfficerAuthService {
     private static final int MAX_REVOKED_CACHE_SIZE = 2000;
     private final Set<String> revokedTokenIds = ConcurrentHashMap.newKeySet();
 
-    public record OfficerPrincipal(String badgeId, String fullName, String wardCode, String role, String tokenId, long expiresAtEpochSec, boolean mustChangePin) {
+    public record OfficerPrincipal(
+            String badgeId,
+            String fullName,
+            String wardCode,
+            String role,
+            String tokenId,
+            long expiresAtEpochSec,
+            boolean mustChangePin,
+            String deskScope) {
         public OfficerPrincipal(String badgeId, String fullName, String wardCode, String role, String tokenId, long expiresAtEpochSec) {
-            this(badgeId, fullName, wardCode, role, tokenId, expiresAtEpochSec, false);
+            this(badgeId, fullName, wardCode, role, tokenId, expiresAtEpochSec, false, OfficerDeskAuthorization.normalizeScope(null, role));
+        }
+
+        public OfficerPrincipal(String badgeId, String fullName, String wardCode, String role, String tokenId, long expiresAtEpochSec, boolean mustChangePin) {
+            this(badgeId, fullName, wardCode, role, tokenId, expiresAtEpochSec, mustChangePin, OfficerDeskAuthorization.normalizeScope(null, role));
         }
     }
 
-    public record LoginResponse(String token, String badgeId, String fullName, String wardCode, String role, long expiresAtEpochSec, boolean mustChangePin) {
+    public record LoginResponse(
+            String token,
+            String badgeId,
+            String fullName,
+            String wardCode,
+            String role,
+            long expiresAtEpochSec,
+            boolean mustChangePin,
+            String deskScope) {
         public LoginResponse(String token, String badgeId, String fullName, String wardCode, String role, long expiresAtEpochSec) {
-            this(token, badgeId, fullName, wardCode, role, expiresAtEpochSec, false);
+            this(token, badgeId, fullName, wardCode, role, expiresAtEpochSec, false, OfficerDeskAuthorization.normalizeScope(null, role));
+        }
+
+        public LoginResponse(String token, String badgeId, String fullName, String wardCode, String role, long expiresAtEpochSec, boolean mustChangePin) {
+            this(token, badgeId, fullName, wardCode, role, expiresAtEpochSec, mustChangePin, OfficerDeskAuthorization.normalizeScope(null, role));
         }
     }
 
@@ -200,7 +224,8 @@ public class OfficerAuthService {
         }
 
         String effectiveWard = "ADMIN".equalsIgnoreCase(officer.getRole()) ? "AG_PROVINCE" : officer.getWardCode();
-        return issueSessionToken(officer.getBadgeId(), officer.getFullName(), effectiveWard, officer.getRole(), requestedWardCode, mustChangePin);
+        String effectiveDeskScope = OfficerDeskAuthorization.normalizeScope(officer.getDeskScope(), officer.getRole());
+        return issueSessionToken(officer.getBadgeId(), officer.getFullName(), effectiveWard, officer.getRole(), effectiveDeskScope, requestedWardCode, mustChangePin);
     }
 
     private String authFailRedisKey(String normalizedBadge, String effectiveIp) {
@@ -258,7 +283,7 @@ public class OfficerAuthService {
         officer.setLockedUntil(null);
     }
 
-    private LoginResponse issueSessionToken(String badgeId, String fullName, String wardCode, String role, String requestedWardCode, boolean mustChangePin) {
+    private LoginResponse issueSessionToken(String badgeId, String fullName, String wardCode, String role, String deskScope, String requestedWardCode, boolean mustChangePin) {
         if (requestedWardCode != null && !requestedWardCode.isBlank() && !requestedWardCode.trim().equalsIgnoreCase(wardCode)) {
             log.warn("SEC-09: Client submitted requestedWardCode '{}' but officer '{}' is assigned to '{}'. Overriding with account ward.",
                     requestedWardCode.trim(), badgeId, wardCode);
@@ -267,12 +292,13 @@ public class OfficerAuthService {
         long nowSec = Instant.now().getEpochSecond();
         long expSec = nowSec + (tokenTtlHours * 3600L);
         String jti = UUID.randomUUID().toString();
+        String normalizedScope = OfficerDeskAuthorization.normalizeScope(deskScope, role);
 
-        String token = signToken(badgeId, fullName, wardCode, role, jti, nowSec, expSec, mustChangePin);
-        log.info("Issued verified officer session token for badgeId={}, wardCode={}, role={}, mustChangePin={}, jti={}",
-                badgeId, wardCode, role, mustChangePin, jti);
+        String token = signToken(badgeId, fullName, wardCode, role, normalizedScope, jti, nowSec, expSec, mustChangePin);
+        log.info("Issued verified officer session token for badgeId={}, wardCode={}, role={}, deskScope={}, mustChangePin={}, jti={}",
+                badgeId, wardCode, role, normalizedScope, mustChangePin, jti);
 
-        return new LoginResponse(token, badgeId, fullName, wardCode, role, expSec, mustChangePin);
+        return new LoginResponse(token, badgeId, fullName, wardCode, role, expSec, mustChangePin, normalizedScope);
     }
 
     public ChangePinResponse changePin(String badgeId, String currentPin, String newPin, String confirmPin, String authorizationHeader) {
@@ -476,6 +502,7 @@ public class OfficerAuthService {
             String name = claims.getStringClaim("name") != null ? claims.getStringClaim("name") : "";
             String wardCode = claims.getStringClaim("wardCode") != null ? claims.getStringClaim("wardCode") : "AG_P_LONGXUYEN";
             String role = claims.getStringClaim("role") != null ? claims.getStringClaim("role") : "";
+            String claimDeskScope = claims.getStringClaim("deskScope");
             String jti = claims.getJWTID() != null ? claims.getJWTID() : "";
             Date expirationTime = claims.getExpirationTime();
             long exp = expirationTime != null ? expirationTime.toInstant().getEpochSecond() : 0L;
@@ -509,12 +536,14 @@ public class OfficerAuthService {
             }
 
             boolean dbMustChangePin = false;
+            String dbDeskScope = null;
             if (officerRepository != null) {
                 Optional<Officer> officerOpt = officerRepository.findByBadgeIdIgnoreCase(sub);
                 if (officerOpt.isEmpty() || Boolean.FALSE.equals(officerOpt.get().getActive())) {
                     throw new BusinessException(ErrorCode.FORBIDDEN, "Tài khoản không tồn tại hoặc đã bị vô hiệu hóa.");
                 }
                 dbMustChangePin = Boolean.TRUE.equals(officerOpt.get().getMustChangePin());
+                dbDeskScope = officerOpt.get().getDeskScope();
             }
 
             if (!"OFFICER".equalsIgnoreCase(role) && !"ADMIN".equalsIgnoreCase(role)) {
@@ -522,7 +551,11 @@ public class OfficerAuthService {
             }
 
             boolean effectiveMustChangePin = claimMustChangePin || dbMustChangePin;
-            return new OfficerPrincipal(sub, name, wardCode, role, jti, exp, effectiveMustChangePin);
+            String effectiveDeskScope = OfficerDeskAuthorization.normalizeScope(
+                    dbDeskScope != null ? dbDeskScope : claimDeskScope,
+                    role
+            );
+            return new OfficerPrincipal(sub, name, wardCode, role, jti, exp, effectiveMustChangePin, effectiveDeskScope);
         } catch (BusinessException e) {
             throw e;
         } catch (Exception e) {
@@ -565,7 +598,7 @@ public class OfficerAuthService {
         }
     }
 
-    private String signToken(String badgeId, String fullName, String wardCode, String role, String jti, long iat, long exp, boolean mustChangePin) {
+    private String signToken(String badgeId, String fullName, String wardCode, String role, String deskScope, String jti, long iat, long exp, boolean mustChangePin) {
         byte[] secretBytes = resolveSigningSecret();
         try {
             JWSHeader header = new JWSHeader.Builder(JWSAlgorithm.HS256)
@@ -579,6 +612,7 @@ public class OfficerAuthService {
                     .claim("name", fullName)
                     .claim("wardCode", wardCode)
                     .claim("role", role)
+                    .claim("deskScope", OfficerDeskAuthorization.normalizeScope(deskScope, role))
                     .claim("mustChangePin", mustChangePin)
                     .build();
 

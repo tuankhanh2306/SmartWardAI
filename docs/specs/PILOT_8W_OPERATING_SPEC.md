@@ -85,16 +85,16 @@
 
 ## 3. TASK-062 — Ma trận Quyền & Bộ Dữ liệu Thử
 
-- **Trạng thái:** `IN_PROGRESS` *(đã có ma trận quyền + tài khoản thử + chặn chéo phường `SEC-09` + chặn `ADMIN` vào bàn cán bộ; **CHƯA** có chốt chặn API tách bàn giữa 2 cán bộ cùng phường `CC-AG-8942` vs `CC-AG-1001`)*
+- **Trạng thái:** `VERIFIED_BACKEND` *(đã triển khai `desk_scope` trong DB/JWT qua `V28__officer_desk_scope.sql` + `OfficerDeskAuthorization` + kiểm thử `OfficerDeskAuthorizationTask062Test` xác nhận 2 cán bộ cùng phường `AG_P_LONGXUYEN` nhưng khác bàn bị chặn `403 FORBIDDEN` khi thao tác ngoài bàn)*
 
 ### 3.1. Ma trận quyền & thực trạng thực thi ở Backend
 
-| Vai trò / Tài khoản thử (`dev`/`test`) | Phạm vi địa bàn | Quyền thiết kế | Đã thực thi ở Backend? | Khoảng trống cần làm |
-| :--- | :--- | :--- | :---: | :--- |
-| **Người dân (`CITIZEN`)** — không đăng nhập | Chọn phường (`AG_P_LONGXUYEN`) | Tra cứu 40 TTHC, lập bản nháp `SW_DRAFT`, xuất `CT01`, báo sự cố GPS, tra cứu trạng thái/QR | ✅ Đã chặn `/officer/*`, `/admin/*` | Giữ nguyên |
-| **Cán bộ TTPVHCC (`CC-AG-8942`)** — Tư pháp - Hộ tịch | `AG_P_LONGXUYEN` | Chỉ xử lý bàn **Hồ sơ TTHC** (`SW_DRAFT` → `SW_RECEIPT`), không sửa/phân công bàn Sự cố | ⚠️ Chặn chéo phường (`SEC-09`) & chặn `CT01` vào hàng đợi; **CHƯA chặn gọi API Sự cố cùng phường** | Cần thêm `deskScope` (`TTPVHCC_DOSSIER` vs `UBND_INCIDENT`) vào `Officer` + JWT + `TriageController`/`CitizenDossierController` |
-| **Cán bộ UBND (`CC-AG-1001`)** — Địa chính - Đô thị | `AG_P_LONGXUYEN` | Chỉ xử lý bàn **Sự cố Địa bàn** (xác minh, gộp cụm, phân công đơn vị thi công), không duyệt hồ sơ TTHC | ⚠️ Chặn chéo phường (`SEC-09`); **CHƯA chặn gọi API Hồ sơ TTHC cùng phường** | Cần thêm `deskScope` + test 403 chéo bàn giữa `CC-AG-8942` và `CC-AG-1001` |
-| **Quản trị Tỉnh (`ADM-AG-0001`, `ADM-AG-0002`)** | `AG_PROVINCE` | Chỉ đọc liên xã (`/api/v1/admin/wards/{wardCode}/overview`), duyệt đề xuất 40 TTHC | ✅ `OfficerGuard` & `CitizenDossierController` chặn 403 tuyệt đối | Giữ nguyên |
+| Vai trò / Tài khoản thử (`dev`/`test`) | Phạm vi địa bàn | `deskScope` | Quyền thiết kế | Thực thi & Kiểm thử Backend |
+| :--- | :--- | :---: | :--- | :--- |
+| **Người dân (`CITIZEN`)** — không đăng nhập | Chọn phường (`AG_P_LONGXUYEN`) | — | Tra cứu 40 TTHC, lập bản nháp `SW_DRAFT`, xuất `CT01`, báo sự cố GPS, tra cứu trạng thái/QR | ✅ Chặn `/officer/*`, `/admin/*` |
+| **Cán bộ TTPVHCC (`CC-AG-8942`)** — Tư pháp - Hộ tịch | `AG_P_LONGXUYEN` | `TTPVHCC_DOSSIER` | Chỉ xử lý bàn **Hồ sơ TTHC** (`SW_DRAFT` → `SW_RECEIPT`), không xem/sửa bàn Sự cố | ✅ Đã chặn `403 FORBIDDEN` khi gọi `/api/v1/issues/officer/clusters`, `/officer/photos/*`, `/clusters/{code}/status` (cùng phường `AG_P_LONGXUYEN`) & chặn chéo phường (`SEC-09`) |
+| **Cán bộ UBND (`CC-AG-1001`)** — Địa chính - Đô thị | `AG_P_LONGXUYEN` | `UBND_INCIDENT` | Chỉ xử lý bàn **Sự cố Địa bàn** (xác minh, gộp cụm, cập nhật trạng thái), không xem/duyệt hồ sơ TTHC | ✅ Đã chặn `403 FORBIDDEN` khi gọi `/api/v1/dossiers/officer/list`, `/officer/by-qr`, `/{code}/review` (cùng phường `AG_P_LONGXUYEN`) & chặn chéo phường (`SEC-09`) |
+| **Quản trị Tỉnh (`ADM-AG-0001`, `ADM-AG-0002`)** | `AG_PROVINCE` | `ADMIN_READONLY` | Chỉ đọc liên xã (`/api/v1/admin/wards/{wardCode}/overview`), duyệt đề xuất 40 TTHC | ✅ Chặn `403 FORBIDDEN` trên cả 2 bàn hồ sơ & sự cố |
 
 ### 3.2. Bộ dữ liệu thử thí điểm (`AG_P_LONGXUYEN`)
 
