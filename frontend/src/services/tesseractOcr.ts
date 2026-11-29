@@ -268,9 +268,13 @@ const WEB_OFFICIAL_STRUCTURE_CUES = [
   'TRAM Y TE',
 ];
 
+const WEB_EMBEDDED_PROSE_BEFORE_FORM_REGEX =
+  /(?:CẦN|CAN|NỘP|NOP|CHUẨN BỊ|CHUAN BI|ĐIỀN|DIEN|TẢI|TAI|XEM|VỀ|VE|BẰNG|BANG|THEO|HƯỚNG DẪN|HUONG DAN|GIỚI THIỆU|GIOI THIEU|QUY ĐỊNH|QUY DINH|MANG THEO|XUẤT TRÌNH|XUAT TRINH|ĐÍNH KÈM|DINH KEM|PHẢI CÓ|PHAI CO|BAO GỒM|BAO GOM)\s+(?:BẢN CHÍNH\s+|BAN CHINH\s+|BẢN SAO\s+|BAN SAO\s+|MỘT\s+|MOT\s+)?(?:TỜ KHAI|TO KHAI|MẪU|MAU|GIẤY CHỨNG SINH|GIAY CHUNG SINH|ĐĂNG KÝ KHAI SINH|DANG KY KHAI SINH|CT01|TK[-_]KS|TK[-_]KH|TK[-_]BTXH)/;
+
 function isLikelyWebProseOrArticle(upperText: string): boolean {
   const hasProseMarker =
     WEB_PROSE_ARTICLE_PATTERNS.some((p) => upperText.includes(p)) ||
+    WEB_EMBEDDED_PROSE_BEFORE_FORM_REGEX.test(upperText) ||
     /\bCHƯƠNG\s+\d+/.test(upperText) ||
     /\bCHUONG\s+\d+/.test(upperText);
   if (!hasProseMarker) return false;
@@ -296,9 +300,7 @@ export function detectWebAdministrativeForm(
     combined.includes('MẪU CT01') ||
     combined.includes('MAU CT01') ||
     combined.includes('TỜ KHAI THAY ĐỔI THÔNG TIN CƯ TRÚ') ||
-    combined.includes('TO KHAI THAY DOI THONG TIN CU TRU') ||
-    combined.includes('66/2023/TT-BCA') ||
-    combined.includes('116/2026/TT-BCA')
+    combined.includes('TO KHAI THAY DOI THONG TIN CU TRU')
   ) {
     return 'CT01';
   }
@@ -311,8 +313,7 @@ export function detectWebAdministrativeForm(
     combined.includes('TỜ KHAI KHAI SINH') ||
     combined.includes('TO KHAI KHAI SINH') ||
     combined.includes('GIẤY CHỨNG SINH') ||
-    combined.includes('GIAY CHUNG SINH') ||
-    combined.includes('TT 04/2020')
+    combined.includes('GIAY CHUNG SINH')
   ) {
     return 'TK-KS';
   }
@@ -334,8 +335,7 @@ export function detectWebAdministrativeForm(
     combined.includes('TỜ KHAI TRỢ GIÚP XÃ HỘI') ||
     combined.includes('TO KHAI TRO GIUP XA HOI') ||
     combined.includes('TỜ KHAI ĐỀ NGHỊ TRỢ CẤP XÃ HỘI') ||
-    combined.includes('20/2021/NĐ-CP') ||
-    combined.includes('20/2021/ND-CP')
+    combined.includes('TO KHAI DE NGHI TRO CAP XA HOI')
   ) {
     return 'TK-BTXH';
   }

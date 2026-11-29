@@ -183,9 +183,13 @@ const OFFICIAL_FORM_STRUCTURE_CUES = [
   'TRAM Y TE',
 ];
 
+const EMBEDDED_PROSE_BEFORE_FORM_REGEX =
+  /(?:CẦN|CAN|NỘP|NOP|CHUẨN BỊ|CHUAN BI|ĐIỀN|DIEN|TẢI|TAI|XEM|VỀ|VE|BẰNG|BANG|THEO|HƯỚNG DẪN|HUONG DAN|GIỚI THIỆU|GIOI THIEU|QUY ĐỊNH|QUY DINH|MANG THEO|XUẤT TRÌNH|XUAT TRINH|ĐÍNH KÈM|DINH KEM|PHẢI CÓ|PHAI CO|BAO GỒM|BAO GOM)\s+(?:BẢN CHÍNH\s+|BAN CHINH\s+|BẢN SAO\s+|BAN SAO\s+|MỘT\s+|MOT\s+)?(?:TỜ KHAI|TO KHAI|MẪU|MAU|GIẤY CHỨNG SINH|GIAY CHUNG SINH|ĐĂNG KÝ KHAI SINH|DANG KY KHAI SINH|CT01|TK[-_]KS|TK[-_]KH|TK[-_]BTXH)/;
+
 function isLikelyProseOrArticle(upperText: string): boolean {
   const hasProseMarker =
     PROSE_ARTICLE_PATTERNS.some((p) => upperText.includes(p)) ||
+    EMBEDDED_PROSE_BEFORE_FORM_REGEX.test(upperText) ||
     /\bCHƯƠNG\s+\d+/.test(upperText) ||
     /\bCHUONG\s+\d+/.test(upperText);
   if (!hasProseMarker) return false;
@@ -195,7 +199,8 @@ function isLikelyProseOrArticle(upperText: string): boolean {
 
 /**
  * Classifies document type STRICTLY from real OCR text content (NEVER from fileName).
- * Rejects casual prose/articles that merely mention administrative phrases like "đăng ký khai sinh".
+ * Rejects casual prose/articles that merely mention administrative phrases like "đăng ký khai sinh"
+ * or bare legal circular numbers without official form headers.
  * Distinguishes Tờ khai đăng ký khai sinh (TK-KS) from Giấy chứng sinh (BIRTH_CERT).
  */
 export function verifyTemplateMatch(
@@ -238,9 +243,7 @@ export function verifyTemplateMatch(
     text.includes('MẪU CT01') ||
     text.includes('MAU CT01') ||
     text.includes('TỜ KHAI THAY ĐỔI THÔNG TIN CƯ TRÚ') ||
-    text.includes('TO KHAI THAY DOI THONG TIN CU TRU') ||
-    text.includes('TT 116/2026') ||
-    text.includes('66/2023/TT-BCA')
+    text.includes('TO KHAI THAY DOI THONG TIN CU TRU')
   ) {
     detected = 'CT01';
   } else if (
@@ -248,8 +251,7 @@ export function verifyTemplateMatch(
     text.includes('TỜ KHAI ĐĂNG KÝ KHAI SINH') ||
     text.includes('TO KHAI DANG KY KHAI SINH') ||
     text.includes('TỜ KHAI KHAI SINH') ||
-    text.includes('TO KHAI KHAI SINH') ||
-    text.includes('TT 04/2020')
+    text.includes('TO KHAI KHAI SINH')
   ) {
     detected = 'TK-KS';
   } else if (
@@ -265,8 +267,7 @@ export function verifyTemplateMatch(
     text.includes('TỜ KHAI TRỢ GIÚP XÃ HỘI') ||
     text.includes('TO KHAI TRO GIUP XA HOI') ||
     text.includes('TỜ KHAI ĐỀ NGHỊ TRỢ CẤP XÃ HỘI') ||
-    text.includes('20/2021/NĐ-CP') ||
-    text.includes('20/2021/ND-CP')
+    text.includes('TO KHAI DE NGHI TRO CAP XA HOI')
   ) {
     detected = 'TK-BTXH';
   } else if (

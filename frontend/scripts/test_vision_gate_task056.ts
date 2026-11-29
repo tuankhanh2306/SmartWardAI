@@ -167,6 +167,30 @@ await test('Ca A2: Prose article mentioning "đăng ký khai sinh" rejected by v
   assert.equal(direct2.templateMatched, false);
   assert.equal(direct2.detectedFormCode, 'UNKNOWN');
 
+  const direct3 = verifyTemplateMatch(
+    'Khi đi làm thủ tục cho bé, phụ huynh cần chuẩn bị tờ khai đăng ký khai sinh và giấy chứng sinh.',
+    'TK-KS.jpg',
+    'TK-KS'
+  );
+  assert.equal(direct3.templateMatched, false);
+  assert.equal(direct3.detectedFormCode, 'UNKNOWN');
+
+  const direct4 = verifyTemplateMatch(
+    'Hướng dẫn điền mẫu CT01 theo Thông tư 66/2023/TT-BCA tại Công an phường.',
+    'CT01.jpg',
+    'CT01'
+  );
+  assert.equal(direct4.templateMatched, false);
+  assert.equal(direct4.detectedFormCode, 'UNKNOWN');
+
+  const direct5 = verifyTemplateMatch(
+    'Thông tư 04/2020/TT-BTP hướng dẫn thi hành Luật Hộ tịch năm 2014.',
+    'TK-KS.jpg',
+    'TK-KS'
+  );
+  assert.equal(direct5.templateMatched, false);
+  assert.equal(direct5.detectedFormCode, 'UNKNOWN');
+
   const { draft, calls, setters } = createDraftSpy();
   const outcome = await executeWebFormUploadFlow({
     file: createFakeFile('article_khai_sinh.jpg'),

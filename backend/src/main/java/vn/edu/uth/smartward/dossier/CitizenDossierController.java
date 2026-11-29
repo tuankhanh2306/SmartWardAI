@@ -13,6 +13,7 @@ import vn.edu.uth.smartward.common.ApiResponse;
 import vn.edu.uth.smartward.common.ClientIpResolver;
 import vn.edu.uth.smartward.dossier.dto.*;
 import vn.edu.uth.smartward.security.OfficerAuthService;
+import vn.edu.uth.smartward.security.OfficerDeskAuthorization;
 
 import java.util.List;
 
@@ -113,15 +114,10 @@ public class CitizenDossierController {
         OfficerAuthService.OfficerPrincipal principal =
                 (OfficerAuthService.OfficerPrincipal) request.getAttribute("officerPrincipal");
 
-        // SEC-09 & 5.3: Strict Ward Scope Isolation - Officer of Ward A querying Ward B returns 403 FORBIDDEN
+        // SEC-09, 5.3 & TASK-062: Strict Ward Scope + Same-Ward Desk Isolation
         String effectiveWardCode;
         if (principal != null) {
-            if ("ADMIN".equalsIgnoreCase(principal.role())) {
-                throw new vn.edu.uth.smartward.common.BusinessException(
-                        vn.edu.uth.smartward.common.ErrorCode.FORBIDDEN,
-                        "Quản trị viên không truy cập trực tiếp bàn làm việc cán bộ cấp xã. Vui lòng dùng cổng giám sát chỉ đọc /api/v1/admin/wards/{wardCode}/overview."
-                );
-            }
+            OfficerDeskAuthorization.requireDossierDesk(principal);
             if (principal.wardCode() != null && !principal.wardCode().isBlank()) {
                 effectiveWardCode = principal.wardCode().trim();
                 if (wardCode != null && !wardCode.isBlank() && !wardCode.trim().equalsIgnoreCase(effectiveWardCode)) {
@@ -151,6 +147,7 @@ public class CitizenDossierController {
             HttpServletRequest request) {
         OfficerAuthService.OfficerPrincipal principal =
                 (OfficerAuthService.OfficerPrincipal) request.getAttribute("officerPrincipal");
+        OfficerDeskAuthorization.requireDossierDesk(principal);
         log.info("MOB-0.5: Officer QR pass lookup requested: code='{}'", code);
         OfficerDossierDto dto = dossierService.lookupOfficerDossierByQr(code, principal);
         return ResponseEntity.ok(ApiResponse.ok("Tra cứu hồ sơ theo mã QR thành công.", dto));
@@ -165,6 +162,7 @@ public class CitizenDossierController {
         log.info("Officer reviewing dossier: code='{}', status='{}'", dossierCode, req.getEffectiveStatus());
         OfficerAuthService.OfficerPrincipal principal =
                 (OfficerAuthService.OfficerPrincipal) request.getAttribute("officerPrincipal");
+        OfficerDeskAuthorization.requireDossierDesk(principal);
 
         CitizenDossier updated = dossierService.reviewDossier(dossierCode, req, principal);
         return ResponseEntity.ok(ApiResponse.ok("Cập nhật trạng thái hồ sơ thành công.",

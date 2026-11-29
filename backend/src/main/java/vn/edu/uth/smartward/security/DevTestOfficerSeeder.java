@@ -30,7 +30,7 @@ public class DevTestOfficerSeeder implements CommandLineRunner {
     @Value("${smartward.dev-seed.pin:SmartWardDev2026!}")
     private String devDefaultPin;
 
-    private record SeedAccountSpec(String badgeId, String fullName, String wardCode, String role, String jobTitle) {}
+    private record SeedAccountSpec(String badgeId, String fullName, String wardCode, String role, String deskScope, String jobTitle) {}
 
     private static final List<SeedAccountSpec> DEV_ACCOUNTS = List.of(
             new SeedAccountSpec(
@@ -38,24 +38,28 @@ public class DevTestOfficerSeeder implements CommandLineRunner {
                     "Trần Quốc Bảo — Cán bộ Tư pháp - Hộ tịch",
                     "AG_P_LONGXUYEN",
                     "OFFICER",
+                    OfficerDeskAuthorization.DESK_TTPVHCC_DOSSIER,
                     "Cán bộ Tư pháp - Hộ tịch (TTPVHCC Phường Long Xuyên — vai trò mô phỏng)"),
             new SeedAccountSpec(
                     "CC-AG-1001",
                     "Nguyễn Thị Minh Khai — Cán bộ Địa chính - Đô thị",
                     "AG_P_LONGXUYEN",
                     "OFFICER",
+                    OfficerDeskAuthorization.DESK_UBND_INCIDENT,
                     "Cán bộ Địa chính - Đô thị (UBND Phường Long Xuyên — vai trò mô phỏng)"),
             new SeedAccountSpec(
                     "ADM-AG-0001",
                     "Lê Văn Quản Trị — Quản trị viên Hệ thống Tỉnh",
                     "AG_PROVINCE",
                     "ADMIN",
+                    OfficerDeskAuthorization.DESK_ADMIN_READONLY,
                     "Quản trị viên Hệ thống Tỉnh (Chỉ đọc liên xã)"),
             new SeedAccountSpec(
                     "ADM-AG-0002",
                     "Phạm Minh Quân — Phó Quản trị viên Kiểm soát TTHC",
                     "AG_PROVINCE",
                     "ADMIN",
+                    OfficerDeskAuthorization.DESK_ADMIN_READONLY,
                     "Phó Quản trị viên Kiểm soát TTHC")
     );
 
@@ -78,6 +82,7 @@ public class DevTestOfficerSeeder implements CommandLineRunner {
                             .fullName(spec.fullName())
                             .wardCode(spec.wardCode())
                             .role(spec.role())
+                            .deskScope(spec.deskScope())
                             .jobTitle(spec.jobTitle())
                             .passwordHash(officerAuthService.encodePassword(effectivePin))
                             .mustChangePin(true)
@@ -99,6 +104,10 @@ public class DevTestOfficerSeeder implements CommandLineRunner {
                     }
                     if (existing.getJobTitle() == null || existing.getJobTitle().isBlank()) {
                         existing.setJobTitle(spec.jobTitle());
+                        dirty = true;
+                    }
+                    if (existing.getDeskScope() == null || !existing.getDeskScope().equalsIgnoreCase(spec.deskScope())) {
+                        existing.setDeskScope(spec.deskScope());
                         dirty = true;
                     }
                     if (dirty) {

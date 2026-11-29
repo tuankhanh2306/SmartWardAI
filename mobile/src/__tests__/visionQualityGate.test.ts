@@ -88,6 +88,22 @@ describe('visionQualityGate — Chốt chặn Kiểm định Ảnh Trung Thực 
     );
     expect(articleWithFormName.templateMatched).toBe(false);
     expect(articleWithFormName.detectedFormCode).toBe('OTHER_TEXT');
+
+    const checklistSentence = verifyTemplateMatch(
+      'Khi đi làm thủ tục cho bé, phụ huynh cần chuẩn bị tờ khai đăng ký khai sinh và giấy chứng sinh.',
+      'TK-KS.jpg',
+      'TK-KS'
+    );
+    expect(checklistSentence.templateMatched).toBe(false);
+    expect(checklistSentence.detectedFormCode).toBe('OTHER_TEXT');
+
+    const bareCircularCitation = verifyTemplateMatch(
+      'Thông tư 04/2020/TT-BTP hướng dẫn một số điều của Luật Hộ tịch.',
+      'TK-KS.jpg',
+      'TK-KS'
+    );
+    expect(bareCircularCitation.templateMatched).toBe(false);
+    expect(bareCircularCitation.detectedFormCode).toBe('OTHER_TEXT');
   });
 
   it('TASK-056: tách bạch OCR lỗi mạng (NETWORK_ERROR) với chưa xác định loại (UNIDENTIFIED)', () => {
