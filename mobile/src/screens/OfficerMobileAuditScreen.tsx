@@ -51,17 +51,26 @@ import {
 } from 'lucide-react-native';
 import {
   fetchOfficerHitlQueue,
+  fetchOfficerIssueClusterDetail,
   fetchOfficerIssueClusters,
   listOfficerDossiers,
   resolveOfficerHitlItem,
   updateIssueClusterStatus,
 } from '../api/client';
 import { MobileOfficerChangePinModal } from '../components/MobileOfficerChangePinModal';
+import { MobileOfficerIncidentDetailModal } from '../components/MobileOfficerIncidentDetailModal';
 import { OfficerVaultViewerModal } from '../components/OfficerVaultViewerModal';
 import { useAccessibility } from '../context/AccessibilityContext';
 import { useOfficerAuth } from '../context/OfficerAuthContext';
 import { useWard } from '../context/WardContext';
 import { normalizeVietnameseText } from '../core/angiangWards';
+import {
+  canOfficerAccessDossierDesk,
+  canOfficerAccessIncidentDesk,
+  formatIncidentTimestamp,
+  isUrgentUnclaimedIncident,
+  mapIncidentCategoryLabel,
+} from '../core/officerIncidentUtils';
 import {
   buildDefaultOfficerBadgeForWard,
   filterOfficerDossiers,
@@ -104,29 +113,8 @@ const INCIDENT_FILTER_CHIPS: Array<{ key: IncidentStatusFilter; label: string }>
   { key: 'ALL', label: 'Tất cả' },
   { key: 'OPEN', label: 'Chờ tiếp nhận' },
   { key: 'IN_PROGRESS', label: 'Đang xử lý' },
-  { key: 'RESOLVED', label: 'Đã hoàn thành' },
+  { key: 'RESOLVED', label: 'Đã hoàn tất' },
 ];
-
-function mapIncidentCategoryLabel(category: string): string {
-  switch ((category || '').toUpperCase()) {
-    case 'ROAD_DAMAGE':
-      return 'Đường / Hạ tầng';
-    case 'FLOODING':
-      return 'Ngập nước / Thủy lợi';
-    case 'LIGHTING_ELECTRICAL':
-      return 'Đèn đường / Điện';
-    case 'ENVIRONMENT':
-      return 'Môi trường / Rác thải';
-    case 'ORDER_SECURITY':
-      return 'Trật tự đô thị';
-    case 'TRAFFIC_ACCIDENT':
-    case 'TRAFFIC':
-    case 'ACCIDENT':
-      return 'Tai nạn giao thông';
-    default:
-      return category || 'Sự cố hiện trường';
-  }
-}
 
 export const OfficerMobileAuditScreen: React.FC = () => {
   const { currentWard, allWards, selectWard } = useWard();
@@ -190,13 +178,28 @@ export const OfficerMobileAuditScreen: React.FC = () => {
     setOfficialReceiptNoInput(selectedDossier?.officialReceiptNo || '');
   }, [selectedDossier?.dossierCode, selectedDossier?.receivingAgency, selectedDossier?.officialReceiptNo, currentWard.name]);
 
-  // Tab 2: Field Incidents (Triage Clusters)
+  // Tab 2: Field Incidents (Triage Clusters + Phase 1 Detail Sheet)
   const [clusters, setClusters] = useState<IssueClusterDto[]>([]);
   const [incidentFilter, setIncidentFilter] = useState<IncidentStatusFilter>('ALL');
   const [updatingClusterCode, setUpdatingClusterCode] = useState<string | null>(null);
+  const [selectedCluster, setSelectedCluster] = useState<IssueClusterDto | null>(null);
+  const [loadingClusterDetail, setLoadingClusterDetail] = useState<boolean>(false);
+  const [clusterDetailError, setClusterDetailError] = useState<string | null>(null);
   const [incidentNotice, setIncidentNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(
     null
   );
+
+  const canAccessDossiers = canOfficerAccessDossierDesk(officer?.deskScope);
+  const canAccessIncidents = canOfficerAccessIncidentDesk(officer?.deskScope);
+
+  useEffect(() => {
+    if (!officer) return;
+    if (!canAccessDossiers && canAccessIncidents && activeTab === 'FORMS') {
+      setActiveTab('INCIDENTS');
+    } else if (!canAccessIncidents && canAccessDossiers && activeTab === 'INCIDENTS') {
+      setActiveTab('FORMS');
+    }
+  }, [officer, canAccessDossiers, canAccessIncidents, activeTab]);
 
   // Tab 3: AI Gray-Zone HITL Queue
   const [hitlItems, setHitlItems] = useState<HitlGrayZoneItemDto[]>([]);
@@ -243,23 +246,35 @@ export const OfficerMobileAuditScreen: React.FC = () => {
     if (!officer) return;
     setLoadingWorkspace(true);
     setWorkspaceError(null);
+    const allowDossiers = canOfficerAccessDossierDesk(officer.deskScope);
+    const allowIncidents = canOfficerAccessIncidentDesk(officer.deskScope);
     try {
       const [dossierRes, clusterRes, hitlRes] = await Promise.allSettled([
-        listOfficerDossiers(officer.wardCode),
-        fetchOfficerIssueClusters({ wardCode: officer.wardCode }),
+        allowDossiers ? listOfficerDossiers(officer.wardCode) : Promise.resolve([]),
+        allowIncidents
+          ? fetchOfficerIssueClusters({ wardCode: officer.wardCode, status: 'ALL' })
+          : Promise.resolve([]),
         fetchOfficerHitlQueue(),
       ]);
 
       const failedParts: string[] = [];
-      if (dossierRes.status === 'fulfilled') {
-        setDossiers(dossierRes.value.map(sanitizeOfficerDossierForDisplay));
+      if (allowDossiers) {
+        if (dossierRes.status === 'fulfilled') {
+          setDossiers(dossierRes.value.map(sanitizeOfficerDossierForDisplay));
+        } else {
+          failedParts.push('Hồ sơ');
+        }
       } else {
-        failedParts.push('Hồ sơ');
+        setDossiers([]);
       }
-      if (clusterRes.status === 'fulfilled') {
-        setClusters(clusterRes.value);
+      if (allowIncidents) {
+        if (clusterRes.status === 'fulfilled') {
+          setClusters(clusterRes.value);
+        } else {
+          failedParts.push('Sự cố');
+        }
       } else {
-        failedParts.push('Sự cố');
+        setClusters([]);
       }
       if (hitlRes.status === 'fulfilled') {
         setHitlItems(hitlRes.value);
@@ -454,6 +469,30 @@ export const OfficerMobileAuditScreen: React.FC = () => {
     }
   };
 
+  const handleOpenClusterDetail = useCallback(async (cluster: IssueClusterDto) => {
+    setSelectedCluster(cluster);
+    setClusterDetailError(null);
+    setLoadingClusterDetail(true);
+    try {
+      const fresh = await fetchOfficerIssueClusterDetail(cluster.clusterCode);
+      setSelectedCluster(fresh);
+      setClusters((prev) =>
+        prev.map((c) => (c.clusterCode === fresh.clusterCode ? fresh : c))
+      );
+    } catch (err: unknown) {
+      const status = (err as { response?: { status?: number } })?.response?.status;
+      if (status === 403) {
+        setClusterDetailError(
+          'Tài khoản không thuộc bàn Sự cố UBND hoặc khác địa bàn nên không được xem chi tiết sự cố này.'
+        );
+      } else {
+        setClusterDetailError('Không tải mới được chi tiết từ máy chủ. Đang hiển thị bản gần nhất.');
+      }
+    } finally {
+      setLoadingClusterDetail(false);
+    }
+  }, []);
+
   const handleUpdateClusterStatus = async (
     clusterCode: string,
     nextStatus: 'IN_PROGRESS' | 'RESOLVED'
@@ -461,26 +500,27 @@ export const OfficerMobileAuditScreen: React.FC = () => {
     if (updatingClusterCode) return;
     setUpdatingClusterCode(clusterCode);
     setIncidentNotice(null);
+    setClusterDetailError(null);
     try {
       const updated = await updateIssueClusterStatus(
         clusterCode,
         nextStatus,
-        `Cán bộ ${officer?.fullName || officer?.badgeId || 'Một cửa'} cập nhật trạng thái từ ứng dụng di động.`
+        `Cán bộ ${officer?.fullName || officer?.badgeId || 'UBND'} đã nhận xử lý trên ứng dụng di động.`
       );
       setClusters((prev) =>
-        prev.map((c) =>
-          c.clusterCode === clusterCode ? { ...c, status: updated.status || nextStatus } : c
-        )
+        prev.map((c) => (c.clusterCode === clusterCode ? { ...c, ...updated } : c))
+      );
+      setSelectedCluster((prev) =>
+        prev && prev.clusterCode === clusterCode ? { ...prev, ...updated } : prev
       );
       setIncidentNotice({
         type: 'ok',
-        text: `Đã cập nhật cụm sự cố ${clusterCode} sang "${nextStatus === 'RESOLVED' ? 'Đã hoàn thành' : 'Đang xử lý'}".`,
+        text: `Đã cập nhật cụm sự cố ${clusterCode} sang "${nextStatus === 'RESOLVED' ? 'Đã hoàn tất' : 'Đang xử lý'}".`,
       });
     } catch {
-      setIncidentNotice({
-        type: 'err',
-        text: `Không thể cập nhật trạng thái cụm sự cố ${clusterCode} lên máy chủ.`,
-      });
+      const msg = `Không thể cập nhật trạng thái cụm sự cố ${clusterCode} lên máy chủ.`;
+      setIncidentNotice({ type: 'err', text: msg });
+      setClusterDetailError(msg);
     } finally {
       setUpdatingClusterCode(null);
     }
@@ -538,6 +578,11 @@ export const OfficerMobileAuditScreen: React.FC = () => {
   const filteredDossiers = useMemo(
     () => filterOfficerDossiers(dossiers, dossierFilter, dossierSearch),
     [dossiers, dossierFilter, dossierSearch]
+  );
+
+  const urgentUnclaimedClusters = useMemo(
+    () => clusters.filter((c) => isUrgentUnclaimedIncident(c)),
+    [clusters]
   );
 
   const filteredClusters = useMemo(() => {
@@ -1017,33 +1062,37 @@ export const OfficerMobileAuditScreen: React.FC = () => {
         </Pressable>
       </View>
 
-      {/* 3. Synchronized 3 Workspace Tabs */}
+      {/* 3. Synchronized Workspace Tabs (Enforcing deskScope) */}
       <View style={styles.tabBar}>
-        <Pressable
-          onPress={() => setActiveTab('FORMS')}
-          style={[styles.tabItem, activeTab === 'FORMS' && styles.tabItemActive]}
-        >
-          <FileCheck2
-            size={14}
-            color={activeTab === 'FORMS' ? '#FFFFFF' : COLORS.textSecondary}
-          />
-          <Text style={[styles.tabText, activeTab === 'FORMS' && styles.tabTextActive]}>
-            TTPVHCC • Hồ sơ ({dossiers.length})
-          </Text>
-        </Pressable>
+        {canAccessDossiers ? (
+          <Pressable
+            onPress={() => setActiveTab('FORMS')}
+            style={[styles.tabItem, activeTab === 'FORMS' && styles.tabItemActive]}
+          >
+            <FileCheck2
+              size={14}
+              color={activeTab === 'FORMS' ? '#FFFFFF' : COLORS.textSecondary}
+            />
+            <Text style={[styles.tabText, activeTab === 'FORMS' && styles.tabTextActive]}>
+              TTPVHCC • Hồ sơ ({dossiers.length})
+            </Text>
+          </Pressable>
+        ) : null}
 
-        <Pressable
-          onPress={() => setActiveTab('INCIDENTS')}
-          style={[styles.tabItem, activeTab === 'INCIDENTS' && styles.tabItemActive]}
-        >
-          <Wrench
-            size={14}
-            color={activeTab === 'INCIDENTS' ? '#FFFFFF' : COLORS.textSecondary}
-          />
-          <Text style={[styles.tabText, activeTab === 'INCIDENTS' && styles.tabTextActive]}>
-            UBND • Sự cố ({clusters.length})
-          </Text>
-        </Pressable>
+        {canAccessIncidents ? (
+          <Pressable
+            onPress={() => setActiveTab('INCIDENTS')}
+            style={[styles.tabItem, activeTab === 'INCIDENTS' && styles.tabItemActive]}
+          >
+            <Wrench
+              size={14}
+              color={activeTab === 'INCIDENTS' ? '#FFFFFF' : COLORS.textSecondary}
+            />
+            <Text style={[styles.tabText, activeTab === 'INCIDENTS' && styles.tabTextActive]}>
+              UBND • Sự cố ({clusters.length})
+            </Text>
+          </Pressable>
+        ) : null}
 
         <Pressable
           onPress={() => setActiveTab('HITL')}
@@ -1506,12 +1555,12 @@ export const OfficerMobileAuditScreen: React.FC = () => {
         </>
       )}
 
-      {/* ==================== TAB 2: SỰ CỐ ĐỊA BÀN (INCIDENTS) ==================== */}
-      {activeTab === 'INCIDENTS' && (
+      {/* ==================== TAB 2: SỰ CỐ ĐỊA BÀN (INCIDENTS — ĐỢT 1) ==================== */}
+      {activeTab === 'INCIDENTS' && canAccessIncidents && (
         <View style={[styles.card, { padding: responsive.cardPadding }]}>
           <View style={styles.rowBetween}>
             <Text style={[styles.cardTitle, typography.bodyBold]}>
-              Cụm sự cố địa bàn ({filteredClusters.length}/{clusters.length})
+              Bàn sự cố UBND ({filteredClusters.length}/{clusters.length})
             </Text>
             <Pressable
               onPress={() => {
@@ -1522,6 +1571,54 @@ export const OfficerMobileAuditScreen: React.FC = () => {
               <RefreshCw size={15} color={COLORS.citizenCrimson} />
             </Pressable>
           </View>
+
+          {/* Phase 1: Urgent Unclaimed Section at Top */}
+          {urgentUnclaimedClusters.length > 0 ? (
+            <View style={styles.urgentSectionBox}>
+              <View style={styles.urgentSectionHeader}>
+                <AlertTriangle size={15} color="#B91C1C" />
+                <Text style={styles.urgentSectionTitle}>
+                  Khẩn cấp chưa nhận ({urgentUnclaimedClusters.length})
+                </Text>
+              </View>
+              {urgentUnclaimedClusters.map((cluster) => (
+                <Pressable
+                  key={`urgent-${cluster.clusterCode}`}
+                  accessibilityRole="button"
+                  onPress={() => {
+                    void handleOpenClusterDetail(cluster);
+                  }}
+                  style={({ pressed }) => [styles.urgentClusterCard, pressed && styles.pressed]}
+                >
+                  <View style={styles.rowBetween}>
+                    <Text style={styles.urgentCategoryLabel}>
+                      {mapIncidentCategoryLabel(cluster.category)} • KHẨN
+                    </Text>
+                    <Text style={styles.clusterTimeText}>
+                      {formatIncidentTimestamp(cluster.lastReportAt || cluster.createdAt)}
+                    </Text>
+                  </View>
+                  <Text style={styles.clusterTitle} numberOfLines={2}>
+                    {cluster.title}
+                  </Text>
+                  <View style={styles.rowGap}>
+                    <MapPin size={12} color="#B91C1C" />
+                    <Text style={styles.clusterAddress} numberOfLines={1}>
+                      {cluster.addressText ||
+                        `${cluster.centroidLatitude.toFixed(5)}, ${cluster.centroidLongitude.toFixed(5)}`}
+                    </Text>
+                  </View>
+                  <View style={styles.rowBetween}>
+                    <Text style={styles.clusterMeta}>
+                      {cluster.reportCount} người phản ánh
+                      {(cluster.photoCount ?? 0) > 0 ? ` • ${cluster.photoCount} ảnh` : ''}
+                    </Text>
+                    <Text style={styles.openDetailHintUrgent}>Mở xem &amp; nhận xử lý →</Text>
+                  </View>
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
 
           <ScrollView
             horizontal
@@ -1576,17 +1673,31 @@ export const OfficerMobileAuditScreen: React.FC = () => {
           ) : (
             filteredClusters.map((cluster) => {
               const st = (cluster.status || 'OPEN').toUpperCase();
-              const isBusy = updatingClusterCode === cluster.clusterCode;
+              const isUrgent = isUrgentUnclaimedIncident(cluster);
               const statusColors =
                 st === 'RESOLVED'
-                  ? { bg: '#ECFDF5', border: '#A7F3D0', text: '#047857', label: 'Đã hoàn thành' }
+                  ? { bg: '#ECFDF5', border: '#A7F3D0', text: '#047857', label: 'Đã hoàn tất' }
                   : st === 'IN_PROGRESS'
                   ? { bg: '#EFF6FF', border: '#BFDBFE', text: '#1D4ED8', label: 'Đang xử lý' }
                   : { bg: '#FFFBEB', border: '#FDE68A', text: '#B45309', label: 'Chờ tiếp nhận' };
+              const handlerLabel = cluster.assignedUnit || cluster.assignedByBadge;
               return (
-                <View key={cluster.clusterCode} style={styles.clusterCard}>
+                <Pressable
+                  key={cluster.clusterCode}
+                  accessibilityRole="button"
+                  onPress={() => {
+                    void handleOpenClusterDetail(cluster);
+                  }}
+                  style={({ pressed }) => [
+                    styles.clusterCard,
+                    isUrgent && styles.clusterCardUrgent,
+                    pressed && styles.pressed,
+                  ]}
+                >
                   <View style={styles.rowBetween}>
-                    <Text style={styles.clusterCode}>{cluster.clusterCode}</Text>
+                    <Text style={styles.clusterCode}>
+                      {mapIncidentCategoryLabel(cluster.category)} • {cluster.clusterCode}
+                    </Text>
                     <View
                       style={[
                         styles.statusChip,
@@ -1599,11 +1710,10 @@ export const OfficerMobileAuditScreen: React.FC = () => {
                     </View>
                   </View>
 
-                  <Text style={styles.clusterTitle}>{cluster.title}</Text>
-                  <Text style={styles.clusterMeta}>
-                    {mapIncidentCategoryLabel(cluster.category)} • {cluster.reportCount} phản ánh
-                    {(cluster.photoCount ?? 0) > 0 ? ` • ${cluster.photoCount} ảnh` : ''}
+                  <Text style={styles.clusterTitle} numberOfLines={2}>
+                    {cluster.title}
                   </Text>
+
                   <View style={styles.rowGap}>
                     <MapPin size={12} color={COLORS.textMuted} />
                     <Text style={styles.clusterAddress} numberOfLines={2}>
@@ -1612,31 +1722,19 @@ export const OfficerMobileAuditScreen: React.FC = () => {
                     </Text>
                   </View>
 
-                  {st !== 'RESOLVED' ? (
-                    <View style={styles.clusterActions}>
-                      {st === 'OPEN' ? (
-                        <Pressable
-                          disabled={isBusy}
-                          onPress={() => {
-                            void handleUpdateClusterStatus(cluster.clusterCode, 'IN_PROGRESS');
-                          }}
-                          style={styles.clusterProgressBtn}
-                        >
-                          <Text style={styles.clusterProgressText}>Tiếp nhận xử lý</Text>
-                        </Pressable>
-                      ) : null}
-                      <Pressable
-                        disabled={isBusy}
-                        onPress={() => {
-                          void handleUpdateClusterStatus(cluster.clusterCode, 'RESOLVED');
-                        }}
-                        style={styles.clusterResolveBtn}
-                      >
-                        <Text style={styles.clusterResolveText}>✓ Đã khắc phục</Text>
-                      </Pressable>
-                    </View>
-                  ) : null}
-                </View>
+                  <Text style={styles.clusterMeta}>
+                    {formatIncidentTimestamp(cluster.lastReportAt || cluster.createdAt)} •{' '}
+                    {cluster.reportCount} người phản ánh
+                    {(cluster.photoCount ?? 0) > 0 ? ` • ${cluster.photoCount} ảnh` : ''}
+                  </Text>
+
+                  <View style={styles.rowBetween}>
+                    <Text style={styles.clusterHandlerText} numberOfLines={1}>
+                      {handlerLabel ? `Phụ trách: ${handlerLabel}` : 'Chưa có người nhận xử lý'}
+                    </Text>
+                    <Text style={styles.openDetailHint}>Mở chi tiết →</Text>
+                  </View>
+                </Pressable>
               );
             })
           )}
@@ -1904,6 +2002,28 @@ export const OfficerMobileAuditScreen: React.FC = () => {
         alreadyConsumed={Boolean(activeVaultToken && consumedTokens[activeVaultToken])}
         onTokenConsumed={handleTokenConsumed}
         onClose={() => setActiveVaultToken(null)}
+      />
+
+      <MobileOfficerIncidentDetailModal
+        visible={selectedCluster !== null}
+        cluster={selectedCluster}
+        loadingDetail={loadingClusterDetail}
+        detailError={clusterDetailError}
+        claiming={
+          selectedCluster !== null && updatingClusterCode === selectedCluster.clusterCode
+        }
+        onClose={() => {
+          setSelectedCluster(null);
+          setClusterDetailError(null);
+        }}
+        onRefresh={() => {
+          if (selectedCluster) {
+            void handleOpenClusterDetail(selectedCluster);
+          }
+        }}
+        onClaimIncident={(code) => {
+          void handleUpdateClusterStatus(code, 'IN_PROGRESS');
+        }}
       />
     </ScrollView>
   );
@@ -2458,6 +2578,63 @@ const styles = StyleSheet.create({
     borderColor: COLORS.borderSubtle,
     backgroundColor: COLORS.canvas,
     gap: 6,
+  },
+  clusterCardUrgent: {
+    borderColor: '#FCA5A5',
+    borderWidth: 1.5,
+    backgroundColor: '#FFFDFD',
+  },
+  urgentSectionBox: {
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1.5,
+    borderColor: '#FCA5A5',
+    borderRadius: RADIUS.lg,
+    padding: SPACING.sm,
+    gap: 8,
+  },
+  urgentSectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  urgentSectionTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#991B1B',
+  },
+  urgentClusterCard: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    borderRadius: RADIUS.md,
+    padding: SPACING.sm,
+    gap: 5,
+  },
+  urgentCategoryLabel: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: '#DC2626',
+  },
+  clusterTimeText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: COLORS.textMuted,
+  },
+  clusterHandlerText: {
+    flex: 1,
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#1D4ED8',
+  },
+  openDetailHint: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: COLORS.officerNavy,
+  },
+  openDetailHintUrgent: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: '#DC2626',
   },
   clusterCode: { fontSize: 12, fontWeight: '800', color: '#8F0A1B' },
   clusterStatusBadge: { fontSize: 11, fontWeight: '800', color: COLORS.primary },

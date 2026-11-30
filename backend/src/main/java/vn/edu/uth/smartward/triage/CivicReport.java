@@ -61,6 +61,9 @@ public class CivicReport {
     @Builder.Default
     private String locationSource = "GPS";
 
+    @Column(name = "reporter_phone", length = 32)
+    private String reporterPhone;
+
     @Column(name = "status", nullable = false, length = 50)
     @Builder.Default
     private String status = "SUBMITTED";

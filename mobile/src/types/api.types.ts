@@ -388,6 +388,26 @@ export interface CivicReportResponse {
   message?: string;
 }
 
+export interface IncidentHandlingHistoryEntry {
+  timestamp?: string;
+  actorBadge?: string;
+  action?: string;
+  status?: string;
+  assignedUnit?: string;
+  note?: string;
+}
+
+export interface ClusterReportItem {
+  reportCode: string;
+  description: string;
+  submittedAt?: string;
+  photoUrls?: string[];
+  reporterPhone?: string;
+  addressText?: string;
+  latitude?: number;
+  longitude?: number;
+}
+
 export interface IssueClusterDto {
   id: string;
   clusterCode: string;
@@ -405,6 +425,15 @@ export interface IssueClusterDto {
   wardName?: string;
   photoUrls?: string[];
   photoCount?: number;
+  assignedUnit?: string;
+  assignedByBadge?: string;
+  assignedAt?: string;
+  resolutionNote?: string;
+  externalContactAgency?: string;
+  externalContactAt?: string;
+  externalContactNote?: string;
+  handlingHistory?: IncidentHandlingHistoryEntry[];
+  reports?: ClusterReportItem[];
   createdAt: string;
   lastReportAt: string;
 }
@@ -451,6 +480,7 @@ export interface OfficerPrincipal {
   wardName: string;
   department?: string;
   mustChangePin?: boolean;
+  deskScope?: 'TTPVHCC_DOSSIER' | 'UBND_INCIDENT' | 'ALL_DESKS' | string;
 }
 
 // ============================================================================

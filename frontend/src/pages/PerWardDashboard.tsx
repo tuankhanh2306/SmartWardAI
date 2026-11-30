@@ -79,7 +79,16 @@ interface LocalIncident {
     assignedUnit?: string;
     note?: string;
   }>;
-  reports?: Array<{ reportCode: string; description: string; submittedAt?: string; photoUrls?: string[] }>;
+  reports?: Array<{
+    reportCode: string;
+    description: string;
+    submittedAt?: string;
+    photoUrls?: string[];
+    reporterPhone?: string;
+    addressText?: string;
+    latitude?: number;
+    longitude?: number;
+  }>;
   is_mock?: boolean;
 }
 
@@ -1266,6 +1275,17 @@ export const PerWardDashboard: React.FC = () => {
           IN_PROGRESS: 'IN_PROGRESS',
           RESOLVED: 'RESOLVED',
         };
+        const realReporterPhone = (c.reports || [])
+          .slice()
+          .reverse()
+          .map((r) => r.reporterPhone?.trim())
+          .find((p) => Boolean(p && !p.includes('*')));
+        const formattedTime = (() => {
+          const raw = c.lastReportAt || c.createdAt;
+          if (!raw) return 'Vừa cập nhật';
+          const d = new Date(raw);
+          return Number.isNaN(d.getTime()) ? 'Vừa cập nhật' : d.toLocaleString('vi-VN');
+        })();
         return {
           id: c.clusterCode,
           category: catMap[(c.category || '').toUpperCase()] || 'Cơ sở hạ tầng',
@@ -1274,11 +1294,16 @@ export const PerWardDashboard: React.FC = () => {
           address: c.addressText || `${ward.name}, ${ward.province}`,
           lat: c.centroidLatitude,
           lon: c.centroidLongitude,
-          reportedTime: 'Vừa cập nhật',
+          reportedTime: formattedTime,
           status: statusMap[c.status] || 'PENDING',
-          urgency: c.reportCount >= 4 ? 'HIGH' : c.reportCount >= 2 ? 'MEDIUM' : 'LOW',
+          urgency:
+            (c.category || '').toUpperCase() === 'TRAFFIC_ACCIDENT' || c.reportCount >= 4
+              ? 'HIGH'
+              : c.reportCount >= 2
+              ? 'MEDIUM'
+              : 'LOW',
           duplicatesMerged: c.reportCount,
-          reporterPhone: '0988.***.012',
+          reporterPhone: realReporterPhone,
           locationSource: c.locationSource,
           locationAccuracyM: c.locationAccuracyM,
           photoUrls: c.photoUrls || [],

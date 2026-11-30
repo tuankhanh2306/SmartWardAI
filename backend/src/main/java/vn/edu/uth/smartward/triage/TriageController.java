@@ -181,6 +181,19 @@ public class TriageController {
         return ResponseEntity.ok(ApiResponse.ok(clusters));
     }
 
+    @GetMapping("/officer/clusters/{clusterCode}")
+    @Operation(
+            summary = "Lấy chi tiết đầy đủ 1 cụm sự cố và từng báo cáo người dân dành cho Cán bộ bàn Sự cố UBND",
+            description = "Yêu cầu xác thực cán bộ bàn UBND_INCIDENT đúng địa bàn (SEC-09). Trả về từng báo cáo gốc kèm mô tả, thời điểm, ảnh hiện trường và SĐT người báo."
+    )
+    public ResponseEntity<ApiResponse<IssueClusterDto>> getOfficerClusterDetail(
+            @PathVariable("clusterCode") String clusterCode,
+            HttpServletRequest httpRequest) {
+        OfficerPrincipal principal = (OfficerPrincipal) httpRequest.getAttribute("officerPrincipal");
+        IssueClusterDto detail = triageService.getOfficerClusterDetail(clusterCode, principal);
+        return ResponseEntity.ok(ApiResponse.ok(detail));
+    }
+
     @PostMapping("/clusters/rebuild-index")
     @Operation(
             summary = "Đồng bộ và phục hồi chỉ mục không gian Redis GEO từ PostgreSQL",
@@ -225,26 +238,22 @@ public class TriageController {
         String newStatus = (body != null && body.get("status") != null) ? String.valueOf(body.get("status")) : "RESOLVED";
         String assignedUnit = (body != null && body.get("assignedUnit") != null) ? String.valueOf(body.get("assignedUnit")) : null;
         String resolutionNote = (body != null && body.get("resolutionNote") != null) ? String.valueOf(body.get("resolutionNote")) : null;
+        if ((resolutionNote == null || resolutionNote.isBlank()) && body != null && body.get("note") != null) {
+            resolutionNote = String.valueOf(body.get("note"));
+        }
         boolean confirmExternalContact = body != null && Boolean.parseBoolean(String.valueOf(body.getOrDefault("confirmExternalContact", false)));
         String externalContactAgency = (body != null && body.get("externalContactAgency") != null) ? String.valueOf(body.get("externalContactAgency")) : null;
         String externalContactNote = (body != null && body.get("externalContactNote") != null) ? String.valueOf(body.get("externalContactNote")) : null;
 
-        boolean hasExtendedFields =
-                (assignedUnit != null && !assignedUnit.isBlank())
-                        || (resolutionNote != null && !resolutionNote.isBlank())
-                        || confirmExternalContact;
-
-        IssueClusterDto updated = hasExtendedFields
-                ? triageService.handleClusterUpdate(
-                        clusterCode,
-                        newStatus,
-                        assignedUnit,
-                        resolutionNote,
-                        confirmExternalContact,
-                        externalContactAgency,
-                        externalContactNote,
-                        principal)
-                : triageService.updateClusterStatus(clusterCode, newStatus);
+        IssueClusterDto updated = triageService.handleClusterUpdate(
+                clusterCode,
+                newStatus,
+                assignedUnit,
+                resolutionNote,
+                confirmExternalContact,
+                externalContactAgency,
+                externalContactNote,
+                principal);
         return ResponseEntity.ok(ApiResponse.ok(updated));
     }
 }
