@@ -119,6 +119,10 @@ function mapIncidentCategoryLabel(category: string): string {
       return 'Môi trường / Rác thải';
     case 'ORDER_SECURITY':
       return 'Trật tự đô thị';
+    case 'TRAFFIC_ACCIDENT':
+    case 'TRAFFIC':
+    case 'ACCIDENT':
+      return 'Tai nạn giao thông';
     default:
       return category || 'Sự cố hiện trường';
   }

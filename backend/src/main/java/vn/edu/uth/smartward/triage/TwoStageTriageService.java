@@ -148,6 +148,7 @@ public class TwoStageTriageService {
             case "GARBAGE", "ENVIRONMENT", "SANITATION" -> "ENVIRONMENT";
             case "FLOOD", "FLOODING" -> "FLOODING";
             case "ROAD", "ROAD_DAMAGE", "INFRASTRUCTURE" -> "ROAD_DAMAGE";
+            case "TRAFFIC_ACCIDENT", "TRAFFIC", "ACCIDENT" -> "TRAFFIC_ACCIDENT";
             default -> upper;
         };
     }

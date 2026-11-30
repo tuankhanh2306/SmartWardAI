@@ -343,7 +343,8 @@ export type IncidentCategory =
   | 'FLOODING'
   | 'LIGHTING_ELECTRICAL'
   | 'ENVIRONMENT'
-  | 'ORDER_SECURITY';
+  | 'ORDER_SECURITY'
+  | 'TRAFFIC_ACCIDENT';
 
 export interface CivicReportRequest {
   category: IncidentCategory;

@@ -56,6 +56,7 @@ export interface CivicIncidentTabProps {
   onAddIncidentPhotos?: (files: FileList | null) => void;
   onRemoveIncidentPhoto?: (index: number) => void;
   fromEmergency?: boolean;
+  onOpenEmergencyHelp?: () => void;
 }
 
 export const CivicIncidentTab: React.FC<CivicIncidentTabProps> = (props) => {
@@ -71,6 +72,7 @@ export const CivicIncidentTab: React.FC<CivicIncidentTabProps> = (props) => {
     incidentErrors, onClearIncidentError,
     incidentPhotos = [], onAddIncidentPhotos, onRemoveIncidentPhoto,
     fromEmergency = false,
+    onOpenEmergencyHelp,
   } = props;
 
   const [liveTrackedById, setLiveTrackedById] = useState<Record<string, IssueCluster>>({});
@@ -291,6 +293,7 @@ export const CivicIncidentTab: React.FC<CivicIncidentTabProps> = (props) => {
                       { id: 'LIGHTING_ELECTRICAL', label: 'Chiếu Sáng / Điện' },
                       { id: 'ENVIRONMENT', label: 'Môi Trường' },
                       { id: 'ORDER_SECURITY', label: 'Trật Tự Đô Thị' },
+                      { id: 'TRAFFIC_ACCIDENT', label: 'Tai Nạn Giao Thông' },
                     ].map((cat) => (
                       <button
                         key={cat.id}
@@ -656,6 +659,35 @@ export const CivicIncidentTab: React.FC<CivicIncidentTabProps> = (props) => {
                       <span className="font-bold text-[#750715]">{reportResult.totalReportsInCluster} phản ánh</span>
                     </div>
                   </div>
+
+                  {(reportResult.category || '').toUpperCase() === 'TRAFFIC_ACCIDENT' && (
+                    <div
+                      role="alert"
+                      className="p-4 rounded-xl bg-[#FEF2F2] border-2 border-[#FCA5A5] text-[#7F1D1D] flex flex-col gap-3"
+                    >
+                      <div className="flex items-start gap-2.5">
+                        <AlertTriangle className="w-5 h-5 text-[#DC2626] shrink-0 mt-0.5" />
+                        <div className="text-xs sm:text-sm leading-relaxed">
+                          <p className="font-extrabold text-[#991B1B]">
+                            Cảm ơn bạn đã gửi thông tin tai nạn giao thông!
+                          </p>
+                          <p className="mt-1 text-[#7F1D1D]">
+                            Thông tin kèm vị trí và hình ảnh hiện trường đã được ghi nhận. Nếu bạn thấy tình huống khẩn cấp, hãy gọi ngay cho <strong>Cấp cứu</strong> và <strong>Công an gần nhất</strong>.
+                          </p>
+                        </div>
+                      </div>
+                      {onOpenEmergencyHelp && (
+                        <button
+                          type="button"
+                          onClick={onOpenEmergencyHelp}
+                          className="w-full py-2.5 px-4 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] text-white text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 shadow-sm transition cursor-pointer gov-focus-ring"
+                        >
+                          <PhoneCall className="w-4 h-4 shrink-0" />
+                          <span>Chuyển đến danh sách cuộc gọi khẩn cấp</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex items-start gap-3">

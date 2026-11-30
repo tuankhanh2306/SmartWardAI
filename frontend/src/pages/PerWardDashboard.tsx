@@ -1257,6 +1257,9 @@ export const PerWardDashboard: React.FC = () => {
           LIGHTING_ELECTRICAL: 'Chiếu sáng đô thị',
           ORDER_SECURITY: 'An ninh trật tự',
           SECURITY: 'An ninh trật tự',
+          TRAFFIC_ACCIDENT: 'Tai nạn giao thông',
+          TRAFFIC: 'Tai nạn giao thông',
+          ACCIDENT: 'Tai nạn giao thông',
         };
         const statusMap: Record<string, LocalIncident['status']> = {
           OPEN: 'PENDING',

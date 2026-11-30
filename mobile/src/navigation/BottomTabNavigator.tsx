@@ -44,7 +44,13 @@ export type RootTabParamList = {
       }
     | undefined;
   SmartFormTab: { initialFormType?: CoreFormType; initialDraft?: InitialFormDraft } | undefined;
-  EmergencyTab: undefined;
+  EmergencyTab:
+    | {
+        initialLat?: number;
+        initialLon?: number;
+        fromTrafficReport?: boolean;
+      }
+    | undefined;
 };
 
 const Tab = createBottomTabNavigator<RootTabParamList>();

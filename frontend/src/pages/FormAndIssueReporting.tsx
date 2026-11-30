@@ -85,7 +85,7 @@ export const FormAndIssueReporting: React.FC = () => {
   const urlLon = searchParams.get('lon');
   const fromEmergency = searchParams.get('fromEmergency') === '1';
   useEffect(() => {
-    if (urlIncidentCat && ['ROAD_DAMAGE', 'FLOODING', 'LIGHTING_ELECTRICAL', 'ENVIRONMENT', 'ORDER_SECURITY'].includes(urlIncidentCat)) {
+    if (urlIncidentCat && ['ROAD_DAMAGE', 'FLOODING', 'LIGHTING_ELECTRICAL', 'ENVIRONMENT', 'ORDER_SECURITY', 'TRAFFIC_ACCIDENT'].includes(urlIncidentCat)) {
       incident.setCategory(urlIncidentCat);
     }
     const parsedLat = urlLat ? Number(urlLat) : NaN;
@@ -388,6 +388,17 @@ export const FormAndIssueReporting: React.FC = () => {
             onAddIncidentPhotos={incident.handleAddIncidentPhotos}
             onRemoveIncidentPhoto={incident.handleRemoveIncidentPhoto}
             fromEmergency={fromEmergency}
+            onOpenEmergencyHelp={() => {
+              const params = new URLSearchParams();
+              params.set('fromTrafficReport', '1');
+              const wardCode = incident.resolvedJurisdiction.ward?.code || currentWard.code;
+              if (wardCode) params.set('ward', wardCode);
+              if (Number.isFinite(incident.latitude) && Number.isFinite(incident.longitude)) {
+                params.set('lat', incident.latitude.toFixed(6));
+                params.set('lon', incident.longitude.toFixed(6));
+              }
+              navigate(`/emergency?${params.toString()}`);
+            }}
           />
         )}
 
