@@ -7,6 +7,8 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import {
   changeOfficerPin as apiChangePin,
   fetchCurrentOfficer,
+  getApiBaseUrl,
+  isNetworkOrTimeoutError,
   loginOfficer as apiLoginOfficer,
   logoutOfficer as apiLogoutOfficer,
   setOnUnauthorizedHandler,
@@ -148,10 +150,13 @@ export const OfficerAuthProvider: React.FC<{ children: React.ReactNode }> = ({ c
       setOfficer(principal);
       return principal;
     } catch (err: unknown) {
+      const serverMsg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
       const message =
-        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
-        (err instanceof Error && err.message) ||
-        'Đăng nhập thất bại. Vui lòng kiểm tra Mã công chức, Mã PIN hoặc kết nối máy chủ.';
+        serverMsg ||
+        (isNetworkOrTimeoutError(err)
+          ? `Không kết nối được máy chủ (${getApiBaseUrl()}). Kiểm tra Docker/Backend đang chạy và điện thoại dùng chung Wi-Fi với máy tính.`
+          : (err instanceof Error && err.message) ||
+            'Đăng nhập thất bại. Vui lòng kiểm tra Mã công chức, Mã PIN hoặc kết nối máy chủ.');
       setAuthError(message);
       throw new Error(message);
     }

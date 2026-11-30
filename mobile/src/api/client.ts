@@ -44,7 +44,32 @@ export const DEFAULT_EMULATOR_API_BASE_URL = 'http://10.0.2.2:8080/api/v1';
 export const RAG_EXPLICIT_TIMEOUT_MS = 12000;
 export const RAG_AUTO_LAN_TIMEOUT_MS = 4500;
 export const PROCEDURES_SYNC_TIMEOUT_MS = 4000;
+export const OFFICER_AUTH_TIMEOUT_MS = 8000;
 export const RAG_CIRCUIT_COOLDOWN_MS = 45000;
+
+export function isPrivateLanIpv4(host?: string | null): boolean {
+  if (!host || typeof host !== 'string') return false;
+  const trimmed = host.trim();
+  const match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(trimmed);
+  if (!match) return false;
+  const a = Number(match[1]);
+  const b = Number(match[2]);
+  if (a === 192 && b === 168) return true;
+  if (a === 10 && trimmed !== '10.0.2.2') return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  return false;
+}
+
+export function syncStaleLanHostInApiUrl(configuredUrl: string, liveLanHost: string): string {
+  if (!configuredUrl || !liveLanHost || !isPrivateLanIpv4(liveLanHost)) return configuredUrl;
+  const match = /^(https?:\/\/)([^/:?#]+)(:\d+)?(\/.*)?$/i.exec(configuredUrl.trim());
+  if (!match) return configuredUrl;
+  const [, scheme, configuredHost, portPart = '', pathPart = ''] = match;
+  if (isPrivateLanIpv4(configuredHost) && configuredHost !== liveLanHost) {
+    return `${scheme}${liveLanHost}${portPart}${pathPart}`.replace(/\/+$/, '');
+  }
+  return configuredUrl.trim().replace(/\/+$/, '');
+}
 
 export function extractLanHostFromExpoUri(rawUri?: string | null): string | null {
   if (!rawUri || typeof rawUri !== 'string') return null;
@@ -125,11 +150,21 @@ export function configureRuntimeApiBaseUrl(params: {
   scriptUrl?: string | null;
 }): string {
   runtimePlatformOs = params.platformOs || 'unknown';
-  if (!process.env.EXPO_PUBLIC_API_BASE_URL && !hasExplicitApiBaseUrl && runtimePlatformOs !== 'web') {
+  if (runtimePlatformOs !== 'web') {
     const lanHost = extractLanHostFromExpoUri(params.scriptUrl);
     if (lanHost) {
-      apiClient.defaults.baseURL = `http://${lanHost}:8080/api/v1`;
-      ragBackendCircuitOpenUntil = 0;
+      const envUrl = process.env.EXPO_PUBLIC_API_BASE_URL?.trim();
+      if (envUrl) {
+        // Auto-heal stale private LAN IPv4 in mobile/.env after Wi-Fi DHCP IP change while preserving port (e.g. :3000)
+        const synced = syncStaleLanHostInApiUrl(envUrl, lanHost);
+        if (synced !== apiClient.defaults.baseURL) {
+          apiClient.defaults.baseURL = synced;
+          ragBackendCircuitOpenUntil = 0;
+        }
+      } else if (!hasExplicitApiBaseUrl) {
+        apiClient.defaults.baseURL = `http://${lanHost}:8080/api/v1`;
+        ragBackendCircuitOpenUntil = 0;
+      }
     }
   }
   return getApiBaseUrl();
@@ -641,27 +676,35 @@ export async function updateIssueClusterStatus(
 // ============================================================================
 
 export async function loginOfficer(request: OfficerLoginRequest): Promise<OfficerLoginResponse> {
-  const resp = await apiClient.post<ApiResponse<OfficerLoginResponse>>('/auth/officer/login', {
-    badgeId: request.badgeId.trim().toUpperCase(),
-    pin: request.pin.trim(),
-    wardCode: request.wardCode?.trim() || undefined,
-  });
+  const resp = await apiClient.post<ApiResponse<OfficerLoginResponse>>(
+    '/auth/officer/login',
+    {
+      badgeId: request.badgeId.trim().toUpperCase(),
+      pin: request.pin.trim(),
+      wardCode: request.wardCode?.trim() || undefined,
+    },
+    { timeout: OFFICER_AUTH_TIMEOUT_MS }
+  );
   return unwrapData(resp.data);
 }
 
 export async function fetchCurrentOfficer(): Promise<OfficerPrincipal> {
-  const resp = await apiClient.get<ApiResponse<OfficerPrincipal>>('/auth/officer/me');
+  const resp = await apiClient.get<ApiResponse<OfficerPrincipal>>('/auth/officer/me', {
+    timeout: OFFICER_AUTH_TIMEOUT_MS,
+  });
   return unwrapData(resp.data);
 }
 
 export async function changeOfficerPin(request: OfficerChangePinRequest): Promise<unknown> {
-  const resp = await apiClient.post<ApiResponse<unknown>>('/auth/officer/change-pin', request);
+  const resp = await apiClient.post<ApiResponse<unknown>>('/auth/officer/change-pin', request, {
+    timeout: OFFICER_AUTH_TIMEOUT_MS,
+  });
   return unwrapData(resp.data);
 }
 
 export async function logoutOfficer(): Promise<void> {
   try {
-    await apiClient.post('/auth/officer/logout');
+    await apiClient.post('/auth/officer/logout', undefined, { timeout: OFFICER_AUTH_TIMEOUT_MS });
   } finally {
     await clearOfficerSession();
   }

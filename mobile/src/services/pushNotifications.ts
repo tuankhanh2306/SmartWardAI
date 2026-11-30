@@ -5,7 +5,6 @@
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as ExpoNotifications from 'expo-notifications';
 import { Platform } from 'react-native';
 import { registerPushDevice, unregisterPushDevice } from '../api/client';
 
@@ -19,8 +18,18 @@ export interface PushRegistrationOutcome {
   message: string;
 }
 
-async function loadExpoNotificationsModule(): Promise<typeof import('expo-notifications') | null> {
-  return ExpoNotifications ?? null;
+type ExpoNotificationsModule = typeof import('expo-notifications');
+
+async function loadExpoNotificationsModule(): Promise<ExpoNotificationsModule | null> {
+  if (Platform.OS === 'web') {
+    return null;
+  }
+  try {
+    const mod = await import('expo-notifications');
+    return mod ?? null;
+  } catch {
+    return null;
+  }
 }
 
 export async function configureForegroundNotificationHandler(): Promise<void> {
