@@ -388,27 +388,49 @@ export const RoleGateway: React.FC = () => {
                   </button>
                 </div>
 
-                {/* Citizen Feature Pills */}
-                <div className="grid grid-cols-2 gap-2 text-xs text-slate-700">
-                  <div className="p-2.5 rounded-xl bg-[#FFF9F3] border border-[#F1DEC9] flex items-center gap-2">
+                {/* Citizen 3 Entry Points Summary (TASK-061) */}
+                <div className="grid grid-cols-3 gap-2 text-[11px] text-slate-700">
+                  <div className="p-2.5 rounded-xl bg-[#FFF9F3] border border-[#F1DEC9] flex flex-col gap-1">
                     <Bot className="w-4 h-4 text-[#C2410C] shrink-0" />
-                    <span className="font-semibold">Hỏi đáp 40 thủ tục</span>
+                    <span className="font-bold text-slate-900">Làm giấy tờ</span>
+                    <span className="text-[10px] text-slate-600">TTPVHCC / Công an</span>
                   </div>
-                  <div className="p-2.5 rounded-xl bg-[#FFF9F3] border border-[#F1DEC9] flex items-center gap-2">
-                    <FileText className="w-4 h-4 text-[#9F0C1E] shrink-0" />
-                    <span className="font-semibold">Tiền kiểm mẫu A4</span>
+                  <div className="p-2.5 rounded-xl bg-[#FFF9F3] border border-[#F1DEC9] flex flex-col gap-1">
+                    <MapPin className="w-4 h-4 text-[#9F0C1E] shrink-0" />
+                    <span className="font-bold text-slate-900">Phản ánh</span>
+                    <span className="text-[10px] text-slate-600">Gửi bàn UBND</span>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/emergency')}
+                    className="p-2.5 rounded-xl bg-[#FEF2F2] hover:bg-[#FEE2E2] border border-[#FCA5A5] flex flex-col gap-1 text-left transition cursor-pointer gov-focus-ring"
+                  >
+                    <AlertCircle className="w-4 h-4 text-[#DC2626] shrink-0" />
+                    <span className="font-bold text-[#991B1B]">Khẩn cấp</span>
+                    <span className="text-[10px] text-[#991B1B]">Gọi 113 · 115</span>
+                  </button>
                 </div>
 
                 {/* Primary Gradient Action Button (Maintains exact Playwright accessible name) */}
                 <button
                   type="button"
-                  onClick={enterAsCitizen}
+                  onClick={() => enterAsCitizen()}
                   className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-[#B90E23] via-[#C2410C] to-[#B45309] hover:from-[#9F0C1E] hover:to-[#9A3412] text-white font-bold text-sm shadow-sm flex items-center justify-center gap-2 transition-all active:scale-[0.99] cursor-pointer gov-focus-ring"
                 >
                   <Sparkles className="w-4 h-4 text-amber-200 shrink-0" />
                   <span>Đăng nhập với tư cách Người dân</span>
                   <ArrowRight className="w-4 h-4 text-amber-100 shrink-0" />
+                </button>
+
+                {/* TASK-061: Direct pre-login Emergency Help CTA (no login, no camera, no GPS required) */}
+                <button
+                  type="button"
+                  data-testid="gateway-emergency-btn"
+                  onClick={() => navigate('/emergency')}
+                  className="w-full py-2.5 px-4 rounded-xl bg-[#FEF2F2] hover:bg-[#FEE2E2] border-2 border-[#FCA5A5] text-[#991B1B] font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 transition cursor-pointer gov-focus-ring"
+                >
+                  <AlertCircle className="w-4 h-4 text-[#DC2626] shrink-0" />
+                  <span>Cần trợ giúp khẩn cấp (Gọi 113 · 115 · 114 ngay)</span>
                 </button>
               </div>
             )}

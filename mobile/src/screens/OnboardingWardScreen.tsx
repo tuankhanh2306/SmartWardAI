@@ -7,6 +7,7 @@ import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -20,9 +21,11 @@ import {
   ChevronRight,
   Landmark,
   Navigation,
+  PhoneCall,
   Search,
   X,
 } from 'lucide-react-native';
+import { EmergencyHelpScreen } from './EmergencyHelpScreen';
 import { useAccessibility } from '../context/AccessibilityContext';
 import { useWard } from '../context/WardContext';
 import {
@@ -54,6 +57,7 @@ export const OnboardingWardScreen: React.FC = () => {
 
   const [keyword, setKeyword] = useState('');
   const [filterType, setFilterType] = useState<WardFilterType>('ALL');
+  const [emergencyModalVisible, setEmergencyModalVisible] = useState(false);
 
   const wards = useMemo(
     () => searchAnGiangWards(keyword, filterType),
@@ -98,6 +102,77 @@ export const OnboardingWardScreen: React.FC = () => {
           { paddingHorizontal: responsive.horizontalPadding },
         ]}
       >
+        {/* TASK-061: Call 113 / 115 BEFORE choosing ward, logging in, taking photo, or granting GPS */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Cần trợ giúp khẩn cấp — Gọi 113 hoặc 115 ngay"
+          onPress={() => setEmergencyModalVisible(true)}
+          style={{
+            backgroundColor: '#FEF2F2',
+            borderWidth: 1.5,
+            borderColor: '#FCA5A5',
+            borderRadius: RADIUS.md,
+            minHeight: MIN_TOUCH_TARGET,
+            paddingHorizontal: 12,
+            paddingVertical: 10,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 8,
+            marginBottom: 8,
+          }}
+        >
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+            <PhoneCall size={17} color="#DC2626" />
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 13, fontWeight: '800', color: '#991B1B' }}>
+                Cần trợ giúp khẩn cấp (Gọi 113 · 115 · 114)
+              </Text>
+              <Text style={{ fontSize: 11, color: '#7F1D1D' }}>
+                Gọi ngay không cần chọn xã, đăng nhập hay bật GPS
+              </Text>
+            </View>
+          </View>
+          <ChevronRight size={16} color="#DC2626" />
+        </Pressable>
+
+        <Modal
+          visible={emergencyModalVisible}
+          animationType="slide"
+          presentationStyle="pageSheet"
+          onRequestClose={() => setEmergencyModalVisible(false)}
+        >
+          <SafeAreaView style={{ flex: 1, backgroundColor: '#FFFBFB' }} edges={['top', 'bottom', 'left', 'right']}>
+            <View
+              style={{
+                backgroundColor: '#9F0C1E',
+                paddingHorizontal: 16,
+                paddingVertical: 12,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+              }}
+            >
+              <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 15 }}>
+                Trợ giúp khẩn cấp
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Đóng màn hình khẩn cấp"
+                onPress={() => setEmergencyModalVisible(false)}
+                style={{ padding: 6 }}
+              >
+                <X size={20} color="#FFFFFF" />
+              </Pressable>
+            </View>
+            <EmergencyHelpScreen
+              onProceedToReportPothole={() => {
+                setEmergencyModalVisible(false);
+                void completeOnboarding();
+              }}
+            />
+          </SafeAreaView>
+        </Modal>
         <Pressable
           accessibilityRole="button"
           disabled={isDetectingGps}

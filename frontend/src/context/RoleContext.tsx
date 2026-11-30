@@ -4,12 +4,15 @@ import { useNavigate } from 'react-router-dom';
 export type UserRole = 'citizen' | 'officer' | 'admin' | 'CITIZEN' | 'OFFICER' | 'ADMIN' | null;
 export type OfficerAgencyType = 'UBND' | 'CONG_AN' | 'PROVINCE_ADMIN';
 
+export type OfficerDeskScope = 'TTPVHCC_DOSSIER' | 'UBND_INCIDENT' | 'ALL_DESKS' | 'ADMIN_READONLY';
+
 export interface OfficerProfile {
   name: string;
   title: string;
   badgeId: string;
   wardCode: string;
   role: 'OFFICER' | 'ADMIN';
+  deskScope: OfficerDeskScope;
   agencyType: OfficerAgencyType;
   department: string;
   avatarText: string;
@@ -36,7 +39,7 @@ interface RoleContextType {
   clearSessionMessage: () => void;
   extendSession: () => void;
   hydrateSessionFromServer: () => Promise<UserRole>;
-  enterAsCitizen: () => void;
+  enterAsCitizen: (redirectPath?: string) => void;
   loginOfficer: (badgeId?: string, pin?: string) => Promise<boolean>;
   loginAsOfficer: (badgeId?: string, pin?: string) => Promise<boolean>;
   changeOfficerPin: (
@@ -141,11 +144,28 @@ export const resolveAgencyType = (badgeId: string, role: 'OFFICER' | 'ADMIN'): O
   return 'UBND';
 };
 
+export const resolveDeskScope = (
+  rawScope: string | undefined,
+  badgeId: string,
+  role: 'OFFICER' | 'ADMIN'
+): OfficerDeskScope => {
+  if (role === 'ADMIN') return 'ADMIN_READONLY';
+  const norm = (rawScope || '').trim().toUpperCase();
+  if (norm === 'TTPVHCC_DOSSIER' || norm === 'UBND_INCIDENT' || norm === 'ALL_DESKS' || norm === 'ADMIN_READONLY') {
+    return norm;
+  }
+  const upperBadge = (badgeId || '').trim().toUpperCase();
+  if (upperBadge === 'CC-AG-8942') return 'TTPVHCC_DOSSIER';
+  if (upperBadge === 'CC-AG-1001') return 'UBND_INCIDENT';
+  return 'ALL_DESKS';
+};
+
 export const buildOfficerProfileFromData = (data: {
   badgeId: string;
   fullName?: string;
   wardCode?: string;
   role?: string;
+  deskScope?: string;
   mustChangePin?: boolean;
 }): OfficerProfile => {
   const normalizedBadge = (data.badgeId || 'CC-AG-8942').trim().toUpperCase();
@@ -175,6 +195,7 @@ export const buildOfficerProfileFromData = (data: {
       : `Cán bộ Tiếp nhận Một Cửa — ${resolvedWard}`);
 
   const agencyType = resolveAgencyType(normalizedBadge, resolvedRole);
+  const deskScope = resolveDeskScope(data.deskScope, normalizedBadge, resolvedRole);
   const initials = fullName
     .split(' ')
     .filter(Boolean)
@@ -188,12 +209,17 @@ export const buildOfficerProfileFromData = (data: {
     title:
       resolvedRole === 'ADMIN'
         ? 'Quản trị viên Hệ thống Cấp Tỉnh'
+        : deskScope === 'TTPVHCC_DOSSIER'
+        ? 'Cán bộ TTPVHCC (Tiếp nhận & Kiểm tra hồ sơ TTHC)'
+        : deskScope === 'UBND_INCIDENT'
+        ? 'Cán bộ UBND (Tiếp nhận & Xử lý sự cố địa bàn)'
         : agencyType === 'CONG_AN'
         ? 'Cán bộ Công an Cấp Xã (Cư trú & ANTT)'
         : 'Chuyên viên Tiếp nhận & Trả kết quả (UBND Cấp Xã)',
     badgeId: normalizedBadge,
     wardCode: resolvedWard,
     role: resolvedRole,
+    deskScope,
     agencyType,
     department:
       resolvedRole === 'ADMIN'
@@ -403,6 +429,7 @@ export const RoleProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
             fullName: data.fullName,
             wardCode: data.wardCode,
             role: data.role,
+            deskScope: data.deskScope,
             mustChangePin: data.mustChangePin,
           });
           applyOfficerSession(verifiedProfile, token);
@@ -448,8 +475,8 @@ export const RoleProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }
   }, [role]);
 
-  // Enter as Citizen: 5-minute sliding session
-  const enterAsCitizen = () => {
+  // Enter as Citizen: 30-minute sliding session
+  const enterAsCitizen = (redirectPath?: string) => {
     const expiresAt = Date.now() + SESSION_TIMEOUT_MS;
     wipeLocalSessionStorage();
     localStorage.setItem(ROLE_STORAGE_KEY, 'citizen');
@@ -458,7 +485,7 @@ export const RoleProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     setRoleState('citizen');
     setSessionSecondsLeft(Math.floor(SESSION_TIMEOUT_MS / 1000));
     setSessionMessage(null);
-    navigate('/citizen', { replace: true });
+    navigate(redirectPath || '/citizen', { replace: true });
   };
 
   // Login as Officer or Admin
@@ -487,6 +514,7 @@ export const RoleProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
             fullName: data.fullName,
             wardCode: data.wardCode,
             role: data.role,
+            deskScope: data.deskScope,
             mustChangePin: data.mustChangePin,
           });
           applyOfficerSession(newProfile, data.token);

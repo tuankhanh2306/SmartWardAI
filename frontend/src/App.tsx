@@ -17,6 +17,7 @@ const WardOnboarding = lazy(() => import('./pages/WardOnboarding'));
 const PerWardDashboard = lazy(() => import('./pages/PerWardDashboard'));
 const ProcedureGovernancePage = lazy(() => import('./pages/ProcedureGovernancePage'));
 const AdminWardReadOnlyPage = lazy(() => import('./pages/AdminWardReadOnlyPage'));
+const EmergencyHelpPage = lazy(() => import('./pages/EmergencyHelpPage'));
 
 const RouteLoadingSpinner: React.FC = () => (
   <div className="flex-1 flex flex-col items-center justify-center min-h-[60vh] gap-3">
@@ -51,8 +52,9 @@ const AppContent: React.FC = () => {
             {/* 1. Gateway Entry Point: Unauthenticated visits land here */}
             <Route path="/" element={<RoleGateway />} />
 
-            {/* 2. Common / Geographic Onboarding */}
+            {/* 2. Common / Geographic Onboarding & Pre-login Emergency Help (TASK-061) */}
             <Route path="/onboarding" element={<WardOnboarding />} />
+            <Route path="/emergency" element={<EmergencyHelpPage />} />
 
             {/* 3. Citizen Dedicated Routes (Strictly guarded by CitizenGuard) */}
             <Route

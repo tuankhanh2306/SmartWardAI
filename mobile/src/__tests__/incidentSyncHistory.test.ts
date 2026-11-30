@@ -167,4 +167,50 @@ describe('TASK-055: Mobile Incident Sync History & Ordered Flush', () => {
       await deleteIncidentSyncHistory(editItem.local_id);
     }
   });
+
+  it('khi mất mạng phải báo rõ "Đã lưu trên máy · UBND Phường Long Xuyên chưa nhận được" và đồng bộ lại chỉ tạo đúng 1 phiếu', async () => {
+    const failingSubmit = vi.fn().mockRejectedValue(new Error('Network request failed'));
+    const offlineOutcome = await executeIncidentSubmission(
+      {
+        category: 'ROAD_DAMAGE',
+        description: 'Ổ gà sâu trước số 45 Trần Hưng Đạo, vừa có người ngã xe máy.',
+        addressText: '45 Trần Hưng Đạo, Phường Long Xuyên',
+        reporterPhone: '0918234567',
+        latitude: 10.383965,
+        longitude: 105.426716,
+        fallbackWardCode: 'AG_P_LONGXUYEN',
+        locationSource: 'GPS',
+      },
+      { submitApi: failingSubmit }
+    );
+
+    expect(offlineOutcome.success).toBe(true);
+    expect(offlineOutcome.mode).toBe('QUEUED_OFFLINE');
+    expect(offlineOutcome.message).toContain('Đã lưu trên máy');
+    expect(offlineOutcome.message).toContain('UBND Phường Long Xuyên chưa nhận được');
+    expect(offlineOutcome.offlineLocalId).toBeDefined();
+
+    const localId = offlineOutcome.offlineLocalId!;
+    try {
+      const onlineSubmit = vi.fn().mockResolvedValue({
+        reportCode: 'RPT-LX-POTHOLE-01',
+        clusterCode: 'CLU-LX-POTHOLE-01',
+        category: 'ROAD_DAMAGE',
+        clusterReportCount: 1,
+        targetWardCode: 'AG_P_LONGXUYEN',
+        targetWardName: 'Phường Long Xuyên',
+      });
+
+      // Flush once when online, then flush again -> must only submit ONCE (no duplicate ticket)
+      const firstFlush = await flushOfflineIncidentQueue({ localId, submitApi: onlineSubmit });
+      const secondFlush = await flushOfflineIncidentQueue({ localId, submitApi: onlineSubmit });
+
+      expect(firstFlush.syncedCount).toBe(1);
+      expect(secondFlush.syncedCount).toBe(0);
+      expect(onlineSubmit).toHaveBeenCalledTimes(1);
+    } finally {
+      await removeOfflineIncident(localId);
+      await deleteIncidentSyncHistory(localId);
+    }
+  });
 });

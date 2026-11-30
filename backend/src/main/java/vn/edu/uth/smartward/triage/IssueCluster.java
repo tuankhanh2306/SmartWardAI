@@ -4,12 +4,15 @@ import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.ColumnTransformer;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.UpdateTimestamp;
+import org.hibernate.type.SqlTypes;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 @Entity
 @Table(name = "issue_clusters")
@@ -54,6 +57,32 @@ public class IssueCluster {
     @Column(name = "status", nullable = false, length = 50)
     @Builder.Default
     private String status = "OPEN";
+
+    @Column(name = "assigned_unit", length = 200)
+    private String assignedUnit;
+
+    @Column(name = "assigned_by_badge", length = 64)
+    private String assignedByBadge;
+
+    @Column(name = "assigned_at")
+    private OffsetDateTime assignedAt;
+
+    @Column(name = "resolution_note", columnDefinition = "TEXT")
+    private String resolutionNote;
+
+    @Column(name = "external_contact_agency", length = 200)
+    private String externalContactAgency;
+
+    @Column(name = "external_contact_at")
+    private OffsetDateTime externalContactAt;
+
+    @Column(name = "external_contact_note", columnDefinition = "TEXT")
+    private String externalContactNote;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "handling_history", columnDefinition = "jsonb", nullable = false)
+    @Builder.Default
+    private List<Map<String, Object>> handlingHistory = new ArrayList<>();
 
     @Transient
     private String wardCode;

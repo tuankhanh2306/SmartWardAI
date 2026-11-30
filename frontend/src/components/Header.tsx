@@ -101,7 +101,7 @@ export const Header: React.FC = () => {
       : currentWard.code;
 
   const citizenNavLinks = [
-    { to: '/citizen', label: 'Hỏi Đáp AI', icon: Bot, match: () => path === '/citizen' },
+    { to: '/citizen', label: 'Làm Giấy Tờ', icon: Bot, match: () => path === '/citizen' },
     {
       to: '/citizen/procedures',
       label: '40 Thủ Tục',
@@ -110,15 +110,21 @@ export const Header: React.FC = () => {
     },
     {
       to: '/citizen/form#form',
-      label: 'Kiểm Tra Tờ Khai',
+      label: 'Tờ Khai',
       icon: FileCheck2,
       match: () => path === '/citizen/form' && hash !== '#incident',
     },
     {
       to: '/citizen/form#incident',
-      label: 'Báo Sự Cố',
+      label: 'Phản Ánh Địa Phương',
       icon: AlertTriangle,
       match: () => path === '/citizen/form' && hash === '#incident',
+    },
+    {
+      to: '/emergency',
+      label: 'Trợ Giúp Khẩn Cấp',
+      icon: PhoneCall,
+      match: () => path === '/emergency',
     },
   ];
 

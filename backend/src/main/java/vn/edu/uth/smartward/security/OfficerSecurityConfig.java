@@ -88,7 +88,7 @@ public class OfficerSecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/wards", "/api/v1/wards/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/notifications/register-device", "/api/v1/notifications/unregister-device").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/issues/report", "/api/v1/issues/photos").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/issues/clusters/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/issues/clusters/**", "/api/v1/issues/track").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/forms/precheck").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/dossiers").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/dossiers/track").permitAll()

@@ -1,6 +1,15 @@
 import { api } from './http';
 
 // 3. Triage & Incident Reporting Types & API
+export interface IncidentHandlingHistoryEntry {
+  timestamp?: string;
+  actorBadge?: string;
+  action?: string;
+  status?: string;
+  assignedUnit?: string;
+  note?: string;
+}
+
 export interface IssueCluster {
   id: string;
   clusterCode: string;
@@ -17,6 +26,14 @@ export interface IssueCluster {
   wardCode?: string;
   photoUrls?: string[];
   photoCount?: number;
+  assignedUnit?: string;
+  assignedByBadge?: string;
+  assignedAt?: string;
+  resolutionNote?: string;
+  externalContactAgency?: string;
+  externalContactAt?: string;
+  externalContactNote?: string;
+  handlingHistory?: IncidentHandlingHistoryEntry[];
   reports?: Array<{
     reportCode: string;
     description: string;
@@ -337,6 +354,14 @@ function mapRawClusters(rawList: any[]): IssueCluster[] {
     wardCode: item.wardCode ?? undefined,
     photoUrls: Array.isArray(item.photoUrls) ? item.photoUrls : [],
     photoCount: typeof item.photoCount === 'number' ? item.photoCount : (Array.isArray(item.photoUrls) ? item.photoUrls.length : 0),
+    assignedUnit: item.assignedUnit ?? undefined,
+    assignedByBadge: item.assignedByBadge ?? undefined,
+    assignedAt: item.assignedAt ?? undefined,
+    resolutionNote: item.resolutionNote ?? undefined,
+    externalContactAgency: item.externalContactAgency ?? undefined,
+    externalContactAt: item.externalContactAt ?? undefined,
+    externalContactNote: item.externalContactNote ?? undefined,
+    handlingHistory: Array.isArray(item.handlingHistory) ? item.handlingHistory : [],
     reports: Array.isArray(item.reports) ? item.reports : [],
     createdAt: item.firstReportedAt || item.createdAt || new Date().toISOString(),
     lastReportAt: item.lastReportedAt || item.createdAt || new Date().toISOString(),
@@ -375,20 +400,28 @@ export const getIssueClusters = async (): Promise<IssueCluster[]> => {
   }
 };
 
-export const updateClusterStatus = async (clusterCode: string, status: string): Promise<IssueCluster> => {
-  const resp = await api.patch<any>(`/issues/clusters/${encodeURIComponent(clusterCode)}/status`, { status });
+export interface UpdateClusterHandlingPayload {
+  status: string;
+  assignedUnit?: string;
+  resolutionNote?: string;
+  confirmExternalContact?: boolean;
+  externalContactAgency?: string;
+  externalContactNote?: string;
+}
+
+export const updateClusterStatus = async (
+  clusterCode: string,
+  status: string,
+  extra?: Omit<UpdateClusterHandlingPayload, 'status'>
+): Promise<IssueCluster> => {
+  const payload: UpdateClusterHandlingPayload = { status, ...(extra || {}) };
+  const resp = await api.patch<any>(`/issues/clusters/${encodeURIComponent(clusterCode)}/status`, payload);
   const item = resp.data?.data ?? resp.data;
-  return {
-    id: String(item.id ?? item.clusterCode),
-    clusterCode: item.clusterCode,
-    category: item.category,
-    centroidLatitude: Number(item.centerLatitude ?? item.centroidLatitude ?? 10.3864),
-    centroidLongitude: Number(item.centerLongitude ?? item.centroidLongitude ?? 105.4352),
-    title: item.title || 'Sự cố hiện trường',
-    descriptionSummary: item.descriptionSummary || item.title || '',
-    status: item.status || status,
-    reportCount: item.reportCount ?? 1,
-    createdAt: item.firstReportedAt || item.createdAt || new Date().toISOString(),
-    lastReportAt: item.lastReportedAt || item.createdAt || new Date().toISOString(),
-  };
+  return mapRawClusters([item])[0];
+};
+
+export const trackCitizenIncident = async (code: string): Promise<IssueCluster> => {
+  const resp = await api.get<any>('/issues/track', { params: { code: code.trim() } });
+  const item = resp.data?.data ?? resp.data;
+  return mapRawClusters([item])[0];
 };

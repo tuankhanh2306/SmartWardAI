@@ -11,11 +11,23 @@ import {
   type HitlGrayZoneItem,
 } from '../../api/client';
 
+export interface IncidentUpdateExtraPayload {
+  assignedUnit?: string;
+  resolutionNote?: string;
+  confirmExternalContact?: boolean;
+  externalContactAgency?: string;
+  externalContactNote?: string;
+}
+
 export interface OfficerDashboardDrawersProps {
   ward: WardItem;
   selectedIncident: any;
   setSelectedIncident: (v: any) => void;
-  updateIncidentStatus: (id: string, status: 'PENDING' | 'IN_PROGRESS' | 'RESOLVED') => void;
+  updateIncidentStatus: (
+    id: string,
+    status: 'PENDING' | 'IN_PROGRESS' | 'RESOLVED',
+    extra?: IncidentUpdateExtraPayload
+  ) => void;
   selectedHitlItem: HitlGrayZoneItem | null;
   setSelectedHitlItem: (v: HitlGrayZoneItem | null) => void;
   draftAnswers: Record<string, string>;
@@ -89,6 +101,23 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
   );
   const [officialReceiptNoInput, setOfficialReceiptNoInput] = useState<string>('');
   const [receiptValidationError, setReceiptValidationError] = useState<string | null>(null);
+
+  // UBND Incident Detail Handling state (Assign unit, Resolution feedback, Explicit External Contact)
+  const [incidentAssignedUnit, setIncidentAssignedUnit] = useState<string>('');
+  const [incidentResolutionNote, setIncidentResolutionNote] = useState<string>('');
+  const [externalAgencyInput, setExternalAgencyInput] = useState<string>('');
+  const [externalContactNoteInput, setExternalContactNoteInput] = useState<string>('');
+  const [externalContactError, setExternalContactError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setIncidentAssignedUnit(
+      selectedIncident?.assignedUnit || `Tổ Duy tu Hạ tầng – Đô thị ${ward.name}`
+    );
+    setIncidentResolutionNote(selectedIncident?.resolutionNote || '');
+    setExternalAgencyInput(selectedIncident?.externalContactAgency || '');
+    setExternalContactNoteInput(selectedIncident?.externalContactNote || '');
+    setExternalContactError(null);
+  }, [selectedIncident?.id, selectedIncident?.assignedUnit, selectedIncident?.resolutionNote, ward.name]);
 
   useEffect(() => {
     setSelectedSupplementItems([]);
@@ -333,10 +362,163 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                 </div>
               </div>
 
+              {/* UBND Handling Controls: Assign Unit + Resolution Feedback */}
+              <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#CBD5E1] flex flex-col gap-3 text-xs">
+                <span className="font-extrabold text-[#0F2942] flex items-center gap-1.5">
+                  <UserCheck className="w-4 h-4 text-[#00687A]" />
+                  <span>Phân công xử lý &amp; Phản hồi cho người dân (Bàn UBND)</span>
+                </span>
+
+                <div className="flex flex-col gap-1">
+                  <label htmlFor="ubnd-assign-unit" className="font-bold text-[#334155]">
+                    Đơn vị / người phụ trách:
+                  </label>
+                  <input
+                    id="ubnd-assign-unit"
+                    type="text"
+                    value={incidentAssignedUnit}
+                    onChange={(e) => setIncidentAssignedUnit(e.target.value)}
+                    placeholder={`VD: Tổ Duy tu Hạ tầng – Đô thị ${ward.name}`}
+                    className="w-full h-9 px-3 rounded-lg bg-white border border-[#CBD5E1] text-xs font-semibold text-[#0F172A]"
+                  />
+                  <div className="flex flex-wrap gap-1.5 mt-1">
+                    {[
+                      `Tổ Duy tu Hạ tầng – Đô thị ${ward.name}`,
+                      `Tổ Thoát nước & Môi trường ${ward.name}`,
+                      `Tổ Trật tự Đô thị ${ward.name}`,
+                    ].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setIncidentAssignedUnit(preset)}
+                        className="px-2 py-0.5 rounded-md bg-white hover:bg-[#EFF6FF] border border-[#CBD5E1] text-[10px] font-semibold text-[#334155] cursor-pointer"
+                      >
+                        {preset}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  <label htmlFor="ubnd-resolution-note" className="font-bold text-[#334155]">
+                    Kết quả xử lý / Phản hồi gửi người dân:
+                  </label>
+                  <textarea
+                    id="ubnd-resolution-note"
+                    rows={3}
+                    value={incidentResolutionNote}
+                    onChange={(e) => setIncidentResolutionNote(e.target.value)}
+                    placeholder="Nhập tiến độ hoặc kết quả sửa đường/khắc phục hiện trường (người dân sẽ thấy nội dung này)..."
+                    className="w-full p-2.5 rounded-lg bg-white border border-[#CBD5E1] text-xs text-[#0F172A] resize-none"
+                  />
+                </div>
+
+                {selectedIncident.assignedUnit && (
+                  <div className="p-2.5 rounded-lg bg-[#EFF6FF] border border-[#BFDBFE] text-[11px] text-[#1E40AF]">
+                    <strong>Đang giao cho:</strong> {selectedIncident.assignedUnit}
+                  </div>
+                )}
+              </div>
+
+              {/* Explicit External Agency Contact Confirmation (Only saved when officer confirms) */}
+              <div className="p-4 rounded-xl bg-[#FFFBEB] border border-[#FDE68A] flex flex-col gap-2.5 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-extrabold text-[#92400E] flex items-center gap-1.5">
+                    <PhoneCall className="w-4 h-4 text-[#B45309]" />
+                    <span>Ghi nhận đã liên hệ cơ quan bên ngoài (nếu có tai nạn)</span>
+                  </span>
+                </div>
+                <p className="text-[11px] text-[#78350F] leading-relaxed">
+                  Hệ thống <strong>không tự động ghi nhận</strong> việc liên hệ Công an/Cấp cứu. Chỉ bấm xác nhận bên dưới
+                  khi cán bộ UBND đã thực sự liên hệ đầu mối bên ngoài.
+                </p>
+
+                {selectedIncident.externalContactAgency && (
+                  <div className="p-2.5 rounded-lg bg-white border border-[#F59E0B] text-[11px] text-[#78350F]">
+                    <div>
+                      <strong>Đã xác nhận liên hệ:</strong> {selectedIncident.externalContactAgency}
+                    </div>
+                    {selectedIncident.externalContactAt && (
+                      <div>
+                        <strong>Thời điểm:</strong>{' '}
+                        {new Date(selectedIncident.externalContactAt).toLocaleString('vi-VN')}
+                      </div>
+                    )}
+                    {selectedIncident.externalContactNote && (
+                      <div>
+                        <strong>Ghi chú:</strong> {selectedIncident.externalContactNote}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div className="flex flex-col gap-1.5">
+                  <input
+                    type="text"
+                    value={externalAgencyInput}
+                    onChange={(e) => {
+                      setExternalAgencyInput(e.target.value);
+                      setExternalContactError(null);
+                    }}
+                    placeholder={`Đầu mối đã liên hệ (VD: Công an ${ward.name} / Cấp cứu 115)`}
+                    className="w-full h-9 px-3 rounded-lg bg-white border border-[#FCD34D] text-xs font-semibold text-[#0F172A]"
+                  />
+                  <input
+                    type="text"
+                    value={externalContactNoteInput}
+                    onChange={(e) => setExternalContactNoteInput(e.target.value)}
+                    placeholder="Ghi chú nội dung đã trao đổi (tùy chọn)..."
+                    className="w-full h-9 px-3 rounded-lg bg-white border border-[#FCD34D] text-xs text-[#0F172A]"
+                  />
+                  {externalContactError && (
+                    <span className="text-[11px] font-bold text-[#991B1B]">{externalContactError}</span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!externalAgencyInput.trim()) {
+                        setExternalContactError('Vui lòng nhập tên đầu mối cơ quan bên ngoài trước khi xác nhận.');
+                        return;
+                      }
+                      updateIncidentStatus(selectedIncident.id, selectedIncident.status || 'IN_PROGRESS', {
+                        assignedUnit: incidentAssignedUnit.trim() || undefined,
+                        resolutionNote: incidentResolutionNote.trim() || undefined,
+                        confirmExternalContact: true,
+                        externalContactAgency: externalAgencyInput.trim(),
+                        externalContactNote: externalContactNoteInput.trim() || undefined,
+                      });
+                    }}
+                    className="self-start px-3 py-2 rounded-lg bg-[#B45309] hover:bg-[#92400E] text-white text-[11px] font-bold cursor-pointer shadow-2xs"
+                  >
+                    Xác nhận tôi đã liên hệ đầu mối này
+                  </button>
+                </div>
+              </div>
+
+              {/* Handling History Timeline */}
+              {Array.isArray(selectedIncident.handlingHistory) && selectedIncident.handlingHistory.length > 0 && (
+                <div className="p-3.5 rounded-xl bg-white border border-[#E2E8F0] flex flex-col gap-2 text-xs">
+                  <span className="font-bold text-[#0F2942]">Lịch sử xử lý ({selectedIncident.handlingHistory.length}):</span>
+                  <div className="flex flex-col gap-1.5 max-h-40 overflow-y-auto">
+                    {selectedIncident.handlingHistory.map((h: any, idx: number) => (
+                      <div key={idx} className="p-2 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-[11px]">
+                        <div className="flex items-center justify-between gap-2 text-[#475569]">
+                          <strong className="text-[#0F172A]">{h.actorBadge || 'Cán bộ UBND'}</strong>
+                          <span className="font-mono text-[10px]">
+                            {h.timestamp ? new Date(h.timestamp).toLocaleString('vi-VN') : ''}
+                          </span>
+                        </div>
+                        <p className="text-[#334155] mt-0.5">{h.note || h.action}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {/* Officer Note */}
               {selectedIncident.officerNote && (
                 <div className="p-3.5 rounded-xl bg-[#F0FDF4] border border-[#BBF7D0] text-xs">
-                  <span className="font-bold text-[#166534] block mb-1">Ghi chú cán bộ phụ trách:</span>
+                  <span className="font-bold text-[#166534] block mb-1">Phản hồi hiện tại gửi người dân:</span>
                   <p className="text-[#14532D] leading-relaxed">{selectedIncident.officerNote}</p>
                 </div>
               )}
@@ -344,32 +526,46 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
 
             {/* Drawer Footer Actions */}
             <div className="p-5 border-t border-[#E2E8F0] bg-[#F8FAFC] flex flex-col gap-2.5">
-              <span className="text-xs font-bold text-[#475569]">Chuyển đổi trạng thái xử lý:</span>
+              <span className="text-xs font-bold text-[#475569]">Chuyển đổi trạng thái &amp; lưu phản hồi:</span>
               <div className="flex items-center gap-2">
                 {selectedIncident.status !== 'IN_PROGRESS' && (
                   <button
                     type="button"
-                    onClick={() => updateIncidentStatus(selectedIncident.id, 'IN_PROGRESS')}
+                    onClick={() =>
+                      updateIncidentStatus(selectedIncident.id, 'IN_PROGRESS', {
+                        assignedUnit: incidentAssignedUnit.trim() || undefined,
+                        resolutionNote: incidentResolutionNote.trim() || undefined,
+                      })
+                    }
                     className="flex-1 py-2.5 rounded-xl bg-[#0F2942] hover:bg-[#1E3A5F] text-white text-xs font-bold transition active:scale-95 cursor-pointer shadow-xs"
                   >
-                    Tiếp Nhận Xử Lý
+                    Tiếp Nhận &amp; Giao Xử Lý
                   </button>
                 )}
 
                 {selectedIncident.status !== 'RESOLVED' && (
                   <button
                     type="button"
-                    onClick={() => updateIncidentStatus(selectedIncident.id, 'RESOLVED')}
+                    onClick={() =>
+                      updateIncidentStatus(selectedIncident.id, 'RESOLVED', {
+                        assignedUnit: incidentAssignedUnit.trim() || undefined,
+                        resolutionNote: incidentResolutionNote.trim() || undefined,
+                      })
+                    }
                     className="flex-1 py-2.5 rounded-xl bg-[#0F766E] hover:bg-[#115E59] text-white text-xs font-bold transition active:scale-95 cursor-pointer shadow-xs"
                   >
-                    Báo Cáo Hoàn Thành
+                    Hoàn Tất &amp; Gửi Kết Quả
                   </button>
                 )}
 
                 {selectedIncident.status === 'RESOLVED' && (
                   <button
                     type="button"
-                    onClick={() => updateIncidentStatus(selectedIncident.id, 'PENDING')}
+                    onClick={() =>
+                      updateIncidentStatus(selectedIncident.id, 'PENDING', {
+                        resolutionNote: incidentResolutionNote.trim() || undefined,
+                      })
+                    }
                     className="flex-1 py-2.5 rounded-xl border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-[#475569] text-xs font-bold transition cursor-pointer"
                   >
                     Mở Lại Xử Lý

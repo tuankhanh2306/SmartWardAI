@@ -51,8 +51,8 @@ export const DossierNextActionCard: React.FC<DossierNextActionCardProps> = ({
     ? new Date(trackingResult.updatedAt).toLocaleString('vi-VN')
     : new Date(trackingResult.createdAt).toLocaleString('vi-VN');
   const officeLabel = handlingWard
-    ? `Bộ phận Một cửa UBND ${handlingWard.name} (${handlingWard.officeAddress})`
-    : `Bộ phận Một cửa đơn vị mã ${trackingResult.wardCode}`;
+    ? `Trung tâm Phục vụ hành chính công (TTPVHCC) ${handlingWard.name} (${handlingWard.officeAddress})`
+    : `Trung tâm Phục vụ hành chính công đơn vị mã ${trackingResult.wardCode}`;
 
   const handleAttachSupplementFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -403,19 +403,19 @@ export const DossierNextActionCard: React.FC<DossierNextActionCardProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 font-extrabold text-xs sm:text-sm uppercase tracking-wide text-[#065F46]">
             <CheckCircle2 className="w-4 h-4 text-[#059669] shrink-0" />
-            <span>Việc cần làm: Mang bản chính đến nhận kết quả</span>
+            <span>Việc cần làm: Mang bản chính đến TTPVHCC đối chiếu tiếp nhận</span>
           </span>
           <span className="text-[11px] font-mono font-semibold text-[#065F46]">
-            Duyệt lúc: {updatedStr}
+            Kiểm tra trước lúc: {updatedStr}
           </span>
         </div>
 
         {trackingResult.appointmentCode && (
           <div className="p-3 rounded-xl bg-white border border-[#A7F3D0] flex items-center justify-between gap-2 text-xs">
             <div>
-              <span className="font-bold text-[#065F46] block">Mã số phiếu hẹn ưu tiên:</span>
+              <span className="font-bold text-[#065F46] block">Mã bản nháp đã kiểm tra trước:</span>
               <span className="text-[11px] text-[#047857]">
-                Xuất trình mã này kèm bản chính giấy tờ (CCCD, Giấy chứng sinh...) để đối chiếu nhận kết quả ngay.
+                Xuất trình mã này kèm bản chính giấy tờ (CCCD, Giấy chứng sinh...) tại TTPVHCC để đối chiếu, tiếp nhận chính thức và cấp biên nhận.
               </span>
             </div>
             <code className="font-mono font-extrabold text-sm text-[#065F46] bg-[#ECFDF5] px-3 py-1 rounded-lg border border-[#6EE7B7] shrink-0">
