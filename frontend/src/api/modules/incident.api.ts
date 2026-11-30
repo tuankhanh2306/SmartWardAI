@@ -180,6 +180,10 @@ function mapCategoryCodeToLabel(code: string): string {
     case 'SECURITY':
     case 'ORDER_SECURITY':
       return 'An ninh trật tự';
+    case 'TRAFFIC_ACCIDENT':
+    case 'TRAFFIC':
+    case 'ACCIDENT':
+      return 'Tai nạn giao thông';
     default:
       return 'Cơ sở hạ tầng';
   }

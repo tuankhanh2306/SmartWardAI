@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useEffect, useMemo, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -50,6 +50,7 @@ const HOTLINE_STYLES: Record<string, { accentBg: string; accentBorder: string; b
  */
 export const EmergencyHelpPage: React.FC = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { currentWard, allWards, setWard } = useWard();
   const { role, enterAsCitizen } = useRole();
 
@@ -57,6 +58,37 @@ export const EmergencyHelpPage: React.FC = () => {
   const [gpsCoords, setGpsCoords] = useState<{ lat: number; lon: number } | null>(null);
   const [locating, setLocating] = useState(false);
   const [locMessage, setLocMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    const latParam = searchParams.get('lat');
+    const lonParam = searchParams.get('lon');
+    const wardParam = searchParams.get('ward')?.trim().toUpperCase();
+    const fromTrafficReport = searchParams.get('fromTrafficReport') === '1';
+
+    const parsedLat = latParam ? Number(latParam) : NaN;
+    const parsedLon = lonParam ? Number(lonParam) : NaN;
+    if (Number.isFinite(parsedLat) && Number.isFinite(parsedLon)) {
+      setGpsCoords({ lat: parsedLat, lon: parsedLon });
+      const resolved = resolveNearestEmergencyContacts({
+        gpsCoords: { lat: parsedLat, lon: parsedLon },
+        wardCode: wardParam || currentWard.code,
+      });
+      const matchedWard = allWards.find((w) => w.code === resolved.detectedWard.wardCode);
+      if (matchedWard && matchedWard.code !== currentWard.code) {
+        setWard(matchedWard);
+      }
+      if (fromTrafficReport) {
+        setLocMessage(
+          `Đã lấy tự động vị trí từ báo cáo tai nạn gần ${resolved.detectedWard.wardName} — hiển thị Cấp cứu & Công an gần nhất.`
+        );
+      }
+    } else if (wardParam) {
+      const matchedWard = allWards.find((w) => w.code.toUpperCase() === wardParam);
+      if (matchedWard && matchedWard.code !== currentWard.code) {
+        setWard(matchedWard);
+      }
+    }
+  }, [searchParams]);
 
   const nearest = useMemo(
     () =>

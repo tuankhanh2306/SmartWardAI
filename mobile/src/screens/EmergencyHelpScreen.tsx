@@ -18,7 +18,7 @@ import {
   View,
 } from 'react-native';
 import * as Location from 'expo-location';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import {
   AlertTriangle,
@@ -73,6 +73,34 @@ export const EmergencyHelpScreen: React.FC<EmergencyHelpScreenProps> = ({
   } catch {
     tabNav = null;
   }
+
+  let routeParams: RootTabParamList['EmergencyTab'] = undefined;
+  try {
+    const r = useRoute<RouteProp<RootTabParamList, 'EmergencyTab'>>();
+    routeParams = r.params;
+  } catch {
+    routeParams = undefined;
+  }
+
+  useEffect(() => {
+    if (
+      routeParams &&
+      typeof routeParams.initialLat === 'number' &&
+      typeof routeParams.initialLon === 'number'
+    ) {
+      const coords = { lat: routeParams.initialLat, lon: routeParams.initialLon };
+      setGpsCoords(coords);
+      if (routeParams.fromTrafficReport) {
+        const resolved = resolveNearestEmergencyContacts({
+          gpsCoords: coords,
+          wardCode: currentWard.code,
+        });
+        setGpsNotice(
+          `Đã tự động lấy vị trí từ báo cáo tai nạn gần ${resolved.detectedWard.wardName} — hiển thị Cấp cứu & Công an gần nhất.`
+        );
+      }
+    }
+  }, [routeParams?.initialLat, routeParams?.initialLon, routeParams?.fromTrafficReport, currentWard.code]);
 
   // Passive non-blocking GPS lookup if permission was ALREADY granted (never prompts or blocks 113/115)
   useEffect(() => {

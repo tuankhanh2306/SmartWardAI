@@ -22,8 +22,8 @@ import java.util.List;
 public class CivicReportRequest {
 
     @NotBlank(message = "Danh mục sự cố không được để trống")
-    @Pattern(regexp = "(?i)ROAD_DAMAGE|ROAD|INFRASTRUCTURE|FLOODING|FLOOD|LIGHTING_ELECTRICAL|LIGHTING|ELECTRICAL|ENVIRONMENT|GARBAGE|SANITATION|ORDER_SECURITY|SECURITY|PUBLIC_ORDER", message = "Danh mục sự cố không hợp lệ")
-    @Schema(description = "Danh mục sự cố (ROAD_DAMAGE, FLOODING, ENVIRONMENT, LIGHTING_ELECTRICAL, ORDER_SECURITY)", example = "ROAD_DAMAGE")
+    @Pattern(regexp = "(?i)ROAD_DAMAGE|ROAD|INFRASTRUCTURE|FLOODING|FLOOD|LIGHTING_ELECTRICAL|LIGHTING|ELECTRICAL|ENVIRONMENT|GARBAGE|SANITATION|ORDER_SECURITY|SECURITY|PUBLIC_ORDER|TRAFFIC_ACCIDENT|TRAFFIC|ACCIDENT", message = "Danh mục sự cố không hợp lệ")
+    @Schema(description = "Danh mục sự cố (ROAD_DAMAGE, FLOODING, ENVIRONMENT, LIGHTING_ELECTRICAL, ORDER_SECURITY, TRAFFIC_ACCIDENT)", example = "ROAD_DAMAGE")
     private String category;
 
     @NotBlank(message = "Mô tả chi tiết sự cố không được để trống")

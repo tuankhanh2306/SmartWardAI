@@ -8,7 +8,8 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useRoute, type RouteProp } from '@react-navigation/native';
+import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
+import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import type { RootTabParamList } from '../navigation/BottomTabNavigator';
 import {
   ActivityIndicator,
@@ -35,6 +36,7 @@ import {
   MapPin,
   Navigation,
   Phone,
+  PhoneCall,
   RotateCcw,
   Send,
   Settings,
@@ -79,6 +81,7 @@ function getMobileGeocodeCacheKey(lat: number, lon: number): string {
 }
 
 export const FieldIncidentReportScreen: React.FC = () => {
+  const navigation = useNavigation<BottomTabNavigationProp<RootTabParamList>>();
   const route = useRoute<RouteProp<RootTabParamList, 'IncidentTab'>>();
   const { currentWard } = useWard();
   const { typography, fontScaleMode } = useAccessibility();
@@ -964,6 +967,39 @@ export const FieldIncidentReportScreen: React.FC = () => {
               ))
             : null}
 
+          {outcome.success && outcome.submittedCategory === 'TRAFFIC_ACCIDENT' && (
+            <View style={styles.trafficEmergencyBox}>
+              <View style={styles.trafficEmergencyHeader}>
+                <AlertTriangle size={16} color="#DC2626" />
+                <Text style={styles.trafficEmergencyTitle}>
+                  Cảm ơn bạn đã gửi thông tin tai nạn giao thông!
+                </Text>
+              </View>
+              <Text style={styles.trafficEmergencyDesc}>
+                Thông tin kèm địa điểm và hình ảnh hiện trường đã được ghi nhận. Nếu bạn thấy tình huống khẩn cấp, hãy gọi ngay cho Cấp cứu và Công an gần nhất.
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  navigation.navigate('EmergencyTab', {
+                    initialLat: latitude,
+                    initialLon: longitude,
+                    fromTrafficReport: true,
+                  });
+                }}
+                style={({ pressed }) => [
+                  styles.trafficEmergencyBtn,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <PhoneCall size={15} color="#FFFFFF" />
+                <Text style={styles.trafficEmergencyBtnText}>
+                  Chuyển đến danh sách cuộc gọi khẩn cấp
+                </Text>
+              </Pressable>
+            </View>
+          )}
+
           {outcome.success && (
             <View style={styles.outcomeNavRow}>
               <Pressable
@@ -1367,6 +1403,47 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     color: COLORS.textPrimary,
+  },
+  trafficEmergencyBox: {
+    marginTop: 10,
+    padding: 12,
+    borderRadius: RADIUS.md,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1.5,
+    borderColor: '#FCA5A5',
+    gap: 8,
+  },
+  trafficEmergencyHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  trafficEmergencyTitle: {
+    flex: 1,
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: '#991B1B',
+  },
+  trafficEmergencyDesc: {
+    fontSize: 12.5,
+    lineHeight: 18,
+    color: '#7F1D1D',
+  },
+  trafficEmergencyBtn: {
+    minHeight: Math.max(MIN_TOUCH_TARGET, 46),
+    borderRadius: RADIUS.md,
+    backgroundColor: '#DC2626',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  trafficEmergencyBtnText: {
+    color: '#FFFFFF',
+    fontSize: 13.5,
+    fontWeight: '800',
   },
   pressed: { opacity: 0.84 },
 });

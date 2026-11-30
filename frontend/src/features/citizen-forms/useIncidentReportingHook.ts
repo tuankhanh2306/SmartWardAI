@@ -342,14 +342,18 @@ export function useIncidentReportingHook(
         if (!uploaded?.photoKey) throw new Error('Ảnh hiện trường chưa tải lên thành công.');
         uploadedPhotoKeys.push(uploaded.photoKey);
       }
+      const submittedCategory = category;
       const res = await reportIssue({
-        category, latitude, longitude, addressText: finalAddressText,
+        category: submittedCategory, latitude, longitude, addressText: finalAddressText,
         rawDescription: description.trim(), reporterPhone: cleanPhone || undefined,
         wardCode: targetWard.code, wardName: targetWard.name, reporterHomeWardName: currentWard.name,
         urgency, locationAccuracyM: gpsAccuracy || undefined, locationSource,
         photoKeys: uploadedPhotoKeys,
       });
-      setReportResult(res);
+      setReportResult({
+        ...res,
+        category: res.category || submittedCategory,
+      });
       setCategory('');
       setDescription('');
       incidentPhotos.forEach((p) => URL.revokeObjectURL(p.previewUrl));

@@ -42,7 +42,7 @@ export const citizenDossierFormSchema = z.object({
 
 export const civicIncidentSchema = z.object({
   category: z.string().refine(
-    (value) => ['ROAD_DAMAGE', 'FLOODING', 'LIGHTING_ELECTRICAL', 'ENVIRONMENT', 'ORDER_SECURITY'].includes(value),
+    (value) => ['ROAD_DAMAGE', 'FLOODING', 'LIGHTING_ELECTRICAL', 'ENVIRONMENT', 'ORDER_SECURITY', 'TRAFFIC_ACCIDENT'].includes(value),
     'Vui lòng chọn danh mục sự cố.'
   ),
   photoCount: z.number().int().min(1, 'Vui lòng thêm ít nhất một ảnh hiện trường.').max(3),

@@ -1,6 +1,6 @@
 /**
  * SmartWard AI Mobile — Kiểm định & Gửi Báo Cáo Sự Cố Hiện Trường GPS 25m (MOB-4.8 -> MOB-4.10)
- * - 5 danh mục chuẩn Backend (TriageController.java): ROAD_DAMAGE, FLOODING, LIGHTING_ELECTRICAL, ENVIRONMENT, ORDER_SECURITY
+ * - 6 danh mục chuẩn Backend (TriageController.java): ROAD_DAMAGE, FLOODING, LIGHTING_ELECTRICAL, ENVIRONMENT, ORDER_SECURITY, TRAFFIC_ACCIDENT
  * - Bắt buộc SĐT liên hệ khẩn cấp (10 chữ số VN) & mô tả >= 10 ký tự
  * - Tự động định tuyến liên xã/phường qua resolveWardFromLocationBox(addressText, lat, lon, fallbackWardCode)
  * - Khi mất mạng -> lưu ngay vào offline_incident_queue (expo-sqlite) để đồng bộ khi có sóng 4G
@@ -52,6 +52,11 @@ export const INCIDENT_CATEGORY_OPTIONS: IncidentCategoryOption[] = [
     key: 'ORDER_SECURITY',
     label: 'Trật tự đô thị',
     defaultTitle: 'Lấn chiếm lòng lề đường / Trật tự đô thị',
+  },
+  {
+    key: 'TRAFFIC_ACCIDENT',
+    label: 'Tai nạn giao thông',
+    defaultTitle: 'Tai nạn giao thông tại hiện trường',
   },
 ];
 
@@ -119,6 +124,7 @@ export function validateIncidentDraft(input: IncidentDraftInput): IncidentValida
 export interface IncidentSubmissionOutcome {
   success: boolean;
   mode: 'VALIDATION_FAILED' | 'SUBMITTED_ONLINE' | 'QUEUED_OFFLINE';
+  submittedCategory?: IncidentCategory;
   errors?: string[];
   targetWardCode?: string;
   targetWardName?: string;
@@ -236,6 +242,7 @@ export async function executeIncidentSubmission(
     return {
       success: true,
       mode: 'SUBMITTED_ONLINE',
+      submittedCategory: payload.category,
       targetWardCode,
       targetWardName,
       matchedBy: routed.matchedBy,
@@ -312,6 +319,7 @@ export async function executeIncidentSubmission(
     return {
       success: true,
       mode: 'QUEUED_OFFLINE',
+      submittedCategory: payload.category,
       offlineLocalId: queued.local_id,
       targetWardCode: routed.ward.code,
       targetWardName: routed.ward.name,

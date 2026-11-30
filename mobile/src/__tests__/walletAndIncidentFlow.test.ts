@@ -91,13 +91,14 @@ describe('walletAndIncidentFlow — Chặng M4 (Ví Mã QR Offline, Xuất PDF &
     expect(offlineHtml).not.toContain('NĐ 13');
   });
 
-  it('kiểm định đủ 5 danh mục sự cố chuẩn Backend và chặn khi thiếu SĐT khẩn cấp hoặc mô tả < 10 ký tự', () => {
+  it('kiểm định đủ 6 danh mục sự cố chuẩn Backend (bao gồm Tai nạn giao thông) và chặn khi thiếu SĐT khẩn cấp hoặc mô tả < 10 ký tự', () => {
     expect(INCIDENT_CATEGORY_OPTIONS.map((c) => c.key)).toEqual([
       'ROAD_DAMAGE',
       'FLOODING',
       'LIGHTING_ELECTRICAL',
       'ENVIRONMENT',
       'ORDER_SECURITY',
+      'TRAFFIC_ACCIDENT',
     ]);
 
     const invalid = validateIncidentDraft({
@@ -371,5 +372,48 @@ describe('walletAndIncidentFlow — Chặng M4 (Ví Mã QR Offline, Xuất PDF &
     } finally {
       await removeOfflineIncident(localId);
     }
+  });
+
+  it('gửi phản ánh Tai nạn giao thông kèm vị trí & ảnh trả về submittedCategory = TRAFFIC_ACCIDENT để hiện gợi ý gọi khẩn cấp', async () => {
+    const uploadPhotoApi = vi.fn().mockResolvedValue({
+      photoKey: 'AG_P_LONGXUYEN__20261130_99999999-9999-9999-9999-999999999999.jpg',
+      viewUrl: '/api/v1/issues/officer/photos/AG_P_LONGXUYEN__20261130_99999999-9999-9999-9999-999999999999.jpg',
+      contentType: 'image/jpeg',
+      sizeBytes: 95000,
+      exifStripped: true,
+    });
+    const submitApi = vi.fn().mockResolvedValue({
+      reportCode: 'RPT-TA-01',
+      clusterCode: 'CLUST-TA-01',
+      category: 'TRAFFIC_ACCIDENT',
+      clusterReportCount: 1,
+      targetWardCode: 'AG_P_LONGXUYEN',
+      targetWardName: 'Phường Long Xuyên',
+    });
+
+    const outcome = await executeIncidentSubmission(
+      {
+        category: 'TRAFFIC_ACCIDENT',
+        description: 'Va chạm giữa hai xe máy tại ngã tư đường Trần Hưng Đạo, hiện trường có mảnh vỡ.',
+        addressText: 'Ngã tư Trần Hưng Đạo, Phường Long Xuyên',
+        reporterPhone: '0918234567',
+        latitude: 10.3839,
+        longitude: 105.4267,
+        fallbackWardCode: 'AG_P_LONGXUYEN',
+        locationSource: 'GPS',
+        localPhotoUris: ['file:///traffic-scene.jpg'],
+      },
+      {
+        uploadPhotoApi,
+        submitApi,
+        upsertHistory: vi.fn().mockResolvedValue(undefined),
+      }
+    );
+
+    expect(outcome.success).toBe(true);
+    expect(outcome.mode).toBe('SUBMITTED_ONLINE');
+    expect(outcome.submittedCategory).toBe('TRAFFIC_ACCIDENT');
+    expect(submitApi).toHaveBeenCalledTimes(1);
+    expect(submitApi.mock.calls[0][0].category).toBe('TRAFFIC_ACCIDENT');
   });
 });
