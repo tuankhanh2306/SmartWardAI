@@ -1247,95 +1247,115 @@ export const PerWardDashboard: React.FC = () => {
     ];
     setIncidents(mergedInitial);
 
-    getIssueClusters().then((clusters) => {
-      if (!mounted || !clusters || clusters.length === 0) return;
-      // Only include clusters geographically near this ward (within ~12km / 0.12 deg) so foreign coords never pollute the map
-      const nearbyClusters = clusters.filter(
-        (c) =>
-          Math.abs(c.centroidLatitude - ward.lat) < 0.12 &&
-          Math.abs(c.centroidLongitude - ward.lon) < 0.12
-      );
-      if (nearbyClusters.length === 0) return;
-      const mappedClusters: LocalIncident[] = nearbyClusters.map((c) => {
-        const catMap: Record<string, LocalIncident['category']> = {
-          ROAD_DAMAGE: 'Cơ sở hạ tầng',
-          FLOODING: 'Ngập nước & Thủy lợi',
-          ENVIRONMENT: 'Môi trường & Rác thải',
-          GARBAGE: 'Môi trường & Rác thải',
-          LIGHTING: 'Chiếu sáng đô thị',
-          LIGHTING_ELECTRICAL: 'Chiếu sáng đô thị',
-          ORDER_SECURITY: 'An ninh trật tự',
-          SECURITY: 'An ninh trật tự',
-          TRAFFIC_ACCIDENT: 'Tai nạn giao thông',
-          TRAFFIC: 'Tai nạn giao thông',
-          ACCIDENT: 'Tai nạn giao thông',
-        };
-        const statusMap: Record<string, LocalIncident['status']> = {
-          OPEN: 'PENDING',
-          IN_PROGRESS: 'IN_PROGRESS',
-          RESOLVED: 'RESOLVED',
-        };
-        const realReporterPhone = (c.reports || [])
-          .slice()
-          .reverse()
-          .map((r) => r.reporterPhone?.trim())
-          .find((p) => Boolean(p && !p.includes('*')));
-        const formattedTime = (() => {
-          const raw = c.lastReportAt || c.createdAt;
-          if (!raw) return 'Vừa cập nhật';
-          const d = new Date(raw);
-          return Number.isNaN(d.getTime()) ? 'Vừa cập nhật' : d.toLocaleString('vi-VN');
-        })();
-        return {
-          id: c.clusterCode,
-          category: catMap[(c.category || '').toUpperCase()] || 'Cơ sở hạ tầng',
-          title: c.title,
-          description: c.descriptionSummary || c.title,
-          address: c.addressText || `${ward.name}, ${ward.province}`,
-          lat: c.centroidLatitude,
-          lon: c.centroidLongitude,
-          reportedTime: formattedTime,
-          status: statusMap[c.status] || 'PENDING',
-          urgency:
-            (c.category || '').toUpperCase() === 'TRAFFIC_ACCIDENT' || c.reportCount >= 4
-              ? 'HIGH'
-              : c.reportCount >= 2
-              ? 'MEDIUM'
-              : 'LOW',
-          duplicatesMerged: c.reportCount,
-          reporterPhone: realReporterPhone,
-          locationSource: c.locationSource,
-          locationAccuracyM: c.locationAccuracyM,
-          photoUrls: c.photoUrls || [],
-          photoCount: c.photoCount ?? (c.photoUrls?.length ?? 0),
-          assignedUnit: c.assignedUnit,
-          assignedByBadge: c.assignedByBadge,
-          assignedAt: c.assignedAt,
-          resolutionNote: c.resolutionNote,
-          externalContactAgency: c.externalContactAgency,
-          externalContactAt: c.externalContactAt,
-          externalContactNote: c.externalContactNote,
-          handlingHistory: c.handlingHistory || [],
-          reports: c.reports || [],
-          officerNote: c.resolutionNote || `Đã tổng hợp các phản ánh trùng vị trí từ người dân.`,
-        };
-      });
+    const syncServerClusters = () => {
+      getIssueClusters().then((clusters) => {
+        if (!mounted || !clusters || clusters.length === 0) return;
+        const nearbyClusters = clusters.filter((c) => {
+          if (c.wardCode && c.wardCode.trim()) {
+            return c.wardCode.trim().toUpperCase() === ward.code.toUpperCase();
+          }
+          return (
+            Math.abs(c.centroidLatitude - ward.lat) < 0.12 &&
+            Math.abs(c.centroidLongitude - ward.lon) < 0.12
+          );
+        });
+        if (nearbyClusters.length === 0) return;
+        const mappedClusters: LocalIncident[] = nearbyClusters.map((c) => {
+          const catMap: Record<string, LocalIncident['category']> = {
+            ROAD_DAMAGE: 'Cơ sở hạ tầng',
+            FLOODING: 'Ngập nước & Thủy lợi',
+            ENVIRONMENT: 'Môi trường & Rác thải',
+            GARBAGE: 'Môi trường & Rác thải',
+            LIGHTING: 'Chiếu sáng đô thị',
+            LIGHTING_ELECTRICAL: 'Chiếu sáng đô thị',
+            ORDER_SECURITY: 'An ninh trật tự',
+            SECURITY: 'An ninh trật tự',
+            TRAFFIC_ACCIDENT: 'Tai nạn giao thông',
+            TRAFFIC: 'Tai nạn giao thông',
+            ACCIDENT: 'Tai nạn giao thông',
+          };
+          const statusMap: Record<string, LocalIncident['status']> = {
+            OPEN: 'PENDING',
+            IN_PROGRESS: 'IN_PROGRESS',
+            RESOLVED: 'RESOLVED',
+          };
+          const realReporterPhone = (c.reports || [])
+            .slice()
+            .reverse()
+            .map((r) => r.reporterPhone?.trim())
+            .find((p) => Boolean(p && !p.includes('*')));
+          const formattedTime = (() => {
+            const raw = c.lastReportAt || c.createdAt;
+            if (!raw) return 'Vừa cập nhật';
+            const d = new Date(raw);
+            return Number.isNaN(d.getTime()) ? 'Vừa cập nhật' : d.toLocaleString('vi-VN');
+          })();
+          return {
+            id: c.clusterCode,
+            category: catMap[(c.category || '').toUpperCase()] || 'Cơ sở hạ tầng',
+            title: c.title,
+            description: c.descriptionSummary || c.title,
+            address: c.addressText || `${ward.name}, ${ward.province}`,
+            lat: c.centroidLatitude,
+            lon: c.centroidLongitude,
+            reportedTime: formattedTime,
+            status: statusMap[c.status] || 'PENDING',
+            urgency:
+              (c.category || '').toUpperCase() === 'TRAFFIC_ACCIDENT' || c.reportCount >= 4
+                ? 'HIGH'
+                : c.reportCount >= 2
+                ? 'MEDIUM'
+                : 'LOW',
+            duplicatesMerged: c.reportCount,
+            reporterPhone: realReporterPhone,
+            locationSource: c.locationSource,
+            locationAccuracyM: c.locationAccuracyM,
+            photoUrls: c.photoUrls || [],
+            photoCount: c.photoCount ?? (c.photoUrls?.length ?? 0),
+            assignedUnit: c.assignedUnit,
+            assignedByBadge: c.assignedByBadge,
+            assignedAt: c.assignedAt,
+            resolutionNote: c.resolutionNote,
+            externalContactAgency: c.externalContactAgency,
+            externalContactAt: c.externalContactAt,
+            externalContactNote: c.externalContactNote,
+            handlingHistory: c.handlingHistory || [],
+            reports: c.reports || [],
+            officerNote: c.resolutionNote || `Đã tổng hợp các phản ánh trùng vị trí từ người dân.`,
+          };
+        });
 
-      setIncidents((prev) => {
-        const existingIds = new Set(prev.map((p) => p.id));
-        const newClusters = mappedClusters.filter((mc) => !existingIds.has(mc.id));
-        const merged = [...newClusters, ...prev];
-        try {
-          localStorage.setItem(storageKey, JSON.stringify(merged));
-        } catch {
-          // ignore
-        }
-        return merged;
-      });
-    }).catch(() => {});
+        const serverById = new Map(mappedClusters.map((mc) => [mc.id, mc]));
+        setIncidents((prev) => {
+          const updatedPrev = prev
+            .filter((p) => !serverById.has(p.id))
+            .filter((p) => !p.id.startsWith('INC-') || !mappedClusters.some((mc) => mc.title === p.title));
+          const merged = [...mappedClusters, ...updatedPrev];
+          try {
+            localStorage.setItem(storageKey, JSON.stringify(merged));
+          } catch {
+            // ignore
+          }
+          return merged;
+        });
+
+        setSelectedIncident((prevSelected) => {
+          if (!prevSelected) return prevSelected;
+          const fresh = serverById.get(prevSelected.id);
+          return fresh ? { ...prevSelected, ...fresh } : prevSelected;
+        });
+      }).catch(() => {});
+    };
+
+    syncServerClusters();
+    const pollTimer = window.setInterval(syncServerClusters, 12000);
+    const onFocusSync = () => syncServerClusters();
+    window.addEventListener('focus', onFocusSync);
 
     return () => {
       mounted = false;
+      window.clearInterval(pollTimer);
+      window.removeEventListener('focus', onFocusSync);
     };
   }, [ward.code, ward.name, ward.province]);
 

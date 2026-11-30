@@ -116,7 +116,13 @@ const INCIDENT_FILTER_CHIPS: Array<{ key: IncidentStatusFilter; label: string }>
   { key: 'RESOLVED', label: 'Đã hoàn tất' },
 ];
 
-export const OfficerMobileAuditScreen: React.FC = () => {
+export interface OfficerMobileAuditScreenProps {
+  onLoggedOut?: () => void;
+}
+
+export const OfficerMobileAuditScreen: React.FC<OfficerMobileAuditScreenProps> = ({
+  onLoggedOut,
+}) => {
   const { currentWard, allWards, selectWard } = useWard();
   const {
     officer,
@@ -302,10 +308,19 @@ export const OfficerMobileAuditScreen: React.FC = () => {
   }, [officer]);
 
   useEffect(() => {
-    if (isAuthenticated && officer) {
+    if (!isAuthenticated || !officer) return;
+    void fetchOfficerWorkspace();
+    const timer = setInterval(() => {
+      void fetchOfficerWorkspace();
+    }, 15000);
+    return () => clearInterval(timer);
+  }, [fetchOfficerWorkspace, isAuthenticated, officer]);
+
+  useEffect(() => {
+    if (isAuthenticated && officer && activeTab === 'INCIDENTS') {
       void fetchOfficerWorkspace();
     }
-  }, [fetchOfficerWorkspace, isAuthenticated, officer]);
+  }, [activeTab, isAuthenticated, officer, fetchOfficerWorkspace]);
 
   const handleOfficerLogin = async () => {
     if (loggingIn) return;
@@ -1978,7 +1993,7 @@ export const OfficerMobileAuditScreen: React.FC = () => {
               <Pressable
                 onPress={() => {
                   setLogoutConfirmVisible(false);
-                  void logout();
+                  void logout().finally(() => onLoggedOut?.());
                 }}
                 style={styles.confirmDangerBtn}
               >

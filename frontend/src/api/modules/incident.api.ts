@@ -225,7 +225,7 @@ export const reportIssue = async (data: {
     const shortTitle = cleanTitle.length > 75 ? cleanTitle.slice(0, 72) + '...' : cleanTitle || 'Phản ánh sự cố hiện trường khẩn cấp';
     const nowTime = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
     saveLiveSubmittedIncident({
-      id: `INC-${Math.floor(1000 + Math.random() * 9000)}`,
+      id: res.clusterCode || `INC-${Math.floor(1000 + Math.random() * 9000)}`,
       wardCode: targetWardCode,
       wardName: currentWardLabel,
       reporterHomeWardName: data.reporterHomeWardName,

@@ -178,6 +178,8 @@ public class TriageController {
         }
 
         List<IssueClusterDto> clusters = triageService.getOfficerClusters(status, category, principal.wardCode());
+        log.info("Officer '{}' (ward='{}', desk='{}') fetched {} clusters (status='{}')",
+                principal.badgeId(), principal.wardCode(), principal.deskScope(), clusters.size(), status);
         return ResponseEntity.ok(ApiResponse.ok(clusters));
     }
 
