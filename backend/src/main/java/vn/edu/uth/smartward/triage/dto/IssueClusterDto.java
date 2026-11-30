@@ -117,5 +117,9 @@ public class IssueClusterDto {
         private String description;
         private OffsetDateTime submittedAt;
         private List<String> photoUrls;
+        private String reporterPhone;
+        private String addressText;
+        private BigDecimal latitude;
+        private BigDecimal longitude;
     }
 }

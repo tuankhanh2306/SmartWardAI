@@ -39,6 +39,10 @@ export interface IssueCluster {
     description: string;
     submittedAt?: string;
     photoUrls?: string[];
+    reporterPhone?: string;
+    addressText?: string;
+    latitude?: number;
+    longitude?: number;
   }>;
   createdAt: string;
   lastReportAt: string;
@@ -319,7 +323,9 @@ export const getIssueClusters = async (): Promise<IssueCluster[]> => {
 
   if (hasOfficerToken) {
     try {
-      const officerResp = await api.get<any>('/issues/officer/clusters');
+      const officerResp = await api.get<any>('/issues/officer/clusters', {
+        params: { status: 'ALL' },
+      });
       const rawOfficerList: any[] = officerResp.data?.data ?? officerResp.data;
       if (Array.isArray(rawOfficerList)) {
         return mapRawClusters(rawOfficerList);
@@ -339,6 +345,12 @@ export const getIssueClusters = async (): Promise<IssueCluster[]> => {
   } catch {
     return [];
   }
+};
+
+export const getOfficerIssueClusterDetail = async (clusterCode: string): Promise<IssueCluster> => {
+  const resp = await api.get<any>(`/issues/officer/clusters/${encodeURIComponent(clusterCode.trim())}`);
+  const item = resp.data?.data ?? resp.data;
+  return mapRawClusters([item])[0];
 };
 
 export interface UpdateClusterHandlingPayload {

@@ -561,9 +561,41 @@ export async function fetchIssueClusters(params?: {
   return Array.isArray(list) ? list : [];
 }
 
+export function getActiveApiBaseUrl(): string {
+  return String(apiClient.defaults.baseURL || DEFAULT_EMULATOR_API_BASE_URL);
+}
+
+export async function getOfficerPhotoAuthHeaders(): Promise<Record<string, string>> {
+  const token = await getOfficerToken();
+  if (!token || isJwtExpired(token)) return {};
+  return { Authorization: `Bearer ${token}` };
+}
+
 function mapRawIssueClusters(rawList: unknown[]): IssueClusterDto[] {
   return rawList.map((raw) => {
     const item = raw as Record<string, unknown>;
+    const rawReports = Array.isArray(item.reports) ? (item.reports as Array<Record<string, unknown>>) : [];
+    const mappedReports = rawReports.map((rep) => ({
+      reportCode: String(rep.reportCode ?? ''),
+      description: String(rep.description ?? ''),
+      submittedAt: typeof rep.submittedAt === 'string' ? rep.submittedAt : undefined,
+      photoUrls: Array.isArray(rep.photoUrls) ? (rep.photoUrls as string[]) : [],
+      reporterPhone: typeof rep.reporterPhone === 'string' ? rep.reporterPhone : undefined,
+      addressText: typeof rep.addressText === 'string' ? rep.addressText : undefined,
+      latitude: typeof rep.latitude === 'number' ? rep.latitude : Number.isFinite(Number(rep.latitude)) ? Number(rep.latitude) : undefined,
+      longitude: typeof rep.longitude === 'number' ? rep.longitude : Number.isFinite(Number(rep.longitude)) ? Number(rep.longitude) : undefined,
+    }));
+    const rawHistory = Array.isArray(item.handlingHistory)
+      ? (item.handlingHistory as Array<Record<string, unknown>>)
+      : [];
+    const mappedHistory = rawHistory.map((h) => ({
+      timestamp: typeof h.timestamp === 'string' ? h.timestamp : undefined,
+      actorBadge: typeof h.actorBadge === 'string' ? h.actorBadge : undefined,
+      action: typeof h.action === 'string' ? h.action : undefined,
+      status: typeof h.status === 'string' ? h.status : undefined,
+      assignedUnit: typeof h.assignedUnit === 'string' ? h.assignedUnit : undefined,
+      note: typeof h.note === 'string' ? h.note : undefined,
+    }));
     return {
       id: String(item.id ?? item.clusterCode ?? ''),
       clusterCode: String(item.clusterCode ?? ''),
@@ -586,6 +618,17 @@ function mapRawIssueClusters(rawList: unknown[]): IssueClusterDto[] {
           : Array.isArray(item.photoUrls)
           ? item.photoUrls.length
           : 0,
+      assignedUnit: typeof item.assignedUnit === 'string' ? item.assignedUnit : undefined,
+      assignedByBadge: typeof item.assignedByBadge === 'string' ? item.assignedByBadge : undefined,
+      assignedAt: typeof item.assignedAt === 'string' ? item.assignedAt : undefined,
+      resolutionNote: typeof item.resolutionNote === 'string' ? item.resolutionNote : undefined,
+      externalContactAgency:
+        typeof item.externalContactAgency === 'string' ? item.externalContactAgency : undefined,
+      externalContactAt: typeof item.externalContactAt === 'string' ? item.externalContactAt : undefined,
+      externalContactNote:
+        typeof item.externalContactNote === 'string' ? item.externalContactNote : undefined,
+      handlingHistory: mappedHistory,
+      reports: mappedReports,
       createdAt: String(item.firstReportedAt ?? item.createdAt ?? new Date().toISOString()),
       lastReportAt: String(item.lastReportedAt ?? item.createdAt ?? new Date().toISOString()),
     };
@@ -596,21 +639,23 @@ export async function fetchOfficerIssueClusters(params?: {
   wardCode?: string;
   status?: string;
 }): Promise<IssueClusterDto[]> {
-  try {
-    const resp = await apiClient.get<ApiResponse<unknown[]>>('/issues/officer/clusters', { params });
-    const list = unwrapData(resp.data);
-    if (Array.isArray(list)) {
-      return mapRawIssueClusters(list);
-    }
-  } catch (err: unknown) {
-    const status = (err as { response?: { status?: number } })?.response?.status;
-    if (status === 401 || status === 403) {
-      throw err;
-    }
-  }
-  const fallbackResp = await apiClient.get<ApiResponse<unknown[]>>('/issues/clusters', { params });
-  const fallbackList = unwrapData(fallbackResp.data);
-  return Array.isArray(fallbackList) ? mapRawIssueClusters(fallbackList) : [];
+  const effectiveParams = {
+    status: 'ALL',
+    ...(params || {}),
+  };
+  const resp = await apiClient.get<ApiResponse<unknown[]>>('/issues/officer/clusters', {
+    params: effectiveParams,
+  });
+  const list = unwrapData(resp.data);
+  return Array.isArray(list) ? mapRawIssueClusters(list) : [];
+}
+
+export async function fetchOfficerIssueClusterDetail(clusterCode: string): Promise<IssueClusterDto> {
+  const resp = await apiClient.get<ApiResponse<unknown>>(
+    `/issues/officer/clusters/${encodeURIComponent(clusterCode.trim())}`
+  );
+  const item = unwrapData(resp.data);
+  return mapRawIssueClusters([item])[0];
 }
 
 export async function fetchOfficerHitlQueue(): Promise<HitlGrayZoneItemDto[]> {
@@ -664,11 +709,12 @@ export async function updateIssueClusterStatus(
   status: 'OPEN' | 'IN_PROGRESS' | 'RESOLVED',
   note?: string
 ): Promise<IssueClusterDto> {
-  const resp = await apiClient.patch<ApiResponse<IssueClusterDto>>(
+  const resp = await apiClient.patch<ApiResponse<unknown>>(
     `/issues/clusters/${encodeURIComponent(clusterCode.trim())}/status`,
     { status, note }
   );
-  return unwrapData(resp.data);
+  const raw = unwrapData(resp.data);
+  return mapRawIssueClusters([raw])[0];
 }
 
 // ============================================================================

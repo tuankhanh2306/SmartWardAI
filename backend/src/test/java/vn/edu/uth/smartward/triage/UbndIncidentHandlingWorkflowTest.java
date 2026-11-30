@@ -2,6 +2,7 @@ package vn.edu.uth.smartward.triage;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 import vn.edu.uth.smartward.ai.AiModelClient;
 import vn.edu.uth.smartward.common.BusinessException;
 import vn.edu.uth.smartward.common.ErrorCode;
@@ -35,7 +36,7 @@ class UbndIncidentHandlingWorkflowTest {
     private TwoStageTriageService triageService;
 
     private final Map<String, IssueCluster> clusterStore = new HashMap<>();
-    private final Map<String, CivicReport> reportStore = new HashMap<>();
+    private final Map<String, CivicReport> reportStore = new LinkedHashMap<>();
     private long nextClusterId = 1L;
     private long nextReportId = 1L;
 
@@ -84,6 +85,9 @@ class UbndIncidentHandlingWorkflowTest {
         });
 
         triageService = new TwoStageTriageService(spatialIndexService, clusterRepository, reportRepository, aiModelClient);
+        ReflectionTestUtils.setField(triageService, "defaultRadiusMeters", 75.0);
+        ReflectionTestUtils.setField(triageService, "defaultSimilarityThreshold", 0.82);
+        ReflectionTestUtils.setField(triageService, "activeWindowHours", 72);
 
         long futureExp = (System.currentTimeMillis() / 1000L) + 3600L;
         ubndLongXuyenOfficer = new OfficerPrincipal(
@@ -264,5 +268,99 @@ class UbndIncidentHandlingWorkflowTest {
 
         assertEquals("OPEN", cluster.getStatus());
         assertNull(cluster.getAssignedUnit());
+    }
+
+    @Test
+    void phase1Detail_twoReportersSameTrafficCluster_preservesPerReportEvidenceAndEnforcesDeskAndWardSecurity() {
+        // 1. Citizen A submits TRAFFIC_ACCIDENT with 2 photos and real phone 0918111222
+        String photoA1 = "AG_P_LONGXUYEN__20261130_11111111-1111-4111-8111-111111111111.jpg";
+        String photoA2 = "AG_P_LONGXUYEN__20261130_22222222-2222-4222-8222-222222222222.jpg";
+        CivicReportRequest reportA = CivicReportRequest.builder()
+                .category("TRAFFIC_ACCIDENT")
+                .description("Hai xe máy va chạm tại ngã tư Trần Hưng Đạo - Hà Hoàng Hổ, có mảnh vỡ trên mặt đường.")
+                .latitude(new BigDecimal("10.3864100"))
+                .longitude(new BigDecimal("105.4352100"))
+                .addressText("Ngã tư Trần Hưng Đạo - Hà Hoàng Hổ, Phường Long Xuyên")
+                .wardCode("AG_P_LONGXUYEN")
+                .wardName("Phường Long Xuyên")
+                .reporterPhone("0918111222")
+                .locationSource("GPS")
+                .locationAccuracyM(8.0)
+                .photoKeys(List.of(photoA1, photoA2))
+                .build();
+
+        CivicReportResponse respA = triageService.processReport(reportA, "traffic-a-01");
+        assertTrue(respA.isNewCluster());
+        String clusterCode = respA.getClusterCode();
+
+        // 2. Citizen B reports same accident 4 minutes later with 1 DIFFERENT photo and DIFFERENT phone 0939888777
+        when(spatialIndexService.findNearbyClusters(anyDouble(), anyDouble(), anyDouble()))
+                .thenReturn(List.of(new SpatialCandidate(clusterCode, 5.2)));
+
+        String photoB1 = "AG_P_LONGXUYEN__20261130_33333333-3333-4333-8333-333333333333.jpg";
+        CivicReportRequest reportB = CivicReportRequest.builder()
+                .category("TRAFFIC_ACCIDENT")
+                .description("Cập nhật hiện trường: có một người bị thương ở chân, giao thông đang ùn ứ nhẹ.")
+                .latitude(new BigDecimal("10.3864300"))
+                .longitude(new BigDecimal("105.4352300"))
+                .addressText("Gần số 12 Trần Hưng Đạo, Phường Long Xuyên")
+                .wardCode("AG_P_LONGXUYEN")
+                .wardName("Phường Long Xuyên")
+                .reporterPhone("0939888777")
+                .locationSource("GPS")
+                .locationAccuracyM(10.0)
+                .photoKeys(List.of(photoB1))
+                .build();
+
+        CivicReportResponse respB = triageService.processReport(reportB, "traffic-b-02");
+        assertFalse(respB.isNewCluster());
+        assertEquals(clusterCode, respB.getClusterCode());
+        assertEquals(2, respB.getClusterReportCount());
+
+        // 3. Authorized UBND_INCIDENT officer of Long Xuyen fetches detail -> sees BOTH reports with exact photos & phones
+        IssueClusterDto detail = triageService.getOfficerClusterDetail(clusterCode, ubndLongXuyenOfficer);
+        assertEquals("TRAFFIC_ACCIDENT", detail.getCategory());
+        assertEquals(2, detail.getReportCount());
+        assertEquals(3, detail.getPhotoCount());
+        assertNotNull(detail.getReports());
+        assertEquals(2, detail.getReports().size());
+
+        IssueClusterDto.ClusterReportItem itemA = detail.getReports().get(0);
+        IssueClusterDto.ClusterReportItem itemB = detail.getReports().get(1);
+
+        assertEquals(respA.getReportCode(), itemA.getReportCode());
+        assertEquals("0918111222", itemA.getReporterPhone());
+        assertEquals(2, itemA.getPhotoUrls().size());
+        assertTrue(itemA.getPhotoUrls().get(0).endsWith(photoA1));
+        assertTrue(itemA.getPhotoUrls().get(1).endsWith(photoA2));
+
+        assertEquals(respB.getReportCode(), itemB.getReportCode());
+        assertEquals("0939888777", itemB.getReporterPhone());
+        assertEquals(1, itemB.getPhotoUrls().size());
+        assertTrue(itemB.getPhotoUrls().get(0).endsWith(photoB1));
+        assertTrue(itemB.getDescription().contains("có một người bị thương"));
+
+        // 4. TTPVHCC dossier officer & cross-ward UBND officer are blocked with 403 FORBIDDEN
+        BusinessException wrongDesk = assertThrows(BusinessException.class, () ->
+                triageService.getOfficerClusterDetail(clusterCode, ttpvhccLongXuyenOfficer));
+        assertEquals(ErrorCode.FORBIDDEN, wrongDesk.getErrorCode());
+
+        BusinessException wrongWard = assertThrows(BusinessException.class, () ->
+                triageService.getOfficerClusterDetail(clusterCode, ubndChauDocOfficer));
+        assertEquals(ErrorCode.FORBIDDEN, wrongWard.getErrorCode());
+
+        // 5. Public tracking endpoint strips reports & photos completely (no reporterPhone / photoUrls leaked)
+        IssueClusterDto publicTracked = triageService.trackIncidentForCitizen(clusterCode);
+        assertNull(publicTracked.getReports());
+        assertNull(publicTracked.getPhotoUrls());
+        assertEquals(0, publicTracked.getPhotoCount());
+
+        // 6. UBND officer claims incident (OPEN -> IN_PROGRESS without assignedUnit) -> records officer badge & history
+        IssueClusterDto claimed = triageService.handleClusterUpdate(
+                clusterCode, "IN_PROGRESS", null, null, false, null, null, ubndLongXuyenOfficer);
+        assertEquals("IN_PROGRESS", claimed.getStatus());
+        assertEquals("CC-AG-1001", claimed.getAssignedByBadge());
+        assertNotNull(claimed.getAssignedAt());
+        assertEquals("CLAIMED_IN_PROGRESS", claimed.getHandlingHistory().get(0).getAction());
     }
 }

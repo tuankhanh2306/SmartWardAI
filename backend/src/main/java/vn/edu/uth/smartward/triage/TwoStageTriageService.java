@@ -392,6 +392,7 @@ public class TwoStageTriageService {
                     .addressText(request.getAddressText())
                     .locationAccuracyM(request.getLocationAccuracyM())
                     .locationSource(normalizedSource)
+                    .reporterPhone(sanitizePhone(request.getReporterPhone()))
                     .status("SUBMITTED")
                     .build();
 
@@ -459,6 +460,7 @@ public class TwoStageTriageService {
                     .addressText(request.getAddressText())
                     .locationAccuracyM(request.getLocationAccuracyM())
                     .locationSource(normalizedSource)
+                    .reporterPhone(sanitizePhone(request.getReporterPhone()))
                     .status("SUBMITTED")
                     .build();
 
@@ -488,8 +490,27 @@ public class TwoStageTriageService {
      */
     @Transactional(readOnly = true)
     public List<IssueClusterDto> getActiveClusters(String status, String category) {
-        String effectiveStatus = (status != null && !status.isBlank()) ? status : "OPEN";
-        List<IssueCluster> byStatus = clusterRepository.findByStatus(effectiveStatus);
+        String effectiveStatus = (status != null && !status.isBlank()) ? status.trim().toUpperCase(Locale.ROOT) : "OPEN";
+        List<IssueCluster> byStatus;
+        if ("ALL".equals(effectiveStatus)) {
+            byStatus = new ArrayList<>();
+            for (String s : List.of("OPEN", "IN_PROGRESS", "RESOLVED")) {
+                List<IssueCluster> chunk = clusterRepository.findByStatus(s);
+                if (chunk != null) {
+                    byStatus.addAll(chunk);
+                }
+            }
+            byStatus.sort((a, b) -> {
+                OffsetDateTime ta = a.getLastReportedAt() != null ? a.getLastReportedAt() : a.getFirstReportedAt();
+                OffsetDateTime tb = b.getLastReportedAt() != null ? b.getLastReportedAt() : b.getFirstReportedAt();
+                if (ta == null && tb == null) return 0;
+                if (ta == null) return 1;
+                if (tb == null) return -1;
+                return tb.compareTo(ta);
+            });
+        } else {
+            byStatus = clusterRepository.findByStatus(effectiveStatus);
+        }
         List<IssueCluster> clusters;
 
         if (category != null && !category.isBlank()) {
@@ -498,9 +519,11 @@ public class TwoStageTriageService {
                 clusters = byStatus.stream()
                         .filter(c -> normalizeCategory(c.getCategory()).equalsIgnoreCase(targetCategory))
                         .toList();
-            } else {
+            } else if (!"ALL".equals(effectiveStatus)) {
                 List<IssueCluster> byCat = clusterRepository.findByCategoryAndStatus(targetCategory, effectiveStatus);
                 clusters = byCat != null ? byCat : Collections.emptyList();
+            } else {
+                clusters = Collections.emptyList();
             }
         } else {
             clusters = byStatus != null ? byStatus : Collections.emptyList();
@@ -526,6 +549,49 @@ public class TwoStageTriageService {
         return all.stream()
                 .filter(dto -> belongsToWard(dto, cleanOfficerWard))
                 .toList();
+    }
+
+    /**
+     * Fetches full officer-only incident cluster detail (including individual reports, verbatim text,
+     * per-report photoUrls, and real reporterPhone) with strict desk & SEC-09 ward enforcement.
+     */
+    @Transactional(readOnly = true)
+    public IssueClusterDto getOfficerClusterDetail(
+            String clusterCode,
+            vn.edu.uth.smartward.security.OfficerAuthService.OfficerPrincipal principal) {
+        if (principal == null) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED, "Yêu cầu xác thực cán bộ.");
+        }
+        vn.edu.uth.smartward.security.OfficerDeskAuthorization.requireIncidentDesk(principal);
+
+        IssueCluster cluster = clusterRepository.findByClusterCode(clusterCode)
+                .orElseThrow(() -> new BusinessException(
+                        ErrorCode.RESOURCE_NOT_FOUND,
+                        "Không tìm thấy cụm sự cố: " + clusterCode));
+
+        IssueClusterDto dto = toClusterDto(cluster);
+        if (principal.wardCode() != null && !principal.wardCode().isBlank()
+                && !"AG_PROVINCE".equalsIgnoreCase(principal.wardCode().trim())) {
+            if (!belongsToWard(dto, principal.wardCode().trim())) {
+                log.warn("SEC-09: Officer '{}' of ward '{}' attempted to open incident detail '{}' belonging to ward '{}'.",
+                        principal.badgeId(), principal.wardCode(), clusterCode, dto.getWardCode());
+                throw new BusinessException(ErrorCode.FORBIDDEN,
+                        "SEC-09: Cán bộ thuộc đơn vị " + principal.wardCode()
+                                + " không được xem chi tiết sự cố của đơn vị khác.");
+            }
+        }
+        return dto;
+    }
+
+    private static String sanitizePhone(String rawPhone) {
+        if (rawPhone == null || rawPhone.isBlank()) {
+            return null;
+        }
+        String cleaned = rawPhone.trim();
+        if (cleaned.contains("*")) {
+            return null;
+        }
+        return cleaned.length() > 32 ? cleaned.substring(0, 32) : cleaned;
     }
 
     private boolean belongsToWard(IssueClusterDto dto, String officerWardCode) {
@@ -618,6 +684,10 @@ public class TwoStageTriageService {
                         .description(r.getDescription())
                         .submittedAt(r.getSubmittedAt())
                         .photoUrls(rUrls)
+                        .reporterPhone(sanitizePhone(r.getReporterPhone()))
+                        .addressText(r.getAddressText())
+                        .latitude(r.getLatitude())
+                        .longitude(r.getLongitude())
                         .build());
             }
         }
@@ -733,6 +803,7 @@ public class TwoStageTriageService {
                 ? new ArrayList<>(cluster.getHandlingHistory())
                 : new ArrayList<>();
 
+        String previousStatus = cluster.getStatus() != null ? cluster.getStatus().toUpperCase(Locale.ROOT) : "OPEN";
         cluster.setStatus(upperStatus);
 
         String cleanAssignedUnit = (assignedUnit != null && !assignedUnit.isBlank()) ? assignedUnit.trim() : null;
@@ -740,6 +811,13 @@ public class TwoStageTriageService {
             cluster.setAssignedUnit(cleanAssignedUnit);
             cluster.setAssignedByBadge(actorBadge);
             cluster.setAssignedAt(now);
+        } else if ("IN_PROGRESS".equals(upperStatus) && "OPEN".equals(previousStatus)) {
+            if (cluster.getAssignedByBadge() == null || cluster.getAssignedByBadge().isBlank()) {
+                cluster.setAssignedByBadge(actorBadge);
+            }
+            if (cluster.getAssignedAt() == null) {
+                cluster.setAssignedAt(now);
+            }
         }
 
         String cleanResolution = (resolutionNote != null && !resolutionNote.isBlank()) ? resolutionNote.trim() : null;
@@ -770,6 +848,11 @@ public class TwoStageTriageService {
             actionLabel = "ASSIGNED_UNIT";
             historyNote = "Giao xử lý cho " + cleanAssignedUnit
                     + (cleanResolution != null ? " — " + cleanResolution : "");
+        } else if ("IN_PROGRESS".equals(upperStatus) && "OPEN".equals(previousStatus)) {
+            actionLabel = "CLAIMED_IN_PROGRESS";
+            historyNote = cleanResolution != null
+                    ? cleanResolution
+                    : ("Cán bộ " + actorBadge + " đã nhận xử lý sự cố.");
         } else if ("RESOLVED".equals(upperStatus)) {
             actionLabel = "RESOLVED";
             historyNote = cleanResolution != null ? cleanResolution : "Đã hoàn tất xử lý hiện trường.";

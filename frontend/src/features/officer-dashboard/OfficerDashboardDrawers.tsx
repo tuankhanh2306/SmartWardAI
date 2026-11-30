@@ -80,6 +80,15 @@ const SUPPLEMENT_PRESET_CHIPS = [
   'Giấy tờ chứng minh nơi cư trú',
 ];
 
+function normalizeCallablePhone(raw?: string | null): string | null {
+  if (!raw || typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.includes('*')) return null;
+  const normalized = trimmed.replace(/[\s.\-()]/g, '');
+  if (!/^(0|\+84)\d{8,10}$/.test(normalized)) return null;
+  return normalized;
+}
+
 export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (props) => {
   const {
     ward, selectedIncident, setSelectedIncident, updateIncidentStatus,
@@ -91,8 +100,9 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
     handleApproveDossier, handleRequestSupplement, handleTransitionDossierStatus,
   } = props;
 
-  // TASK-031: Load authenticated SEC-09 field incident photos & Lightbox modal
+  // TASK-031 + Phase 1: Load authenticated SEC-09 field incident photos keyed by URL & Lightbox modal
   const [incidentPhotoBlobs, setIncidentPhotoBlobs] = useState<string[]>([]);
+  const [incidentPhotoMap, setIncidentPhotoMap] = useState<Record<string, string>>({});
   const [incidentPhotosLoading, setIncidentPhotosLoading] = useState(false);
   const [lightboxPhotoUrl, setLightboxPhotoUrl] = useState<string | null>(null);
   const [selectedSupplementItems, setSelectedSupplementItems] = useState<string[]>([]);
@@ -128,9 +138,24 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
     setReceiptValidationError(null);
   }, [selectedDossier?.id, selectedDossier?.receivingAgency, selectedDossier?.officialReceiptNo, ward.name]);
 
-  const selectedPhotoUrlsKey = Array.isArray(selectedIncident?.photoUrls)
-    ? (selectedIncident.photoUrls as string[]).join('|')
-    : '';
+  const selectedPhotoUrlsKey = (() => {
+    const unique = new Set<string>();
+    if (Array.isArray(selectedIncident?.photoUrls)) {
+      for (const u of selectedIncident.photoUrls as string[]) {
+        if (u) unique.add(u);
+      }
+    }
+    if (Array.isArray(selectedIncident?.reports)) {
+      for (const rep of selectedIncident.reports as Array<{ photoUrls?: string[] }>) {
+        if (Array.isArray(rep?.photoUrls)) {
+          for (const u of rep.photoUrls) {
+            if (u) unique.add(u);
+          }
+        }
+      }
+    }
+    return Array.from(unique).join('|');
+  })();
 
   useEffect(() => {
     let active = true;
@@ -138,6 +163,7 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
     setLightboxPhotoUrl(null);
     if (!selectedPhotoUrlsKey) {
       setIncidentPhotoBlobs([]);
+      setIncidentPhotoMap({});
       setIncidentPhotosLoading(false);
       return;
     }
@@ -148,14 +174,20 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
         try {
           const blobUrl = await fetchOfficerIncidentPhotoBlobUrl(u);
           createdUrls.push(blobUrl);
-          return blobUrl;
+          return { key: u, blobUrl };
         } catch {
           return null;
         }
       })
     ).then((loaded) => {
       if (!active) return;
-      setIncidentPhotoBlobs(loaded.filter((x): x is string => Boolean(x)));
+      const valid = loaded.filter((x): x is { key: string; blobUrl: string } => Boolean(x));
+      const nextMap: Record<string, string> = {};
+      for (const item of valid) {
+        nextMap[item.key] = item.blobUrl;
+      }
+      setIncidentPhotoMap(nextMap);
+      setIncidentPhotoBlobs(valid.map((item) => item.blobUrl));
       setIncidentPhotosLoading(false);
     });
     return () => {
@@ -335,32 +367,127 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                   )}
                 </div>
 
-                <div className="p-3 rounded-xl bg-[#FEF2F2] border border-[#FECACA]">
-                  <span className="text-[#991B1B] block text-[11px] font-bold">
-                    SĐT người dân báo tin khẩn (Giám sát liên hệ):
-                  </span>
-                  <div className="flex items-center justify-between gap-2 mt-1">
-                    <span className="font-mono font-extrabold text-sm text-[#DC2626]">
-                      {selectedIncident.reporterPhone || '0912.***.***'}
-                    </span>
-                    {selectedIncident.reporterPhone && (
-                      <a
-                        href={`tel:${selectedIncident.reporterPhone.replace(/\*/g, '0')}`}
-                        className="px-2.5 py-1 rounded-lg bg-[#DC2626] hover:bg-[#B91C1C] text-white text-[11px] font-bold flex items-center gap-1 shadow-2xs"
-                      >
-                        <PhoneCall className="w-3 h-3" />
-                        <span>Gọi xác minh</span>
-                      </a>
-                    )}
-                  </div>
-                  <span className="text-[11px] text-[#16A34A] mt-1 block font-semibold">
-                    {selectedIncident.reporterHomeWardName &&
-                    selectedIncident.reporterHomeWardName !== ward.name
-                      ? `Công dân từ ${selectedIncident.reporterHomeWardName} báo khi đi qua địa bàn`
-                      : 'Kèm SĐT bắt buộc để người giám sát liên hệ'}
-                  </span>
-                </div>
+                {(() => {
+                  const callablePrimaryPhone = normalizeCallablePhone(selectedIncident.reporterPhone);
+                  return (
+                    <div className="p-3 rounded-xl bg-[#FEF2F2] border border-[#FECACA]">
+                      <span className="text-[#991B1B] block text-[11px] font-bold">
+                        SĐT người dân báo tin (Giám sát liên hệ):
+                      </span>
+                      <div className="flex items-center justify-between gap-2 mt-1">
+                        {callablePrimaryPhone ? (
+                          <>
+                            <span className="font-mono font-extrabold text-sm text-[#DC2626]">
+                              {selectedIncident.reporterPhone}
+                            </span>
+                            <a
+                              href={`tel:${callablePrimaryPhone}`}
+                              className="px-2.5 py-1 rounded-lg bg-[#DC2626] hover:bg-[#B91C1C] text-white text-[11px] font-bold flex items-center gap-1 shadow-2xs"
+                            >
+                              <PhoneCall className="w-3 h-3" />
+                              <span>Gọi người báo</span>
+                            </a>
+                          </>
+                        ) : (
+                          <span className="text-xs font-semibold text-[#64748B]">
+                            Người dân không cung cấp SĐT thực (chưa có số để gọi)
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-[11px] text-[#16A34A] mt-1 block font-semibold">
+                        {selectedIncident.reporterHomeWardName &&
+                        selectedIncident.reporterHomeWardName !== ward.name
+                          ? `Công dân từ ${selectedIncident.reporterHomeWardName} báo khi đi qua địa bàn`
+                          : callablePrimaryPhone
+                          ? 'Chỉ hiển thị SĐT thực cho cán bộ bàn UBND đúng địa bàn'
+                          : 'Bấm vào từng báo cáo bên dưới để xem thêm liên hệ nếu có nhiều người báo'}
+                      </span>
+                    </div>
+                  );
+                })()}
               </div>
+
+              {/* Phase 1: Per-Report Citizen Evidence Breakdown (Each report keeps its own photos, text & phone) */}
+              {Array.isArray(selectedIncident.reports) && selectedIncident.reports.length > 0 && (
+                <div className="flex flex-col gap-2.5">
+                  <span className="text-xs font-extrabold text-[#0F2942] flex items-center justify-between">
+                    <span>Từng báo cáo gốc của người dân ({selectedIncident.reports.length} lượt)</span>
+                    <span className="text-[11px] font-medium text-[#64748B]">Ảnh &amp; liên hệ gắn đúng người báo</span>
+                  </span>
+                  <div className="flex flex-col gap-2.5">
+                    {(selectedIncident.reports as Array<{
+                      reportCode: string;
+                      description: string;
+                      submittedAt?: string;
+                      photoUrls?: string[];
+                      reporterPhone?: string;
+                      addressText?: string;
+                    }>).map((rep, idx) => {
+                      const repCallablePhone = normalizeCallablePhone(rep.reporterPhone);
+                      const repPhotos = (rep.photoUrls || [])
+                        .map((url) => ({ url, blobUrl: incidentPhotoMap[url] }))
+                        .filter((p) => Boolean(p.blobUrl));
+                      return (
+                        <div
+                          key={rep.reportCode || idx}
+                          className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#CBD5E1] flex flex-col gap-2 text-xs"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-mono font-bold text-[#0F2942]">
+                              #{idx + 1} • {rep.reportCode}
+                            </span>
+                            {rep.submittedAt && (
+                              <span className="text-[11px] text-[#64748B]">
+                                {new Date(rep.submittedAt).toLocaleString('vi-VN')}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[#0F172A] leading-relaxed whitespace-pre-wrap">
+                            {rep.description}
+                          </p>
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-200">
+                            {repCallablePhone ? (
+                              <>
+                                <span className="font-mono font-bold text-[#B91C1C]">
+                                  SĐT: {rep.reporterPhone}
+                                </span>
+                                <a
+                                  href={`tel:${repCallablePhone}`}
+                                  className="px-2.5 py-1 rounded-lg bg-[#DC2626] hover:bg-[#B91C1C] text-white text-[11px] font-bold inline-flex items-center gap-1"
+                                >
+                                  <PhoneCall className="w-3 h-3" />
+                                  <span>Gọi người báo</span>
+                                </a>
+                              </>
+                            ) : (
+                              <span className="text-[11px] text-[#64748B]">Không cung cấp SĐT liên hệ</span>
+                            )}
+                          </div>
+                          {repPhotos.length > 0 && (
+                            <div className="grid grid-cols-3 gap-2 pt-1">
+                              {repPhotos.map((p, pIdx) => (
+                                <button
+                                  key={p.url}
+                                  type="button"
+                                  onClick={() => setLightboxPhotoUrl(p.blobUrl)}
+                                  className="group relative aspect-square rounded-lg overflow-hidden border border-[#CBD5E1] bg-slate-100 cursor-pointer"
+                                  aria-label={`Xem ảnh ${pIdx + 1} của báo cáo ${rep.reportCode}`}
+                                >
+                                  <img
+                                    src={p.blobUrl}
+                                    alt={`Ảnh ${pIdx + 1} - ${rep.reportCode}`}
+                                    className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                                  />
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               {/* UBND Handling Controls: Assign Unit + Resolution Feedback */}
               <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#CBD5E1] flex flex-col gap-3 text-xs">
