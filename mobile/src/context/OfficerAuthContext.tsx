@@ -134,6 +134,7 @@ export const OfficerAuthProvider: React.FC<{ children: React.ReactNode }> = ({ c
         ? {
             ...resp.officer,
             wardName: resp.officer.wardName || resolvedWardName,
+            deskScope: resp.officer.deskScope ?? resp.deskScope,
           }
         : {
             badgeId: resp.badgeId || normalizedBadge || buildDefaultOfficerBadgeForWard(resolvedWardCode),
@@ -142,6 +143,7 @@ export const OfficerAuthProvider: React.FC<{ children: React.ReactNode }> = ({ c
             wardCode: resolvedWardCode,
             wardName: resolvedWardName,
             mustChangePin: Boolean(resp.mustChangePin),
+            deskScope: resp.deskScope,
           };
 
       await saveOfficerSession(sessionToken, principal);

@@ -542,4 +542,5 @@ export interface OfficerLoginResponse {
   wardCode?: string;
   wardName?: string;
   mustChangePin?: boolean;
+  deskScope?: 'TTPVHCC_DOSSIER' | 'UBND_INCIDENT' | 'ALL_DESKS' | string;
 }
