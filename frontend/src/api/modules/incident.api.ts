@@ -241,100 +241,37 @@ export const reportIssue = async (data: {
     });
   };
 
-  try {
-    const resp = await api.post<any>('/issues/report', {
-      category: data.category,
-      description: desc,
-      latitude: data.latitude,
-      longitude: data.longitude,
-      reporterPhone: phone,
-      addressText: addr,
-      wardCode: targetWardCode,
-      wardName: currentWardLabel,
-      locationAccuracyM: data.locationAccuracyM,
-      locationSource: normalizedSource,
-      photoKeys: data.photoKeys && data.photoKeys.length > 0 ? data.photoKeys.slice(0, 3) : undefined,
-    });
-    const payload = resp.data?.data ?? resp.data;
-    const result: IssueReportResponse = {
-      reportId: String(payload.reportId ?? payload.reportCode ?? ('rep_' + Math.random().toString(36).substring(2, 9))),
-      clusterId: String(payload.clusterId ?? payload.clusterCode ?? 'clust-1'),
-      clusterCode: payload.clusterCode || 'CLUST-ROAD-001',
-      category: payload.category || data.category,
-      assignedAction: payload.newCluster ? 'NEW_CLUSTER_CREATED' : 'MERGED_INTO_EXISTING_CLUSTER',
-      similarityWithClusterCentroid: Number(payload.similarityScore ?? 0.89),
-      totalReportsInCluster: Number(payload.clusterReportCount ?? payload.totalReportsInCluster ?? 1),
-      message: payload.message || `Đã tiếp nhận phản ánh thành công và định tuyến về ${currentWardLabel}.`,
-      targetWardCode,
-      targetWardName: currentWardLabel,
-      reporterPhone: phone,
-      addressText: addr,
-      appliedRadiusMeters: appliedRadius,
-    };
-    persistToLocalWardQueue(result);
-    return result;
-  } catch {
-    // Check if there is an existing live incident in the same ward within R = 25m
-    const existingLive = getLiveSubmittedIncidents();
-    let minDistance = Number.POSITIVE_INFINITY;
-    for (const item of existingLive) {
-      const dLat = (data.latitude - item.lat) * 111320;
-      const dLon = (data.longitude - item.lon) * 111320 * Math.cos((item.lat * Math.PI) / 180);
-      const dist = Math.sqrt(dLat * dLat + dLon * dLon);
-      if (dist < minDistance) {
-        minDistance = dist;
-      }
-    }
-
-    // Also check reference hotspot within tight R = 25m (An Giang Provincial Center)
-    const refCentroidLat = 10.3864;
-    const refCentroidLon = 105.4352;
-    const dLatRef = (data.latitude - refCentroidLat) * 111320;
-    const dLonRef = (data.longitude - refCentroidLon) * 111320 * Math.cos((refCentroidLat * Math.PI) / 180);
-    const distanceRefMeters = Math.sqrt(dLatRef * dLatRef + dLonRef * dLonRef);
-    const effectiveDistance = Math.min(minDistance, distanceRefMeters);
-
-    // If within tight R = 25m and matching category -> Merge!
-    if (effectiveDistance <= appliedRadius && (data.category === 'ROAD_DAMAGE' || data.category === 'FLOODING' || data.category === 'ALL')) {
-      const mergedResult: IssueReportResponse = {
-        reportId: 'rep_' + Math.random().toString(36).substring(2, 9),
-        clusterId: 'clust-1',
-        clusterCode: 'CLUST-ROAD-001',
-        category: data.category,
-        assignedAction: 'MERGED_INTO_EXISTING_CLUSTER',
-        similarityWithClusterCentroid: 0.914,
-        totalReportsInCluster: 4,
-        message: `Đã tiếp nhận phản ánh về UBND ${currentWardLabel} và ghi nhận trùng điểm sự cố đang xử lý. Cán bộ tại ${currentWardLabel} sẽ liên hệ SĐT ${phone} để phối hợp giải quyết.`,
-        targetWardCode,
-        targetWardName: currentWardLabel,
-        reporterPhone: phone,
-        addressText: addr,
-        appliedRadiusMeters: appliedRadius,
-      };
-      persistToLocalWardQueue(mergedResult);
-      return mergedResult;
-    }
-
-    // Outside 25m or distinct category -> Create New
-    const newResult: IssueReportResponse = {
-      reportId: 'rep_' + Math.random().toString(36).substring(2, 9),
-      clusterId: 'clust-new-' + Math.random().toString(36).substring(2, 6),
-      clusterCode: 'CLUST-' + targetWardCode.replace('AG_', '') + '-' + Math.floor(Math.random() * 900 + 100),
-      category: data.category,
-      assignedAction: 'NEW_CLUSTER_CREATED',
-      similarityWithClusterCentroid: 0.415,
-      totalReportsInCluster: 1,
-      message:
-        `Đã định vị và chuyển thẳng báo cáo sự cố về bộ phận trực ban UBND ${currentWardLabel}. Cán bộ phụ trách sẽ liên hệ qua SĐT ${phone} để xác minh và khắc phục.`,
-      targetWardCode,
-      targetWardName: currentWardLabel,
-      reporterPhone: phone,
-      addressText: addr,
-      appliedRadiusMeters: appliedRadius,
-    };
-    persistToLocalWardQueue(newResult);
-    return newResult;
-  }
+  const resp = await api.post<any>('/issues/report', {
+    category: data.category,
+    description: desc,
+    latitude: data.latitude,
+    longitude: data.longitude,
+    reporterPhone: phone,
+    addressText: addr,
+    wardCode: targetWardCode,
+    wardName: currentWardLabel,
+    locationAccuracyM: data.locationAccuracyM,
+    locationSource: normalizedSource,
+    photoKeys: data.photoKeys && data.photoKeys.length > 0 ? data.photoKeys.slice(0, 3) : undefined,
+  });
+  const payload = resp.data?.data ?? resp.data;
+  const result: IssueReportResponse = {
+    reportId: String(payload.reportId ?? payload.reportCode ?? ('rep_' + Math.random().toString(36).substring(2, 9))),
+    clusterId: String(payload.clusterId ?? payload.clusterCode ?? 'clust-1'),
+    clusterCode: payload.clusterCode || 'CLUST-ROAD-001',
+    category: payload.category || data.category,
+    assignedAction: payload.newCluster ? 'NEW_CLUSTER_CREATED' : 'MERGED_INTO_EXISTING_CLUSTER',
+    similarityWithClusterCentroid: Number(payload.similarityScore ?? 0.89),
+    totalReportsInCluster: Number(payload.clusterReportCount ?? payload.totalReportsInCluster ?? 1),
+    message: payload.message || `Đã tiếp nhận phản ánh thành công và định tuyến về ${currentWardLabel}.`,
+    targetWardCode,
+    targetWardName: currentWardLabel,
+    reporterPhone: phone,
+    addressText: addr,
+    appliedRadiusMeters: appliedRadius,
+  };
+  persistToLocalWardQueue(result);
+  return result;
 };
 
 function mapRawClusters(rawList: any[]): IssueCluster[] {

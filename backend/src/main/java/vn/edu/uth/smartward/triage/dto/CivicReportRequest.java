@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.*;
 import lombok.*;
+import vn.edu.uth.smartward.triage.IncidentPhotoService;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -21,11 +22,12 @@ import java.util.List;
 public class CivicReportRequest {
 
     @NotBlank(message = "Danh mục sự cố không được để trống")
+    @Pattern(regexp = "(?i)ROAD_DAMAGE|ROAD|INFRASTRUCTURE|FLOODING|FLOOD|LIGHTING_ELECTRICAL|LIGHTING|ELECTRICAL|ENVIRONMENT|GARBAGE|SANITATION|ORDER_SECURITY|SECURITY|PUBLIC_ORDER", message = "Danh mục sự cố không hợp lệ")
     @Schema(description = "Danh mục sự cố (ROAD_DAMAGE, FLOODING, ENVIRONMENT, LIGHTING_ELECTRICAL, ORDER_SECURITY)", example = "ROAD_DAMAGE")
     private String category;
 
     @NotBlank(message = "Mô tả chi tiết sự cố không được để trống")
-    @Size(max = 2000, message = "Mô tả không được vượt quá 2000 ký tự")
+    @Size(min = 10, max = 2000, message = "Mô tả cần từ 10 đến 2000 ký tự")
     @Schema(description = "Mô tả chi tiết hiện trường sự cố của công dân", example = "Đoạn trước số 15 Võ Oanh có ổ gà khá sâu, trời mưa đọng nước rất dễ té ngã xe máy.")
     private String description;
 
@@ -47,6 +49,15 @@ public class CivicReportRequest {
     @Size(max = 3, message = "Mỗi phản ánh hiện trường chỉ đính kèm tối đa 3 ảnh")
     @Schema(description = "Danh sách tối đa 3 mã ảnh hiện trường đã tải lên POST /api/v1/issues/photos")
     private List<String> photoKeys;
+
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @AssertTrue(message = "Vui lòng đính kèm ít nhất một ảnh hiện trường hợp lệ")
+    public boolean isIncidentPhotoAttached() {
+        if (photoKeys == null || photoKeys.isEmpty()) {
+            return IncidentPhotoService.isValidPhotoKey(imageUrl);
+        }
+        return photoKeys.stream().allMatch(IncidentPhotoService::isValidPhotoKey);
+    }
 
     @Schema(description = "Số điện thoại người dân báo tin khẩn để người giám sát liên hệ", example = "0918234567")
     private String reporterPhone;

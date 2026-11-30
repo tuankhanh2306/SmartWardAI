@@ -110,6 +110,9 @@ export function validateIncidentDraft(input: IncidentDraftInput): IncidentValida
     errors.push('Tọa độ nằm ngoài phạm vi địa bàn Tỉnh An Giang và các Đặc khu hải đảo.');
   }
 
+  if (!input.localPhotoUris?.some((uri) => uri.trim())) {
+    errors.push('Vui lòng thêm ít nhất một ảnh hiện trường.');
+  }
   return { valid: errors.length === 0, errors };
 }
 

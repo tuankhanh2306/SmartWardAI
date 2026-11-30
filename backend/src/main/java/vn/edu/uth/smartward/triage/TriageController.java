@@ -78,6 +78,15 @@ public class TriageController {
                 String.format(Locale.US, "%.3f", coarseLat),
                 String.format(Locale.US, "%.3f", coarseLon));
 
+        if (incidentPhotoService == null) {
+            throw new BusinessException(ErrorCode.STORAGE_UNAVAILABLE, "Dịch vụ lưu trữ ảnh hiện trường chưa sẵn sàng.");
+        }
+        var keys = request.getPhotoKeys();
+        if (keys == null || keys.isEmpty()) {
+            incidentPhotoService.requireUploadedPhoto(request.getImageUrl(), request.getWardCode());
+        } else {
+            keys.forEach(key -> incidentPhotoService.requireUploadedPhoto(key, request.getWardCode()));
+        }
         CivicReportResponse response = (idempotencyKey != null && !idempotencyKey.isBlank())
                 ? triageService.processReport(request, idempotencyKey.trim())
                 : triageService.processReport(request);

@@ -111,7 +111,8 @@ describe('walletAndIncidentFlow — Chặng M4 (Ví Mã QR Offline, Xuất PDF &
     });
 
     expect(invalid.valid).toBe(false);
-    expect(invalid.errors).toHaveLength(2);
+    expect(invalid.errors).toHaveLength(3);
+    expect(invalid.errors).toContain('Vui lòng thêm ít nhất một ảnh hiện trường.');
 
     // Chặn gửi khi vị trí vẫn ở trạng thái mặc định trụ sở xã (WARD_DEFAULT) chưa xác nhận
     const unconfirmed = validateIncidentDraft({
@@ -143,6 +144,7 @@ describe('walletAndIncidentFlow — Chặng M4 (Ví Mã QR Offline, Xuất PDF &
 
     // Cho phép gửi bằng tọa độ ghim ngay cả khi geocoding lỗi (addressText rỗng)
     const emptyAddressValidPin = validateIncidentDraft({
+      localPhotoUris: ["file:///road.jpg"],
       category: 'ROAD_DAMAGE',
       description: 'Đoạn đường sụt lún ổ gà sâu nguy hiểm cho xe máy.',
       addressText: '',
@@ -170,6 +172,7 @@ describe('walletAndIncidentFlow — Chặng M4 (Ví Mã QR Offline, Xuất PDF &
 
     const outcome = await executeIncidentSubmission(
       {
+        localPhotoUris: ["file:///road.jpg"],
         category: 'FLOODING',
         description: 'Ngập nước sâu 40cm sau mưa lớn trước cổng chợ Dương Đông gây kẹt xe.',
         addressText: 'Đường 30/4, Đặc khu Phú Quốc, Tỉnh An Giang',
@@ -179,7 +182,7 @@ describe('walletAndIncidentFlow — Chặng M4 (Ví Mã QR Offline, Xuất PDF &
         longitude: 105.426716,
         fallbackWardCode: 'AG_P_LONGXUYEN',
       },
-      { submitApi }
+      { submitApi, uploadPhotoApi: vi.fn().mockResolvedValue({ photoKey: 'uploaded.jpg' }) }
     );
 
     expect(outcome.success).toBe(true);
@@ -197,6 +200,7 @@ describe('walletAndIncidentFlow — Chặng M4 (Ví Mã QR Offline, Xuất PDF &
 
     const outcome = await executeIncidentSubmission(
       {
+        localPhotoUris: ["file:///road.jpg"],
         category: 'LIGHTING_ELECTRICAL',
         description: 'Đèn đường bị tắt toàn tuyến dài 200m rất tối và nguy hiểm ban đêm.',
         addressText: 'Đường Nguyễn Trãi, Phường Long Xuyên',
@@ -205,7 +209,7 @@ describe('walletAndIncidentFlow — Chặng M4 (Ví Mã QR Offline, Xuất PDF &
         longitude: 105.426716,
         fallbackWardCode: 'AG_P_LONGXUYEN',
       },
-      { submitApi: offlineApi }
+      { submitApi: offlineApi, uploadPhotoApi: vi.fn().mockResolvedValue({ photoKey: 'uploaded.jpg' }) }
     );
 
     expect(outcome.success).toBe(true);
@@ -262,7 +266,7 @@ describe('walletAndIncidentFlow — Chặng M4 (Ví Mã QR Offline, Xuất PDF &
           message: 'Đã tiếp nhận',
         });
 
-      const firstFlush = await flushOfflineIncidentQueue({ submitApi });
+      const firstFlush = await flushOfflineIncidentQueue({ submitApi, uploadPhotoApi: vi.fn().mockResolvedValue({ photoKey: 'uploaded.jpg' }) });
       expect(firstFlush.failedCount).toBe(1);
       expect(firstFlush.syncedCount).toBe(0);
 
@@ -271,7 +275,7 @@ describe('walletAndIncidentFlow — Chặng M4 (Ví Mã QR Offline, Xuất PDF &
       expect(pending).toBeDefined();
       expect(pending?.retry_count).toBe(1);
 
-      const secondFlush = await flushOfflineIncidentQueue({ submitApi });
+      const secondFlush = await flushOfflineIncidentQueue({ submitApi, uploadPhotoApi: vi.fn().mockResolvedValue({ photoKey: 'uploaded.jpg' }) });
       expect(secondFlush.syncedCount).toBe(1);
       expect(secondFlush.failedCount).toBe(0);
 
