@@ -18,6 +18,9 @@ const PATHS = {
   frontendProceduresCatalog: path.join(ROOT, 'frontend/src/data/proceduresCatalog.ts'),
   mobileProceduresRoutingCatalog: path.join(ROOT, 'mobile/src/core/proceduresRoutingCatalog.ts'),
   mobileKnowledgeBase: path.join(ROOT, 'mobile/src/core/legalKnowledgeBase.ts'),
+  emergencyDirectorySource: path.join(ROOT, 'shared/emergencyDirectory.json'),
+  frontendEmergencyCatalog: path.join(ROOT, 'frontend/src/data/emergencyDirectoryCatalog.ts'),
+  mobileEmergencyCatalog: path.join(ROOT, 'mobile/src/core/emergencyDirectoryCatalog.ts'),
 };
 
 const DEFAULT_WORKING_HOURS =
@@ -380,6 +383,230 @@ function syncOrCheckTarget(filePath, expectedContent) {
   return { relPath, ok: true, status: 'UNCHANGED' };
 }
 
+function generateEmergencyDirectoryCatalogTs(dir) {
+  return `// AUTO-GENERATED FILE — DO NOT EDIT DIRECTLY.
+// Source of Truth: shared/emergencyDirectory.json (built from backend/src/main/resources/geo/wards.geo.json)
+// Policy: ${dir.policy} | Verified: ${dir.verifiedDate} | Total Wards: ${dir.totalWards}
+// Run: node scripts/sync-shared-catalogs.mjs
+
+export type EmergencyVerificationStatus = 'VERIFIED' | 'PENDING_VERIFICATION';
+
+export interface NationalEmergencyHotline {
+  id: string;
+  category: 'POLICE' | 'MEDICAL' | 'RESCUE';
+  number: string;
+  displayNumber: string;
+  title: string;
+  agency: string;
+  description: string;
+  verificationStatus: EmergencyVerificationStatus;
+  source: string;
+  verifiedDate: string;
+}
+
+export interface EmergencyMedicalFacility {
+  id: string;
+  name: string;
+  level: 'HOSPITAL' | 'REGIONAL_CENTER';
+  phone: string;
+  displayPhone: string;
+  secondaryPhone?: string;
+  secondaryDisplayPhone?: string;
+  address: string;
+  wardCode: string;
+  lat: number;
+  lon: number;
+  verificationStatus: EmergencyVerificationStatus;
+  source: string;
+  verifiedDate: string;
+}
+
+export interface EmergencyPoliceHub {
+  id: string;
+  name: string;
+  phone: string;
+  displayPhone: string;
+  secondaryPhone?: string;
+  secondaryDisplayPhone?: string;
+  address: string;
+  wardCode: string;
+  lat: number;
+  lon: number;
+  verificationStatus: EmergencyVerificationStatus;
+  source: string;
+  verifiedDate: string;
+}
+
+export interface EmergencyRescueHub {
+  id: string;
+  name: string;
+  phone: string;
+  displayPhone: string;
+  primaryShortCode: string;
+  address: string;
+  wardCode: string;
+  lat: number;
+  lon: number;
+  verificationStatus: EmergencyVerificationStatus;
+  source: string;
+  verifiedDate: string;
+}
+
+export interface CommuneLocalEmergencyUnit {
+  unitName: string;
+  phone: string | null;
+  displayPhone: string | null;
+  verificationStatus: EmergencyVerificationStatus;
+  source: string | null;
+  verifiedDate: string | null;
+}
+
+export interface WardEmergencyEntry {
+  wardCode: string;
+  wardName: string;
+  wardType: string;
+  area: string;
+  lat: number;
+  lon: number;
+  primaryMedicalId: string;
+  primaryMedicalDistanceKm: number;
+  fallbackPoliceHubId: string;
+  fallbackRescueHubId: string;
+  communePolice: CommuneLocalEmergencyUnit;
+  communeHealthStation: CommuneLocalEmergencyUnit;
+}
+
+export const EMERGENCY_DIRECTORY_VERSION = ${JSON.stringify(dir.version)};
+export const EMERGENCY_DIRECTORY_VERIFIED_DATE = ${JSON.stringify(dir.verifiedDate)};
+
+export const NATIONAL_EMERGENCY_HOTLINES: NationalEmergencyHotline[] = ${JSON.stringify(dir.nationalHotlines, null, 2)};
+
+export const VERIFIED_MEDICAL_FACILITIES: EmergencyMedicalFacility[] = ${JSON.stringify(dir.medicalFacilities, null, 2)};
+
+export const VERIFIED_POLICE_HUBS: EmergencyPoliceHub[] = ${JSON.stringify(dir.policeHubs, null, 2)};
+
+export const VERIFIED_RESCUE_HUBS: EmergencyRescueHub[] = ${JSON.stringify(dir.rescueHubs, null, 2)};
+
+export const WARD_EMERGENCY_DIRECTORY: WardEmergencyEntry[] = ${JSON.stringify(dir.wardDirectory, null, 2)};
+
+export function calculateEmergencyDistanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const R = 6371;
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)) * 10) / 10;
+}
+
+export interface ResolvedNearestEmergencyResult {
+  locationSource: 'GPS' | 'WARD_FALLBACK';
+  referenceCoords: { lat: number; lon: number };
+  detectedWard: WardEmergencyEntry;
+  detectedWardDistanceKm: number;
+  nearestMedical: Array<EmergencyMedicalFacility & { distanceKm: number }>;
+  verifiedCommunePolice: CommuneLocalEmergencyUnit | null;
+  nearestPoliceHub: EmergencyPoliceHub & { distanceKm: number };
+  nearestRescueHub: EmergencyRescueHub & { distanceKm: number };
+  communePolicePendingNote: string | null;
+  communeHealthPendingNote: string | null;
+}
+
+/**
+ * Resolves the geographically nearest VERIFIED medical, police, and rescue emergency contacts
+ * from live GPS coordinates (preferred) or a selected ward from the 102-ward An Giang directory.
+ * SAFETY INVARIANT: Never returns any dialable phone number with verificationStatus !== 'VERIFIED'.
+ */
+export function resolveNearestEmergencyContacts(params: {
+  gpsCoords?: { lat: number; lon: number } | null;
+  wardCode?: string | null;
+}): ResolvedNearestEmergencyResult {
+  const fallbackWard =
+    WARD_EMERGENCY_DIRECTORY.find(
+      (w) => params.wardCode && w.wardCode.toUpperCase() === params.wardCode.trim().toUpperCase()
+    ) ||
+    WARD_EMERGENCY_DIRECTORY.find((w) => w.wardCode === 'AG_P_LONGXUYEN') ||
+    WARD_EMERGENCY_DIRECTORY[0];
+
+  const hasValidGps =
+    Boolean(params.gpsCoords) &&
+    Number.isFinite(params.gpsCoords?.lat) &&
+    Number.isFinite(params.gpsCoords?.lon);
+
+  const refLat = hasValidGps ? params.gpsCoords!.lat : fallbackWard.lat;
+  const refLon = hasValidGps ? params.gpsCoords!.lon : fallbackWard.lon;
+
+  let detectedWard = fallbackWard;
+  let detectedWardDistanceKm = 0;
+
+  if (hasValidGps) {
+    let bestDist = Infinity;
+    for (const w of WARD_EMERGENCY_DIRECTORY) {
+      const dist = calculateEmergencyDistanceKm(refLat, refLon, w.lat, w.lon);
+      if (dist < bestDist) {
+        bestDist = dist;
+        detectedWard = w;
+      }
+    }
+    detectedWardDistanceKm = bestDist;
+  }
+
+  const nearestMedical = VERIFIED_MEDICAL_FACILITIES
+    .filter((m) => m.verificationStatus === 'VERIFIED' && Boolean(m.phone))
+    .map((m) => ({
+      ...m,
+      distanceKm: calculateEmergencyDistanceKm(refLat, refLon, m.lat, m.lon),
+    }))
+    .sort((a, b) => a.distanceKm - b.distanceKm)
+    .slice(0, 2);
+
+  const nearestPoliceHub = VERIFIED_POLICE_HUBS
+    .filter((p) => p.verificationStatus === 'VERIFIED' && Boolean(p.phone))
+    .map((p) => ({
+      ...p,
+      distanceKm: calculateEmergencyDistanceKm(refLat, refLon, p.lat, p.lon),
+    }))
+    .sort((a, b) => a.distanceKm - b.distanceKm)[0];
+
+  const nearestRescueHub = VERIFIED_RESCUE_HUBS
+    .filter((r) => r.verificationStatus === 'VERIFIED' && Boolean(r.phone))
+    .map((r) => ({
+      ...r,
+      distanceKm: calculateEmergencyDistanceKm(refLat, refLon, r.lat, r.lon),
+    }))
+    .sort((a, b) => a.distanceKm - b.distanceKm)[0];
+
+  const verifiedCommunePolice =
+    detectedWard.communePolice.verificationStatus === 'VERIFIED' && detectedWard.communePolice.phone
+      ? detectedWard.communePolice
+      : null;
+
+  const communePolicePendingNote = verifiedCommunePolice
+    ? null
+    : \`Số máy bàn trực ban riêng của \${detectedWard.communePolice.unitName} chưa công khai chuẩn hóa trên cổng tỉnh. Hãy gọi 113 hoặc trực ban Công an khu vực gần nhất bên dưới.\`;
+
+  const communeHealthPendingNote =
+    detectedWard.communeHealthStation.verificationStatus === 'VERIFIED' && detectedWard.communeHealthStation.phone
+      ? null
+      : \`Cấp cứu 24/7 tại \${detectedWard.wardName} ưu tiên gọi 115 hoặc Bệnh viện / Trung tâm Y tế khu vực gần nhất bên dưới.\`;
+
+  return {
+    locationSource: hasValidGps ? 'GPS' : 'WARD_FALLBACK',
+    referenceCoords: { lat: refLat, lon: refLon },
+    detectedWard,
+    detectedWardDistanceKm,
+    nearestMedical,
+    verifiedCommunePolice,
+    nearestPoliceHub,
+    nearestRescueHub,
+    communePolicePendingNote,
+    communeHealthPendingNote,
+  };
+}
+`;
+}
+
 function main() {
   const rawGeoJson = fs.readFileSync(PATHS.wardsSource, 'utf8');
   const geoJson = JSON.parse(rawGeoJson);
@@ -389,6 +616,9 @@ function main() {
   const proceduresTs = generateProceduresCatalogTs(seeds);
   const mobileProceduresRoutingTs = generateMobileProceduresRoutingTs(seeds);
 
+  const emergencyDir = JSON.parse(fs.readFileSync(PATHS.emergencyDirectorySource, 'utf8'));
+  const emergencyTs = generateEmergencyDirectoryCatalogTs(emergencyDir);
+
   const results = [
     syncOrCheckTarget(path.join(ROOT, "frontend/src/features/citizen-forms/paperForm.ts"), fs.readFileSync(path.join(ROOT, "mobile/src/core/paperForm.ts"), "utf8")),
     syncOrCheckTarget(PATHS.wardsDataMirror, rawGeoJson),
@@ -396,6 +626,8 @@ function main() {
     syncOrCheckTarget(PATHS.mobileWardsCatalog, wardsTs),
     syncOrCheckTarget(PATHS.frontendProceduresCatalog, proceduresTs),
     syncOrCheckTarget(PATHS.mobileProceduresRoutingCatalog, mobileProceduresRoutingTs),
+    syncOrCheckTarget(PATHS.frontendEmergencyCatalog, emergencyTs),
+    syncOrCheckTarget(PATHS.mobileEmergencyCatalog, emergencyTs),
   ];
 
   const parity = checkMobileKnowledgeBaseParity(seeds);
