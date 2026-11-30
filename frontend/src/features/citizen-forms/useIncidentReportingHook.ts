@@ -10,7 +10,6 @@ import { AN_GIANG_WARDS, type WardItem } from '../../data/anGiangWards';
 import { resolveVerifiedJurisdiction, validateWardPoint } from '../../utils/geoUtils';
 import { civicIncidentSchema, extractZodFieldErrors } from '../../schemas/formValidation';
 import {
-  formatIncidentDescriptionWithAddress,
   isValidVietnamesePhone,
   lookupPinAddress,
   lookupReverseGeocodeBanner,
@@ -21,7 +20,7 @@ export function useIncidentReportingHook(
   activeTab: 'form' | 'incident' | 'tracking',
   setMyIncidents: React.Dispatch<React.SetStateAction<LiveCitizenIncident[]>>
 ) {
-  const [category, setCategory] = useState('ROAD_DAMAGE');
+  const [category, setCategory] = useState('');
   const [urgency, setUrgency] = useState<'HIGH' | 'MEDIUM' | 'LOW'>('HIGH');
   const [reporterPhone, setReporterPhone] = useState<string>('');
   const [phoneError, setPhoneError] = useState<string | null>(null);
@@ -31,9 +30,7 @@ export function useIncidentReportingHook(
   const phoneInputRef = useRef<HTMLInputElement>(null);
   const incidentMapContainerRef = useRef<HTMLDivElement>(null);
 
-  const [description, setDescription] = useState(
-    `[Tại: ${currentWard.officeAddress}] Mặt đường bị sụt lún ổ gà sâu gây nguy hiểm cho người đi đường, cần cán bộ giám sát kiểm tra xử lý khẩn cấp.`
-  );
+  const [description, setDescription] = useState('');
   const [addressText, setAddressText] = useState(`${currentWard.officeAddress}`);
   const [latitude, setLatitude] = useState(currentWard.lat);
   const [longitude, setLongitude] = useState(currentWard.lon);
@@ -70,7 +67,6 @@ export function useIncidentReportingHook(
 
   const mapLocationToBoxes = useCallback((newAddress: string) => {
     setAddressText(newAddress);
-    setDescription((prev) => formatIncidentDescriptionWithAddress(prev, newAddress));
   }, []);
 
   const resolvedJurisdiction = useMemo(
@@ -313,7 +309,7 @@ export function useIncidentReportingHook(
   };
 
   const handleReport = async () => {
-    const parsed = civicIncidentSchema.safeParse({ locationSource, latitude, longitude, description, reporterPhone });
+    const parsed = civicIncidentSchema.safeParse({ category, photoCount: incidentPhotos.length, locationSource, latitude, longitude, description, reporterPhone });
     if (!parsed.success) {
       const errs = extractZodFieldErrors(parsed.error);
       setIncidentErrors(errs);
@@ -342,24 +338,25 @@ export function useIncidentReportingHook(
     try {
       const uploadedPhotoKeys: string[] = [];
       for (const item of incidentPhotos.slice(0, 3)) {
-        try {
-          const uploaded = await uploadIncidentPhoto(item.file, targetWard.code);
-          if (uploaded?.photoKey) uploadedPhotoKeys.push(uploaded.photoKey);
-        } catch {}
+        const uploaded = await uploadIncidentPhoto(item.file, targetWard.code);
+        if (!uploaded?.photoKey) throw new Error('Ảnh hiện trường chưa tải lên thành công.');
+        uploadedPhotoKeys.push(uploaded.photoKey);
       }
       const res = await reportIssue({
         category, latitude, longitude, addressText: finalAddressText,
         rawDescription: description.trim(), reporterPhone: cleanPhone || undefined,
         wardCode: targetWard.code, wardName: targetWard.name, reporterHomeWardName: currentWard.name,
         urgency, locationAccuracyM: gpsAccuracy || undefined, locationSource,
-        photoKeys: uploadedPhotoKeys.length > 0 ? uploadedPhotoKeys : undefined,
+        photoKeys: uploadedPhotoKeys,
       });
       setReportResult(res);
+      setCategory('');
+      setDescription('');
       incidentPhotos.forEach((p) => URL.revokeObjectURL(p.previewUrl));
       setIncidentPhotos([]);
       setMyIncidents(getLiveSubmittedIncidents());
     } catch {
-      alert('Không thể gửi phản ánh tới hệ thống phân luồng.');
+      alert('Chưa gửi được phản ánh hoặc ảnh hiện trường. Vui lòng thử lại.');
     } finally {
       setReportLoading(false);
     }

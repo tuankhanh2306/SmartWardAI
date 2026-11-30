@@ -145,6 +145,7 @@ describe('TASK-055: Mobile Incident Sync History & Ordered Flush', () => {
 
     const outcome = await executeIncidentSubmission(
       {
+        localPhotoUris: ["file:///road.jpg"],
         category: 'FLOODING',
         description: 'Đoạn đường ngập nước cục bộ sau mưa lớn kéo dài.',
         addressText: 'Phường Long Xuyên, Tỉnh An Giang',
@@ -154,7 +155,7 @@ describe('TASK-055: Mobile Incident Sync History & Ordered Flush', () => {
         fallbackWardCode: 'AG_P_LONGXUYEN',
         locationSource: 'GPS',
       },
-      { submitApi }
+      { submitApi, uploadPhotoApi: vi.fn().mockResolvedValue({ photoKey: 'uploaded.jpg' }) }
     );
 
     expect(outcome.success).toBe(false);
@@ -172,6 +173,7 @@ describe('TASK-055: Mobile Incident Sync History & Ordered Flush', () => {
     const failingSubmit = vi.fn().mockRejectedValue(new Error('Network request failed'));
     const offlineOutcome = await executeIncidentSubmission(
       {
+        localPhotoUris: ["file:///road.jpg"],
         category: 'ROAD_DAMAGE',
         description: 'Ổ gà sâu trước số 45 Trần Hưng Đạo, vừa có người ngã xe máy.',
         addressText: '45 Trần Hưng Đạo, Phường Long Xuyên',
@@ -181,7 +183,7 @@ describe('TASK-055: Mobile Incident Sync History & Ordered Flush', () => {
         fallbackWardCode: 'AG_P_LONGXUYEN',
         locationSource: 'GPS',
       },
-      { submitApi: failingSubmit }
+      { submitApi: failingSubmit, uploadPhotoApi: vi.fn().mockResolvedValue({ photoKey: 'uploaded.jpg' }) }
     );
 
     expect(offlineOutcome.success).toBe(true);

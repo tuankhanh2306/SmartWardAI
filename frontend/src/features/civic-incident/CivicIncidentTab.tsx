@@ -282,7 +282,7 @@ export const CivicIncidentTab: React.FC<CivicIncidentTabProps> = (props) => {
               <div className="flex flex-col gap-3">
                 <div className="flex flex-col gap-1.5">
                   <span id="p4-cat-label" className="text-xs font-bold text-[#334155]">
-                    2. Lĩnh vực &amp; Mức độ:
+                    2. Chọn danh mục sự cố *
                   </span>
                   <div role="group" aria-labelledby="p4-cat-label" className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                     {[
@@ -295,7 +295,8 @@ export const CivicIncidentTab: React.FC<CivicIncidentTabProps> = (props) => {
                       <button
                         key={cat.id}
                         type="button"
-                        onClick={() => setCategory(cat.id)}
+                        aria-pressed={category === cat.id}
+                        onClick={() => { setCategory(cat.id); onClearIncidentError?.('category'); }}
                         className={`py-2 px-2.5 rounded-xl text-xs font-semibold border transition cursor-pointer gov-focus-ring ${
                           category === cat.id
                             ? 'bg-[#B90E23] text-white border-[#8F0A1B] shadow-xs'
@@ -307,6 +308,8 @@ export const CivicIncidentTab: React.FC<CivicIncidentTabProps> = (props) => {
                     ))}
                   </div>
                 </div>
+
+                {incidentErrors?.category && <p role="alert">{incidentErrors.category}</p>}
 
                 {/* Urgency Selector */}
                 <div className="flex flex-wrap items-center gap-2">
@@ -340,7 +343,7 @@ export const CivicIncidentTab: React.FC<CivicIncidentTabProps> = (props) => {
                 {/* Description Content Box */}
                 <div className="flex flex-col gap-1.5">
                   <label htmlFor="p4-description" className="text-xs font-bold text-[#334155]">
-                    Mô tả sự cố:
+                    Mô tả sự cố * (ít nhất 10 ký tự)
                   </label>
                   <textarea
                     id="p4-description"
@@ -371,7 +374,7 @@ export const CivicIncidentTab: React.FC<CivicIncidentTabProps> = (props) => {
                     <div className="flex items-center justify-between gap-2">
                       <label htmlFor="p4-incident-photos" className="text-xs font-bold text-[#334155] flex items-center gap-1.5">
                         <Camera className="w-3.5 h-3.5 text-[#B90E23]" />
-                        <span>Ảnh hiện trường ({incidentPhotos.length}/3 ảnh, tùy chọn)</span>
+                        <span>Ảnh hiện trường ({incidentPhotos.length}/3 ảnh, cần ít nhất 1 ảnh)</span>
                       </label>
                       {incidentPhotos.length < 3 && (
                         <label
@@ -393,6 +396,7 @@ export const CivicIncidentTab: React.FC<CivicIncidentTabProps> = (props) => {
                         e.currentTarget.value = '';
                       }}
                     />
+                    {incidentPhotos.length === 0 && incidentErrors?.photoCount && <p role="alert">{incidentErrors.photoCount}</p>}
                     {incidentPhotos.length > 0 && (
                       <div className="grid grid-cols-3 gap-2">
                         {incidentPhotos.map((item, idx) => (

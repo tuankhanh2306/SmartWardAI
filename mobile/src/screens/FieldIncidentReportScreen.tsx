@@ -108,7 +108,7 @@ export const FieldIncidentReportScreen: React.FC = () => {
   }, [locationSource]);
 
   // Form fields (MOB-4.8 & MOB-4.9)
-  const [category, setCategory] = useState<IncidentCategory>('ROAD_DAMAGE');
+  const [category, setCategory] = useState<IncidentCategory | null>(null);
   const [addressText, setAddressText] = useState<string>('');
   const [description, setDescription] = useState<string>('');
   const [reporterPhone, setReporterPhone] = useState<string>('');
@@ -529,6 +529,11 @@ export const FieldIncidentReportScreen: React.FC = () => {
   // MOB-4.10: Submit 2-Phase Triage Report or Queue Offline
   const handleSubmitIncident = async () => {
     if (submitting) return;
+    if (!category) {
+      const message = 'Vui lòng chọn danh mục sự cố.';
+      setOutcome({ success: false, mode: 'VALIDATION_FAILED', errors: [message], message });
+      return;
+    }
 
     if (locationSource === 'WARD_DEFAULT') {
       setOutcome({
@@ -561,6 +566,7 @@ export const FieldIncidentReportScreen: React.FC = () => {
       setOutcome(res);
       await loadOfflineQueue();
       if (res.success) {
+        setCategory(null);
         setDescription('');
         setPhotos([]);
       }
@@ -683,7 +689,7 @@ export const FieldIncidentReportScreen: React.FC = () => {
 
       {/* MOB-4.9: Incident Form Card */}
       <View style={[styles.formCard, { padding: responsive.cardPadding }]}>
-        <Text style={[styles.label, typography.bodyBold]}>Loại sự cố</Text>
+        <Text style={[styles.label, typography.bodyBold]}>Chọn danh mục sự cố *</Text>
         <View style={styles.categoryWrap}>
           {INCIDENT_CATEGORY_OPTIONS.map((opt) => {
             const active = category === opt.key;
@@ -781,7 +787,7 @@ export const FieldIncidentReportScreen: React.FC = () => {
         {/* TASK-029: Field Incident Photos (max 3, >=48dp touch targets, auto-resize <=1920px) */}
         <View style={styles.field}>
           <Text style={[styles.label, typography.captionSm]}>
-            Hình ảnh hiện trường ({photos.length}/3 ảnh — Tự nén gọn cho 4G)
+            Hình ảnh hiện trường ({photos.length}/3 ảnh, cần ít nhất 1 ảnh)
           </Text>
           <View style={{ flexDirection: 'row', gap: 10 }}>
             <Pressable

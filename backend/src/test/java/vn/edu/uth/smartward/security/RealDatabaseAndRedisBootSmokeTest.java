@@ -64,6 +64,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @DisplayName("Real Boot Smoke Test: Full @SpringBootTest + Flyway V1..V14 + ddl-auto=validate + Redis AOF/noeviction")
 class RealDatabaseAndRedisBootSmokeTest {
 
+    @org.springframework.boot.test.mock.mockito.MockBean
+    private vn.edu.uth.smartward.triage.IncidentPhotoService incidentPhotoService;
+
     private static final String REDIS_PASS = "smartward_it_redis_secret";
 
     @Container
@@ -175,6 +178,7 @@ class RealDatabaseAndRedisBootSmokeTest {
         // 5. Real PostgreSQL pgvector insert + merge update + Idempotency-Key on /api/v1/issues/report
         String issueBody = objectMapper.writeValueAsString(Map.of(
                 "category", "LIGHTING",
+                "photoKeys", java.util.List.of("AG_P_LONGXUYEN__20261130_00000000-0000-4000-8000-000000000001.jpg"),
                 "description", "Đèn đường Nguyễn Huệ bị tắt gây mất an toàn giao thông ban đêm",
                 "latitude", 10.3839654,
                 "longitude", 105.4267168,
