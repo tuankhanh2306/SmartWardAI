@@ -4,19 +4,21 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import { Modal, NativeModules, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, NativeModules, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StatusBar } from 'expo-status-bar';
-import { X } from 'lucide-react-native';
+import { ArrowLeft, LogOut } from 'lucide-react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { configureRuntimeApiBaseUrl } from './src/api/client';
 import { PersistentCivicHeader } from './src/components/PersistentCivicHeader';
 import { WardSelectorModal } from './src/components/WardSelectorModal';
 import { AccessibilityProvider } from './src/context/AccessibilityContext';
-import { OfficerAuthProvider } from './src/context/OfficerAuthContext';
+import { OfficerAuthProvider, useOfficerAuth } from './src/context/OfficerAuthContext';
 import { useWard, WardProvider } from './src/context/WardContext';
+import { resolveMobileEntryView, type MobileAppRole } from './src/core/mobileRoleGuard';
 import { BottomTabNavigator } from './src/navigation/BottomTabNavigator';
+import { MobileRoleGatewayScreen } from './src/screens/MobileRoleGatewayScreen';
 import { OfficerMobileAuditScreen } from './src/screens/OfficerMobileAuditScreen';
 import { OnboardingWardScreen } from './src/screens/OnboardingWardScreen';
 import { initLocalDatabase } from './src/storage/sqliteDb';
@@ -53,22 +55,105 @@ const WEB_PHONE_PRESETS: Array<{
 
 const AppShell: React.FC = () => {
   const { hasCompletedOnboarding } = useWard();
+  const {
+    isAuthenticated: isOfficerAuthenticated,
+    isBiometricLocked,
+    isRestoring: isRestoringOfficerAuth,
+    logout: logoutOfficer,
+  } = useOfficerAuth();
+  const [selectedRole, setSelectedRole] = useState<MobileAppRole>(null);
   const [wardModalVisible, setWardModalVisible] = useState(false);
-  const [officerModalVisible, setOfficerModalVisible] = useState(false);
 
   useEffect(() => {
     void initLocalDatabase();
   }, []);
 
-  if (!hasCompletedOnboarding) {
-    return <OnboardingWardScreen />;
+  const entryView = resolveMobileEntryView({
+    isRestoringOfficerAuth,
+    isOfficerAuthenticated,
+    isBiometricLocked,
+    selectedRole,
+    hasCompletedOnboarding,
+  });
+
+  if (entryView === 'RESTORING') {
+    return (
+      <SafeAreaView style={styles.restoringRoot} edges={['top', 'bottom', 'left', 'right']}>
+        <ActivityIndicator size="large" color={COLORS.citizenCrimson} />
+        <Text style={styles.restoringText}>Đang kiểm tra phiên đăng nhập...</Text>
+      </SafeAreaView>
+    );
+  }
+
+  if (entryView === 'ROLE_GATEWAY') {
+    return (
+      <MobileRoleGatewayScreen
+        onSelectCitizen={() => setSelectedRole('CITIZEN')}
+        onSelectOfficer={() => setSelectedRole('OFFICER')}
+      />
+    );
+  }
+
+  if (entryView === 'OFFICER_LOGIN' || entryView === 'OFFICER_WORKSPACE') {
+    const isLockedToOfficer = entryView === 'OFFICER_WORKSPACE';
+    return (
+      <SafeAreaView style={styles.officerModalRoot} edges={['top', 'bottom', 'left', 'right']}>
+        <View style={styles.officerModalHeader}>
+          {isLockedToOfficer ? (
+            <View style={styles.officerHeaderTitleWrap}>
+              <Text style={styles.officerModalTitle} numberOfLines={1}>
+                Bàn Cán Bộ • Chế độ công vụ
+              </Text>
+              <Text style={styles.officerHeaderSub} numberOfLines={1}>
+                Đăng xuất nếu muốn chuyển sang Người dân
+              </Text>
+            </View>
+          ) : (
+            <View style={styles.officerHeaderLeft}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Quay lại màn hình chọn vai trò"
+                onPress={() => setSelectedRole(null)}
+                style={styles.officerBackBtn}
+              >
+                <ArrowLeft size={16} color={COLORS.onPrimary} />
+                <Text style={styles.officerBackBtnText}>Đổi vai trò</Text>
+              </Pressable>
+              <Text style={styles.officerModalTitle} numberOfLines={1}>
+                Đăng nhập Cán bộ
+              </Text>
+            </View>
+          )}
+          {isLockedToOfficer ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Đăng xuất phiên Cán bộ"
+              onPress={() => {
+                void logoutOfficer().finally(() => setSelectedRole(null));
+              }}
+              style={styles.officerLogoutTopBtn}
+            >
+              <LogOut size={15} color={COLORS.onPrimary} />
+              <Text style={styles.officerLogoutTopText}>Đăng xuất</Text>
+            </Pressable>
+          ) : null}
+        </View>
+        <OfficerMobileAuditScreen
+          onLoggedOut={() => setSelectedRole(null)}
+        />
+      </SafeAreaView>
+    );
+  }
+
+  if (entryView === 'CITIZEN_ONBOARDING') {
+    return <OnboardingWardScreen onBackToRoleGateway={() => setSelectedRole(null)} />;
   }
 
   return (
     <SafeAreaView style={styles.root} edges={['top', 'left', 'right']}>
       <PersistentCivicHeader
         onOpenWardSelector={() => setWardModalVisible(true)}
-        onOpenOfficerDesk={() => setOfficerModalVisible(true)}
+        onOpenOfficerDesk={() => setSelectedRole(null)}
       />
       <View style={styles.navigatorWrap}>
         <NavigationContainer>
@@ -79,27 +164,6 @@ const AppShell: React.FC = () => {
         visible={wardModalVisible}
         onClose={() => setWardModalVisible(false)}
       />
-      <Modal
-        visible={officerModalVisible}
-        animationType="slide"
-        presentationStyle="pageSheet"
-        onRequestClose={() => setOfficerModalVisible(false)}
-      >
-        <SafeAreaView style={styles.officerModalRoot} edges={['top', 'bottom', 'left', 'right']}>
-          <View style={styles.officerModalHeader}>
-            <Text style={styles.officerModalTitle}>Bàn Cán Bộ Một Cửa</Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Đóng Bàn Cán Bộ"
-              onPress={() => setOfficerModalVisible(false)}
-              style={styles.officerModalCloseBtn}
-            >
-              <X size={20} color={COLORS.onPrimary} />
-            </Pressable>
-          </View>
-          <OfficerMobileAuditScreen />
-        </SafeAreaView>
-      </Modal>
     </SafeAreaView>
   );
 };
@@ -232,27 +296,77 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#8F0A1B',
   },
+  restoringRoot: {
+    flex: 1,
+    backgroundColor: COLORS.citizenSurface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: SPACING.sm,
+  },
+  restoringText: {
+    color: COLORS.textSecondary,
+    fontSize: 13,
+    fontWeight: '700',
+  },
   officerModalHeader: {
-    height: 52,
-    paddingHorizontal: SPACING.lg,
+    minHeight: 54,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: 6,
     backgroundColor: '#8F0A1B',
     borderBottomWidth: 2,
     borderBottomColor: '#D4A017',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 8,
+  },
+  officerHeaderTitleWrap: {
+    flex: 1,
+  },
+  officerHeaderLeft: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  officerHeaderSub: {
+    color: '#FDE68A',
+    fontSize: 11,
+    fontWeight: '600',
   },
   officerModalTitle: {
     color: COLORS.onPrimary,
     fontSize: 15,
     fontWeight: '800',
   },
-  officerModalCloseBtn: {
-    width: 36,
-    height: 36,
+  officerBackBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
     borderRadius: RADIUS.full,
     backgroundColor: 'rgba(255,255,255,0.16)',
+  },
+  officerBackBtnText: {
+    color: COLORS.onPrimary,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  officerLogoutTopBtn: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: RADIUS.full,
+    backgroundColor: 'rgba(0,0,0,0.26)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.28)',
+  },
+  officerLogoutTopText: {
+    color: COLORS.onPrimary,
+    fontSize: 12,
+    fontWeight: '800',
   },
 });

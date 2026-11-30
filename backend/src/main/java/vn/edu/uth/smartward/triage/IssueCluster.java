@@ -84,7 +84,7 @@ public class IssueCluster {
     @Builder.Default
     private List<Map<String, Object>> handlingHistory = new ArrayList<>();
 
-    @Transient
+    @Column(name = "ward_code", length = 64)
     private String wardCode;
 
     @OneToMany(mappedBy = "cluster", cascade = CascadeType.ALL, fetch = FetchType.LAZY)

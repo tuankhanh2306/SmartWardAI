@@ -43,7 +43,13 @@ const FILTER_TABS: Array<{ key: WardFilterType; label: string }> = [
   { key: 'Đặc khu', label: 'Đặc khu' },
 ];
 
-export const OnboardingWardScreen: React.FC = () => {
+export interface OnboardingWardScreenProps {
+  onBackToRoleGateway?: () => void;
+}
+
+export const OnboardingWardScreen: React.FC<OnboardingWardScreenProps> = ({
+  onBackToRoleGateway,
+}) => {
   const {
     currentWard,
     isDetectingGps,
@@ -94,6 +100,24 @@ export const OnboardingWardScreen: React.FC = () => {
             Chạm 1 lần vào địa phương để bắt đầu
           </Text>
         </View>
+        {onBackToRoleGateway ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={onBackToRoleGateway}
+            style={{
+              paddingHorizontal: 10,
+              paddingVertical: 6,
+              borderRadius: RADIUS.full,
+              backgroundColor: 'rgba(0,0,0,0.22)',
+              borderWidth: 1,
+              borderColor: 'rgba(255,255,255,0.28)',
+            }}
+          >
+            <Text style={{ color: '#FFFFFF', fontSize: 11.5, fontWeight: '700' }}>
+              Đổi vai trò
+            </Text>
+          </Pressable>
+        ) : null}
       </View>
 
       <View
