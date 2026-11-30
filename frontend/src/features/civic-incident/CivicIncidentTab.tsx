@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   AlertCircle, AlertTriangle, Camera, Check, CheckCircle2,
   Layers, MapPin, Navigation, PhoneCall, Radio, RefreshCw, RotateCcw, Send, Shield, X
 } from 'lucide-react';
 import { AN_GIANG_WARDS, type WardItem } from '../../data/anGiangWards';
 import type { IssueReportResponse, LiveCitizenIncident } from '../../api/client';
+import { trackCitizenIncident, type IssueCluster } from '../../api/modules/incident.api';
 import { IncidentLocationMap } from './IncidentLocationMap';
 
 export interface CivicIncidentTabProps {
@@ -54,6 +55,7 @@ export interface CivicIncidentTabProps {
   incidentPhotos?: Array<{ file: File; previewUrl: string }>;
   onAddIncidentPhotos?: (files: FileList | null) => void;
   onRemoveIncidentPhoto?: (index: number) => void;
+  fromEmergency?: boolean;
 }
 
 export const CivicIncidentTab: React.FC<CivicIncidentTabProps> = (props) => {
@@ -68,10 +70,43 @@ export const CivicIncidentTab: React.FC<CivicIncidentTabProps> = (props) => {
     userGpsLocation, onLocationChange, onRecenterToGps, isAddressManuallyEdited, isGeocodingAddress, onResetAddressFromPin,
     incidentErrors, onClearIncidentError,
     incidentPhotos = [], onAddIncidentPhotos, onRemoveIncidentPhoto,
+    fromEmergency = false,
   } = props;
+
+  const [liveTrackedById, setLiveTrackedById] = useState<Record<string, IssueCluster>>({});
+  const [refreshingId, setRefreshingId] = useState<string | null>(null);
+
+  const handleRefreshCitizenIncident = async (code: string) => {
+    setRefreshingId(code);
+    try {
+      const tracked = await trackCitizenIncident(code);
+      setLiveTrackedById((prev) => ({ ...prev, [code]: tracked }));
+    } catch {
+      // Giữ trạng thái cục bộ nếu sự cố chưa đồng bộ lên máy chủ hoặc đang ngoại tuyến
+    } finally {
+      setRefreshingId(null);
+    }
+  };
 
   return (
         <section className="flex flex-col gap-5 animate-fadeIn">
+          {fromEmergency && (
+            <div
+              role="status"
+              className="p-4 rounded-2xl bg-[#FFFBEB] border-2 border-[#F59E0B] text-[#78350F] text-xs sm:text-sm flex items-start gap-3 shadow-xs"
+            >
+              <AlertTriangle className="w-5 h-5 text-[#B45309] shrink-0 mt-0.5" />
+              <div className="flex flex-col gap-1">
+                <strong className="font-extrabold text-[#92400E]">
+                  Hai luồng riêng biệt: Cuộc gọi 113 / 115 là cứu hộ khẩn cấp; biểu mẫu này gửi UBND xử lý hiện trường
+                </strong>
+                <p className="leading-relaxed">
+                  Hãy bảo đảm nạn nhân đã được gọi cấp cứu (<strong className="font-mono">115</strong>) hoặc Công an (<strong className="font-mono">113</strong>) trực tiếp. Phản ánh bên dưới chỉ chuyển về{' '}
+                  <strong>UBND {resolvedJurisdiction?.ward?.name || currentWard.name}</strong> để khắc phục ổ gà / mối nguy trên đường — không tự gọi thay cơ quan khẩn cấp.
+                </p>
+              </div>
+            </div>
+          )}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* LEFT COLUMN (6 Cols / 50%): Compact Citizen Incident Form */}
             <div className="lg:col-span-6 p-5 sm:p-6 rounded-2xl bg-white border border-slate-200/80 shadow-[0_6px_28px_rgba(15,23,42,0.05)] flex flex-col gap-5">
@@ -642,37 +677,67 @@ export const CivicIncidentTab: React.FC<CivicIncidentTabProps> = (props) => {
                     </span>
                     <span className="text-[11px] text-[#475569]">Đồng bộ theo dõi</span>
                   </div>
-                  <div className="flex flex-col gap-2 max-h-52 overflow-y-auto pr-1">
-                    {myIncidents.slice(0, 4).map((inc) => (
-                      <div key={inc.id} className="p-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex flex-col gap-1 text-xs">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-bold text-[#0F172A] truncate">{inc.title}</span>
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
-                              inc.status === 'RESOLVED'
-                                ? 'bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0]'
-                                : inc.status === 'IN_PROGRESS'
-                                ? 'bg-[#EFF6FF] text-[#1E40AF] border border-[#BFDBFE]'
-                                : 'bg-[#FFFBEB] text-[#92400E] border border-[#FDE68A]'
-                            }`}
-                          >
-                            {inc.status === 'RESOLVED'
-                              ? 'Đã khắc phục xong'
-                              : inc.status === 'IN_PROGRESS'
-                              ? 'Đang cử cán bộ xử lý'
-                              : 'Chờ tiếp nhận'}
-                          </span>
-                        </div>
-                        <span className="text-[11px] text-[#475569] truncate">
-                          UBND {inc.wardName} • {inc.address}
-                        </span>
-                        {inc.officerNote && (
-                          <div className="mt-1 p-2 rounded-lg bg-white border border-[#CBD5E1] text-[11px] text-[#750715] font-medium">
-                            <strong>Ghi nhận xử lý:</strong> {inc.officerNote}
+                  <div className="flex flex-col gap-2 max-h-72 overflow-y-auto pr-1">
+                    {myIncidents.slice(0, 4).map((inc) => {
+                      const live = liveTrackedById[inc.id];
+                      const effectiveStatus = (live?.status || inc.status || 'PENDING').toUpperCase();
+                      const effectiveNote = live?.resolutionNote || inc.officerNote;
+                      const effectiveUnit = live?.assignedUnit;
+                      return (
+                        <div key={inc.id} className="p-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex flex-col gap-1.5 text-xs">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-bold text-[#0F172A] truncate">{inc.title}</span>
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                                effectiveStatus === 'RESOLVED'
+                                  ? 'bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0]'
+                                  : effectiveStatus === 'IN_PROGRESS'
+                                  ? 'bg-[#EFF6FF] text-[#1E40AF] border border-[#BFDBFE]'
+                                  : 'bg-[#FFFBEB] text-[#92400E] border border-[#FDE68A]'
+                              }`}
+                            >
+                              {effectiveStatus === 'RESOLVED'
+                                ? 'Đã khắc phục xong'
+                                : effectiveStatus === 'IN_PROGRESS'
+                                ? 'UBND đang xử lý'
+                                : 'Chờ tiếp nhận'}
+                            </span>
                           </div>
-                        )}
-                      </div>
-                    ))}
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] text-[#475569] truncate">
+                              UBND {inc.wardName} • {inc.address}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => void handleRefreshCitizenIncident(inc.id)}
+                              disabled={refreshingId === inc.id}
+                              className="px-2 py-0.5 rounded-md bg-white hover:bg-slate-100 border border-[#CBD5E1] text-[10px] font-bold text-[#0F2942] inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                            >
+                              <RefreshCw className={`w-3 h-3 ${refreshingId === inc.id ? 'animate-spin' : ''}`} />
+                              <span>Cập nhật từ UBND</span>
+                            </button>
+                          </div>
+                          {effectiveUnit && (
+                            <div className="text-[11px] text-[#1E40AF] font-semibold">
+                              Đơn vị phụ trách: {effectiveUnit}
+                            </div>
+                          )}
+                          {effectiveNote && (
+                            <div className="mt-0.5 p-2 rounded-lg bg-white border border-[#CBD5E1] text-[11px] text-[#065F46] font-medium">
+                              <strong>Kết quả / Phản hồi UBND:</strong> {effectiveNote}
+                            </div>
+                          )}
+                          {live?.externalContactAgency && (
+                            <div className="p-2 rounded-lg bg-[#FFFBEB] border border-[#FDE68A] text-[11px] text-[#92400E]">
+                              <strong>Cán bộ UBND đã xác nhận liên hệ:</strong> {live.externalContactAgency}
+                              {live.externalContactAt
+                                ? ` (${new Date(live.externalContactAt).toLocaleString('vi-VN')})`
+                                : ''}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               )}

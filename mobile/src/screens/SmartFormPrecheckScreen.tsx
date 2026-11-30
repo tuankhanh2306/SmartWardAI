@@ -505,8 +505,8 @@ export const SmartFormPrecheckScreen: React.FC = () => {
     : isVisionLocked && visionGate
     ? visionGate.submitButtonLabel
     : isCt01External
-    ? 'Kiểm tra bản nháp CT01 (Kênh Công an xã / VNeID)'
-    : 'Gửi yêu cầu kiểm tra trước';
+    ? 'Kiểm tra bản nháp CT01 (Nộp tại Công an cấp xã / VNeID)'
+    : `Gửi yêu cầu kiểm tra trước → TTPVHCC ${currentWard.name}`;
 
   return (
     <View style={styles.screen}>

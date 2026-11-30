@@ -179,6 +179,13 @@ public class TwoStageTriageService {
                 .lastReportedAt(dto.getLastReportedAt())
                 .photoUrls(null)
                 .photoCount(0)
+                .assignedUnit(dto.getAssignedUnit())
+                .assignedAt(dto.getAssignedAt())
+                .resolutionNote(dto.getResolutionNote())
+                .externalContactAgency(dto.getExternalContactAgency())
+                .externalContactAt(dto.getExternalContactAt())
+                .externalContactNote(dto.getExternalContactNote())
+                .handlingHistory(dto.getHandlingHistory())
                 .reports(null)
                 .build();
     }
@@ -625,6 +632,21 @@ public class TwoStageTriageService {
             );
         }
 
+        List<IssueClusterDto.HandlingHistoryEntry> historyEntries = new ArrayList<>();
+        if (c.getHandlingHistory() != null) {
+            for (Map<String, Object> raw : c.getHandlingHistory()) {
+                if (raw == null) continue;
+                historyEntries.add(IssueClusterDto.HandlingHistoryEntry.builder()
+                        .timestamp(raw.get("timestamp") != null ? String.valueOf(raw.get("timestamp")) : null)
+                        .actorBadge(raw.get("actorBadge") != null ? String.valueOf(raw.get("actorBadge")) : null)
+                        .action(raw.get("action") != null ? String.valueOf(raw.get("action")) : null)
+                        .status(raw.get("status") != null ? String.valueOf(raw.get("status")) : null)
+                        .assignedUnit(raw.get("assignedUnit") != null ? String.valueOf(raw.get("assignedUnit")) : null)
+                        .note(raw.get("note") != null ? String.valueOf(raw.get("note")) : null)
+                        .build());
+            }
+        }
+
         List<String> photoUrlList = new ArrayList<>(aggregatedPhotoUrls);
         return IssueClusterDto.builder()
                 .id(c.getId())
@@ -643,6 +665,14 @@ public class TwoStageTriageService {
                 .lastReportedAt(c.getLastReportedAt())
                 .photoUrls(photoUrlList)
                 .photoCount(photoUrlList.size())
+                .assignedUnit(c.getAssignedUnit())
+                .assignedByBadge(c.getAssignedByBadge())
+                .assignedAt(c.getAssignedAt())
+                .resolutionNote(c.getResolutionNote())
+                .externalContactAgency(c.getExternalContactAgency())
+                .externalContactAt(c.getExternalContactAt())
+                .externalContactNote(c.getExternalContactNote())
+                .handlingHistory(historyEntries)
                 .reports(reportItems)
                 .build();
     }
@@ -653,17 +683,107 @@ public class TwoStageTriageService {
      */
     @Transactional
     public IssueClusterDto updateClusterStatus(String clusterCode, String newStatus) {
+        return handleClusterUpdate(clusterCode, newStatus, null, null, false, null, null, null);
+    }
+
+    /**
+     * Full UBND Officer incident handling update: assign responsible unit/person, record resolution & feedback,
+     * and optionally record external agency contact ONLY when officer explicitly confirms confirmExternalContact=true.
+     */
+    @Transactional
+    public IssueClusterDto handleClusterUpdate(
+            String clusterCode,
+            String newStatus,
+            String assignedUnit,
+            String resolutionNote,
+            boolean confirmExternalContact,
+            String externalContactAgency,
+            String externalContactNote,
+            vn.edu.uth.smartward.security.OfficerAuthService.OfficerPrincipal principal) {
+        vn.edu.uth.smartward.security.OfficerDeskAuthorization.requireIncidentDesk(principal);
+
         IssueCluster cluster = clusterRepository.findByClusterCode(clusterCode)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "Không tìm thấy cụm sự cố: " + clusterCode));
 
+        // SEC-09 ward check when principal carries a ward
+        if (principal != null && principal.wardCode() != null && !principal.wardCode().isBlank()
+                && !"AG_PROVINCE".equalsIgnoreCase(principal.wardCode().trim())) {
+            IssueClusterDto currentDto = toClusterDto(cluster);
+            if (currentDto.getWardCode() != null && !currentDto.getWardCode().isBlank()
+                    && !currentDto.getWardCode().equalsIgnoreCase(principal.wardCode().trim())) {
+                throw new BusinessException(ErrorCode.FORBIDDEN,
+                        "SEC-09: Cán bộ thuộc đơn vị " + principal.wardCode()
+                                + " không có quyền cập nhật sự cố thuộc đơn vị " + currentDto.getWardCode() + ".");
+            }
+        }
+
         Set<String> validStatuses = Set.of("OPEN", "IN_PROGRESS", "RESOLVED", "REJECTED");
-        String upperStatus = (newStatus != null && !newStatus.isBlank()) ? newStatus.trim().toUpperCase() : "RESOLVED";
+        String upperStatus = (newStatus != null && !newStatus.isBlank())
+                ? newStatus.trim().toUpperCase()
+                : (cluster.getStatus() != null ? cluster.getStatus() : "RESOLVED");
         if (!validStatuses.contains(upperStatus)) {
             throw new BusinessException(ErrorCode.INVALID_REQUEST,
                     "Trạng thái cụm sự cố không hợp lệ. Phải là OPEN, IN_PROGRESS, RESOLVED hoặc REJECTED.");
         }
 
+        String actorBadge = principal != null ? principal.badgeId() : "OFFICER";
+        OffsetDateTime now = OffsetDateTime.now();
+        List<Map<String, Object>> history = cluster.getHandlingHistory() != null
+                ? new ArrayList<>(cluster.getHandlingHistory())
+                : new ArrayList<>();
+
         cluster.setStatus(upperStatus);
+
+        String cleanAssignedUnit = (assignedUnit != null && !assignedUnit.isBlank()) ? assignedUnit.trim() : null;
+        if (cleanAssignedUnit != null) {
+            cluster.setAssignedUnit(cleanAssignedUnit);
+            cluster.setAssignedByBadge(actorBadge);
+            cluster.setAssignedAt(now);
+        }
+
+        String cleanResolution = (resolutionNote != null && !resolutionNote.isBlank()) ? resolutionNote.trim() : null;
+        if (cleanResolution != null) {
+            cluster.setResolutionNote(cleanResolution);
+        }
+
+        String actionLabel = "STATUS_UPDATED";
+        String historyNote = cleanResolution;
+
+        // Strictly record external agency contact ONLY when officer explicitly confirms the action
+        if (confirmExternalContact) {
+            String cleanAgency = (externalContactAgency != null && !externalContactAgency.isBlank())
+                    ? externalContactAgency.trim()
+                    : null;
+            if (cleanAgency == null) {
+                throw new BusinessException(ErrorCode.INVALID_REQUEST,
+                        "Vui lòng nhập tên đầu mối cơ quan bên ngoài trước khi xác nhận đã liên hệ.");
+            }
+            cluster.setExternalContactAgency(cleanAgency);
+            cluster.setExternalContactAt(now);
+            cluster.setExternalContactNote(
+                    (externalContactNote != null && !externalContactNote.isBlank()) ? externalContactNote.trim() : null);
+            actionLabel = "EXTERNAL_CONTACT_CONFIRMED";
+            historyNote = "Cán bộ xác nhận đã liên hệ " + cleanAgency
+                    + (cluster.getExternalContactNote() != null ? ": " + cluster.getExternalContactNote() : "");
+        } else if (cleanAssignedUnit != null && "IN_PROGRESS".equals(upperStatus)) {
+            actionLabel = "ASSIGNED_UNIT";
+            historyNote = "Giao xử lý cho " + cleanAssignedUnit
+                    + (cleanResolution != null ? " — " + cleanResolution : "");
+        } else if ("RESOLVED".equals(upperStatus)) {
+            actionLabel = "RESOLVED";
+            historyNote = cleanResolution != null ? cleanResolution : "Đã hoàn tất xử lý hiện trường.";
+        }
+
+        Map<String, Object> entry = new LinkedHashMap<>();
+        entry.put("timestamp", now.toString());
+        entry.put("actorBadge", actorBadge);
+        entry.put("action", actionLabel);
+        entry.put("status", upperStatus);
+        entry.put("assignedUnit", cluster.getAssignedUnit());
+        entry.put("note", historyNote != null ? historyNote : ("Cập nhật trạng thái: " + upperStatus));
+        history.add(entry);
+        cluster.setHandlingHistory(history);
+
         // Do NOT overwrite citizen lastReportedAt on administrative status change (6.4)
         IssueCluster saved = clusterRepository.save(cluster);
         if (saved == null) {
@@ -673,12 +793,32 @@ public class TwoStageTriageService {
         if ("RESOLVED".equals(upperStatus) || "REJECTED".equals(upperStatus)) {
             spatialIndexService.removeClusterLocation(clusterCode);
             log.info("Cluster {} marked as {} and removed from Redis GEO index", clusterCode, upperStatus);
-        } else {
+        } else if (saved.getCenterLongitude() != null && saved.getCenterLatitude() != null) {
             spatialIndexService.addClusterLocation(clusterCode, saved.getCenterLongitude().doubleValue(), saved.getCenterLatitude().doubleValue());
             log.info("Cluster {} updated to status {} in DB and Redis GEO", clusterCode, upperStatus);
         }
 
         return toClusterDto(saved);
+    }
+
+    /**
+     * Public citizen lookup by clusterCode (CLUST_...) or reportCode (RPT_...).
+     * Exposes handling status, assigned unit, UBND resolution feedback, and confirmed external contact,
+     * while stripping sensitive photos and reporter PII.
+     */
+    @Transactional(readOnly = true)
+    public IssueClusterDto trackIncidentForCitizen(String rawCode) {
+        if (rawCode == null || rawCode.isBlank()) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST, "Mã phản ánh hoặc mã cụm sự cố không được để trống.");
+        }
+        String code = rawCode.trim();
+        Optional<IssueCluster> clusterOpt = clusterRepository.findByClusterCode(code);
+        if (clusterOpt.isEmpty() && reportRepository != null) {
+            clusterOpt = reportRepository.findByReportCode(code).map(CivicReport::getCluster);
+        }
+        IssueCluster cluster = clusterOpt.orElseThrow(() ->
+                new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "Không tìm thấy phản ánh với mã: " + code));
+        return sanitizeForPublic(toClusterDto(cluster));
     }
 
     /**

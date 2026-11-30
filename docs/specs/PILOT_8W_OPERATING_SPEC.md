@@ -81,11 +81,28 @@
 | 4 | `ENVIRONMENT` | Rác thải tồn đọng / Ô nhiễm môi trường | Người dân (Web/Mobile + ảnh + GPS) | Cán bộ UBND phường nơi xảy ra sự cố (`CC-AG-1001`) | Công ty Môi trường Đô thị / Tổ Thu gom Rác Phường |
 | 5 | `ORDER_SECURITY` | Trật tự đô thị / Lấn chiếm lòng lề đường | Người dân (Web/Mobile + ảnh + GPS) | Cán bộ UBND phường nơi xảy ra sự cố (`CC-AG-1001`) | Tổ Trật tự Đô thị phối hợp Công an Phường Long Xuyên |
 
+### 2.3. Hai tình huống khẩn cấp & liên quan tai nạn giao thông (Cập nhật 059 + 060)
+
+| Tình huống | Người dân thao tác ở đâu? | Đầu mối nhận đầu tiên | Đơn vị phản hồi / trạng thái |
+| :--- | :--- | :--- | :--- |
+| **Chứng kiến tai nạn đang xảy ra** | **`Cần trợ giúp khẩn cấp`** → Gọi `113` (Công an) / `115` (Cấp cứu) / `114` (PCCC-CNCH) *(trước khi đăng nhập, chụp ảnh hoặc cấp GPS)* | **Công an / Cấp cứu (đầu mối bên ngoài)** | Điện thoại mở trình gọi trực tiếp (máy tính hiển thị số rõ để đọc/sao chép). SmartWard **KHÔNG tự tạo phiếu** và **KHÔNG vận hành bàn Công an** (dự án chỉ vận hành 2 bàn TTPVHCC & UBND). |
+| **Tai nạn do ổ gà (vừa cần cứu người vừa cần sửa đường)** | Bước 1: Gọi `113`/`115` ngay tại **`Cần trợ giúp khẩn cấp`**.<br>Bước 2: Khi an toàn, chọn **`Báo ổ gà cho UBND Phường Long Xuyên`** (dùng lại vị trí nếu có) → thêm ảnh/mô tả và gửi. | Cuộc gọi đi thẳng Công an/Cấp cứu (ngoài hệ thống).<br>Phiếu hiện trường (`ROAD_DAMAGE`) gửi tới **Bàn UBND Phường Long Xuyên** (`CC-AG-1001`, vai trò mô phỏng). | **Hai việc có trạng thái hoàn toàn riêng biệt:** cuộc gọi là kênh khẩn cấp bên ngoài; phiếu ổ gà được UBND tiếp nhận, giao Tổ Duy tu Hạ tầng – Đô thị sửa đường và phản hồi kết quả cho người dân. Hệ thống chỉ ghi nhận cán bộ đã liên hệ cơ quan khác khi cán bộ thực sự bấm xác nhận thao tác đó. |
+
+### 2.4. Bảng nguồn đối chiếu số điện thoại đưa lên giao diện
+
+| Đầu mối hiển thị | Số điện thoại | Trạng thái xác minh | Nguồn đối chiếu | Người xác minh | Ngày xác minh |
+| :--- | :---: | :---: | :--- | :--- | :---: |
+| Cảnh sát phản ứng nhanh (Công an) | `113` | **Đã xác minh** | Quy chuẩn đầu số dịch vụ khẩn cấp quốc gia Việt Nam | Nhóm phát triển SmartWard | `30/11/2026` |
+| Phòng cháy chữa cháy & Cứu nạn cứu hộ | `114` | **Đã xác minh** | Quy chuẩn đầu số dịch vụ khẩn cấp quốc gia Việt Nam | Nhóm phát triển SmartWard | `30/11/2026` |
+| Cấp cứu y tế | `115` | **Đã xác minh** | Quy chuẩn đầu số dịch vụ khẩn cấp quốc gia Việt Nam | Nhóm phát triển SmartWard | `30/11/2026` |
+| Đường dây nóng trực ban UBND Phường Long Xuyên | Từ `anGiangWardsCatalog` (`ward.phoneNumber`) | **Chưa xác minh trực tiếp tại đơn vị** | Danh bạ hành chính nội bộ dự án (chế độ mô phỏng) | — | Chưa xác minh thực địa |
+| Số trực ban Công an Phường Long Xuyên (số máy bàn nội bộ) | *(Chưa đưa lên UI)* | **Chưa xác minh** | Chưa đối chiếu với đơn vị thực tế; không hiển thị số chưa xác minh | — | Chưa xác minh thực địa |
+
 ---
 
 ## 3. TASK-062 — Ma trận Quyền & Bộ Dữ liệu Thử
 
-- **Trạng thái:** `VERIFIED_BACKEND` *(đã triển khai `desk_scope` trong DB/JWT qua `V28__officer_desk_scope.sql` + `OfficerDeskAuthorization` + kiểm thử `OfficerDeskAuthorizationTask062Test` xác nhận 2 cán bộ cùng phường `AG_P_LONGXUYEN` nhưng khác bàn bị chặn `403 FORBIDDEN` khi thao tác ngoài bàn)*
+- **Trạng thái:** `VERIFIED_BACKEND_AND_UI` *(đã triển khai `desk_scope` trong DB/JWT qua `V28__officer_desk_scope.sql` + `OfficerDeskAuthorization` + kiểm thử `OfficerDeskAuthorizationTask062Test` + khóa tab/masthead theo `deskScope` trên Web `PerWardDashboard`; tài khoản `ALL_DESKS` cũ chỉ còn làm cờ gộp cũ có nhãn cảnh báo rõ trên header)*
 
 ### 3.1. Ma trận quyền & thực trạng thực thi ở Backend
 
@@ -106,13 +123,13 @@
 
 ## 4. TASK-061 — Ba Lối vào Người dân & Hiển thị Nơi nhận Trước khi Gửi
 
-- **Trạng thái:** `IN_PROGRESS` *(thiếu lối vào thứ 3 `Cần trợ giúp khẩn cấp` trên Web/Mobile)*
+- **Trạng thái:** `IMPLEMENTED_WEB_AND_MOBILE` *(đã triển khai đủ 3 lối vào + màn hình Khẩn cấp truy cập trước đăng nhập/GPS/camera + hiển thị rõ nơi nhận trực tiếp trên nút gửi + Bàn chi tiết sự cố UBND kèm phân công, kết quả xử lý và xác nhận liên hệ thủ công)*
 
 | Lối vào theo tiêu chí đã chốt | Vai trò cho người dân | Hiện trạng trên Web & Mobile | Yêu cầu hiển thị nơi nhận trước khi gửi |
 | :--- | :--- | :--- | :--- |
-| **1. Làm giấy tờ** | Tra cứu 40 TTHC, hỏi đáp AI, chuẩn bị & kiểm tra tờ khai | ⚠️ Đang tách làm 2 tab/mục riêng (*40 TTHC / Hỏi đáp* và *Kiểm tra tờ khai*); chưa gom dưới 1 nhóm lối vào "Làm giấy tờ" | Hiển thị rõ **Nơi nhận hồ sơ** (`Công an cấp xã` cho `W1`, `Cổng DVC liên thông` cho `W2`, `TTPVHCC Phường Long Xuyên` cho `W3/W4`, `Chỉ tra cứu` cho 6 mã khóa gửi) trước khi bấm gửi |
-| **2. Phản ánh địa phương** | Báo sự cố hạ tầng, ngập, đèn, rác, trật tự đô thị kèm GPS + ảnh | ✅ Đã tách riêng tab `Báo cáo sự cố` (Mobile) và `Báo Sự Cố` (Web) | Hiển thị rõ **UBND phường/xã tiếp nhận** theo tọa độ/địa chỉ sự cố trước khi bấm gửi |
-| **3. Cần trợ giúp khẩn cấp** | Tiếp cận nhanh số khẩn cấp (113 Công an · 114 PCCC · 115 Cấp cứu), đường dây nóng Công an/UBND/Trạm Y tế Phường Long Xuyên & cảnh báo không nộp đơn hành chính khi khẩn cấp | ❌ **CHƯA CÓ lối vào riêng trên Web/Mobile** (mới chỉ có SĐT liên hệ trong mục sự cố) | Cần bổ sung nút/màn hình `Cần trợ giúp khẩn cấp` gọi trực tiếp 1 chạm (kèm rõ đơn vị tiếp nhận khẩn cấp) trước khi chốt `TASK-061` là DONE |
+| **1. Làm giấy tờ** | Tra cứu 40 TTHC, hỏi đáp AI, chuẩn bị & kiểm tra tờ khai | ✅ Web (`RoleGateway`, `Header`, `FormAndIssueReporting`) & Mobile (`BottomTabNavigator`, `SmartFormPrecheckScreen`) hiển thị rõ lối vào `Làm giấy tờ`, loại bỏ câu chữ cũ `"Một cửa UBND"` / `"ký trực tiếp nhận kết quả ngay"` | Hiển thị rõ **Nơi nhận hồ sơ** trên nút gửi (`Công an cấp xã / VNeID` cho `CT01` (`W1`), `Cổng DVC liên thông` cho `W2`, `TTPVHCC [Tên phường]` cho `W3/W4`, `Chỉ tra cứu` cho 6 mã khóa gửi) |
+| **2. Phản ánh địa phương** | Báo sự cố hạ tầng, ngập, đèn, rác, trật tự đô thị kèm GPS + ảnh | ✅ Web (`CivicIncidentTab`) & Mobile (`FieldIncidentReportScreen`, `incidentSubmitter.ts`) hiển thị rõ tên UBND tiếp nhận ngay trên nút gửi; ngoại tuyến báo rõ `"Đã lưu trên máy · UBND [Tên phường] chưa nhận được"` và chỉ tạo 1 phiếu khi đồng bộ lại; người dân xem lại được kết quả xử lý & xác nhận liên hệ (nếu cán bộ UBND xác nhận) | Hiển thị rõ **UBND phường/xã tiếp nhận** theo tọa độ/địa chỉ sự cố ngay trên nút gửi; tách luồng khẩn cấp khi chuyển từ màn hình Khẩn cấp sang báo ổ gà |
+| **3. Cần trợ giúp khẩn cấp** | Tiếp cận nhanh số khẩn cấp đã xác minh (`113` Công an · `114` PCCC · `115` Cấp cứu) trước đăng nhập/GPS/camera, gọi 1 chạm trên điện thoại hoặc đọc/sao chép số trên máy tính | ✅ Web (`/emergency` mở công khai từ `RoleGateway` & `Header`) & Mobile (`OnboardingWardScreen` trước đăng nhập/chọn xã + `EmergencyTab`) cho phép gọi `tel:113/114/115` ngay, ghi rõ đây là liên hệ trực tiếp ngoài SmartWard và không tự mở phiếu; có nút riêng `"Báo ổ gà cho UBND [Tên phường]"` khi người dân đã an toàn | Chỉ hiển thị 3 đầu số quốc gia đã xác minh (`113`/`114`/`115`); không tự tạo phiếu khẩn cấp và không bịa số điện thoại địa phương chưa đối chiếu |
 
 ---
 

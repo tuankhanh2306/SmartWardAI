@@ -79,6 +79,22 @@ export const FormAndIssueReporting: React.FC = () => {
     }
   }, [urlWardParam, allWards, currentWard.code, setWard]);
 
+  // TASK-061: Apply emergency handover (?category=ROAD_DAMAGE&fromEmergency=1&lat=...&lon=...)
+  const urlIncidentCat = searchParams.get('category')?.trim().toUpperCase();
+  const urlLat = searchParams.get('lat');
+  const urlLon = searchParams.get('lon');
+  const fromEmergency = searchParams.get('fromEmergency') === '1';
+  useEffect(() => {
+    if (urlIncidentCat && ['ROAD_DAMAGE', 'FLOODING', 'LIGHTING_ELECTRICAL', 'ENVIRONMENT', 'ORDER_SECURITY'].includes(urlIncidentCat)) {
+      incident.setCategory(urlIncidentCat);
+    }
+    const parsedLat = urlLat ? Number(urlLat) : NaN;
+    const parsedLon = urlLon ? Number(urlLon) : NaN;
+    if (Number.isFinite(parsedLat) && Number.isFinite(parsedLon)) {
+      incident.handleLocationChange(parsedLat, parsedLon, 'GPS', 15);
+    }
+  }, [urlIncidentCat, urlLat, urlLon]);
+
   const wizard = useFormPrecheckWizard({
     currentWard,
     initialType,
@@ -371,6 +387,7 @@ export const FormAndIssueReporting: React.FC = () => {
             incidentPhotos={incident.incidentPhotos}
             onAddIncidentPhotos={incident.handleAddIncidentPhotos}
             onRemoveIncidentPhoto={incident.handleRemoveIncidentPhoto}
+            fromEmergency={fromEmergency}
           />
         )}
 

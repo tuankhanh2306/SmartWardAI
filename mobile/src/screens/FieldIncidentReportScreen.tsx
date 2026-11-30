@@ -8,6 +8,8 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useRoute, type RouteProp } from '@react-navigation/native';
+import type { RootTabParamList } from '../navigation/BottomTabNavigator';
 import {
   ActivityIndicator,
   Image,
@@ -77,9 +79,11 @@ function getMobileGeocodeCacheKey(lat: number, lon: number): string {
 }
 
 export const FieldIncidentReportScreen: React.FC = () => {
+  const route = useRoute<RouteProp<RootTabParamList, 'IncidentTab'>>();
   const { currentWard } = useWard();
   const { typography, fontScaleMode } = useAccessibility();
   const responsive = useResponsivePhone(fontScaleMode);
+  const [fromEmergencyNotice, setFromEmergencyNotice] = useState<boolean>(false);
 
   // GPS Coordinates & accuracy (MOB-4.6)
   const [latitude, setLatitude] = useState<number>(currentWard.lat);
@@ -108,6 +112,28 @@ export const FieldIncidentReportScreen: React.FC = () => {
   const [addressText, setAddressText] = useState<string>('');
   const [description, setDescription] = useState<string>('');
   const [reporterPhone, setReporterPhone] = useState<string>('');
+
+  // TASK-061: Apply handover params from EmergencyHelpScreen (e.g., "Báo ổ gà cho UBND")
+  useEffect(() => {
+    const params = route.params;
+    if (!params) return;
+    if (params.initialCategory) {
+      setCategory(params.initialCategory);
+    }
+    if (params.fromEmergency) {
+      setFromEmergencyNotice(true);
+    }
+    if (typeof params.initialLat === 'number' && typeof params.initialLon === 'number') {
+      setLatitude(params.initialLat);
+      setLongitude(params.initialLon);
+      setLocationSource('GPS');
+    }
+  }, [route.params]);
+
+  const routedTargetWard = useMemo(
+    () => resolveWardFromLocationBox(addressText, latitude, longitude, currentWard.code).ward,
+    [addressText, latitude, longitude, currentWard.code]
+  );
 
   // Field Photos (TASK-029: up to 3 compressed photos <= 1920px)
   const [photos, setPhotos] = useState<Array<{ uri: string; warning?: string }>>([]);
@@ -982,12 +1008,20 @@ export const FieldIncidentReportScreen: React.FC = () => {
         )}
         <Text style={styles.submitBtnText}>
           {submitting
-            ? 'Đang gửi phản ánh...'
+            ? `Đang gửi tới UBND ${routedTargetWard.name}...`
             : locationSource === 'WARD_DEFAULT'
-            ? 'Chạm bản đồ để xác nhận vị trí'
-            : 'Gửi báo cáo sự cố'}
+            ? `Chạm bản đồ để gửi tới UBND ${routedTargetWard.name}`
+            : `Gửi phản ánh tới UBND ${routedTargetWard.name}`}
         </Text>
       </Pressable>
+
+      {fromEmergencyNotice ? (
+        <View style={{ backgroundColor: '#FFFBEB', borderColor: '#FDE68A', borderWidth: 1, borderRadius: RADIUS.md, padding: 10 }}>
+          <Text style={{ fontSize: 12, color: '#92400E', lineHeight: 17 }}>
+            Lưu ý tách trạng thái: Cuộc gọi 113/115 là hỗ trợ khẩn cấp bên ngoài. Phiếu này chỉ gửi riêng tới UBND {routedTargetWard.name} để tiếp nhận sửa ổ gà / hạ tầng.
+          </Text>
+        </View>
+      ) : null}
 
       {/* MOB-4.10: Offline Mutation Queue Strip */}
       {offlineQueue.length > 0 ? (

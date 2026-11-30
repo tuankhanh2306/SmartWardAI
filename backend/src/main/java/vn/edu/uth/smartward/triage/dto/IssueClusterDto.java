@@ -66,8 +66,46 @@ public class IssueClusterDto {
     @Schema(description = "Tổng số ảnh hiện trường đính kèm trong cụm (0 ở API công khai)")
     private Integer photoCount;
 
+    @Schema(description = "Đơn vị / người phụ trách xử lý sự cố (UBND giao việc)")
+    private String assignedUnit;
+
+    @Schema(description = "Mã cán bộ UBND đã tiếp nhận / phân công")
+    private String assignedByBadge;
+
+    @Schema(description = "Thời điểm phân công xử lý")
+    private OffsetDateTime assignedAt;
+
+    @Schema(description = "Kết quả xử lý & phản hồi gửi về người dân")
+    private String resolutionNote;
+
+    @Schema(description = "Đầu mối cơ quan bên ngoài đã liên hệ (chỉ có khi cán bộ thực sự xác nhận)")
+    private String externalContactAgency;
+
+    @Schema(description = "Thời điểm cán bộ xác nhận đã liên hệ cơ quan bên ngoài")
+    private OffsetDateTime externalContactAt;
+
+    @Schema(description = "Ghi chú nội dung đã liên hệ cơ quan bên ngoài")
+    private String externalContactNote;
+
+    @Schema(description = "Lịch sử xử lý từng bước của sự cố")
+    private List<HandlingHistoryEntry> handlingHistory;
+
     @Schema(description = "Danh sách phản ánh con trong cụm (chỉ trả về cho Cán bộ UBND)")
     private List<ClusterReportItem> reports;
+
+    @Getter
+    @Setter
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @Builder
+    public static class HandlingHistoryEntry {
+        private String timestamp;
+        private String actorBadge;
+        private String action;
+        private String status;
+        private String assignedUnit;
+        private String note;
+    }
 
     @Getter
     @Setter

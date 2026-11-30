@@ -315,8 +315,8 @@ export async function executeIncidentSubmission(
       matchedBy: routed.matchedBy,
       message:
         persistedUris.length > 0
-          ? `Đã lưu báo cáo kèm ${persistedUris.length} ảnh vào hàng đợi Offline (${routed.ward.name}) — Tự động gửi ngay khi có sóng 4G.`
-          : `Đã lưu vào hàng đợi Offline (${routed.ward.name}) — Tự động gửi ngay khi có sóng 4G.`,
+          ? `Đã lưu trên máy kèm ${persistedUris.length} ảnh · UBND ${routed.ward.name} chưa nhận được (sẽ tự gửi 1 phiếu khi có mạng).`
+          : `Đã lưu trên máy · UBND ${routed.ward.name} chưa nhận được (sẽ tự gửi 1 phiếu khi có mạng).`,
     };
   }
 }
