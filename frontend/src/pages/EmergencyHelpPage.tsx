@@ -43,7 +43,7 @@ const HOTLINE_STYLES: Record<string, { accentBg: string; accentBorder: string; b
 
 /**
  * TASK-061 + GPS Nearest Emergency Directory (102 Wards of An Giang):
- * - Mở trực tiếp TRƯỚC KHI đăng nhập, KHÔNG bắt chụp ảnh hay bắt buộc bật GPS mới gọi được 113/115/114.
+ * - Mở trực tiếp TRƯỚC KHI đăng nhập, KHÔNG bắt chụp ảnh hay bắt buộc bật GPS mới gọi được 112/113/114/115.
  * - Khi người dân bật GPS (hoặc chọn 1 trong 102 xã/phường/đặc khu), tự tính khoảng cách Haversine
  *   để hiển thị ngay Y tế cấp cứu, Công an và PCCC & Cứu hộ gần nhất có số đã xác minh nguồn chính thức.
  * - Tuyệt đối KHÔNG hiển thị số chưa xác minh cho cấp xã; bấm gọi KHÔNG tự tạo phiếu SmartWard.
@@ -137,7 +137,7 @@ export const EmergencyHelpPage: React.FC = () => {
         setLocating(false);
       },
       () => {
-        setLocMessage('Không lấy được GPS — đang hiển thị cơ sở gần nhất theo xã/phường bạn chọn. Bạn vẫn có thể gọi 113/115/114 ngay.');
+        setLocMessage('Không lấy được GPS — đang hiển thị cơ sở gần nhất theo xã/phường bạn chọn. Bạn vẫn có thể gọi 112/113/114/115 ngay.');
         setLocating(false);
       },
       { enableHighAccuracy: true, timeout: 6000 }
@@ -254,7 +254,7 @@ export const EmergencyHelpPage: React.FC = () => {
         </section>
 
         {/* TIER 1: 3 National Verified Direct-Call Cards (113 · 115 · 114) */}
-        <section aria-label="Đầu số khẩn cấp quốc gia 24/7" className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <section aria-label="Đầu số khẩn cấp quốc gia 24/7" className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
           {NATIONAL_EMERGENCY_HOTLINES.map((item) => {
             const st = HOTLINE_STYLES[item.category] || HOTLINE_STYLES.POLICE;
             return (
@@ -560,7 +560,7 @@ export const EmergencyHelpPage: React.FC = () => {
           </p>
           <p>
             • Hệ thống chỉ hiển thị số đã đối chiếu từ nguồn chính thức (29 Bệnh viện/TTYT khu vực, trực ban Công an
-            tỉnh/khu vực, Phòng/Đội PCCC &amp; CNCH và đầu số quốc gia <strong>113 · 114 · 115</strong>, xác minh ngày{' '}
+            tỉnh/khu vực, Phòng/Đội PCCC &amp; CNCH và đầu số quốc gia <strong>112 · 113 · 114 · 115</strong>, xác minh ngày{' '}
             {EMERGENCY_DIRECTORY_VERIFIED_DATE}). Các số máy bàn cấp xã chưa công khai chuẩn hóa được giữ trạng thái chờ
             xác minh — tuyệt đối không tự tạo số.
           </p>

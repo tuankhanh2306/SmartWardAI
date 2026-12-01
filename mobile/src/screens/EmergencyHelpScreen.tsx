@@ -1,6 +1,6 @@
 /**
  * SmartWard AI Mobile — Lối vào 3: Cần Trợ Giúp Khẩn Cấp theo GPS (TASK-061 + 102 Xã/Phường)
- * - Mở trực tiếp TRƯỚC KHI đăng nhập, KHÔNG bắt chụp ảnh hay bắt buộc bật GPS mới gọi được 113/115/114.
+ * - Mở trực tiếp TRƯỚC KHI đăng nhập, KHÔNG bắt chụp ảnh hay bắt buộc bật GPS mới gọi được 112/113/114/115.
  * - Tự động lấy GPS (nếu đã cấp quyền) hoặc bấm 1 chạm "Định vị GPS gần nhất" để tìm
  *   Bệnh viện/TTYT, Trực ban Công an và PCCC & Cứu hộ gần vị trí nhất (tính khoảng cách km).
  * - Chỉ hiển thị các số có verificationStatus === 'VERIFIED'; bấm gọi KHÔNG tự tạo phiếu.
@@ -190,7 +190,7 @@ export const EmergencyHelpScreen: React.FC<EmergencyHelpScreenProps> = ({
       setGpsCoords({ lat: pos.coords.latitude, lon: pos.coords.longitude });
       setGpsNotice('Đã cập nhật cơ sở Y tế, Công an, Cứu hộ gần vị trí GPS hiện tại.');
     } catch {
-      setGpsNotice('Không lấy được tín hiệu GPS — bạn vẫn có thể gọi 113/115/114 ngay.');
+      setGpsNotice('Không lấy được tín hiệu GPS — bạn vẫn có thể gọi 112/113/114/115 ngay.');
     } finally {
       if (Platform.OS !== 'web') {
         setLocatingGps(false);
@@ -317,7 +317,7 @@ export const EmergencyHelpScreen: React.FC<EmergencyHelpScreenProps> = ({
             >
               <Text style={[styles.quickNumber, { color: c.accent }]}>{item.displayNumber}</Text>
               <Text style={styles.quickLabel} numberOfLines={2}>
-                {item.category === 'POLICE'
+                {item.number === '112' ? item.title : item.category === 'POLICE'
                   ? 'Công an'
                   : item.category === 'MEDICAL'
                   ? 'Cấp cứu'
@@ -551,7 +551,7 @@ export const EmergencyHelpScreen: React.FC<EmergencyHelpScreenProps> = ({
       </View>
 
       <Text style={styles.sourceFootnote}>
-        Danh bạ 29 Bệnh viện/TTYT, trực ban Công an, PCCC &amp; đầu số 113 · 114 · 115 phủ GPS 102/102 xã, phường An Giang (đối chiếu {EMERGENCY_DIRECTORY_VERIFIED_DATE}). Không hiển thị số cấp xã chưa xác minh.
+        Danh bạ 29 Bệnh viện/TTYT, trực ban Công an, PCCC &amp; đầu số 112 · 113 · 114 · 115 phủ GPS 102/102 xã, phường An Giang (đối chiếu {EMERGENCY_DIRECTORY_VERIFIED_DATE}). Không hiển thị số cấp xã chưa xác minh.
       </Text>
     </ScrollView>
   );
@@ -610,10 +610,12 @@ const styles = StyleSheet.create({
   },
   quickStripRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 8,
   },
   quickTile: {
-    flex: 1,
+    flexGrow: 1,
+    flexBasis: '45%',
     borderRadius: RADIUS.lg,
     borderWidth: 1.5,
     paddingVertical: 12,
