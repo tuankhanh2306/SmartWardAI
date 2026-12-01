@@ -1,0 +1,279 @@
+package vn.edu.uth.smartward.triage;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
+import vn.edu.uth.smartward.ai.AiModelClient;
+import vn.edu.uth.smartward.common.BusinessException;
+import vn.edu.uth.smartward.common.ErrorCode;
+import vn.edu.uth.smartward.notification.NotificationDeliveryLog;
+import vn.edu.uth.smartward.notification.NotificationDeliveryLogRepository;
+import vn.edu.uth.smartward.notification.NotificationDeviceToken;
+import vn.edu.uth.smartward.notification.NotificationDeviceTokenRepository;
+import vn.edu.uth.smartward.notification.PushNotificationService;
+import vn.edu.uth.smartward.notification.RegisterOfficerPushRequest;
+import vn.edu.uth.smartward.security.Officer;
+import vn.edu.uth.smartward.security.OfficerAuthService.OfficerPrincipal;
+import vn.edu.uth.smartward.security.OfficerDeskAuthorization;
+import vn.edu.uth.smartward.security.OfficerRepository;
+import vn.edu.uth.smartward.triage.dto.CivicReportRequest;
+import vn.edu.uth.smartward.triage.dto.ClusterHandlingUpdateRequest;
+import vn.edu.uth.smartward.triage.dto.UrgentIncidentAlertDto;
+
+import java.math.BigDecimal;
+import java.util.*;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyDouble;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.*;
+
+class OfficerUrgentAlertTask080Test {
+
+    private SpatialIndexService spatialIndexService;
+    private IssueClusterRepository clusterRepository;
+    private CivicReportRepository reportRepository;
+    private AiModelClient aiModelClient;
+    private NotificationDeviceTokenRepository tokenRepository;
+    private NotificationDeliveryLogRepository deliveryLogRepository;
+    private OfficerRepository officerRepository;
+    private PushNotificationService pushNotificationService;
+    private TwoStageTriageService triageService;
+
+    private final Map<String, IssueCluster> clusterStore = new LinkedHashMap<>();
+    private final Map<String, CivicReport> reportStore = new LinkedHashMap<>();
+    private final Map<String, NotificationDeviceToken> tokenStore = new LinkedHashMap<>();
+    private final List<NotificationDeliveryLog> deliveryLogs = new ArrayList<>();
+    private long nextClusterId = 1L;
+    private long nextReportId = 1L;
+    private long nextTokenId = 1L;
+
+    private OfficerPrincipal lxUbndOfficer;
+    private OfficerPrincipal lxAllDesksOfficer;
+    private OfficerPrincipal lxDossierOfficer;
+    private OfficerPrincipal cdUbndOfficer;
+
+    @BeforeEach
+    void setUp() {
+        spatialIndexService = mock(SpatialIndexService.class);
+        clusterRepository = mock(IssueClusterRepository.class);
+        reportRepository = mock(CivicReportRepository.class);
+        aiModelClient = mock(AiModelClient.class);
+        tokenRepository = mock(NotificationDeviceTokenRepository.class);
+        deliveryLogRepository = mock(NotificationDeliveryLogRepository.class);
+        officerRepository = mock(OfficerRepository.class);
+
+        when(aiModelClient.generateEmbedding(anyString())).thenReturn(new float[]{0.5f, 0.5f, 0.5f, 0.5f});
+        when(aiModelClient.toPgVectorString(any())).thenReturn("[0.5,0.5,0.5,0.5]");
+        when(aiModelClient.getEmbeddingModelId()).thenReturn("test-embed-v1");
+        when(spatialIndexService.findNearbyClusters(anyDouble(), anyDouble(), anyDouble())).thenReturn(Collections.emptyList());
+
+        when(clusterRepository.save(any(IssueCluster.class))).thenAnswer(inv -> persistCluster(inv.getArgument(0)));
+        when(clusterRepository.saveAndFlush(any(IssueCluster.class))).thenAnswer(inv -> persistCluster(inv.getArgument(0)));
+        when(clusterRepository.findByClusterCode(anyString())).thenAnswer(inv ->
+                Optional.ofNullable(clusterStore.get(inv.getArgument(0))));
+        when(clusterRepository.findByStatus(anyString())).thenAnswer(inv -> {
+            String target = inv.getArgument(0);
+            return clusterStore.values().stream()
+                    .filter(c -> target.equalsIgnoreCase(c.getStatus()))
+                    .toList();
+        });
+
+        when(reportRepository.save(any(CivicReport.class))).thenAnswer(inv -> {
+            CivicReport r = inv.getArgument(0);
+            if (r.getId() == null) r.setId(nextReportId++);
+            reportStore.put(r.getReportCode(), r);
+            return r;
+        });
+        when(reportRepository.findByClusterId(any(Long.class))).thenAnswer(inv -> {
+            Long cid = inv.getArgument(0);
+            return reportStore.values().stream()
+                    .filter(r -> r.getCluster() != null && cid.equals(r.getCluster().getId()))
+                    .toList();
+        });
+
+        when(tokenRepository.findByExpoPushToken(anyString())).thenAnswer(inv ->
+                Optional.ofNullable(tokenStore.get(inv.getArgument(0))));
+        when(tokenRepository.save(any(NotificationDeviceToken.class))).thenAnswer(inv -> {
+            NotificationDeviceToken t = inv.getArgument(0);
+            if (t.getId() == null) t.setId(nextTokenId++);
+            tokenStore.put(t.getExpoPushToken(), t);
+            return t;
+        });
+        when(tokenRepository.findByWardCodeIgnoreCaseAndOnDutyTrueAndActiveTrueAndOfficerBadgeIdIsNotNull(anyString()))
+                .thenAnswer(inv -> {
+                    String w = inv.getArgument(0);
+                    return tokenStore.values().stream()
+                            .filter(t -> t.isActive()
+                                    && t.isOnDuty()
+                                    && t.getOfficerBadgeId() != null
+                                    && w.equalsIgnoreCase(t.getWardCode()))
+                            .toList();
+                });
+
+        when(deliveryLogRepository.save(any(NotificationDeliveryLog.class))).thenAnswer(inv -> {
+            NotificationDeliveryLog l = inv.getArgument(0);
+            deliveryLogs.add(l);
+            return l;
+        });
+
+        when(officerRepository.findByBadgeIdIgnoreCase("CC-AG-1001")).thenReturn(Optional.of(
+                Officer.builder().badgeId("CC-AG-1001").fullName("Nguyễn Thị Minh Khai").wardCode("AG_P_LONGXUYEN").build()
+        ));
+
+        pushNotificationService = new PushNotificationService(
+                tokenRepository, deliveryLogRepository, new ObjectMapper(), false);
+
+        triageService = new TwoStageTriageService(spatialIndexService, clusterRepository, reportRepository, aiModelClient);
+        triageService.setPushNotificationService(pushNotificationService);
+        triageService.setOfficerRepository(officerRepository);
+        ReflectionTestUtils.setField(triageService, "defaultRadiusMeters", 25.0);
+        ReflectionTestUtils.setField(triageService, "defaultSimilarityThreshold", 0.82);
+        ReflectionTestUtils.setField(triageService, "activeWindowHours", 72);
+
+        long exp = (System.currentTimeMillis() / 1000L) + 3600L;
+        lxUbndOfficer = new OfficerPrincipal(
+                "CC-AG-1001", "Nguyễn Thị Minh Khai", "AG_P_LONGXUYEN", "OFFICER",
+                "tok-1", exp, false, OfficerDeskAuthorization.DESK_UBND_INCIDENT);
+        lxAllDesksOfficer = new OfficerPrincipal(
+                "CB-AG_P_LONGXUYEN", "Lê Hoàng Phúc", "AG_P_LONGXUYEN", "OFFICER",
+                "tok-2", exp, false, OfficerDeskAuthorization.DESK_ALL);
+        lxDossierOfficer = new OfficerPrincipal(
+                "CC-AG-8942", "Trần Quốc Bảo", "AG_P_LONGXUYEN", "OFFICER",
+                "tok-3", exp, false, OfficerDeskAuthorization.DESK_TTPVHCC_DOSSIER);
+        cdUbndOfficer = new OfficerPrincipal(
+                "CB-AG_P_CHAUDOC", "Phạm Văn Châu", "AG_P_CHAUDOC", "OFFICER",
+                "tok-4", exp, false, OfficerDeskAuthorization.DESK_UBND_INCIDENT);
+    }
+
+    private IssueCluster persistCluster(IssueCluster c) {
+        if (c.getId() == null) {
+            c.setId(nextClusterId++);
+            if (c.getVersion() == null) c.setVersion(0L);
+        } else {
+            c.setVersion((c.getVersion() == null ? 0L : c.getVersion()) + 1L);
+        }
+        clusterStore.put(c.getClusterCode(), c);
+        return c;
+    }
+
+    @Test
+    void urgentTrafficAccidentNotifiesOnlySameWardOnDutyIncidentOfficers_andSyncsClaimantAcrossDevices() {
+        // 1. Register tokens:
+        //    - LX UBND_INCIDENT on-duty -> SHOULD RECEIVE
+        pushNotificationService.registerOfficerDevice(
+                new RegisterOfficerPushRequest("ExponentPushToken[lxUbndOnDuty]", "ios", "iPhone Khai", true),
+                lxUbndOfficer);
+        //    - LX ALL_DESKS on-duty -> SHOULD RECEIVE
+        pushNotificationService.registerOfficerDevice(
+                new RegisterOfficerPushRequest("ExponentPushToken[lxAllOnDuty]", "ios", "iPhone Phuc", true),
+                lxAllDesksOfficer);
+        //    - LX UBND_INCIDENT off-duty -> MUST NOT RECEIVE
+        OfficerPrincipal lxOffDuty = new OfficerPrincipal(
+                "CC-AG-1009", "Cán bộ Nghỉ ca", "AG_P_LONGXUYEN", "OFFICER",
+                "tok-off", (System.currentTimeMillis() / 1000L) + 3600L, false,
+                OfficerDeskAuthorization.DESK_UBND_INCIDENT);
+        pushNotificationService.registerOfficerDevice(
+                new RegisterOfficerPushRequest("ExponentPushToken[lxOffDuty]", "ios", "iPhone Off", false),
+                lxOffDuty);
+        //    - Chaudoc UBND_INCIDENT on-duty -> DIFFERENT WARD -> MUST NOT RECEIVE
+        pushNotificationService.registerOfficerDevice(
+                new RegisterOfficerPushRequest("ExponentPushToken[cdOnDuty]", "ios", "iPhone ChauDoc", true),
+                cdUbndOfficer);
+        //    - LX TTPVHCC_DOSSIER -> MUST REJECT 403 FORBIDDEN on push registration
+        BusinessException dossierDenied = assertThrows(BusinessException.class, () ->
+                pushNotificationService.registerOfficerDevice(
+                        new RegisterOfficerPushRequest("ExponentPushToken[lxDossier]", "ios", "iPhone Bao", true),
+                        lxDossierOfficer));
+        assertEquals(ErrorCode.FORBIDDEN, dossierDenied.getErrorCode());
+
+        // 2. Citizen submits TRAFFIC_ACCIDENT in AG_P_LONGXUYEN
+        CivicReportRequest accident = new CivicReportRequest();
+        accident.setCategory("TRAFFIC_ACCIDENT");
+        accident.setDescription("Tai nạn xe máy tại ngã tư Nguyễn Trãi, có người bị thương cần cấp cứu.");
+        accident.setLatitude(new BigDecimal("10.386500"));
+        accident.setLongitude(new BigDecimal("105.435200"));
+        accident.setWardCode("AG_P_LONGXUYEN");
+        accident.setAddressText("Ngã tư Nguyễn Trãi, Phường Long Xuyên");
+        accident.setLocationSource("GPS");
+
+        String clusterCode = triageService.processReport(accident, "idem-080-accident").getClusterCode();
+
+        // Exactly 2 on-duty Long Xuyen incident-capable tokens receive push
+        assertEquals(2, deliveryLogs.size());
+        Set<String> notifiedTokens = new HashSet<>();
+        for (NotificationDeliveryLog log : deliveryLogs) {
+            assertEquals(clusterCode, log.getDossierCode());
+            assertTrue(log.getTitle().contains("KHẨN CẤP"));
+            notifiedTokens.add(log.getExpoPushToken());
+        }
+        assertTrue(notifiedTokens.contains("ExponentPushToken[lxUbndOnDuty]"));
+        assertTrue(notifiedTokens.contains("ExponentPushToken[lxAllOnDuty]"));
+        assertFalse(notifiedTokens.contains("ExponentPushToken[lxOffDuty]"));
+        assertFalse(notifiedTokens.contains("ExponentPushToken[cdOnDuty]"));
+
+        // 3. Ward alert feed: LX officer sees it, Chaudoc sees 0, TTPVHCC officer gets 403
+        List<UrgentIncidentAlertDto> lxAlertsBeforeClaim = triageService.getUrgentAlertsForOfficer(lxUbndOfficer);
+        assertEquals(1, lxAlertsBeforeClaim.size());
+        assertEquals(clusterCode, lxAlertsBeforeClaim.get(0).getClusterCode());
+        assertEquals("OPEN", lxAlertsBeforeClaim.get(0).getStatus());
+        assertNull(lxAlertsBeforeClaim.get(0).getClaimedByBadge());
+
+        assertTrue(triageService.getUrgentAlertsForOfficer(cdUbndOfficer).isEmpty());
+        assertThrows(BusinessException.class, () -> triageService.getUrgentAlertsForOfficer(lxDossierOfficer));
+
+        // 4. Officer claims incident -> both devices querying urgent-alerts see exact claimant name & badge
+        triageService.handleClusterUpdate(
+                clusterCode,
+                ClusterHandlingUpdateRequest.builder().actionType("CLAIM").build(),
+                lxUbndOfficer
+        );
+
+        List<UrgentIncidentAlertDto> lxAlertsAfterClaim = triageService.getUrgentAlertsForOfficer(lxAllDesksOfficer);
+        assertEquals(1, lxAlertsAfterClaim.size());
+        assertEquals("IN_PROGRESS", lxAlertsAfterClaim.get(0).getStatus());
+        assertEquals("CC-AG-1001", lxAlertsAfterClaim.get(0).getClaimedByBadge());
+        assertEquals("Nguyễn Thị Minh Khai", lxAlertsAfterClaim.get(0).getClaimedByName());
+    }
+
+    @Test
+    void classifiesElectricalStormFloodCollapseHazards_andSkipsRoutineNonUrgentReports() {
+        pushNotificationService.registerOfficerDevice(
+                new RegisterOfficerPushRequest("ExponentPushToken[lxHazardOfficer]", "android", "Android", true),
+                lxUbndOfficer);
+
+        // Routine pothole without injury/electrical/storm keywords -> NO urgent push
+        CivicReportRequest routine = new CivicReportRequest();
+        routine.setCategory("ROAD_DAMAGE");
+        routine.setDescription("Ổ gà nhỏ trước hẻm 5 đường Hà Hoàng Hổ.");
+        routine.setLatitude(new BigDecimal("10.381000"));
+        routine.setLongitude(new BigDecimal("105.431000"));
+        routine.setWardCode("AG_P_LONGXUYEN");
+        triageService.processReport(routine, "idem-080-routine");
+        assertEquals(0, deliveryLogs.size());
+
+        // Dangerous electrical hazard -> triggers urgent push
+        CivicReportRequest electrical = new CivicReportRequest();
+        electrical.setCategory("LIGHTING_ELECTRICAL");
+        electrical.setDescription("Đứt dây điện trung thế rơi xuống đường, nguy hiểm điện giật.");
+        electrical.setLatitude(new BigDecimal("10.382000"));
+        electrical.setLongitude(new BigDecimal("105.432000"));
+        electrical.setWardCode("AG_P_LONGXUYEN");
+        triageService.processReport(electrical, "idem-080-electrical");
+        assertEquals(1, deliveryLogs.size());
+        assertTrue(deliveryLogs.get(0).getTitle().contains(UrgentIncidentAlertHelper.REASON_ELECTRICAL_HAZARD));
+
+        // Storm / severe flood / building collapse -> triggers urgent push
+        CivicReportRequest stormCollapse = new CivicReportRequest();
+        stormCollapse.setCategory("FLOODING");
+        stormCollapse.setDescription("Bão làm sập tường rào và ngập sâu nước xiết khu dân cư.");
+        stormCollapse.setLatitude(new BigDecimal("10.383000"));
+        stormCollapse.setLongitude(new BigDecimal("105.433000"));
+        stormCollapse.setWardCode("AG_P_LONGXUYEN");
+        triageService.processReport(stormCollapse, "idem-080-collapse");
+        assertEquals(2, deliveryLogs.size());
+        assertTrue(deliveryLogs.get(1).getTitle().contains(UrgentIncidentAlertHelper.REASON_STORM_FLOOD_COLLAPSE));
+    }
+}

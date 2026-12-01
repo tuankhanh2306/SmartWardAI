@@ -92,6 +92,20 @@ public class TwoStageTriageService {
     @Autowired(required = false)
     private ObjectMapper objectMapper;
 
+    @Autowired(required = false)
+    private vn.edu.uth.smartward.notification.PushNotificationService pushNotificationService;
+
+    @Autowired(required = false)
+    private vn.edu.uth.smartward.security.OfficerRepository officerRepository;
+
+    void setPushNotificationService(vn.edu.uth.smartward.notification.PushNotificationService pushNotificationService) {
+        this.pushNotificationService = pushNotificationService;
+    }
+
+    void setOfficerRepository(vn.edu.uth.smartward.security.OfficerRepository officerRepository) {
+        this.officerRepository = officerRepository;
+    }
+
     private final Map<String, CivicReportResponse> idempotencyCache = new ConcurrentHashMap<>();
 
     void setIdempotencyDependencies(StringRedisTemplate stringRedisTemplate, ObjectMapper objectMapper) {
@@ -463,6 +477,12 @@ public class TwoStageTriageService {
 
             reportRepository.save(report);
 
+            String urgentMergeReason = UrgentIncidentAlertHelper.classifyUrgencyReason(
+                    normalizedCategory, bestCluster.getTitle(), request.getDescription(), null);
+            if (urgentMergeReason != null && "OPEN".equalsIgnoreCase(bestCluster.getStatus())) {
+                dispatchUrgentOfficerAlert(bestCluster, cleanWardCode, urgentMergeReason);
+            }
+
             log.info("Report {} merged into existing cluster {} (Count: {} -> {}, Sim: {})",
                     reportCode, bestCluster.getClusterCode(), oldCount, newCount, bestSimilarity);
 
@@ -530,6 +550,12 @@ public class TwoStageTriageService {
                     .build();
 
             reportRepository.save(report);
+
+            String urgentNewReason = UrgentIncidentAlertHelper.classifyUrgencyReason(
+                    normalizedCategory, savedCluster.getTitle(), request.getDescription(), null);
+            if (urgentNewReason != null) {
+                dispatchUrgentOfficerAlert(savedCluster, cleanWardCode, urgentNewReason);
+            }
 
             log.info("Created new cluster {} for report {}", clusterCode, reportCode);
 
@@ -614,6 +640,111 @@ public class TwoStageTriageService {
         return all.stream()
                 .filter(dto -> belongsToWard(dto, cleanOfficerWard))
                 .toList();
+    }
+
+    /**
+     * TASK-080: Returns active urgent incidents (OPEN unclaimed first, then recently claimed IN_PROGRESS)
+     * strictly scoped to the authenticated officer's ward and UBND_INCIDENT desk scope.
+     */
+    @Transactional(readOnly = true)
+    public List<vn.edu.uth.smartward.triage.dto.UrgentIncidentAlertDto> getUrgentAlertsForOfficer(
+            vn.edu.uth.smartward.security.OfficerAuthService.OfficerPrincipal principal) {
+        if (principal == null) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED, "Yêu cầu xác thực cán bộ.");
+        }
+        vn.edu.uth.smartward.security.OfficerDeskAuthorization.requireIncidentDesk(principal);
+
+        List<IssueClusterDto> wardClusters = getOfficerClusters("ALL", null, principal.wardCode());
+        List<vn.edu.uth.smartward.triage.dto.UrgentIncidentAlertDto> alerts = new ArrayList<>();
+        for (IssueClusterDto dto : wardClusters) {
+            String st = dto.getStatus() != null ? dto.getStatus().trim().toUpperCase(Locale.ROOT) : "OPEN";
+            if (!"OPEN".equals(st) && !"IN_PROGRESS".equals(st)) {
+                continue;
+            }
+            String urgencyReason = UrgentIncidentAlertHelper.classifyUrgencyReason(dto);
+            if (urgencyReason == null) {
+                continue;
+            }
+            String claimedByBadge = "IN_PROGRESS".equals(st) ? dto.getAssignedByBadge() : null;
+            String claimedByName = "IN_PROGRESS".equals(st) ? resolveClaimedOfficerName(dto) : null;
+            alerts.add(vn.edu.uth.smartward.triage.dto.UrgentIncidentAlertDto.builder()
+                    .clusterCode(dto.getClusterCode())
+                    .category(dto.getCategory())
+                    .title(dto.getTitle())
+                    .addressText(dto.getAddressText())
+                    .wardCode(dto.getWardCode())
+                    .status(st)
+                    .urgencyReason(urgencyReason)
+                    .reportCount(dto.getReportCount())
+                    .photoCount(dto.getPhotoCount())
+                    .claimedByBadge(claimedByBadge)
+                    .claimedByName(claimedByName)
+                    .assignedToOfficer(dto.getAssignedToOfficer())
+                    .assignedUnit(dto.getAssignedUnit())
+                    .firstReportedAt(dto.getFirstReportedAt())
+                    .lastReportAt(dto.getLastReportedAt())
+                    .build());
+        }
+
+        alerts.sort((a, b) -> {
+            int rankA = "OPEN".equals(a.getStatus()) ? 0 : 1;
+            int rankB = "OPEN".equals(b.getStatus()) ? 0 : 1;
+            if (rankA != rankB) {
+                return Integer.compare(rankA, rankB);
+            }
+            OffsetDateTime ta = a.getLastReportAt() != null ? a.getLastReportAt() : a.getFirstReportedAt();
+            OffsetDateTime tb = b.getLastReportAt() != null ? b.getLastReportAt() : b.getFirstReportedAt();
+            if (ta == null && tb == null) return 0;
+            if (ta == null) return 1;
+            if (tb == null) return -1;
+            return tb.compareTo(ta);
+        });
+        return alerts;
+    }
+
+    private String resolveClaimedOfficerName(IssueClusterDto dto) {
+        String badge = dto.getAssignedByBadge();
+        if (badge != null && !badge.isBlank() && officerRepository != null) {
+            Optional<vn.edu.uth.smartward.security.Officer> found = officerRepository.findByBadgeIdIgnoreCase(badge.trim());
+            if (found.isPresent() && found.get().getFullName() != null && !found.get().getFullName().isBlank()) {
+                return found.get().getFullName();
+            }
+        }
+        if (dto.getHandlingHistory() != null) {
+            for (int i = dto.getHandlingHistory().size() - 1; i >= 0; i--) {
+                IssueClusterDto.HandlingHistoryEntry h = dto.getHandlingHistory().get(i);
+                if (h != null && ("CLAIMED_IN_PROGRESS".equals(h.getAction()) || "ASSIGNED_UNIT".equals(h.getAction()))
+                        && h.getActorBadge() != null && h.getActorBadge().equalsIgnoreCase(badge)
+                        && h.getNote() != null && h.getNote().startsWith("Cán bộ ")) {
+                    int idxParen = h.getNote().indexOf(" (");
+                    if (idxParen > 7) {
+                        return h.getNote().substring(7, idxParen).trim();
+                    }
+                }
+            }
+        }
+        if (dto.getAssignedToOfficer() != null && !dto.getAssignedToOfficer().isBlank()) {
+            return dto.getAssignedToOfficer();
+        }
+        return badge;
+    }
+
+    private void dispatchUrgentOfficerAlert(IssueCluster cluster, String fallbackWardCode, String urgencyReason) {
+        if (pushNotificationService == null || cluster == null) {
+            return;
+        }
+        String targetWard = (cluster.getWardCode() != null && !cluster.getWardCode().isBlank())
+                ? cluster.getWardCode().trim()
+                : fallbackWardCode;
+        if ((targetWard == null || targetWard.isBlank())
+                && cluster.getCenterLatitude() != null && cluster.getCenterLongitude() != null) {
+            targetWard = resolveClusterWardCode(
+                    cluster.getCenterLatitude().doubleValue(),
+                    cluster.getCenterLongitude().doubleValue());
+        }
+        if (targetWard != null && !targetWard.isBlank()) {
+            pushNotificationService.notifyUrgentIncidentToWardOfficers(cluster, targetWard, urgencyReason);
+        }
     }
 
     /**

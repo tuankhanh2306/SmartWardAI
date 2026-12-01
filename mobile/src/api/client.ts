@@ -32,11 +32,13 @@ import type {
   ProcedureItem,
   RagAskRequest,
   RagAskResponse,
+  RegisterOfficerPushRequest,
   RegisterPushDeviceRequest,
   RegisterPushDeviceResponse,
   StructuredFormPrecheckRequest,
   StructuredFormPrecheckResponse,
   SubmitDossierRequest,
+  UrgentIncidentAlertDto,
   VaultUploadResponse,
   WardListApiResponse,
 } from '../types/api.types';
@@ -818,6 +820,34 @@ export async function unregisterPushDevice(expoPushToken: string): Promise<{ unr
   const resp = await apiClient.post<ApiResponse<{ unregistered: boolean }>>(
     '/notifications/unregister-device',
     { expoPushToken }
+  );
+  return unwrapData(resp.data);
+}
+
+export async function fetchOfficerUrgentAlerts(): Promise<UrgentIncidentAlertDto[]> {
+  const resp = await apiClient.get<ApiResponse<UrgentIncidentAlertDto[]>>(
+    '/issues/officer/urgent-alerts'
+  );
+  const data = unwrapData(resp.data);
+  return Array.isArray(data) ? data : [];
+}
+
+export async function registerOfficerPushToken(
+  request: RegisterOfficerPushRequest
+): Promise<RegisterPushDeviceResponse> {
+  const resp = await apiClient.post<ApiResponse<RegisterPushDeviceResponse>>(
+    '/issues/officer/push-token',
+    request
+  );
+  return unwrapData(resp.data);
+}
+
+export async function unregisterOfficerPushToken(
+  expoPushToken?: string | null
+): Promise<{ unregistered: boolean }> {
+  const resp = await apiClient.post<ApiResponse<{ unregistered: boolean }>>(
+    '/issues/officer/push-token/unregister',
+    expoPushToken ? { expoPushToken } : {}
   );
   return unwrapData(resp.data);
 }

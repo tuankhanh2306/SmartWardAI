@@ -3,6 +3,7 @@ import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useWard } from '../context/WardContext';
 import { OfficerDashboardDrawers } from '../features/officer-dashboard/OfficerDashboardDrawers';
 import {
+  classifyUrgencyReason,
   hasAnyInjuryWarning,
   isUrgentUnclaimedIncident,
 } from '../features/officer-dashboard/officerIncidentUtils';
@@ -17,6 +18,7 @@ import {
   rebuildSpatialIndex,
   getIssueClusters,
   getOfficerIssueClusterDetail,
+  getOfficerUrgentAlerts,
   updateClusterStatus,
   getLiveSubmittedDossiers,
   updateLiveDossierStatus,
@@ -27,6 +29,7 @@ import {
   getOfficerDossiers,
   reviewOfficerDossier,
   type HitlGrayZoneItem,
+  type UrgentIncidentAlert,
 } from '../api/client';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -236,6 +239,7 @@ export const PerWardDashboard: React.FC = () => {
   const [officerAgentOpen, setOfficerAgentOpen] = useState<boolean>(false);
   const [selectedIncident, setSelectedIncident] = useState<LocalIncident | null>(null);
   const [incidentDetailRefreshing, setIncidentDetailRefreshing] = useState<boolean>(false);
+  const [urgentAlerts, setUrgentAlerts] = useState<UrgentIncidentAlert[]>([]);
   const [expandedClusterId, setExpandedClusterId] = useState<string | null>(null);
   const [selectedHitlItem, setSelectedHitlItem] = useState<HitlGrayZoneItem | null>(null);
   const [selectedDossier, setSelectedDossier] = useState<QuickDossierItem | null>(null);
@@ -1218,6 +1222,7 @@ export const PerWardDashboard: React.FC = () => {
     let mounted = true;
     let loading = false;
     setIncidents([]);
+    setUrgentAlerts([]);
     setSelectedIncident(null);
     setIncidentSyncError(false);
     if (!isOfficer || !canUseIncidentDesk) return;
@@ -1226,9 +1231,13 @@ export const PerWardDashboard: React.FC = () => {
       if (loading) return;
       loading = true;
       try {
-        const clusters = await getIssueClusters(ward.code);
+        const [clusters, alerts] = await Promise.all([
+          getIssueClusters(ward.code),
+          getOfficerUrgentAlerts().catch(() => [] as UrgentIncidentAlert[]),
+        ]);
         if (!mounted) return;
         setIncidentSyncError(false);
+        setUrgentAlerts(alerts);
         const mappedClusters: LocalIncident[] = clusters.map((c) => {
           const catMap: Record<string, LocalIncident['category']> = {
             ROAD_DAMAGE: 'Cơ sở hạ tầng',
@@ -1270,9 +1279,7 @@ export const PerWardDashboard: React.FC = () => {
             reportedTime: formattedTime,
             status: statusMap[c.status] || 'PENDING',
             urgency:
-              (c.category || '').toUpperCase() === 'TRAFFIC_ACCIDENT' ||
-              hasAnyInjuryWarning(c) ||
-              c.reportCount >= 4
+              classifyUrgencyReason(c) !== null || c.reportCount >= 4
                 ? 'HIGH'
                 : c.reportCount >= 2
                 ? 'MEDIUM'
@@ -1387,6 +1394,35 @@ export const PerWardDashboard: React.FC = () => {
     void refreshIncidentDetail(inc.id);
   };
 
+  const handleOpenUrgentAlertCluster = (alert: UrgentIncidentAlert) => {
+    if (activeTab !== 'INCIDENTS') {
+      handleTabChange('INCIDENTS');
+    }
+    const existing = incidents.find((item) => item.id === alert.clusterCode);
+    if (existing) {
+      handleOpenIncident(existing);
+      return;
+    }
+    const stub: LocalIncident = {
+      id: alert.clusterCode,
+      category: alert.category || 'Tai nạn giao thông',
+      title: alert.title || 'Sự cố khẩn cấp',
+      description: alert.title || '',
+      address: alert.addressText || ward.name,
+      lat: ward.lat,
+      lon: ward.lon,
+      reportedTime: 'Vừa tiếp nhận',
+      status: (alert.status || '').toUpperCase() === 'IN_PROGRESS' ? 'IN_PROGRESS' : 'PENDING',
+      urgency: 'HIGH',
+      duplicatesMerged: alert.reportCount || 1,
+      photoCount: alert.photoCount || 0,
+      assignedUnit: alert.assignedUnit,
+      assignedToOfficer: alert.assignedToOfficer,
+      assignedByBadge: alert.claimedByBadge,
+    };
+    handleOpenIncident(stub);
+  };
+
   const updateIncidentStatus = async (
     id: string,
     newStatus: 'PENDING' | 'IN_PROGRESS' | 'RESOLVED',
@@ -1469,6 +1505,9 @@ export const PerWardDashboard: React.FC = () => {
         return updated;
       });
       setSelectedIncident((prev) => (prev && prev.id === id ? mergeServer(prev) : prev));
+      void getOfficerUrgentAlerts()
+        .then((alerts) => setUrgentAlerts(alerts))
+        .catch(() => {});
       setToastBanner(
         extra?.actionType === 'LOG_EXTERNAL_CONTACT' || extra?.confirmExternalContact
           ? `Đã lưu nhật ký cuộc gọi ${extra?.externalContactAgency} cho sự cố ${id}.`
@@ -1767,6 +1806,79 @@ export const PerWardDashboard: React.FC = () => {
             >
               <X className="w-4 h-4" />
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* TASK-080: Live Emergency Alert Banner for on-duty UBND_INCIDENT officers (stays synced across devices) */}
+      {canUseIncidentDesk && urgentAlerts.length > 0 && (
+        <div
+          data-testid="web-live-urgent-alert-banner"
+          className="max-w-7xl mx-auto px-4 md:px-8 mt-4 w-full"
+        >
+          <div className="p-4 rounded-2xl bg-[#FEF2F2] border-2 border-[#EF4444] shadow-sm flex flex-col gap-2.5 animate-fadeIn">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-[#991B1B] font-extrabold text-xs sm:text-sm">
+                <Radio className="w-4 h-4 text-[#DC2626] animate-pulse shrink-0" />
+                <span>Cảnh báo khẩn địa bàn {ward.name} ({urgentAlerts.length})</span>
+              </div>
+              <span className="text-[11px] font-semibold text-[#7F1D1D]">
+                Đồng bộ thời gian thực · Mở sự cố giữ nguyên bản nháp báo cáo khác
+              </span>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              {urgentAlerts.slice(0, 4).map((al) => {
+                const isClaimed = (al.status || '').toUpperCase() === 'IN_PROGRESS';
+                const claimantLabel =
+                  al.claimedByName || al.assignedToOfficer || al.claimedByBadge || 'Cán bộ trực';
+                return (
+                  <div
+                    key={al.clusterCode}
+                    className={`p-3 rounded-xl border flex items-center justify-between gap-3 ${
+                      isClaimed
+                        ? 'bg-[#EFF6FF] border-[#93C5FD]'
+                        : 'bg-white border-[#FCA5A5]'
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-mono text-xs font-extrabold text-[#991B1B]">
+                          {al.clusterCode}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full bg-[#DC2626] text-white text-[10px] font-bold">
+                          {al.urgencyReason}
+                        </span>
+                      </div>
+                      <p className="text-xs sm:text-sm font-bold text-slate-900 truncate mt-1">
+                        {al.title}
+                      </p>
+                      <p className="text-[11px] font-semibold mt-0.5 truncate">
+                        {isClaimed ? (
+                          <span className="text-[#1D4ED8]">
+                            ✓ Đã nhận xử lý bởi: {claimantLabel}
+                          </span>
+                        ) : (
+                          <span className="text-[#B91C1C]">
+                            ● Chờ cán bộ trực nhận xử lý • {al.addressText || ward.name}
+                          </span>
+                        )}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenUrgentAlertCluster(al)}
+                      className={`px-3 py-2 rounded-xl text-xs font-extrabold shrink-0 cursor-pointer transition ${
+                        isClaimed
+                          ? 'bg-[#1D4ED8] hover:bg-[#1E40AF] text-white'
+                          : 'bg-[#DC2626] hover:bg-[#B91C1C] text-white shadow-2xs'
+                      }`}
+                    >
+                      {isClaimed ? 'Xem chi tiết' : 'Mở sự cố'}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
       )}

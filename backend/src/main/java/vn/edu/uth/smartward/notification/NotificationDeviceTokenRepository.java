@@ -10,4 +10,8 @@ public interface NotificationDeviceTokenRepository extends JpaRepository<Notific
     Optional<NotificationDeviceToken> findByExpoPushToken(String expoPushToken);
 
     List<NotificationDeviceToken> findByDossierCodeIgnoreCaseAndActiveTrue(String dossierCode);
+
+    List<NotificationDeviceToken> findByWardCodeIgnoreCaseAndOnDutyTrueAndActiveTrueAndOfficerBadgeIdIsNotNull(String wardCode);
+
+    List<NotificationDeviceToken> findByOfficerBadgeIdIgnoreCaseAndActiveTrue(String officerBadgeId);
 }

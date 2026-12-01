@@ -53,11 +53,17 @@ import {
   fetchOfficerHitlQueue,
   fetchOfficerIssueClusterDetail,
   fetchOfficerIssueClusters,
+  fetchOfficerUrgentAlerts,
   listOfficerDossiers,
   resolveOfficerHitlItem,
   submitOfficerClusterHandling,
   updateIssueClusterStatus,
 } from '../api/client';
+import {
+  registerOfficerIncidentPushSubscription,
+  subscribeUrgentIncidentNotificationTap,
+  unregisterOfficerIncidentPushSubscription,
+} from '../services/pushNotifications';
 import { MobileOfficerChangePinModal } from '../components/MobileOfficerChangePinModal';
 import { MobileOfficerIncidentDetailModal } from '../components/MobileOfficerIncidentDetailModal';
 import { OfficerVaultViewerModal } from '../components/OfficerVaultViewerModal';
@@ -89,6 +95,7 @@ import type {
   HitlGrayZoneItemDto,
   IssueClusterDto,
   OfficerDossierDto,
+  UrgentIncidentAlertDto,
 } from '../types/api.types';
 
 type OfficerDeskTab = 'FORMS' | 'INCIDENTS' | 'HITL';
@@ -186,8 +193,9 @@ export const OfficerMobileAuditScreen: React.FC<OfficerMobileAuditScreenProps> =
     setOfficialReceiptNoInput(selectedDossier?.officialReceiptNo || '');
   }, [selectedDossier?.dossierCode, selectedDossier?.receivingAgency, selectedDossier?.officialReceiptNo, currentWard.name]);
 
-  // Tab 2: Field Incidents (Triage Clusters + Phase 1 Detail Sheet)
+  // Tab 2: Field Incidents (Triage Clusters + Phase 1 Detail Sheet + TASK-080 Urgent Alerts)
   const [clusters, setClusters] = useState<IssueClusterDto[]>([]);
+  const [urgentAlerts, setUrgentAlerts] = useState<UrgentIncidentAlertDto[]>([]);
   const [incidentFilter, setIncidentFilter] = useState<IncidentStatusFilter>('ALL');
   const [updatingClusterCode, setUpdatingClusterCode] = useState<string | null>(null);
   const [selectedCluster, setSelectedCluster] = useState<IssueClusterDto | null>(null);
@@ -257,11 +265,12 @@ export const OfficerMobileAuditScreen: React.FC<OfficerMobileAuditScreenProps> =
     const allowDossiers = canOfficerAccessDossierDesk(officer.deskScope);
     const allowIncidents = canOfficerAccessIncidentDesk(officer.deskScope);
     try {
-      const [dossierRes, clusterRes, hitlRes] = await Promise.allSettled([
+      const [dossierRes, clusterRes, urgentRes, hitlRes] = await Promise.allSettled([
         allowDossiers ? listOfficerDossiers(officer.wardCode) : Promise.resolve([]),
         allowIncidents
           ? fetchOfficerIssueClusters({ wardCode: officer.wardCode, status: 'ALL' })
           : Promise.resolve([]),
+        allowIncidents ? fetchOfficerUrgentAlerts() : Promise.resolve([]),
         fetchOfficerHitlQueue(),
       ]);
 
@@ -281,8 +290,12 @@ export const OfficerMobileAuditScreen: React.FC<OfficerMobileAuditScreenProps> =
         } else {
           failedParts.push('Sự cố');
         }
+        if (urgentRes.status === 'fulfilled') {
+          setUrgentAlerts(urgentRes.value);
+        }
       } else {
         setClusters([]);
+        setUrgentAlerts([]);
       }
       if (hitlRes.status === 'fulfilled') {
         setHitlItems(hitlRes.value);
@@ -510,6 +523,46 @@ export const OfficerMobileAuditScreen: React.FC<OfficerMobileAuditScreenProps> =
     }
   }, []);
 
+  const handleOpenClusterByCode = useCallback(
+    (clusterCode: string) => {
+      if (!clusterCode) return;
+      setActiveTab('INCIDENTS');
+      const existing = clusters.find((c) => c.clusterCode === clusterCode);
+      const target: IssueClusterDto = existing || {
+        id: clusterCode,
+        clusterCode,
+        category: 'TRAFFIC_ACCIDENT',
+        centroidLatitude: currentWard.lat,
+        centroidLongitude: currentWard.lon,
+        title: 'Cảnh báo khẩn cấp hiện trường',
+        descriptionSummary: '',
+        status: 'OPEN',
+        reportCount: 1,
+        wardCode: officer?.wardCode || currentWard.code,
+        createdAt: new Date().toISOString(),
+        lastReportAt: new Date().toISOString(),
+      };
+      void handleOpenClusterDetail(target);
+    },
+    [clusters, currentWard.code, currentWard.lat, currentWard.lon, handleOpenClusterDetail, officer?.wardCode]
+  );
+
+  // TASK-080: Register on-duty incident officer Expo Push Token & route notification taps straight to the cluster
+  useEffect(() => {
+    if (!isAuthenticated || !officer || !canAccessIncidents) return;
+    void registerOfficerIncidentPushSubscription({
+      deviceLabel: `${officer.badgeId} (${Platform.OS})`,
+      onDuty: true,
+    }).catch(() => {});
+  }, [isAuthenticated, officer, canAccessIncidents]);
+
+  useEffect(() => {
+    if (!isAuthenticated || !officer || !canAccessIncidents) return;
+    return subscribeUrgentIncidentNotificationTap((clusterCode) => {
+      handleOpenClusterByCode(clusterCode);
+    });
+  }, [isAuthenticated, officer, canAccessIncidents, handleOpenClusterByCode]);
+
   const handleSubmitClusterHandling = async (
     clusterCode: string,
     payload: ClusterHandlingUpdateRequest
@@ -530,6 +583,9 @@ export const OfficerMobileAuditScreen: React.FC<OfficerMobileAuditScreenProps> =
         type: 'ok',
         text: `Đã cập nhật sự cố ${clusterCode} thành công.`,
       });
+      void fetchOfficerUrgentAlerts()
+        .then((alerts) => setUrgentAlerts(alerts))
+        .catch(() => {});
       return true;
     } catch (err: unknown) {
       const status = (err as { response?: { status?: number } })?.response?.status;
@@ -1151,6 +1207,51 @@ export const OfficerMobileAuditScreen: React.FC<OfficerMobileAuditScreenProps> =
           </Text>
         </Pressable>
       </View>
+
+      {/* TASK-080: Live Urgent Alert Banner synced across devices for on-duty UBND_INCIDENT officers */}
+      {canAccessIncidents && urgentAlerts.length > 0 ? (
+        <View style={styles.urgentLiveBanner}>
+          <View style={styles.urgentSectionHeader}>
+            <AlertTriangle size={15} color="#B91C1C" />
+            <Text style={styles.urgentSectionTitle}>
+              Cảnh báo khẩn đang mở ({urgentAlerts.length})
+            </Text>
+          </View>
+          {urgentAlerts.slice(0, 3).map((alert) => {
+            const isClaimed = (alert.status || '').toUpperCase() === 'IN_PROGRESS';
+            const claimant =
+              alert.claimedByName || alert.assignedToOfficer || alert.claimedByBadge || 'Cán bộ trực';
+            return (
+              <Pressable
+                key={`live-alert-${alert.clusterCode}`}
+                onPress={() => handleOpenClusterByCode(alert.clusterCode)}
+                style={({ pressed }) => [
+                  styles.urgentLiveAlertCard,
+                  isClaimed && styles.urgentLiveAlertCardClaimed,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <View style={styles.rowBetween}>
+                  <Text style={styles.urgentCategoryLabel}>
+                    {alert.clusterCode} • {alert.urgencyReason}
+                  </Text>
+                  <Text style={isClaimed ? styles.urgentClaimedLink : styles.openDetailHintUrgent}>
+                    {isClaimed ? 'Xem chi tiết →' : 'Mở sự cố →'}
+                  </Text>
+                </View>
+                <Text style={styles.clusterTitle} numberOfLines={1}>
+                  {alert.title}
+                </Text>
+                <Text style={isClaimed ? styles.urgentClaimedByText : styles.urgentUnclaimedSubText}>
+                  {isClaimed
+                    ? `✓ Đã nhận xử lý bởi: ${claimant}`
+                    : `● Chờ cán bộ trực nhận xử lý${alert.addressText ? ` • ${alert.addressText}` : ''}`}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : null}
 
       {/* ==================== TAB 1: HỒ SƠ (FORMS + QR COUNTER) ==================== */}
       {activeTab === 'FORMS' && (
@@ -2022,7 +2123,9 @@ export const OfficerMobileAuditScreen: React.FC<OfficerMobileAuditScreenProps> =
               <Pressable
                 onPress={() => {
                   setLogoutConfirmVisible(false);
-                  void logout().finally(() => onLoggedOut?.());
+                  void unregisterOfficerIncidentPushSubscription().finally(() => {
+                    void logout().finally(() => onLoggedOut?.());
+                  });
                 }}
                 style={styles.confirmDangerBtn}
               >
@@ -2868,5 +2971,30 @@ const styles = StyleSheet.create({
     backgroundColor: '#DC2626',
   },
   confirmDangerText: { fontSize: 12.5, fontWeight: '800', color: '#FFFFFF' },
+  urgentLiveBanner: {
+    marginHorizontal: SPACING.md,
+    marginBottom: SPACING.sm,
+    padding: SPACING.sm,
+    borderRadius: RADIUS.lg,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1.5,
+    borderColor: '#EF4444',
+    gap: 6,
+  },
+  urgentLiveAlertCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: '#FCA5A5',
+    padding: 8,
+    gap: 3,
+  },
+  urgentLiveAlertCardClaimed: {
+    backgroundColor: '#EFF6FF',
+    borderColor: '#93C5FD',
+  },
+  urgentClaimedByText: { fontSize: 11.5, fontWeight: '700', color: '#1D4ED8' },
+  urgentUnclaimedSubText: { fontSize: 11.5, fontWeight: '700', color: '#B91C1C' },
+  urgentClaimedLink: { fontSize: 11.5, fontWeight: '800', color: '#1D4ED8' },
   pressed: { opacity: 0.84 },
 });
