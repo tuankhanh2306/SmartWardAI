@@ -6,6 +6,7 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
+import appConfig from '../../app.json';
 import {
   registerOfficerPushToken,
   registerPushDevice,
@@ -18,11 +19,35 @@ const STORAGE_PUSH_TOKEN_KEY = 'smartward_expo_push_token_v1';
 const STORAGE_OFFICER_PUSH_TOKEN_KEY = 'smartward_officer_expo_push_token_v1';
 const STORAGE_PUSH_ENABLED_KEY = 'smartward_push_notifications_enabled_v1';
 
+export type PushErrorCode = 'DENIED' | 'MISSING_PROJECT_ID' | 'UNSUPPORTED' | 'TOKEN_ERROR';
+
 export interface PushRegistrationOutcome {
   ok: boolean;
   token?: string;
   permissionStatus: 'granted' | 'denied' | 'unsupported';
+  errorCode?: PushErrorCode;
   message: string;
+}
+
+export function resolveExpoEasProjectId(
+  overrideEnvProjectId?: string | null,
+  overrideAppJsonProjectId?: string | null
+): string | null {
+  const fromOverride = overrideEnvProjectId?.trim();
+  if (fromOverride) return fromOverride;
+
+  const fromEnv =
+    typeof process !== 'undefined' ? process.env?.EXPO_PUBLIC_EAS_PROJECT_ID?.trim() : '';
+  if (fromEnv) return fromEnv;
+
+  const fromOverrideApp = overrideAppJsonProjectId?.trim();
+  if (fromOverrideApp) return fromOverrideApp;
+
+  const extra = (
+    appConfig as { expo?: { extra?: { eas?: { projectId?: string } } } } | undefined
+  )?.expo?.extra;
+  const fromConfig = extra?.eas?.projectId?.trim();
+  return fromConfig || null;
 }
 
 type ExpoNotificationsModule = typeof import('expo-notifications');
@@ -54,18 +79,37 @@ export async function configureForegroundNotificationHandler(): Promise<void> {
   });
 }
 
-export async function requestExpoPushToken(): Promise<{
+export async function requestExpoPushToken(options?: {
+  projectIdOverride?: string | null;
+}): Promise<{
   token: string | null;
   permissionStatus: 'granted' | 'denied' | 'unsupported';
+  errorCode?: PushErrorCode;
+  errorMessage?: string;
 }> {
   if (Platform.OS === 'web') {
-    return { token: null, permissionStatus: 'unsupported' };
+    return {
+      token: null,
+      permissionStatus: 'unsupported',
+      errorCode: 'UNSUPPORTED',
+      errorMessage: 'Trình duyệt Web Preview không hỗ trợ Expo Push Token iOS/Android.',
+    };
   }
 
   const Notifications = await loadExpoNotificationsModule();
   if (!Notifications) {
-    return { token: null, permissionStatus: 'unsupported' };
+    return {
+      token: null,
+      permissionStatus: 'unsupported',
+      errorCode: 'UNSUPPORTED',
+      errorMessage: 'Không tải được module expo-notifications trên thiết bị hiện tại.',
+    };
   }
+
+  const projectId =
+    options?.projectIdOverride !== undefined
+      ? options.projectIdOverride?.trim() || null
+      : resolveExpoEasProjectId();
 
   try {
     if (Platform.OS === 'android' && typeof Notifications.setNotificationChannelAsync === 'function') {
@@ -87,18 +131,43 @@ export async function requestExpoPushToken(): Promise<{
     }
 
     if (finalStatus !== 'granted') {
-      return { token: null, permissionStatus: 'denied' };
+      return {
+        token: null,
+        permissionStatus: 'denied',
+        errorCode: 'DENIED',
+        errorMessage: 'Ứng dụng chưa được cấp quyền Thông báo (vào Cài đặt iPhone để bật).',
+      };
     }
 
-    const tokenResp = await Notifications.getExpoPushTokenAsync();
+    const tokenResp = projectId
+      ? await Notifications.getExpoPushTokenAsync({ projectId })
+      : await Notifications.getExpoPushTokenAsync();
     const token = tokenResp?.data?.trim() || null;
-    if (token) {
-      await AsyncStorage.setItem(STORAGE_PUSH_TOKEN_KEY, token);
-      await AsyncStorage.setItem(STORAGE_PUSH_ENABLED_KEY, 'true');
+    if (!token) {
+      return {
+        token: null,
+        permissionStatus: 'granted',
+        errorCode: projectId ? 'TOKEN_ERROR' : 'MISSING_PROJECT_ID',
+        errorMessage: projectId
+          ? 'Không lấy được Expo Push Token từ thiết bị.'
+          : 'Thiếu extra.eas.projectId trong app.json (cần chạy eas init trước khi build iOS/Android).',
+      };
     }
+    await AsyncStorage.setItem(STORAGE_PUSH_TOKEN_KEY, token);
+    await AsyncStorage.setItem(STORAGE_PUSH_ENABLED_KEY, 'true');
     return { token, permissionStatus: 'granted' };
-  } catch {
-    return { token: null, permissionStatus: 'unsupported' };
+  } catch (err: unknown) {
+    const rawMsg = err instanceof Error ? err.message : String(err || '');
+    const missingProjectId =
+      !projectId || rawMsg.toLowerCase().includes('projectid');
+    return {
+      token: null,
+      permissionStatus: 'unsupported',
+      errorCode: missingProjectId ? 'MISSING_PROJECT_ID' : 'TOKEN_ERROR',
+      errorMessage: missingProjectId
+        ? 'Chưa có extra.eas.projectId trong app.json (chạy npx eas init và build lại qua EAS).'
+        : rawMsg || 'Không lấy được Expo Push Token (kiểm tra thiết bị thật / bản build TestFlight).',
+    };
   }
 }
 
@@ -107,19 +176,23 @@ export async function registerDossierPushSubscription(params: {
   wardCode?: string;
   deviceLabel?: string;
 }): Promise<PushRegistrationOutcome> {
-  const { token, permissionStatus } = await requestExpoPushToken();
+  const { token, permissionStatus, errorCode, errorMessage } = await requestExpoPushToken();
   if (!token) {
     if (permissionStatus === 'denied') {
       return {
         ok: false,
         permissionStatus: 'denied',
+        errorCode: errorCode || 'DENIED',
         message: 'Bạn chưa cấp quyền thông báo cho ứng dụng. Vui lòng bật trong Cài đặt điện thoại.',
       };
     }
     return {
       ok: false,
       permissionStatus: 'unsupported',
-      message: 'Thiết bị hiện tại (trình duyệt/giả lập) chưa hỗ trợ Expo Push Token thật.',
+      errorCode: errorCode || 'UNSUPPORTED',
+      message:
+        errorMessage ||
+        'Thiết bị hiện tại (trình duyệt/giả lập) chưa hỗ trợ Expo Push Token thật.',
     };
   }
 
@@ -171,33 +244,52 @@ export async function isPushNotificationsEnabled(): Promise<boolean> {
 export async function registerOfficerIncidentPushSubscription(params?: {
   deviceLabel?: string;
   onDuty?: boolean;
+  projectIdOverride?: string | null;
 }): Promise<PushRegistrationOutcome> {
-  const { token, permissionStatus } = await requestExpoPushToken();
+  const { token, permissionStatus, errorCode, errorMessage } = await requestExpoPushToken({
+    projectIdOverride: params?.projectIdOverride,
+  });
   if (!token) {
     if (permissionStatus === 'denied') {
       return {
         ok: false,
         permissionStatus: 'denied',
-        message: 'Cán bộ chưa cấp quyền thông báo cho ứng dụng.',
+        errorCode: errorCode || 'DENIED',
+        message: errorMessage || 'Cán bộ chưa cấp quyền thông báo cho ứng dụng.',
       };
     }
     return {
       ok: false,
       permissionStatus: 'unsupported',
-      message: 'Thiết bị hiện tại chưa hỗ trợ Expo Push Token thật.',
+      errorCode: errorCode || 'UNSUPPORTED',
+      message: errorMessage || 'Thiết bị hiện tại chưa hỗ trợ Expo Push Token thật.',
     };
   }
 
   const platform: 'ios' | 'android' | 'web' =
     Platform.OS === 'ios' ? 'ios' : Platform.OS === 'android' ? 'android' : 'web';
 
-  await registerOfficerPushToken({
-    expoPushToken: token,
-    platform,
-    deviceLabel: params?.deviceLabel,
-    onDuty: params?.onDuty ?? true,
-  });
-  await AsyncStorage.setItem(STORAGE_OFFICER_PUSH_TOKEN_KEY, token);
+  try {
+    await registerOfficerPushToken({
+      expoPushToken: token,
+      platform,
+      deviceLabel: params?.deviceLabel,
+      onDuty: params?.onDuty ?? true,
+    });
+    await AsyncStorage.setItem(STORAGE_OFFICER_PUSH_TOKEN_KEY, token);
+  } catch (err: unknown) {
+    const serverMsg =
+      (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+      (err instanceof Error ? err.message : '');
+    return {
+      ok: false,
+      permissionStatus: 'granted',
+      errorCode: 'TOKEN_ERROR',
+      message: serverMsg
+        ? `Không gửi được mã thiết bị lên máy chủ: ${serverMsg}`
+        : 'Không gửi được mã thiết bị lên máy chủ.',
+    };
+  }
 
   return {
     ok: true,

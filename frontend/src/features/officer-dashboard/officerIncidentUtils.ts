@@ -40,14 +40,19 @@ const INJURY_KEYWORDS = [
 
 const ELECTRICAL_HAZARD_KEYWORDS = [
   'dut day dien',
+  'day dien dut',
+  'day dien roi',
+  'day dien cham dat',
   'chap dien',
   'ro dien',
+  'dien ro',
   'dien giat',
   'mat dien nguy hiem',
   'chay tru dien',
-  'dien ro',
   'no tram bien ap',
   'tru dien nga',
+  'cot dien nga',
+  'cot dien do',
 ];
 
 const STORM_FLOOD_COLLAPSE_KEYWORDS = [
@@ -55,7 +60,13 @@ const STORM_FLOOD_COLLAPSE_KEYWORDS = [
   'sap tuong',
   'sup lun',
   'loc xoay',
-  'bao',
+  'mua bao',
+  'con bao',
+  'bao lon',
+  'gio bao',
+  'bao lu',
+  'sau bao',
+  'bao so',
   'cay de',
   'ngap sau',
   'nuoc xiet',
@@ -63,6 +74,15 @@ const STORM_FLOOD_COLLAPSE_KEYWORDS = [
   'vo de',
   'toc mai',
 ];
+
+export function hasStormWordWithDiacritic(raw?: string | null): boolean {
+  if (!raw || typeof raw !== 'string') return false;
+  const tokens = raw
+    .normalize('NFC')
+    .toLowerCase()
+    .split(/[^0-9a-zA-Z\u00C0-\u024F\u1E00-\u1EFF]+/);
+  return tokens.includes('bão');
+}
 
 export function normalizeForUrgencyKeyword(raw?: string | null): string {
   if (!raw || typeof raw !== 'string') return '';
@@ -100,7 +120,10 @@ export function classifyUrgencyReason(incident: IncidentLikeForUrgency): string 
   if (ELECTRICAL_HAZARD_KEYWORDS.some((kw) => haystack.includes(kw))) {
     return 'Sự cố điện nguy hiểm';
   }
-  if (STORM_FLOOD_COLLAPSE_KEYWORDS.some((kw) => haystack.includes(kw))) {
+  if (
+    hasStormWordWithDiacritic(combined) ||
+    STORM_FLOOD_COLLAPSE_KEYWORDS.some((kw) => haystack.includes(kw))
+  ) {
     return 'Bão / ngập sâu / sập đổ';
   }
   return null;

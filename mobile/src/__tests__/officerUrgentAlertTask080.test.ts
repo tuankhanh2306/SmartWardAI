@@ -75,6 +75,52 @@ describe('TASK-080: Officer urgent alert classification & push routing', () => {
     expect(isUrgentUnclaimedIncident(claimedElectric)).toBe(false);
   });
 
+  it('does not confuse "báo" / "bảo" with "bão" while catching real storms & "dây điện đứt"', () => {
+    // Routine lighting report containing "báo" -> NOT urgent
+    const routineLight = makeCluster({
+      category: 'LIGHTING_ELECTRICAL',
+      title: 'Tôi báo đèn đường không sáng từ tối qua',
+    });
+    expect(classifyUrgencyReason(routineLight)).toBeNull();
+    expect(isUrgentUnclaimedIncident(routineLight)).toBe(false);
+
+    // Non-urgent report containing "Báo" and "đảm bảo" -> NOT urgent
+    const routinePothole = makeCluster({
+      category: 'ROAD_DAMAGE',
+      title: 'Báo cáo ổ gà trước hẻm nhỏ để đảm bảo đi lại',
+    });
+    expect(classifyUrgencyReason(routinePothole)).toBeNull();
+
+    // Alternate word order electrical hazard with "báo": MUST detect electrical hazard
+    expect(
+      classifyUrgencyReason(
+        makeCluster({
+          category: 'LIGHTING_ELECTRICAL',
+          title: 'Tôi báo có dây điện đứt rơi xuống đường',
+        })
+      )
+    ).toBe('Sự cố điện nguy hiểm');
+
+    // Genuine storm with diacritic "bão"
+    expect(
+      classifyUrgencyReason(
+        makeCluster({
+          category: 'ENVIRONMENT',
+          title: 'Sau bão, cây đè ngang đường',
+        })
+      )
+    ).toBe('Bão / ngập sâu / sập đổ');
+
+    expect(
+      classifyUrgencyReason(
+        makeCluster({
+          category: 'ROAD_DAMAGE',
+          title: 'Ảnh hưởng bão số 3 làm tốc mái nhà dân',
+        })
+      )
+    ).toBe('Bão / ngập sâu / sập đổ');
+  });
+
   it('extracts clusterCode strictly from URGENT_INCIDENT_ALERT Expo notification payloads', () => {
     expect(
       extractUrgentAlertClusterCode({

@@ -276,4 +276,56 @@ class OfficerUrgentAlertTask080Test {
         assertEquals(2, deliveryLogs.size());
         assertTrue(deliveryLogs.get(1).getTitle().contains(UrgentIncidentAlertHelper.REASON_STORM_FLOOD_COLLAPSE));
     }
+
+    @Test
+    void differentiatesVietnameseBaoReportFromStorm_andDetectsElectricalHazardWordOrder() {
+        pushNotificationService.registerOfficerDevice(
+                new RegisterOfficerPushRequest("ExponentPushToken[lxDiacriticGuard]", "ios", "iPhone Guard", true),
+                lxUbndOfficer);
+
+        // 1. Reviewer case A: "Tôi báo đèn đường không sáng từ tối qua" -> routine lighting report, ZERO urgent alerts!
+        assertNull(UrgentIncidentAlertHelper.classifyUrgencyReason(
+                "LIGHTING_ELECTRICAL",
+                "Tôi báo đèn đường không sáng từ tối qua",
+                null,
+                null
+        ));
+        assertNull(UrgentIncidentAlertHelper.classifyUrgencyReason(
+                "ROAD_DAMAGE",
+                "Báo cáo ổ gà, cần đảm bảo an toàn khu phố",
+                null,
+                null
+        ));
+
+        CivicReportRequest routineBao = new CivicReportRequest();
+        routineBao.setCategory("LIGHTING_ELECTRICAL");
+        routineBao.setDescription("Tôi báo đèn đường không sáng từ tối qua trước cổng hẻm 4.");
+        routineBao.setLatitude(new BigDecimal("10.384000"));
+        routineBao.setLongitude(new BigDecimal("105.434000"));
+        routineBao.setWardCode("AG_P_LONGXUYEN");
+        triageService.processReport(routineBao, "idem-080-bao-routine");
+        assertEquals(0, deliveryLogs.size(), "'báo' must NEVER trigger storm/flood/collapse urgent push");
+
+        // 2. Reviewer case B: "Tôi báo có dây điện đứt rơi xuống đường" -> MUST trigger ELECTRICAL_HAZARD push!
+        CivicReportRequest electricalBao = new CivicReportRequest();
+        electricalBao.setCategory("LIGHTING_ELECTRICAL");
+        electricalBao.setDescription("Tôi báo có dây điện đứt rơi xuống đường rất nguy hiểm.");
+        electricalBao.setLatitude(new BigDecimal("10.385000"));
+        electricalBao.setLongitude(new BigDecimal("105.435000"));
+        electricalBao.setWardCode("AG_P_LONGXUYEN");
+        triageService.processReport(electricalBao, "idem-080-bao-electrical");
+        assertEquals(1, deliveryLogs.size());
+        assertTrue(deliveryLogs.get(0).getTitle().contains(UrgentIncidentAlertHelper.REASON_ELECTRICAL_HAZARD));
+
+        // 3. Reviewer case C: "Sau bão, cây đè ngang đường" -> MUST trigger STORM_FLOOD_COLLAPSE push!
+        CivicReportRequest realStorm = new CivicReportRequest();
+        realStorm.setCategory("ENVIRONMENT");
+        realStorm.setDescription("Sau bão, cây đè ngang đường chắn hết lối đi.");
+        realStorm.setLatitude(new BigDecimal("10.386000"));
+        realStorm.setLongitude(new BigDecimal("105.436000"));
+        realStorm.setWardCode("AG_P_LONGXUYEN");
+        triageService.processReport(realStorm, "idem-080-real-storm");
+        assertEquals(2, deliveryLogs.size());
+        assertTrue(deliveryLogs.get(1).getTitle().contains(UrgentIncidentAlertHelper.REASON_STORM_FLOOD_COLLAPSE));
+    }
 }

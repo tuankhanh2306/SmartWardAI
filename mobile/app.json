@@ -14,8 +14,10 @@
       },
       "infoPlist": {
         "NSCameraUsageDescription": "SmartWard AI cần quyền truy cập Camera để quét mã QR trên thẻ CCCD gắn chip và chụp ảnh tờ khai hành chính.",
+        "NSPhotoLibraryUsageDescription": "SmartWard AI cần quyền truy cập Thư viện ảnh để chọn ảnh tờ khai hành chính và ảnh hiện trường sự cố.",
         "NSLocationWhenInUseUsageDescription": "SmartWard AI cần quyền định vị GPS độ chính xác cao (bán kính 25m) để tự động chọn UBND xã/phường gần nhất và định vị điểm sự cố đô thị.",
-        "NSFaceIDUsageDescription": "SmartWard AI sử dụng FaceID để cán bộ Một cửa mở khóa nhanh phiên làm việc tại hiện trường."
+        "NSFaceIDUsageDescription": "SmartWard AI sử dụng FaceID để cán bộ Một cửa mở khóa nhanh phiên làm việc tại hiện trường.",
+        "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
@@ -33,7 +35,13 @@
         "ACCESS_FINE_LOCATION",
         "ACCESS_COARSE_LOCATION",
         "READ_EXTERNAL_STORAGE",
-        "WRITE_EXTERNAL_STORAGE"
+        "WRITE_EXTERNAL_STORAGE",
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.USE_BIOMETRIC",
+        "android.permission.USE_FINGERPRINT"
       ]
     },
     "plugins": [
@@ -69,7 +77,11 @@
     "extra": {
       "province": "Tỉnh An Giang",
       "totalWards": 102,
-      "totalProcedures": 40
-    }
+      "totalProcedures": 40,
+      "eas": {
+        "projectId": "6e563ef5-aa03-4892-8aa1-74ee07caa75d"
+      }
+    },
+    "owner": "kbens-team"
   }
 }
