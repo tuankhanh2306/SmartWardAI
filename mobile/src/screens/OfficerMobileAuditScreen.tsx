@@ -55,6 +55,7 @@ import {
   fetchOfficerIssueClusters,
   listOfficerDossiers,
   resolveOfficerHitlItem,
+  submitOfficerClusterHandling,
   updateIssueClusterStatus,
 } from '../api/client';
 import { MobileOfficerChangePinModal } from '../components/MobileOfficerChangePinModal';
@@ -84,6 +85,7 @@ import {
 import { useResponsivePhone } from '../theme/responsive';
 import { COLORS, MIN_TOUCH_TARGET, RADIUS, SPACING } from '../theme/tokens';
 import type {
+  ClusterHandlingUpdateRequest,
   HitlGrayZoneItemDto,
   IssueClusterDto,
   OfficerDossierDto,
@@ -508,20 +510,16 @@ export const OfficerMobileAuditScreen: React.FC<OfficerMobileAuditScreenProps> =
     }
   }, []);
 
-  const handleUpdateClusterStatus = async (
+  const handleSubmitClusterHandling = async (
     clusterCode: string,
-    nextStatus: 'IN_PROGRESS' | 'RESOLVED'
-  ) => {
-    if (updatingClusterCode) return;
+    payload: ClusterHandlingUpdateRequest
+  ): Promise<boolean> => {
+    if (updatingClusterCode) return false;
     setUpdatingClusterCode(clusterCode);
     setIncidentNotice(null);
     setClusterDetailError(null);
     try {
-      const updated = await updateIssueClusterStatus(
-        clusterCode,
-        nextStatus,
-        `Cán bộ ${officer?.fullName || officer?.badgeId || 'UBND'} đã nhận xử lý trên ứng dụng di động.`
-      );
+      const updated = await submitOfficerClusterHandling(clusterCode, payload);
       setClusters((prev) =>
         prev.map((c) => (c.clusterCode === clusterCode ? { ...c, ...updated } : c))
       );
@@ -530,15 +528,46 @@ export const OfficerMobileAuditScreen: React.FC<OfficerMobileAuditScreenProps> =
       );
       setIncidentNotice({
         type: 'ok',
-        text: `Đã cập nhật cụm sự cố ${clusterCode} sang "${nextStatus === 'RESOLVED' ? 'Đã hoàn tất' : 'Đang xử lý'}".`,
+        text: `Đã cập nhật sự cố ${clusterCode} thành công.`,
       });
-    } catch {
-      const msg = `Không thể cập nhật trạng thái cụm sự cố ${clusterCode} lên máy chủ.`;
+      return true;
+    } catch (err: unknown) {
+      const status = (err as { response?: { status?: number } })?.response?.status;
+      const serverMsg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      const msg =
+        status === 409
+          ? `Xung đột đồng thời (409): ${serverMsg || 'Sự cố vừa được cán bộ khác cập nhật. Đang tải lại bản mới nhất.'}`
+          : serverMsg || `Không thể cập nhật sự cố ${clusterCode}. Nội dung bạn nhập vẫn được giữ nguyên.`;
       setIncidentNotice({ type: 'err', text: msg });
       setClusterDetailError(msg);
+      if (status === 409) {
+        try {
+          const fresh = await fetchOfficerIssueClusterDetail(clusterCode);
+          setSelectedCluster(fresh);
+          setClusters((prev) => prev.map((c) => (c.clusterCode === fresh.clusterCode ? fresh : c)));
+        } catch {
+          // ignore refresh failure
+        }
+      }
+      return false;
     } finally {
       setUpdatingClusterCode(null);
     }
+  };
+
+  const handleUpdateClusterStatus = async (
+    clusterCode: string,
+    nextStatus: 'IN_PROGRESS' | 'RESOLVED'
+  ) => {
+    await handleSubmitClusterHandling(clusterCode, {
+      status: nextStatus,
+      actionType: nextStatus === 'IN_PROGRESS' ? 'CLAIM' : 'RESOLVE',
+      expectedVersion: selectedCluster?.clusterCode === clusterCode ? selectedCluster.version : undefined,
+      resolutionNote:
+        nextStatus === 'IN_PROGRESS'
+          ? undefined
+          : `Cán bộ ${officer?.fullName || officer?.badgeId || 'UBND'} đã hoàn tất xử lý trên ứng dụng di động.`,
+    });
   };
 
   const handleResolveHitl = async (item: HitlGrayZoneItemDto) => {
@@ -2039,6 +2068,8 @@ export const OfficerMobileAuditScreen: React.FC<OfficerMobileAuditScreenProps> =
         onClaimIncident={(code) => {
           void handleUpdateClusterStatus(code, 'IN_PROGRESS');
         }}
+        onSubmitHandling={handleSubmitClusterHandling}
+        wardName={resolvedOfficerWardName}
       />
     </ScrollView>
   );

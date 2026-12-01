@@ -18,6 +18,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import {
@@ -44,7 +45,7 @@ import {
   resolveOfficerPhotoUrl,
 } from '../core/officerIncidentUtils';
 import { COLORS, MIN_TOUCH_TARGET, RADIUS, SPACING } from '../theme/tokens';
-import type { IssueClusterDto } from '../types/api.types';
+import type { ClusterHandlingUpdateRequest, IssueClusterDto } from '../types/api.types';
 
 export interface MobileOfficerIncidentDetailModalProps {
   visible: boolean;
@@ -52,9 +53,14 @@ export interface MobileOfficerIncidentDetailModalProps {
   loadingDetail?: boolean;
   detailError?: string | null;
   claiming?: boolean;
+  wardName?: string;
   onClose: () => void;
   onRefresh: () => void;
   onClaimIncident: (clusterCode: string) => void;
+  onSubmitHandling?: (
+    clusterCode: string,
+    payload: ClusterHandlingUpdateRequest
+  ) => Promise<boolean>;
 }
 
 interface FullscreenPhotoState {
@@ -68,13 +74,41 @@ export const MobileOfficerIncidentDetailModal: React.FC<MobileOfficerIncidentDet
   loadingDetail = false,
   detailError = null,
   claiming = false,
+  wardName = '',
   onClose,
   onRefresh,
   onClaimIncident,
+  onSubmitHandling,
 }) => {
   const [authHeaders, setAuthHeaders] = useState<Record<string, string>>({});
   const [fullscreenPhoto, setFullscreenPhoto] = useState<FullscreenPhotoState | null>(null);
+  const [activePanel, setActivePanel] = useState<'NONE' | 'ASSIGN' | 'CONTACT' | 'PROGRESS' | 'REOPEN'>('NONE');
+  const [assignedUnitInput, setAssignedUnitInput] = useState('');
+  const [assignedOfficerInput, setAssignedOfficerInput] = useState('');
+  const [assignmentTaskInput, setAssignmentTaskInput] = useState('');
+  const [extAgencyInput, setExtAgencyInput] = useState('');
+  const [extPhoneInput, setExtPhoneInput] = useState('');
+  const [extPersonInput, setExtPersonInput] = useState('');
+  const [extOutcomeInput, setExtOutcomeInput] = useState<'NO_ANSWER' | 'SPOKE' | 'CONFIRMED_RECEIVED'>('CONFIRMED_RECEIVED');
+  const [extNoteInput, setExtNoteInput] = useState('');
+  const [internalNoteInput, setInternalNoteInput] = useState('');
+  const [citizenFeedbackInput, setCitizenFeedbackInput] = useState('');
+  const [reopenReasonInput, setReopenReasonInput] = useState('');
+  const [confirmResolveOpen, setConfirmResolveOpen] = useState(false);
+  const [localError, setLocalError] = useState<string | null>(null);
   const apiBaseUrl = getActiveApiBaseUrl();
+
+  useEffect(() => {
+    if (!cluster) return;
+    setAssignedUnitInput(cluster.assignedUnit || (wardName ? `Tổ Duy tu Hạ tầng – Đô thị ${wardName}` : ''));
+    setAssignedOfficerInput(cluster.assignedToOfficer || '');
+    setAssignmentTaskInput(cluster.assignmentTask || '');
+    setExtAgencyInput(cluster.externalContactAgency || (wardName ? `Công an ${wardName}` : ''));
+    setCitizenFeedbackInput(cluster.resolutionNote || '');
+    setLocalError(null);
+    setConfirmResolveOpen(false);
+    setActivePanel('NONE');
+  }, [cluster?.clusterCode, wardName]);
 
   useEffect(() => {
     let mounted = true;
@@ -415,6 +449,299 @@ export const MobileOfficerIncidentDetailModal: React.FC<MobileOfficerIncidentDet
             </View>
           )}
 
+          {/* TASK-073 & TASK-074 Quick Action Strip: Giao người xử lý · Ghi liên hệ · Tiến độ & Kết quả */}
+          {onSubmitHandling ? (
+            <View style={styles.card}>
+              <Text style={styles.sectionTitle}>Thao tác xử lý của Cán bộ UBND</Text>
+              <View style={styles.quickActionRow}>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setLocalError(null);
+                    setActivePanel((p) => (p === 'ASSIGN' ? 'NONE' : 'ASSIGN'));
+                  }}
+                  style={[styles.quickChip, activePanel === 'ASSIGN' && styles.quickChipActive]}
+                >
+                  <Text style={[styles.quickChipText, activePanel === 'ASSIGN' && styles.quickChipTextActive]}>
+                    Giao người xử lý
+                  </Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setLocalError(null);
+                    setActivePanel((p) => (p === 'CONTACT' ? 'NONE' : 'CONTACT'));
+                  }}
+                  style={[styles.quickChip, activePanel === 'CONTACT' && styles.quickChipActive]}
+                >
+                  <Text style={[styles.quickChipText, activePanel === 'CONTACT' && styles.quickChipTextActive]}>
+                    Ghi liên hệ ({cluster.externalContacts?.length ?? 0})
+                  </Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setLocalError(null);
+                    setActivePanel((p) => (p === 'PROGRESS' ? 'NONE' : 'PROGRESS'));
+                  }}
+                  style={[styles.quickChip, activePanel === 'PROGRESS' && styles.quickChipActive]}
+                >
+                  <Text style={[styles.quickChipText, activePanel === 'PROGRESS' && styles.quickChipTextActive]}>
+                    Tiến độ &amp; Phản hồi
+                  </Text>
+                </Pressable>
+              </View>
+
+              {localError ? (
+                <View style={styles.errorBanner}>
+                  <AlertTriangle size={14} color="#991B1B" />
+                  <Text style={styles.errorBannerText}>{localError}</Text>
+                </View>
+              ) : null}
+
+              {activePanel === 'ASSIGN' ? (
+                <View style={styles.actionFormBox}>
+                  <Text style={styles.formLabel}>Đơn vị phụ trách</Text>
+                  <TextInput
+                    value={assignedUnitInput}
+                    onChangeText={setAssignedUnitInput}
+                    placeholder="VD: Tổ Duy tu Hạ tầng – Đô thị"
+                    style={styles.formInput}
+                  />
+                  <Text style={styles.formLabel}>Cán bộ được giao (cá nhân)</Text>
+                  <TextInput
+                    value={assignedOfficerInput}
+                    onChangeText={setAssignedOfficerInput}
+                    placeholder="VD: Cán bộ Trần Văn B"
+                    style={styles.formInput}
+                  />
+                  <Text style={styles.formLabel}>Việc cần làm</Text>
+                  <TextInput
+                    value={assignmentTaskInput}
+                    onChangeText={setAssignmentTaskInput}
+                    placeholder="VD: Xuống xác minh và rào chắn hiện trường"
+                    style={styles.formInput}
+                  />
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={claiming}
+                    onPress={async () => {
+                      if (!assignedUnitInput.trim() && !assignedOfficerInput.trim()) {
+                        setLocalError('Vui lòng nhập đơn vị phụ trách hoặc tên cán bộ được giao.');
+                        return;
+                      }
+                      setLocalError(null);
+                      const ok = await onSubmitHandling(cluster.clusterCode, {
+                        actionType: 'ASSIGN',
+                        expectedVersion: cluster.version,
+                        assignedUnit: assignedUnitInput.trim() || undefined,
+                        assignedToOfficer: assignedOfficerInput.trim() || undefined,
+                        assignmentTask: assignmentTaskInput.trim() || undefined,
+                      });
+                      if (ok) {
+                        setActivePanel('NONE');
+                      }
+                    }}
+                    style={[styles.actionSubmitBtn, claiming && styles.disabledBtn]}
+                  >
+                    <Text style={styles.actionSubmitBtnText}>Lưu phân công xử lý</Text>
+                  </Pressable>
+                </View>
+              ) : null}
+
+              {activePanel === 'CONTACT' ? (
+                <View style={styles.actionFormBox}>
+                  {Array.isArray(cluster.externalContacts) && cluster.externalContacts.length > 0 ? (
+                    <View style={styles.callLogList}>
+                      {cluster.externalContacts.map((call, cIdx) => (
+                        <View key={call.id || `call-${cIdx}`} style={styles.callLogItem}>
+                          <Text style={styles.callLogTitle}>
+                            Lần {cIdx + 1}: {call.agency} •{' '}
+                            {call.outcome === 'NO_ANSWER'
+                              ? 'Chưa bắt máy'
+                              : call.outcome === 'SPOKE'
+                              ? 'Đã trao đổi'
+                              : 'Đầu mối xác nhận tiếp nhận'}
+                          </Text>
+                          <Text style={styles.callLogMeta}>
+                            {call.dialedPhone ? `SĐT: ${call.dialedPhone} • ` : ''}
+                            {call.contactPerson ? `Người nghe: ${call.contactPerson} • ` : ''}
+                            {formatIncidentTimestamp(call.timestamp)}
+                          </Text>
+                          {call.note ? <Text style={styles.callLogNote}>{call.note}</Text> : null}
+                        </View>
+                      ))}
+                    </View>
+                  ) : null}
+
+                  <Text style={styles.formLabel}>Cơ quan / đầu mối đã gọi *</Text>
+                  <TextInput
+                    value={extAgencyInput}
+                    onChangeText={setExtAgencyInput}
+                    placeholder="VD: Công an Phường Long Xuyên"
+                    style={styles.formInput}
+                  />
+                  <Text style={styles.formLabel}>SĐT thực tế đã gọi</Text>
+                  <TextInput
+                    value={extPhoneInput}
+                    onChangeText={setExtPhoneInput}
+                    keyboardType="phone-pad"
+                    placeholder="VD: 02963843062"
+                    style={styles.formInput}
+                  />
+                  <Text style={styles.formLabel}>Người nghe máy (nếu biết)</Text>
+                  <TextInput
+                    value={extPersonInput}
+                    onChangeText={setExtPersonInput}
+                    placeholder="VD: Trực ban Minh"
+                    style={styles.formInput}
+                  />
+                  <Text style={styles.formLabel}>Kết quả cuộc gọi</Text>
+                  <View style={styles.quickActionRow}>
+                    {(
+                      [
+                        { key: 'NO_ANSWER', label: 'Chưa bắt máy' },
+                        { key: 'SPOKE', label: 'Đã trao đổi' },
+                        { key: 'CONFIRMED_RECEIVED', label: 'Đã tiếp nhận' },
+                      ] as const
+                    ).map((opt) => (
+                      <Pressable
+                        key={opt.key}
+                        onPress={() => setExtOutcomeInput(opt.key)}
+                        style={[styles.quickChip, extOutcomeInput === opt.key && styles.quickChipActive]}
+                      >
+                        <Text
+                          style={[
+                            styles.quickChipText,
+                            extOutcomeInput === opt.key && styles.quickChipTextActive,
+                          ]}
+                        >
+                          {opt.label}
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                  <Text style={styles.formLabel}>Nội dung trao đổi</Text>
+                  <TextInput
+                    value={extNoteInput}
+                    onChangeText={setExtNoteInput}
+                    placeholder="VD: 08:17 trực ban xác nhận đã nhận vị trí"
+                    multiline
+                    style={[styles.formInput, styles.formMultiline]}
+                  />
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={claiming}
+                    onPress={async () => {
+                      if (!extAgencyInput.trim()) {
+                        setLocalError('Vui lòng nhập tên cơ quan / đầu mối đã liên hệ.');
+                        return;
+                      }
+                      setLocalError(null);
+                      const ok = await onSubmitHandling(cluster.clusterCode, {
+                        actionType: 'LOG_EXTERNAL_CONTACT',
+                        expectedVersion: cluster.version,
+                        confirmExternalContact: true,
+                        externalContactAgency: extAgencyInput.trim(),
+                        externalContactPhone: extPhoneInput.trim() || undefined,
+                        externalContactPerson: extPersonInput.trim() || undefined,
+                        externalContactOutcome: extOutcomeInput,
+                        externalContactNote: extNoteInput.trim() || undefined,
+                      });
+                      if (ok) {
+                        setExtNoteInput('');
+                      }
+                    }}
+                    style={[styles.actionSubmitBtnWarn, claiming && styles.disabledBtn]}
+                  >
+                    <Text style={styles.actionSubmitBtnText}>+ Lưu nhật ký cuộc gọi</Text>
+                  </Pressable>
+                </View>
+              ) : null}
+
+              {activePanel === 'PROGRESS' ? (
+                <View style={styles.actionFormBox}>
+                  <Text style={styles.formLabel}>Đã xử lý như thế nào? (Nhật ký nội bộ)</Text>
+                  <TextInput
+                    value={internalNoteInput}
+                    onChangeText={setInternalNoteInput}
+                    placeholder="Diễn biến nội bộ (người dân không thấy)..."
+                    multiline
+                    style={[styles.formInput, styles.formMultiline]}
+                  />
+                  <Text style={styles.formLabel}>Nội dung phản hồi gửi người dân / Kết quả</Text>
+                  <TextInput
+                    value={citizenFeedbackInput}
+                    onChangeText={setCitizenFeedbackInput}
+                    placeholder="Nội dung hiển thị cho người dân khi tra cứu..."
+                    multiline
+                    style={[styles.formInput, styles.formMultiline]}
+                  />
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={claiming}
+                    onPress={async () => {
+                      if (!internalNoteInput.trim() && !citizenFeedbackInput.trim()) {
+                        setLocalError('Vui lòng nhập tiến độ nội bộ hoặc phản hồi gửi người dân.');
+                        return;
+                      }
+                      setLocalError(null);
+                      const ok = await onSubmitHandling(cluster.clusterCode, {
+                        actionType: 'PROGRESS_UPDATE',
+                        expectedVersion: cluster.version,
+                        internalProgressNote: internalNoteInput.trim() || undefined,
+                        resolutionNote: citizenFeedbackInput.trim() || undefined,
+                      });
+                      if (ok) {
+                        setInternalNoteInput('');
+                        setActivePanel('NONE');
+                      }
+                    }}
+                    style={[styles.actionSubmitBtn, claiming && styles.disabledBtn]}
+                  >
+                    <Text style={styles.actionSubmitBtnText}>Lưu cập nhật tiến độ</Text>
+                  </Pressable>
+                </View>
+              ) : null}
+
+              {st === 'RESOLVED' && activePanel === 'REOPEN' ? (
+                <View style={styles.actionFormBox}>
+                  <Text style={styles.formLabel}>Lý do mở lại vụ việc *</Text>
+                  <TextInput
+                    value={reopenReasonInput}
+                    onChangeText={setReopenReasonInput}
+                    placeholder="VD: Hiện trường vẫn còn mảnh vỡ / nguy hiểm cần xử lý tiếp"
+                    multiline
+                    style={[styles.formInput, styles.formMultiline]}
+                  />
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={claiming}
+                    onPress={async () => {
+                      if (!reopenReasonInput.trim()) {
+                        setLocalError('Bắt buộc nhập lý do mở lại vụ việc.');
+                        return;
+                      }
+                      setLocalError(null);
+                      const ok = await onSubmitHandling(cluster.clusterCode, {
+                        actionType: 'REOPEN',
+                        expectedVersion: cluster.version,
+                        reason: reopenReasonInput.trim(),
+                      });
+                      if (ok) {
+                        setReopenReasonInput('');
+                        setActivePanel('NONE');
+                      }
+                    }}
+                    style={[styles.actionSubmitBtnWarn, claiming && styles.disabledBtn]}
+                  >
+                    <Text style={styles.actionSubmitBtnText}>Xác nhận mở lại vụ việc</Text>
+                  </Pressable>
+                </View>
+              ) : null}
+            </View>
+          ) : null}
+
           {/* Resolution / Handling History Timeline */}
           {Array.isArray(cluster.handlingHistory) && cluster.handlingHistory.length > 0 ? (
             <View style={styles.card}>
@@ -423,6 +750,7 @@ export const MobileOfficerIncidentDetailModal: React.FC<MobileOfficerIncidentDet
                 <View key={`${h.timestamp || idx}-${idx}`} style={styles.historyRow}>
                   <Text style={styles.historyHeader}>
                     {h.actorBadge || 'Cán bộ UBND'} • {formatIncidentTimestamp(h.timestamp)}
+                    {h.visibility === 'INTERNAL' ? ' • Nội bộ' : ''}
                   </Text>
                   {h.note ? <Text style={styles.historyNote}>{h.note}</Text> : null}
                 </View>
@@ -431,9 +759,44 @@ export const MobileOfficerIncidentDetailModal: React.FC<MobileOfficerIncidentDet
           ) : null}
         </ScrollView>
 
-        {/* Bottom Primary CTA Bar */}
+        {/* Bottom Primary CTA Bar (TASK-073 & TASK-074) */}
         <View style={styles.footerBar}>
-          {st === 'OPEN' ? (
+          {confirmResolveOpen && st !== 'RESOLVED' && onSubmitHandling ? (
+            <View style={styles.confirmResolveCard}>
+              <Text style={styles.confirmResolveTitle}>
+                Xác nhận hoàn tất vụ {cluster.clusterCode}?
+              </Text>
+              <Text style={styles.confirmResolvePreview}>
+                Người dân sẽ thấy: &ldquo;{citizenFeedbackInput.trim()}&rdquo;
+              </Text>
+              <View style={styles.footerRow}>
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={claiming}
+                  onPress={async () => {
+                    const ok = await onSubmitHandling(cluster.clusterCode, {
+                      actionType: 'RESOLVE',
+                      expectedVersion: cluster.version,
+                      resolutionNote: citizenFeedbackInput.trim(),
+                    });
+                    if (ok) {
+                      setConfirmResolveOpen(false);
+                    }
+                  }}
+                  style={[styles.resolveConfirmBtn, claiming && styles.disabledBtn]}
+                >
+                  <Text style={styles.claimPrimaryBtnText}>Xác nhận đóng vụ</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => setConfirmResolveOpen(false)}
+                  style={styles.cancelSmallBtn}
+                >
+                  <Text style={styles.cancelSmallBtnText}>Hủy</Text>
+                </Pressable>
+              </View>
+            </View>
+          ) : st === 'OPEN' ? (
             <Pressable
               accessibilityRole="button"
               disabled={claiming}
@@ -453,19 +816,64 @@ export const MobileOfficerIncidentDetailModal: React.FC<MobileOfficerIncidentDet
                 {claiming ? 'Đang ghi nhận tiếp nhận...' : 'Nhận xử lý'}
               </Text>
             </Pressable>
-          ) : st === 'IN_PROGRESS' ? (
-            <View style={styles.inProgressBanner}>
-              <UserCheck size={17} color="#1D4ED8" />
-              <Text style={styles.inProgressText}>
-                Đang xử lý • Phụ trách: {cluster.assignedUnit || cluster.assignedByBadge || 'Cán bộ UBND'}
-              </Text>
+          ) : st === 'IN_PROGRESS' && onSubmitHandling ? (
+            <View style={styles.footerRow}>
+              <Pressable
+                accessibilityRole="button"
+                disabled={claiming}
+                onPress={async () => {
+                  await onSubmitHandling(cluster.clusterCode, {
+                    actionType: 'RETURN_TO_QUEUE',
+                    expectedVersion: cluster.version,
+                    reason: 'Trả sự cố về hàng chờ tiếp nhận từ Mobile.',
+                  });
+                }}
+                style={styles.returnQueueBtn}
+              >
+                <Text style={styles.returnQueueBtnText}>Trả hàng chờ</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                disabled={claiming}
+                onPress={() => {
+                  if (!citizenFeedbackInput.trim()) {
+                    setActivePanel('PROGRESS');
+                    setLocalError('Bắt buộc nhập kết quả xử lý / phản hồi người dân trước khi hoàn tất.');
+                    return;
+                  }
+                  setLocalError(null);
+                  setConfirmResolveOpen(true);
+                }}
+                style={({ pressed }) => [
+                  styles.resolvePrimaryBtn,
+                  claiming && styles.disabledBtn,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <CheckCircle2 size={16} color="#FFFFFF" />
+                <Text style={styles.claimPrimaryBtnText}>Hoàn tất</Text>
+              </Pressable>
             </View>
           ) : (
-            <View style={styles.resolvedBanner}>
-              <CheckCircle2 size={17} color="#047857" />
-              <Text style={styles.resolvedText}>
-                Đã hoàn tất{cluster.resolutionNote ? `: ${cluster.resolutionNote}` : ''}
-              </Text>
+            <View style={styles.footerRow}>
+              <View style={[styles.resolvedBanner, styles.flex1]}>
+                <CheckCircle2 size={16} color="#047857" />
+                <Text style={styles.resolvedText} numberOfLines={2}>
+                  Đã hoàn tất{cluster.resolutionNote ? `: ${cluster.resolutionNote}` : ''}
+                </Text>
+              </View>
+              {onSubmitHandling ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setLocalError(null);
+                    setActivePanel('REOPEN');
+                  }}
+                  style={styles.returnQueueBtn}
+                >
+                  <Text style={styles.returnQueueBtnText}>Mở lại</Text>
+                </Pressable>
+              ) : null}
             </View>
           )}
         </View>
@@ -988,5 +1396,175 @@ const styles = StyleSheet.create({
   },
   pressed: {
     opacity: 0.84,
+  },
+  quickActionRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  quickChip: {
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+    borderRadius: RADIUS.full,
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+  },
+  quickChipActive: {
+    backgroundColor: COLORS.officerNavy,
+    borderColor: COLORS.officerNavy,
+  },
+  quickChipText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.officerNavy,
+  },
+  quickChipTextActive: {
+    color: '#FFFFFF',
+  },
+  actionFormBox: {
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    borderRadius: RADIUS.md,
+    padding: 10,
+    gap: 6,
+  },
+  formLabel: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: COLORS.textSecondary,
+  },
+  formInput: {
+    minHeight: 40,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    borderRadius: RADIUS.sm,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    fontSize: 13,
+    color: COLORS.textPrimary,
+  },
+  formMultiline: {
+    minHeight: 64,
+    textAlignVertical: 'top',
+  },
+  actionSubmitBtn: {
+    minHeight: 42,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.officerNavy,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 4,
+  },
+  actionSubmitBtnWarn: {
+    minHeight: 42,
+    borderRadius: RADIUS.md,
+    backgroundColor: '#B45309',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 4,
+  },
+  actionSubmitBtnText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  callLogList: {
+    gap: 6,
+    marginBottom: 4,
+  },
+  callLogItem: {
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FCD34D',
+    borderRadius: RADIUS.sm,
+    padding: 8,
+    gap: 2,
+  },
+  callLogTitle: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#92400E',
+  },
+  callLogMeta: {
+    fontSize: 11,
+    color: '#78350F',
+  },
+  callLogNote: {
+    fontSize: 12,
+    color: COLORS.textPrimary,
+  },
+  footerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  returnQueueBtn: {
+    minHeight: 46,
+    paddingHorizontal: 14,
+    borderRadius: RADIUS.md,
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#F59E0B',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  returnQueueBtnText: {
+    color: '#92400E',
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  resolvePrimaryBtn: {
+    flex: 1,
+    minHeight: 46,
+    borderRadius: RADIUS.md,
+    backgroundColor: '#0F766E',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  confirmResolveCard: {
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1.5,
+    borderColor: '#10B981',
+    borderRadius: RADIUS.md,
+    padding: 10,
+    gap: 6,
+  },
+  confirmResolveTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#065F46',
+  },
+  confirmResolvePreview: {
+    fontSize: 12,
+    color: '#047857',
+    fontStyle: 'italic',
+  },
+  resolveConfirmBtn: {
+    flex: 1,
+    minHeight: 42,
+    borderRadius: RADIUS.md,
+    backgroundColor: '#047857',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cancelSmallBtn: {
+    minHeight: 42,
+    paddingHorizontal: 14,
+    borderRadius: RADIUS.md,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cancelSmallBtnText: {
+    color: COLORS.textSecondary,
+    fontSize: 13,
+    fontWeight: '700',
   },
 });

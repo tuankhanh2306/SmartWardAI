@@ -7,6 +7,19 @@ export interface IncidentHandlingHistoryEntry {
   action?: string;
   status?: string;
   assignedUnit?: string;
+  assignedToOfficer?: string;
+  visibility?: 'INTERNAL' | 'PUBLIC' | string;
+  note?: string;
+}
+
+export interface ExternalContactEntry {
+  id?: string;
+  timestamp?: string;
+  actorBadge?: string;
+  agency?: string;
+  dialedPhone?: string;
+  contactPerson?: string;
+  outcome?: 'NO_ANSWER' | 'SPOKE' | 'CONFIRMED_RECEIVED' | string;
   note?: string;
 }
 
@@ -19,6 +32,7 @@ export interface IssueCluster {
   title: string;
   descriptionSummary: string;
   status: string;
+  version?: number;
   reportCount: number;
   addressText?: string;
   locationSource?: string;
@@ -27,12 +41,15 @@ export interface IssueCluster {
   photoUrls?: string[];
   photoCount?: number;
   assignedUnit?: string;
+  assignedToOfficer?: string;
+  assignmentTask?: string;
   assignedByBadge?: string;
   assignedAt?: string;
   resolutionNote?: string;
   externalContactAgency?: string;
   externalContactAt?: string;
   externalContactNote?: string;
+  externalContacts?: ExternalContactEntry[];
   handlingHistory?: IncidentHandlingHistoryEntry[];
   reports?: Array<{
     reportCode: string;
@@ -292,6 +309,7 @@ function mapRawClusters(rawList: any[]): IssueCluster[] {
     title: item.title || 'Sự cố hiện trường',
     descriptionSummary: item.descriptionSummary || item.title || '',
     status: item.status || 'OPEN',
+    version: typeof item.version === 'number' ? item.version : 0,
     reportCount: item.reportCount ?? 1,
     addressText: item.addressText ?? undefined,
     locationSource: item.locationSource ?? undefined,
@@ -300,12 +318,15 @@ function mapRawClusters(rawList: any[]): IssueCluster[] {
     photoUrls: Array.isArray(item.photoUrls) ? item.photoUrls : [],
     photoCount: typeof item.photoCount === 'number' ? item.photoCount : (Array.isArray(item.photoUrls) ? item.photoUrls.length : 0),
     assignedUnit: item.assignedUnit ?? undefined,
+    assignedToOfficer: item.assignedToOfficer ?? undefined,
+    assignmentTask: item.assignmentTask ?? undefined,
     assignedByBadge: item.assignedByBadge ?? undefined,
     assignedAt: item.assignedAt ?? undefined,
     resolutionNote: item.resolutionNote ?? undefined,
     externalContactAgency: item.externalContactAgency ?? undefined,
     externalContactAt: item.externalContactAt ?? undefined,
     externalContactNote: item.externalContactNote ?? undefined,
+    externalContacts: Array.isArray(item.externalContacts) ? item.externalContacts : [],
     handlingHistory: Array.isArray(item.handlingHistory) ? item.handlingHistory : [],
     reports: Array.isArray(item.reports) ? item.reports : [],
     createdAt: item.firstReportedAt || item.createdAt || new Date().toISOString(),
@@ -354,12 +375,21 @@ export const getOfficerIssueClusterDetail = async (clusterCode: string): Promise
 };
 
 export interface UpdateClusterHandlingPayload {
-  status: string;
+  status?: string;
+  actionType?: 'CLAIM' | 'ASSIGN' | 'LOG_EXTERNAL_CONTACT' | 'PROGRESS_UPDATE' | 'RESOLVE' | 'RETURN_TO_QUEUE' | 'REOPEN';
+  expectedVersion?: number;
   assignedUnit?: string;
+  assignedToOfficer?: string;
+  assignmentTask?: string;
+  internalProgressNote?: string;
   resolutionNote?: string;
   confirmExternalContact?: boolean;
   externalContactAgency?: string;
+  externalContactPhone?: string;
+  externalContactPerson?: string;
+  externalContactOutcome?: 'NO_ANSWER' | 'SPOKE' | 'CONFIRMED_RECEIVED';
   externalContactNote?: string;
+  reason?: string;
 }
 
 export const updateClusterStatus = async (

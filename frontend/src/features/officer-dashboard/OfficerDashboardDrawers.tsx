@@ -12,11 +12,27 @@ import {
 } from '../../api/client';
 
 export interface IncidentUpdateExtraPayload {
+  actionType?:
+    | 'CLAIM'
+    | 'ASSIGN'
+    | 'LOG_EXTERNAL_CONTACT'
+    | 'PROGRESS_UPDATE'
+    | 'RESOLVE'
+    | 'RETURN_TO_QUEUE'
+    | 'REOPEN';
+  expectedVersion?: number;
   assignedUnit?: string;
+  assignedToOfficer?: string;
+  assignmentTask?: string;
+  internalProgressNote?: string;
   resolutionNote?: string;
   confirmExternalContact?: boolean;
   externalContactAgency?: string;
+  externalContactPhone?: string;
+  externalContactPerson?: string;
+  externalContactOutcome?: 'NO_ANSWER' | 'SPOKE' | 'CONFIRMED_RECEIVED';
   externalContactNote?: string;
+  reason?: string;
 }
 
 export interface OfficerDashboardDrawersProps {
@@ -112,22 +128,40 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
   const [officialReceiptNoInput, setOfficialReceiptNoInput] = useState<string>('');
   const [receiptValidationError, setReceiptValidationError] = useState<string | null>(null);
 
-  // UBND Incident Detail Handling state (Assign unit, Resolution feedback, Explicit External Contact)
+  // UBND Incident Detail Handling state (TASK-073 & TASK-074)
   const [incidentAssignedUnit, setIncidentAssignedUnit] = useState<string>('');
+  const [incidentAssignedOfficer, setIncidentAssignedOfficer] = useState<string>('');
+  const [incidentAssignmentTask, setIncidentAssignmentTask] = useState<string>('');
+  const [incidentInternalNote, setIncidentInternalNote] = useState<string>('');
   const [incidentResolutionNote, setIncidentResolutionNote] = useState<string>('');
   const [externalAgencyInput, setExternalAgencyInput] = useState<string>('');
+  const [externalPhoneInput, setExternalPhoneInput] = useState<string>('');
+  const [externalPersonInput, setExternalPersonInput] = useState<string>('');
+  const [externalOutcomeInput, setExternalOutcomeInput] = useState<'NO_ANSWER' | 'SPOKE' | 'CONFIRMED_RECEIVED'>('CONFIRMED_RECEIVED');
   const [externalContactNoteInput, setExternalContactNoteInput] = useState<string>('');
   const [externalContactError, setExternalContactError] = useState<string | null>(null);
+  const [reopenReasonInput, setReopenReasonInput] = useState<string>('');
+  const [workflowError, setWorkflowError] = useState<string | null>(null);
+  const [confirmResolveOpen, setConfirmResolveOpen] = useState<boolean>(false);
 
   useEffect(() => {
     setIncidentAssignedUnit(
       selectedIncident?.assignedUnit || `Tổ Duy tu Hạ tầng – Đô thị ${ward.name}`
     );
+    setIncidentAssignedOfficer(selectedIncident?.assignedToOfficer || '');
+    setIncidentAssignmentTask(selectedIncident?.assignmentTask || '');
+    setIncidentInternalNote('');
     setIncidentResolutionNote(selectedIncident?.resolutionNote || '');
     setExternalAgencyInput(selectedIncident?.externalContactAgency || '');
-    setExternalContactNoteInput(selectedIncident?.externalContactNote || '');
+    setExternalPhoneInput('');
+    setExternalPersonInput('');
+    setExternalOutcomeInput('CONFIRMED_RECEIVED');
+    setExternalContactNoteInput('');
     setExternalContactError(null);
-  }, [selectedIncident?.id, selectedIncident?.assignedUnit, selectedIncident?.resolutionNote, ward.name]);
+    setReopenReasonInput('');
+    setWorkflowError(null);
+    setConfirmResolveOpen(false);
+  }, [selectedIncident?.id, ward.name]);
 
   useEffect(() => {
     setSelectedSupplementItems([]);
@@ -489,16 +523,16 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                 </div>
               )}
 
-              {/* UBND Handling Controls: Assign Unit + Resolution Feedback */}
+              {/* TASK-073: Phân công đến cá nhân & Việc cần làm (Bàn UBND) */}
               <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#CBD5E1] flex flex-col gap-3 text-xs">
                 <span className="font-extrabold text-[#0F2942] flex items-center gap-1.5">
                   <UserCheck className="w-4 h-4 text-[#00687A]" />
-                  <span>Phân công xử lý &amp; Phản hồi cho người dân (Bàn UBND)</span>
+                  <span>Phân công xử lý (Đơn vị &amp; Cán bộ phụ trách)</span>
                 </span>
 
                 <div className="flex flex-col gap-1">
                   <label htmlFor="ubnd-assign-unit" className="font-bold text-[#334155]">
-                    Đơn vị / người phụ trách:
+                    Đơn vị phụ trách:
                   </label>
                   <input
                     id="ubnd-assign-unit"
@@ -526,75 +560,225 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                   </div>
                 </div>
 
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div className="flex flex-col gap-1">
+                    <label htmlFor="ubnd-assign-officer" className="font-bold text-[#334155]">
+                      Cán bộ được giao (cá nhân):
+                    </label>
+                    <input
+                      id="ubnd-assign-officer"
+                      type="text"
+                      value={incidentAssignedOfficer}
+                      onChange={(e) => setIncidentAssignedOfficer(e.target.value)}
+                      placeholder="VD: Cán bộ Trần Văn B"
+                      className="w-full h-9 px-3 rounded-lg bg-white border border-[#CBD5E1] text-xs font-semibold text-[#0F172A]"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label htmlFor="ubnd-assign-task" className="font-bold text-[#334155]">
+                      Việc cần làm:
+                    </label>
+                    <input
+                      id="ubnd-assign-task"
+                      type="text"
+                      value={incidentAssignmentTask}
+                      onChange={(e) => setIncidentAssignmentTask(e.target.value)}
+                      placeholder="VD: Xuống xác minh & rào chắn hiện trường"
+                      className="w-full h-9 px-3 rounded-lg bg-white border border-[#CBD5E1] text-xs text-[#0F172A]"
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!incidentAssignedUnit.trim() && !incidentAssignedOfficer.trim()) {
+                      setWorkflowError('Vui lòng nhập đơn vị phụ trách hoặc tên cán bộ được giao.');
+                      return;
+                    }
+                    setWorkflowError(null);
+                    updateIncidentStatus(selectedIncident.id, 'IN_PROGRESS', {
+                      actionType: 'ASSIGN',
+                      assignedUnit: incidentAssignedUnit.trim() || undefined,
+                      assignedToOfficer: incidentAssignedOfficer.trim() || undefined,
+                      assignmentTask: incidentAssignmentTask.trim() || undefined,
+                    });
+                  }}
+                  className="self-start px-3.5 py-2 rounded-lg bg-[#0F2942] hover:bg-[#1E3A5F] text-white text-[11px] font-bold cursor-pointer shadow-2xs"
+                >
+                  Giao người xử lý (lưu lịch sử phân công)
+                </button>
+
+                {(selectedIncident.assignedUnit || selectedIncident.assignedToOfficer) && (
+                  <div className="p-2.5 rounded-lg bg-[#EFF6FF] border border-[#BFDBFE] text-[11px] text-[#1E40AF] space-y-0.5">
+                    <div>
+                      <strong>Đang phụ trách:</strong>{' '}
+                      {selectedIncident.assignedToOfficer
+                        ? `${selectedIncident.assignedToOfficer} (${selectedIncident.assignedUnit || 'UBND'})`
+                        : selectedIncident.assignedUnit}
+                    </div>
+                    {selectedIncident.assignedByBadge && (
+                      <div>
+                        <strong>Người giao / tiếp nhận:</strong> {selectedIncident.assignedByBadge}
+                      </div>
+                    )}
+                    {selectedIncident.assignmentTask && (
+                      <div>
+                        <strong>Việc cần làm:</strong> {selectedIncident.assignmentTask}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* TASK-074: Cập nhật tiến độ nội bộ & Phản hồi riêng cho người dân */}
+              <div className="p-4 rounded-xl bg-white border border-[#CBD5E1] flex flex-col gap-3 text-xs">
+                <span className="font-extrabold text-[#0F2942]">
+                  Cập nhật tiến độ &amp; Phản hồi người dân
+                </span>
+
+                <div className="flex flex-col gap-1">
+                  <label htmlFor="ubnd-internal-progress" className="font-bold text-[#334155]">
+                    Đã xử lý như thế nào? (Nhật ký nội bộ — người dân không thấy):
+                  </label>
+                  <textarea
+                    id="ubnd-internal-progress"
+                    rows={2}
+                    value={incidentInternalNote}
+                    onChange={(e) => setIncidentInternalNote(e.target.value)}
+                    placeholder="Ghi diễn biến nội bộ, phối hợp xe/nhân sự tại hiện trường..."
+                    className="w-full p-2.5 rounded-lg bg-[#F8FAFC] border border-[#CBD5E1] text-xs text-[#0F172A] resize-none"
+                  />
+                </div>
+
                 <div className="flex flex-col gap-1">
                   <label htmlFor="ubnd-resolution-note" className="font-bold text-[#334155]">
-                    Kết quả xử lý / Phản hồi gửi người dân:
+                    Nội dung phản hồi gửi người dân / Kết quả xử lý:
                   </label>
                   <textarea
                     id="ubnd-resolution-note"
                     rows={3}
                     value={incidentResolutionNote}
-                    onChange={(e) => setIncidentResolutionNote(e.target.value)}
-                    placeholder="Nhập tiến độ hoặc kết quả sửa đường/khắc phục hiện trường (người dân sẽ thấy nội dung này)..."
+                    onChange={(e) => {
+                      setIncidentResolutionNote(e.target.value);
+                      setWorkflowError(null);
+                    }}
+                    placeholder="VD: UBND đã báo đầu mối phụ trách và ghi nhận hiện trường / Đã vá phẳng ổ gà..."
                     className="w-full p-2.5 rounded-lg bg-white border border-[#CBD5E1] text-xs text-[#0F172A] resize-none"
                   />
                 </div>
 
-                {selectedIncident.assignedUnit && (
-                  <div className="p-2.5 rounded-lg bg-[#EFF6FF] border border-[#BFDBFE] text-[11px] text-[#1E40AF]">
-                    <strong>Đang giao cho:</strong> {selectedIncident.assignedUnit}
-                  </div>
-                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!incidentInternalNote.trim() && !incidentResolutionNote.trim()) {
+                      setWorkflowError('Vui lòng nhập tiến độ nội bộ hoặc nội dung phản hồi gửi người dân.');
+                      return;
+                    }
+                    setWorkflowError(null);
+                    updateIncidentStatus(
+                      selectedIncident.id,
+                      selectedIncident.status === 'RESOLVED' ? 'RESOLVED' : 'IN_PROGRESS',
+                      {
+                        actionType: 'PROGRESS_UPDATE',
+                        internalProgressNote: incidentInternalNote.trim() || undefined,
+                        resolutionNote: incidentResolutionNote.trim() || undefined,
+                      }
+                    );
+                    setIncidentInternalNote('');
+                  }}
+                  className="self-start px-3.5 py-2 rounded-lg bg-[#00687A] hover:bg-[#005361] text-white text-[11px] font-bold cursor-pointer shadow-2xs"
+                >
+                  Lưu cập nhật tiến độ
+                </button>
               </div>
 
-              {/* Explicit External Agency Contact Confirmation (Only saved when officer confirms) */}
+              {/* TASK-073: Ghi nhiều cuộc gọi liên hệ cơ quan bên ngoài */}
               <div className="p-4 rounded-xl bg-[#FFFBEB] border border-[#FDE68A] flex flex-col gap-2.5 text-xs">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-extrabold text-[#92400E] flex items-center gap-1.5">
                     <PhoneCall className="w-4 h-4 text-[#B45309]" />
-                    <span>Ghi nhận đã liên hệ cơ quan bên ngoài (nếu có tai nạn)</span>
+                    <span>Nhật ký liên hệ cơ quan bên ngoài (cho phép ghi nhiều cuộc gọi)</span>
                   </span>
                 </div>
                 <p className="text-[11px] text-[#78350F] leading-relaxed">
-                  Hệ thống <strong>không tự động ghi nhận</strong> việc liên hệ Công an/Cấp cứu. Chỉ bấm xác nhận bên dưới
-                  khi cán bộ UBND đã thực sự liên hệ đầu mối bên ngoài.
+                  Ghi nhận sau mỗi lần gọi Công an / Cấp cứu / Điện lực. Việc ghi nhận liên hệ <strong>không tự đóng vụ việc</strong>.
                 </p>
 
-                {selectedIncident.externalContactAgency && (
-                  <div className="p-2.5 rounded-lg bg-white border border-[#F59E0B] text-[11px] text-[#78350F]">
-                    <div>
-                      <strong>Đã xác nhận liên hệ:</strong> {selectedIncident.externalContactAgency}
-                    </div>
-                    {selectedIncident.externalContactAt && (
-                      <div>
-                        <strong>Thời điểm:</strong>{' '}
-                        {new Date(selectedIncident.externalContactAt).toLocaleString('vi-VN')}
+                {Array.isArray(selectedIncident.externalContacts) && selectedIncident.externalContacts.length > 0 && (
+                  <div className="flex flex-col gap-1.5">
+                    {selectedIncident.externalContacts.map((call: any, idx: number) => (
+                      <div key={call.id || idx} className="p-2.5 rounded-lg bg-white border border-[#F59E0B] text-[11px] text-[#78350F] space-y-0.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <strong>Lần {idx + 1}: {call.agency}</strong>
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            call.outcome === 'NO_ANSWER'
+                              ? 'bg-red-100 text-red-800'
+                              : call.outcome === 'SPOKE'
+                              ? 'bg-blue-100 text-blue-800'
+                              : 'bg-emerald-100 text-emerald-800'
+                          }`}>
+                            {call.outcome === 'NO_ANSWER'
+                              ? 'Chưa bắt máy'
+                              : call.outcome === 'SPOKE'
+                              ? 'Đã trao đổi'
+                              : 'Đầu mối xác nhận tiếp nhận'}
+                          </span>
+                        </div>
+                        <div className="text-[10px] text-slate-600">
+                          {call.dialedPhone ? `SĐT gọi: ${call.dialedPhone} • ` : ''}
+                          {call.contactPerson ? `Người nghe: ${call.contactPerson} • ` : ''}
+                          {call.timestamp ? new Date(call.timestamp).toLocaleString('vi-VN') : ''}
+                        </div>
+                        {call.note && <div className="text-[#0F172A]">{call.note}</div>}
                       </div>
-                    )}
-                    {selectedIncident.externalContactNote && (
-                      <div>
-                        <strong>Ghi chú:</strong> {selectedIncident.externalContactNote}
-                      </div>
-                    )}
+                    ))}
                   </div>
                 )}
 
                 <div className="flex flex-col gap-1.5">
-                  <input
-                    type="text"
-                    value={externalAgencyInput}
-                    onChange={(e) => {
-                      setExternalAgencyInput(e.target.value);
-                      setExternalContactError(null);
-                    }}
-                    placeholder={`Đầu mối đã liên hệ (VD: Công an ${ward.name} / Cấp cứu 115)`}
-                    className="w-full h-9 px-3 rounded-lg bg-white border border-[#FCD34D] text-xs font-semibold text-[#0F172A]"
-                  />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                    <input
+                      type="text"
+                      value={externalAgencyInput}
+                      onChange={(e) => {
+                        setExternalAgencyInput(e.target.value);
+                        setExternalContactError(null);
+                      }}
+                      placeholder={`Cơ quan (VD: Công an ${ward.name})`}
+                      className="w-full h-9 px-3 rounded-lg bg-white border border-[#FCD34D] text-xs font-semibold text-[#0F172A]"
+                    />
+                    <input
+                      type="tel"
+                      value={externalPhoneInput}
+                      onChange={(e) => setExternalPhoneInput(e.target.value)}
+                      placeholder="SĐT thực tế đã gọi (VD: 02963843062)"
+                      className="w-full h-9 px-3 rounded-lg bg-white border border-[#FCD34D] text-xs font-mono text-[#0F172A]"
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                    <input
+                      type="text"
+                      value={externalPersonInput}
+                      onChange={(e) => setExternalPersonInput(e.target.value)}
+                      placeholder="Người nghe máy (nếu biết)"
+                      className="w-full h-9 px-3 rounded-lg bg-white border border-[#FCD34D] text-xs text-[#0F172A]"
+                    />
+                    <select
+                      value={externalOutcomeInput}
+                      onChange={(e) => setExternalOutcomeInput(e.target.value as 'NO_ANSWER' | 'SPOKE' | 'CONFIRMED_RECEIVED')}
+                      className="w-full h-9 px-2.5 rounded-lg bg-white border border-[#FCD34D] text-xs font-bold text-[#0F172A]"
+                    >
+                      <option value="NO_ANSWER">Chưa bắt máy</option>
+                      <option value="SPOKE">Đã trao đổi</option>
+                      <option value="CONFIRMED_RECEIVED">Đầu mối xác nhận tiếp nhận</option>
+                    </select>
+                  </div>
                   <input
                     type="text"
                     value={externalContactNoteInput}
                     onChange={(e) => setExternalContactNoteInput(e.target.value)}
-                    placeholder="Ghi chú nội dung đã trao đổi (tùy chọn)..."
+                    placeholder="Nội dung trao đổi (VD: 08:17, trực ban xác nhận đã nhận vị trí)..."
                     className="w-full h-9 px-3 rounded-lg bg-white border border-[#FCD34D] text-xs text-[#0F172A]"
                   />
                   {externalContactError && (
@@ -604,20 +788,23 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                     type="button"
                     onClick={() => {
                       if (!externalAgencyInput.trim()) {
-                        setExternalContactError('Vui lòng nhập tên đầu mối cơ quan bên ngoài trước khi xác nhận.');
+                        setExternalContactError('Vui lòng nhập tên đầu mối cơ quan bên ngoài trước khi lưu.');
                         return;
                       }
                       updateIncidentStatus(selectedIncident.id, selectedIncident.status || 'IN_PROGRESS', {
-                        assignedUnit: incidentAssignedUnit.trim() || undefined,
-                        resolutionNote: incidentResolutionNote.trim() || undefined,
+                        actionType: 'LOG_EXTERNAL_CONTACT',
                         confirmExternalContact: true,
                         externalContactAgency: externalAgencyInput.trim(),
+                        externalContactPhone: externalPhoneInput.trim() || undefined,
+                        externalContactPerson: externalPersonInput.trim() || undefined,
+                        externalContactOutcome: externalOutcomeInput,
                         externalContactNote: externalContactNoteInput.trim() || undefined,
                       });
+                      setExternalContactNoteInput('');
                     }}
                     className="self-start px-3 py-2 rounded-lg bg-[#B45309] hover:bg-[#92400E] text-white text-[11px] font-bold cursor-pointer shadow-2xs"
                   >
-                    Xác nhận tôi đã liên hệ đầu mối này
+                    + Thêm nhật ký cuộc gọi liên hệ
                   </button>
                 </div>
               </div>
@@ -651,34 +838,105 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
               )}
             </div>
 
-            {/* Drawer Footer Actions */}
+            {/* Drawer Footer Actions (TASK-074: Confirm Resolve, Return to Queue, Reopen with mandatory reason) */}
             <div className="p-5 border-t border-[#E2E8F0] bg-[#F8FAFC] flex flex-col gap-2.5">
-              <span className="text-xs font-bold text-[#475569]">Chuyển đổi trạng thái &amp; lưu phản hồi:</span>
-              <div className="flex items-center gap-2">
-                {selectedIncident.status !== 'IN_PROGRESS' && (
+              {workflowError && (
+                <div className="p-2.5 rounded-lg bg-red-50 border border-red-300 text-xs font-bold text-red-800">
+                  {workflowError}
+                </div>
+              )}
+
+              {confirmResolveOpen && selectedIncident.status !== 'RESOLVED' && (
+                <div className="p-3 rounded-xl bg-emerald-50 border-2 border-emerald-400 text-xs flex flex-col gap-2">
+                  <strong className="text-emerald-900">
+                    Xác nhận hoàn tất sự cố {selectedIncident.id}?
+                  </strong>
+                  <p className="text-emerald-800">
+                    Nội dung người dân sẽ nhìn thấy: <em>&ldquo;{incidentResolutionNote.trim()}&rdquo;</em>
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConfirmResolveOpen(false);
+                        updateIncidentStatus(selectedIncident.id, 'RESOLVED', {
+                          actionType: 'RESOLVE',
+                          resolutionNote: incidentResolutionNote.trim(),
+                        });
+                      }}
+                      className="flex-1 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold cursor-pointer"
+                    >
+                      Xác nhận đóng vụ việc
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmResolveOpen(false)}
+                      className="px-3 py-2 rounded-lg bg-white border border-slate-300 text-slate-700 font-bold cursor-pointer"
+                    >
+                      Hủy
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {selectedIncident.status === 'RESOLVED' && (
+                <div className="flex flex-col gap-1.5">
+                  <input
+                    type="text"
+                    value={reopenReasonInput}
+                    onChange={(e) => {
+                      setReopenReasonInput(e.target.value);
+                      setWorkflowError(null);
+                    }}
+                    placeholder="Bắt buộc nhập lý do mở lại vụ việc (VD: Hiện trường vẫn còn nguy hiểm)..."
+                    className="w-full h-9 px-3 rounded-lg bg-white border border-[#CBD5E1] text-xs text-[#0F172A]"
+                  />
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center gap-2">
+                {selectedIncident.status === 'PENDING' && (
                   <button
                     type="button"
-                    onClick={() =>
+                    onClick={() => {
+                      setWorkflowError(null);
                       updateIncidentStatus(selectedIncident.id, 'IN_PROGRESS', {
-                        assignedUnit: incidentAssignedUnit.trim() || undefined,
-                        resolutionNote: incidentResolutionNote.trim() || undefined,
-                      })
-                    }
+                        actionType: 'CLAIM',
+                      });
+                    }}
                     className="flex-1 py-2.5 rounded-xl bg-[#0F2942] hover:bg-[#1E3A5F] text-white text-xs font-bold transition active:scale-95 cursor-pointer shadow-xs"
                   >
-                    Tiếp Nhận &amp; Giao Xử Lý
+                    Nhận Xử Lý
+                  </button>
+                )}
+
+                {selectedIncident.status === 'IN_PROGRESS' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setWorkflowError(null);
+                      updateIncidentStatus(selectedIncident.id, 'PENDING', {
+                        actionType: 'RETURN_TO_QUEUE',
+                        reason: 'Cán bộ trả sự cố về hàng chờ tiếp nhận.',
+                      });
+                    }}
+                    className="px-3.5 py-2.5 rounded-xl border border-amber-400 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-bold transition cursor-pointer"
+                  >
+                    Trả Về Hàng Chờ
                   </button>
                 )}
 
                 {selectedIncident.status !== 'RESOLVED' && (
                   <button
                     type="button"
-                    onClick={() =>
-                      updateIncidentStatus(selectedIncident.id, 'RESOLVED', {
-                        assignedUnit: incidentAssignedUnit.trim() || undefined,
-                        resolutionNote: incidentResolutionNote.trim() || undefined,
-                      })
-                    }
+                    onClick={() => {
+                      if (!incidentResolutionNote.trim()) {
+                        setWorkflowError('Bắt buộc nhập kết quả xử lý / phản hồi người dân trước khi hoàn tất.');
+                        return;
+                      }
+                      setWorkflowError(null);
+                      setConfirmResolveOpen(true);
+                    }}
                     className="flex-1 py-2.5 rounded-xl bg-[#0F766E] hover:bg-[#115E59] text-white text-xs font-bold transition active:scale-95 cursor-pointer shadow-xs"
                   >
                     Hoàn Tất &amp; Gửi Kết Quả
@@ -688,14 +946,21 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                 {selectedIncident.status === 'RESOLVED' && (
                   <button
                     type="button"
-                    onClick={() =>
-                      updateIncidentStatus(selectedIncident.id, 'PENDING', {
-                        resolutionNote: incidentResolutionNote.trim() || undefined,
-                      })
-                    }
-                    className="flex-1 py-2.5 rounded-xl border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-[#475569] text-xs font-bold transition cursor-pointer"
+                    onClick={() => {
+                      if (!reopenReasonInput.trim()) {
+                        setWorkflowError('Bắt buộc nhập lý do trước khi mở lại vụ việc đã hoàn tất.');
+                        return;
+                      }
+                      setWorkflowError(null);
+                      updateIncidentStatus(selectedIncident.id, 'IN_PROGRESS', {
+                        actionType: 'REOPEN',
+                        reason: reopenReasonInput.trim(),
+                      });
+                      setReopenReasonInput('');
+                    }}
+                    className="flex-1 py-2.5 rounded-xl border border-amber-400 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-bold transition cursor-pointer"
                   >
-                    Mở Lại Xử Lý
+                    Mở Lại Vụ Việc
                   </button>
                 )}
 

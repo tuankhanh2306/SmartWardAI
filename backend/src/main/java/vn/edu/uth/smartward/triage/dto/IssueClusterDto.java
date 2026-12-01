@@ -42,6 +42,9 @@ public class IssueClusterDto {
     @Schema(description = "Trạng thái xử lý (OPEN, IN_PROGRESS, RESOLVED)", example = "OPEN")
     private String status;
 
+    @Schema(description = "Phiên bản lạc quan chống ghi đè đồng thời")
+    private Long version;
+
     @Schema(description = "Địa chỉ hiện trường đại diện")
     private String addressText;
 
@@ -66,10 +69,16 @@ public class IssueClusterDto {
     @Schema(description = "Tổng số ảnh hiện trường đính kèm trong cụm (0 ở API công khai)")
     private Integer photoCount;
 
-    @Schema(description = "Đơn vị / người phụ trách xử lý sự cố (UBND giao việc)")
+    @Schema(description = "Đơn vị / tổ phụ trách xử lý sự cố (UBND giao việc)")
     private String assignedUnit;
 
-    @Schema(description = "Mã cán bộ UBND đã tiếp nhận / phân công")
+    @Schema(description = "Cán bộ / cá nhân được giao trực tiếp xử lý")
+    private String assignedToOfficer;
+
+    @Schema(description = "Nội dung việc cần làm khi phân công")
+    private String assignmentTask;
+
+    @Schema(description = "Mã cán bộ UBND đã tiếp nhận / phân công (người giao)")
     private String assignedByBadge;
 
     @Schema(description = "Thời điểm phân công xử lý")
@@ -78,14 +87,17 @@ public class IssueClusterDto {
     @Schema(description = "Kết quả xử lý & phản hồi gửi về người dân")
     private String resolutionNote;
 
-    @Schema(description = "Đầu mối cơ quan bên ngoài đã liên hệ (chỉ có khi cán bộ thực sự xác nhận)")
+    @Schema(description = "Đầu mối cơ quan bên ngoài đã liên hệ gần nhất (chỉ có khi cán bộ thực sự xác nhận)")
     private String externalContactAgency;
 
-    @Schema(description = "Thời điểm cán bộ xác nhận đã liên hệ cơ quan bên ngoài")
+    @Schema(description = "Thời điểm cán bộ xác nhận đã liên hệ cơ quan bên ngoài gần nhất")
     private OffsetDateTime externalContactAt;
 
-    @Schema(description = "Ghi chú nội dung đã liên hệ cơ quan bên ngoài")
+    @Schema(description = "Ghi chú nội dung đã liên hệ cơ quan bên ngoài gần nhất")
     private String externalContactNote;
+
+    @Schema(description = "Danh sách nhiều cuộc gọi liên hệ cơ quan bên ngoài (TASK-073)")
+    private List<ExternalContactEntry> externalContacts;
 
     @Schema(description = "Lịch sử xử lý từng bước của sự cố")
     private List<HandlingHistoryEntry> handlingHistory;
@@ -98,12 +110,30 @@ public class IssueClusterDto {
     @NoArgsConstructor
     @AllArgsConstructor
     @Builder
+    public static class ExternalContactEntry {
+        private String id;
+        private String timestamp;
+        private String actorBadge;
+        private String agency;
+        private String dialedPhone;
+        private String contactPerson;
+        private String outcome; // NO_ANSWER | SPOKE | CONFIRMED_RECEIVED
+        private String note;
+    }
+
+    @Getter
+    @Setter
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @Builder
     public static class HandlingHistoryEntry {
         private String timestamp;
         private String actorBadge;
         private String action;
         private String status;
         private String assignedUnit;
+        private String assignedToOfficer;
+        private String visibility; // INTERNAL | PUBLIC
         private String note;
     }
 

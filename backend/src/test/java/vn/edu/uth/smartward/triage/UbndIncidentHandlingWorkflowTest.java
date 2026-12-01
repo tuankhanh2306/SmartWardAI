@@ -10,6 +10,7 @@ import vn.edu.uth.smartward.security.OfficerAuthService.OfficerPrincipal;
 import vn.edu.uth.smartward.security.OfficerDeskAuthorization;
 import vn.edu.uth.smartward.triage.dto.CivicReportRequest;
 import vn.edu.uth.smartward.triage.dto.CivicReportResponse;
+import vn.edu.uth.smartward.triage.dto.ClusterHandlingUpdateRequest;
 import vn.edu.uth.smartward.triage.dto.IssueClusterDto;
 
 import java.math.BigDecimal;
@@ -362,5 +363,186 @@ class UbndIncidentHandlingWorkflowTest {
         assertEquals("CC-AG-1001", claimed.getAssignedByBadge());
         assertNotNull(claimed.getAssignedAt());
         assertEquals("CLAIMED_IN_PROGRESS", claimed.getHandlingHistory().get(0).getAction());
+    }
+
+    @Test
+    void task073And074_fullAccidentWorkflow_multiCallsReassignmentConcurrencyResolveReopenAndReturn() {
+        // 1. Citizen submits TRAFFIC_ACCIDENT report
+        CivicReportRequest reportReq = CivicReportRequest.builder()
+                .category("TRAFFIC_ACCIDENT")
+                .description("Tai nạn va chạm xe máy tại ngã tư Trần Hưng Đạo, cần hỗ trợ gấp.")
+                .latitude(new BigDecimal("10.3864100"))
+                .longitude(new BigDecimal("105.4352100"))
+                .addressText("Ngã tư Trần Hưng Đạo, Phường Long Xuyên")
+                .wardCode("AG_P_LONGXUYEN")
+                .reporterPhone("0918111222")
+                .locationSource("GPS")
+                .photoKeys(List.of("AG_P_LONGXUYEN__20261201_11111111-1111-4111-8111-111111111111.jpg"))
+                .build();
+        CivicReportResponse submitted = triageService.processReport(reportReq, "task073-accident-01");
+        String code = submitted.getClusterCode();
+
+        // 2. Officer A claims (v0 -> v1)
+        IssueClusterDto claimed = triageService.handleClusterUpdate(
+                code,
+                ClusterHandlingUpdateRequest.builder().actionType("CLAIM").expectedVersion(0L).build(),
+                ubndLongXuyenOfficer
+        );
+        assertEquals("IN_PROGRESS", claimed.getStatus());
+        assertEquals(1L, claimed.getVersion());
+
+        // 3. Concurrent Officer B tries stale write with expectedVersion=0 -> 409 CONFLICT
+        OfficerPrincipal secondUbndOfficer = new OfficerPrincipal(
+                "CC-AG-1009", "Trần Văn B", "AG_P_LONGXUYEN", "OFFICER", "tok-ubnd-b",
+                (System.currentTimeMillis() / 1000L) + 3600L, false, OfficerDeskAuthorization.DESK_UBND_INCIDENT
+        );
+        BusinessException staleConflict = assertThrows(BusinessException.class, () ->
+                triageService.handleClusterUpdate(
+                        code,
+                        ClusterHandlingUpdateRequest.builder().actionType("CLAIM").expectedVersion(0L).build(),
+                        secondUbndOfficer
+                ));
+        assertEquals(ErrorCode.CONFLICT, staleConflict.getErrorCode());
+        assertTrue(staleConflict.getMessage().contains("CC-AG-1001"));
+
+        // 4. Call #1 to Police -> NO_ANSWER (does NOT auto-close!)
+        IssueClusterDto afterCall1 = triageService.handleClusterUpdate(
+                code,
+                ClusterHandlingUpdateRequest.builder()
+                        .actionType("LOG_EXTERNAL_CONTACT")
+                        .expectedVersion(claimed.getVersion())
+                        .confirmExternalContact(true)
+                        .externalContactAgency("Công an Phường Long Xuyên")
+                        .externalContactPhone("02963843062")
+                        .externalContactOutcome("NO_ANSWER")
+                        .externalContactNote("Gọi lần 1 lúc 08:12 chưa ai bắt máy.")
+                        .build(),
+                ubndLongXuyenOfficer
+        );
+        assertEquals("IN_PROGRESS", afterCall1.getStatus());
+        assertEquals(1, afterCall1.getExternalContacts().size());
+        assertEquals("NO_ANSWER", afterCall1.getExternalContacts().get(0).getOutcome());
+
+        // 5. Call #2 to Police -> CONFIRMED_RECEIVED (multiple calls preserved, still IN_PROGRESS!)
+        IssueClusterDto afterCall2 = triageService.handleClusterUpdate(
+                code,
+                ClusterHandlingUpdateRequest.builder()
+                        .actionType("LOG_EXTERNAL_CONTACT")
+                        .expectedVersion(afterCall1.getVersion())
+                        .confirmExternalContact(true)
+                        .externalContactAgency("Công an Phường Long Xuyên")
+                        .externalContactPhone("02963843062")
+                        .externalContactPerson("Trực ban Minh")
+                        .externalContactOutcome("CONFIRMED_RECEIVED")
+                        .externalContactNote("08:17 trực ban xác nhận đã tiếp nhận thông tin vị trí.")
+                        .build(),
+                ubndLongXuyenOfficer
+        );
+        assertEquals("IN_PROGRESS", afterCall2.getStatus());
+        assertEquals(2, afterCall2.getExternalContacts().size());
+        assertEquals("CONFIRMED_RECEIVED", afterCall2.getExternalContacts().get(1).getOutcome());
+        assertEquals("Trực ban Minh", afterCall2.getExternalContacts().get(1).getContactPerson());
+
+        // 6. Assign to Officer Trần B, then reassign to Officer Lê C -> BOTH assignments preserved in history
+        IssueClusterDto assigned1 = triageService.handleClusterUpdate(
+                code,
+                ClusterHandlingUpdateRequest.builder()
+                        .actionType("ASSIGN")
+                        .expectedVersion(afterCall2.getVersion())
+                        .assignedUnit("Tổ Duy tu Hạ tầng – Đô thị")
+                        .assignedToOfficer("Cán bộ Trần B")
+                        .assignmentTask("Xuống hiện trường kiểm tra mặt đường và mảnh vỡ.")
+                        .build(),
+                ubndLongXuyenOfficer
+        );
+        assertEquals("Cán bộ Trần B", assigned1.getAssignedToOfficer());
+
+        IssueClusterDto assigned2 = triageService.handleClusterUpdate(
+                code,
+                ClusterHandlingUpdateRequest.builder()
+                        .actionType("ASSIGN")
+                        .expectedVersion(assigned1.getVersion())
+                        .assignedUnit("Tổ Duy tu Hạ tầng – Đô thị")
+                        .assignedToOfficer("Cán bộ Lê C")
+                        .assignmentTask("Thay ca trực và dọn sạch mặt đường.")
+                        .build(),
+                ubndLongXuyenOfficer
+        );
+        assertEquals("Cán bộ Lê C", assigned2.getAssignedToOfficer());
+        long assignCount = assigned2.getHandlingHistory().stream()
+                .filter(h -> "ASSIGNED_UNIT".equals(h.getAction()))
+                .count();
+        assertEquals(2, assignCount);
+
+        // 7. Internal progress note vs Public citizen feedback
+        IssueClusterDto progressed = triageService.handleClusterUpdate(
+                code,
+                ClusterHandlingUpdateRequest.builder()
+                        .actionType("PROGRESS_UPDATE")
+                        .expectedVersion(assigned2.getVersion())
+                        .internalProgressNote("Ghi chú nội bộ: đã gọi xe quét đường phường hỗ trợ.")
+                        .resolutionNote("UBND đã báo đầu mối Công an và cử cán bộ tới hiện trường.")
+                        .build(),
+                ubndLongXuyenOfficer
+        );
+        IssueClusterDto citizenView = triageService.trackIncidentForCitizen(code);
+        assertNull(citizenView.getExternalContacts());
+        assertTrue(citizenView.getHandlingHistory().stream().noneMatch(h -> "INTERNAL".equalsIgnoreCase(h.getVisibility())));
+        assertEquals("UBND đã báo đầu mối Công an và cử cán bộ tới hiện trường.", citizenView.getResolutionNote());
+
+        // 8. Resolve requires non-blank result
+        BusinessException emptyResolve = assertThrows(BusinessException.class, () ->
+                triageService.handleClusterUpdate(
+                        code,
+                        ClusterHandlingUpdateRequest.builder().actionType("RESOLVE").expectedVersion(progressed.getVersion()).resolutionNote("  ").build(),
+                        ubndLongXuyenOfficer
+                ));
+        assertEquals(ErrorCode.INVALID_REQUEST, emptyResolve.getErrorCode());
+
+        IssueClusterDto resolved = triageService.handleClusterUpdate(
+                code,
+                ClusterHandlingUpdateRequest.builder()
+                        .actionType("RESOLVE")
+                        .expectedVersion(progressed.getVersion())
+                        .resolutionNote("UBND đã phối hợp Công an giải tỏa hiện trường và dọn sạch mặt đường.")
+                        .build(),
+                ubndLongXuyenOfficer
+        );
+        assertEquals("RESOLVED", resolved.getStatus());
+
+        // 9. Reopen requires mandatory reason
+        BusinessException emptyReopen = assertThrows(BusinessException.class, () ->
+                triageService.handleClusterUpdate(
+                        code,
+                        ClusterHandlingUpdateRequest.builder().actionType("REOPEN").expectedVersion(resolved.getVersion()).reason("").build(),
+                        ubndLongXuyenOfficer
+                ));
+        assertEquals(ErrorCode.INVALID_REQUEST, emptyReopen.getErrorCode());
+
+        IssueClusterDto reopened = triageService.handleClusterUpdate(
+                code,
+                ClusterHandlingUpdateRequest.builder()
+                        .actionType("REOPEN")
+                        .expectedVersion(resolved.getVersion())
+                        .reason("Mặt đường vẫn còn dầu nhớt trơn trượt cần rải cát xử lý thêm.")
+                        .build(),
+                ubndLongXuyenOfficer
+        );
+        assertEquals("IN_PROGRESS", reopened.getStatus());
+        assertEquals("REOPENED", reopened.getHandlingHistory().get(reopened.getHandlingHistory().size() - 1).getAction());
+
+        // 10. Return to queue (IN_PROGRESS -> OPEN)
+        IssueClusterDto returned = triageService.handleClusterUpdate(
+                code,
+                ClusterHandlingUpdateRequest.builder()
+                        .actionType("RETURN_TO_QUEUE")
+                        .expectedVersion(reopened.getVersion())
+                        .reason("Chuyển lại hàng chờ cho ca trực chiều.")
+                        .build(),
+                ubndLongXuyenOfficer
+        );
+        assertEquals("OPEN", returned.getStatus());
+        assertNull(returned.getAssignedByBadge());
+        assertEquals("RETURNED_TO_QUEUE", returned.getHandlingHistory().get(returned.getHandlingHistory().size() - 1).getAction());
     }
 }

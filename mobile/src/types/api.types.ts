@@ -394,7 +394,45 @@ export interface IncidentHandlingHistoryEntry {
   action?: string;
   status?: string;
   assignedUnit?: string;
+  assignedToOfficer?: string;
+  visibility?: 'INTERNAL' | 'PUBLIC' | string;
   note?: string;
+}
+
+export interface ExternalContactEntry {
+  id?: string;
+  timestamp?: string;
+  actorBadge?: string;
+  agency?: string;
+  dialedPhone?: string;
+  contactPerson?: string;
+  outcome?: 'NO_ANSWER' | 'SPOKE' | 'CONFIRMED_RECEIVED' | string;
+  note?: string;
+}
+
+export interface ClusterHandlingUpdateRequest {
+  status?: 'OPEN' | 'IN_PROGRESS' | 'RESOLVED' | 'REJECTED';
+  actionType?:
+    | 'CLAIM'
+    | 'ASSIGN'
+    | 'LOG_EXTERNAL_CONTACT'
+    | 'PROGRESS_UPDATE'
+    | 'RESOLVE'
+    | 'RETURN_TO_QUEUE'
+    | 'REOPEN';
+  expectedVersion?: number;
+  assignedUnit?: string;
+  assignedToOfficer?: string;
+  assignmentTask?: string;
+  internalProgressNote?: string;
+  resolutionNote?: string;
+  confirmExternalContact?: boolean;
+  externalContactAgency?: string;
+  externalContactPhone?: string;
+  externalContactPerson?: string;
+  externalContactOutcome?: 'NO_ANSWER' | 'SPOKE' | 'CONFIRMED_RECEIVED';
+  externalContactNote?: string;
+  reason?: string;
 }
 
 export interface ClusterReportItem {
@@ -417,6 +455,7 @@ export interface IssueClusterDto {
   title: string;
   descriptionSummary: string;
   status: 'OPEN' | 'IN_PROGRESS' | 'RESOLVED' | string;
+  version?: number;
   reportCount: number;
   addressText?: string;
   locationSource?: string;
@@ -426,12 +465,15 @@ export interface IssueClusterDto {
   photoUrls?: string[];
   photoCount?: number;
   assignedUnit?: string;
+  assignedToOfficer?: string;
+  assignmentTask?: string;
   assignedByBadge?: string;
   assignedAt?: string;
   resolutionNote?: string;
   externalContactAgency?: string;
   externalContactAt?: string;
   externalContactNote?: string;
+  externalContacts?: ExternalContactEntry[];
   handlingHistory?: IncidentHandlingHistoryEntry[];
   reports?: ClusterReportItem[];
   createdAt: string;
