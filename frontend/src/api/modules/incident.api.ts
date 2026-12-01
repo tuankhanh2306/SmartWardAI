@@ -334,38 +334,11 @@ function mapRawClusters(rawList: any[]): IssueCluster[] {
   }));
 }
 
-export const getIssueClusters = async (): Promise<IssueCluster[]> => {
-  const hasOfficerToken =
-    typeof window !== 'undefined' &&
-    Boolean(
-      window.sessionStorage?.getItem('smartward_officer_token') ||
-        window.localStorage?.getItem('smartward_officer_token')
-    );
-
-  if (hasOfficerToken) {
-    try {
-      const officerResp = await api.get<any>('/issues/officer/clusters', {
-        params: { status: 'ALL' },
-      });
-      const rawOfficerList: any[] = officerResp.data?.data ?? officerResp.data;
-      if (Array.isArray(rawOfficerList)) {
-        return mapRawClusters(rawOfficerList);
-      }
-    } catch {
-      // Fall back to public clusters endpoint if token lacks officer role or expired
-    }
-  }
-
-  try {
-    const resp = await api.get<any>('/issues/clusters');
-    const rawList: any[] = resp.data?.data ?? resp.data;
-    if (Array.isArray(rawList)) {
-      return mapRawClusters(rawList);
-    }
-    return [];
-  } catch {
-    return [];
-  }
+export const getIssueClusters = async (wardCode: string): Promise<IssueCluster[]> => {
+  const resp = await api.get('/issues/officer/clusters', { params: { wardCode, status: 'ALL' } });
+  const list = resp.data?.data ?? resp.data;
+  if (!Array.isArray(list)) throw new Error('Danh sách sự cố trả về không hợp lệ.');
+  return mapRawClusters(list);
 };
 
 export const getOfficerIssueClusterDetail = async (clusterCode: string): Promise<IssueCluster> => {
