@@ -77,6 +77,10 @@ export const CivicIncidentTab: React.FC<CivicIncidentTabProps> = (props) => {
 
   const [liveTrackedById, setLiveTrackedById] = useState<Record<string, IssueCluster>>({});
   const [refreshingId, setRefreshingId] = useState<string | null>(null);
+  const [lookupCodeInput, setLookupCodeInput] = useState<string>('');
+  const [lookupLoading, setLookupLoading] = useState<boolean>(false);
+  const [lookupError, setLookupError] = useState<string | null>(null);
+  const [lookupResult, setLookupResult] = useState<IssueCluster | null>(null);
 
   const handleRefreshCitizenIncident = async (code: string) => {
     setRefreshingId(code);
@@ -87,6 +91,25 @@ export const CivicIncidentTab: React.FC<CivicIncidentTabProps> = (props) => {
       // Giữ trạng thái cục bộ nếu sự cố chưa đồng bộ lên máy chủ hoặc đang ngoại tuyến
     } finally {
       setRefreshingId(null);
+    }
+  };
+
+  const handleLookupByCode = async () => {
+    const clean = lookupCodeInput.trim();
+    if (!clean) {
+      setLookupError('Vui lòng nhập mã sự cố (CLUST_...) hoặc mã phản ánh (RPT_...).');
+      return;
+    }
+    setLookupLoading(true);
+    setLookupError(null);
+    try {
+      const tracked = await trackCitizenIncident(clean);
+      setLookupResult(tracked);
+    } catch {
+      setLookupResult(null);
+      setLookupError('Không tìm thấy mã sự cố này trên máy chủ. Vui lòng kiểm tra lại mã.');
+    } finally {
+      setLookupLoading(false);
     }
   };
 
@@ -703,6 +726,109 @@ export const CivicIncidentTab: React.FC<CivicIncidentTabProps> = (props) => {
                 </div>
               )}
 
+              {/* CITIZEN INCIDENT LOOKUP BY CODE (Supports tracking iPhone/Web clusterCode or reportCode) */}
+              <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex flex-col gap-3">
+                <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-2">
+                  <span className="text-xs font-extrabold text-[#0F2942] flex items-center gap-1.5 uppercase tracking-wide">
+                    <Radio className="w-4 h-4 text-[#00687A]" />
+                    <span>Tra Cứu Tiến Độ Theo Mã Sự Cố</span>
+                  </span>
+                  <span className="text-[11px] text-[#475569]">Công khai kết quả xử lý</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={lookupCodeInput}
+                    onChange={(e) => {
+                      setLookupCodeInput(e.target.value);
+                      if (lookupError) setLookupError(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        void handleLookupByCode();
+                      }
+                    }}
+                    placeholder="Nhập mã CLUST_... hoặc RPT_..."
+                    className="flex-1 h-9 px-3 rounded-xl bg-[#F8FAFC] border border-[#CBD5E1] text-xs font-mono font-semibold text-[#0F172A] focus:outline-none focus:border-[#00687A]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void handleLookupByCode()}
+                    disabled={lookupLoading}
+                    className="h-9 px-3.5 rounded-xl bg-[#0F2942] hover:bg-[#1E3A5F] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${lookupLoading ? 'animate-spin' : ''}`} />
+                    <span>Tra cứu</span>
+                  </button>
+                </div>
+                {lookupError && (
+                  <p role="alert" className="text-xs font-semibold text-[#991B1B]">
+                    {lookupError}
+                  </p>
+                )}
+                {lookupResult && (
+                  <div className="p-3 rounded-xl bg-[#F8FAFC] border border-[#CBD5E1] flex flex-col gap-1.5 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono font-extrabold text-[#0F2942]">
+                        {lookupResult.clusterCode}
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                          (lookupResult.status || '').toUpperCase() === 'RESOLVED'
+                            ? 'bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0]'
+                            : (lookupResult.status || '').toUpperCase() === 'IN_PROGRESS'
+                            ? 'bg-[#EFF6FF] text-[#1E40AF] border border-[#BFDBFE]'
+                            : 'bg-[#FFFBEB] text-[#92400E] border border-[#FDE68A]'
+                        }`}
+                      >
+                        {(lookupResult.status || '').toUpperCase() === 'RESOLVED'
+                          ? 'Đã khắc phục xong'
+                          : (lookupResult.status || '').toUpperCase() === 'IN_PROGRESS'
+                          ? 'UBND đang xử lý'
+                          : 'Chờ tiếp nhận'}
+                      </span>
+                    </div>
+                    <p className="font-bold text-[#0F172A]">{lookupResult.title}</p>
+                    {lookupResult.assignedUnit && (
+                      <div className="text-[11px] text-[#1E40AF] font-semibold">
+                        Đơn vị phụ trách: {lookupResult.assignedUnit}
+                      </div>
+                    )}
+                    {lookupResult.resolutionNote && (
+                      <div className="p-2 rounded-lg bg-white border border-[#CBD5E1] text-[11px] text-[#065F46] font-medium">
+                        <strong>Kết quả / Phản hồi UBND:</strong> {lookupResult.resolutionNote}
+                      </div>
+                    )}
+                    {lookupResult.externalContactAgency && (
+                      <div className="p-2 rounded-lg bg-[#FFFBEB] border border-[#FDE68A] text-[11px] text-[#92400E]">
+                        <strong>Cán bộ UBND đã xác nhận liên hệ:</strong> {lookupResult.externalContactAgency}
+                        {lookupResult.externalContactAt
+                          ? ` (${new Date(lookupResult.externalContactAt).toLocaleString('vi-VN')})`
+                          : ''}
+                      </div>
+                    )}
+                    {Array.isArray(lookupResult.handlingHistory) && lookupResult.handlingHistory.length > 0 && (
+                      <div className="mt-1 pt-1.5 border-t border-[#E2E8F0] flex flex-col gap-1">
+                        <span className="text-[10px] font-extrabold text-[#475569] uppercase">
+                          Diễn biến công bố từ UBND:
+                        </span>
+                        {lookupResult.handlingHistory.map((h, idx) => (
+                          <div key={idx} className="text-[11px] text-[#334155] flex items-start justify-between gap-2">
+                            <span>• {h.note || h.action}</span>
+                            {h.timestamp && (
+                              <span className="font-mono text-[10px] text-[#64748B] shrink-0">
+                                {new Date(h.timestamp).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}
+                              </span>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
               {/* CITIZEN INCIDENT TRACKER */}
               {myIncidents.length > 0 && (
                 <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex flex-col gap-3">
@@ -769,6 +895,15 @@ export const CivicIncidentTab: React.FC<CivicIncidentTabProps> = (props) => {
                               {live.externalContactAt
                                 ? ` (${new Date(live.externalContactAt).toLocaleString('vi-VN')})`
                                 : ''}
+                            </div>
+                          )}
+                          {Array.isArray(live?.handlingHistory) && live.handlingHistory.length > 0 && (
+                            <div className="mt-0.5 pt-1 border-t border-[#E2E8F0] flex flex-col gap-0.5">
+                              {live.handlingHistory.slice(-3).map((h, idx) => (
+                                <div key={idx} className="text-[11px] text-[#334155]">
+                                  • {h.note || h.action}
+                                </div>
+                              ))}
                             </div>
                           )}
                         </div>
