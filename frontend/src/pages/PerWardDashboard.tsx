@@ -18,7 +18,6 @@ import {
   getIssueClusters,
   getOfficerIssueClusterDetail,
   updateClusterStatus,
-  getLiveSubmittedIncidents,
   getLiveSubmittedDossiers,
   updateLiveDossierStatus,
   updateLiveIncidentStatus,
@@ -457,6 +456,7 @@ export const PerWardDashboard: React.FC = () => {
   };
 
   // Incidents Dataset fetched dynamically from Backend Clusters API + live citizen submissions (no static mock generator)
+  const [incidentSyncError, setIncidentSyncError] = useState(false);
   const [incidents, setIncidents] = useState<LocalIncident[]>([]);
 
   // Dossiers Dataset with Rich Context for In-Place Audit
@@ -1213,80 +1213,23 @@ export const PerWardDashboard: React.FC = () => {
     };
   }, []);
 
-  // Sync incidents from live citizen reports and Backend Clusters API
+  // Both officer clients read the same ward-scoped server queue.
   useEffect(() => {
     let mounted = true;
-    const storageKey = `smartward_incidents_v2_${ward.code}`;
-    let baseIncidents: LocalIncident[] = [];
+    let loading = false;
+    setIncidents([]);
+    setSelectedIncident(null);
+    setIncidentSyncError(false);
+    if (!isOfficer || !canUseIncidentDesk) return;
 
-    const saved = localStorage.getItem(storageKey);
-    if (saved) {
+    const syncServerClusters = async () => {
+      if (loading) return;
+      loading = true;
       try {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          // Verify saved incidents belong to the calibrated town center (within ~0.004 deg ~ 400m)
-          const belongsToWard = parsed.some(
-            (p: any) =>
-              typeof p.lat === 'number' &&
-              typeof p.lon === 'number' &&
-              Math.abs(p.lat - ward.lat) < 0.004 &&
-              Math.abs(p.lon - ward.lon) < 0.004
-          );
-          if (belongsToWard) {
-            baseIncidents = parsed;
-          }
-        }
-      } catch {
-        // ignore
-      }
-    }
-
-    // Merge any live citizen-submitted incidents routed to this ward
-    const liveAll = getLiveSubmittedIncidents();
-    const matchingLive: LocalIncident[] = liveAll
-      .filter(
-        (item) =>
-          item.wardCode === ward.code ||
-          item.wardName.toLowerCase() === ward.name.toLowerCase()
-      )
-      .map((item) => ({
-        id: item.id,
-        category: item.category,
-        title: item.title,
-        description: item.description,
-        address: item.address,
-        lat: item.lat,
-        lon: item.lon,
-        reportedTime: item.reportedTime,
-        status: item.status,
-        urgency: item.urgency,
-        duplicatesMerged: item.duplicatesMerged,
-        reporterPhone: item.reporterPhone,
-        reporterHomeWardName: item.reporterHomeWardName,
-        officerNote: item.officerNote,
-      }));
-
-    const existingBaseIds = new Set(baseIncidents.map((i) => i.id));
-    const mergedInitial = [
-      ...matchingLive.filter((m) => !existingBaseIds.has(m.id)),
-      ...baseIncidents,
-    ];
-    setIncidents(mergedInitial);
-
-    const syncServerClusters = () => {
-      getIssueClusters().then((clusters) => {
-        if (!mounted || !clusters || clusters.length === 0) return;
-        const nearbyClusters = clusters.filter((c) => {
-          if (c.wardCode && c.wardCode.trim()) {
-            return c.wardCode.trim().toUpperCase() === ward.code.toUpperCase();
-          }
-          return (
-            Math.abs(c.centroidLatitude - ward.lat) < 0.12 &&
-            Math.abs(c.centroidLongitude - ward.lon) < 0.12
-          );
-        });
-        if (nearbyClusters.length === 0) return;
-        const mappedClusters: LocalIncident[] = nearbyClusters.map((c) => {
+        const clusters = await getIssueClusters(ward.code);
+        if (!mounted) return;
+        setIncidentSyncError(false);
+        const mappedClusters: LocalIncident[] = clusters.map((c) => {
           const catMap: Record<string, LocalIncident['category']> = {
             ROAD_DAMAGE: 'Cơ sở hạ tầng',
             FLOODING: 'Ngập nước & Thủy lợi',
@@ -1358,28 +1301,21 @@ export const PerWardDashboard: React.FC = () => {
         });
 
         const serverById = new Map(mappedClusters.map((mc) => [mc.id, mc]));
-        setIncidents((prev) => {
-          const updatedPrev = prev
-            .filter((p) => !serverById.has(p.id))
-            .filter((p) => !p.id.startsWith('INC-') || !mappedClusters.some((mc) => mc.title === p.title));
-          const merged = [...mappedClusters, ...updatedPrev];
-          try {
-            localStorage.setItem(storageKey, JSON.stringify(merged));
-          } catch {
-            // ignore
-          }
-          return merged;
-        });
+        setIncidents(mappedClusters);
 
         setSelectedIncident((prevSelected) => {
           if (!prevSelected) return prevSelected;
           const fresh = serverById.get(prevSelected.id);
-          return fresh ? { ...prevSelected, ...fresh } : prevSelected;
+          return fresh ? { ...prevSelected, ...fresh } : null;
         });
-      }).catch(() => {});
+      } catch {
+        if (mounted) setIncidentSyncError(true);
+      } finally {
+        loading = false;
+      }
     };
 
-    syncServerClusters();
+    void syncServerClusters();
     const pollTimer = window.setInterval(syncServerClusters, 12000);
     const onFocusSync = () => syncServerClusters();
     window.addEventListener('focus', onFocusSync);
@@ -1389,7 +1325,7 @@ export const PerWardDashboard: React.FC = () => {
       window.clearInterval(pollTimer);
       window.removeEventListener('focus', onFocusSync);
     };
-  }, [ward.code, ward.name, ward.province]);
+  }, [ward.code, ward.name, ward.province, isOfficer, canUseIncidentDesk, officerProfile.badgeId]);
 
   const refreshIncidentDetail = async (incidentId: string) => {
     if (!incidentId) return;
@@ -1553,7 +1489,7 @@ export const PerWardDashboard: React.FC = () => {
         const conflictMsg =
           serverMsg || 'Sự cố vừa được cán bộ khác cập nhật. Nội dung bạn đang soạn vẫn được giữ nguyên để kiểm tra và gửi lại.';
         setToastBanner(`Xung đột đồng thời (409): ${conflictMsg}`);
-        getIssueClusters()
+        getIssueClusters(ward.code)
           .then((freshList) => {
             const fresh = freshList.find((c) => c.clusterCode === id);
             if (!fresh) return;
@@ -1940,6 +1876,11 @@ export const PerWardDashboard: React.FC = () => {
         {/* ========================================================================= */}
         {activeTab === 'INCIDENTS' && (
           <div className="bg-white rounded-2xl border-2 border-slate-200 shadow-sm overflow-hidden flex flex-col">
+            {incidentSyncError && (
+              <p role="alert" className="px-4 py-3 text-sm text-amber-900 bg-amber-50">
+                Chưa đồng bộ được sự cố của {ward.name}. Hệ thống sẽ thử lại sau 12 giây.
+              </p>
+            )}
             {/* Mobile Parity: Urgent Unclaimed Priority Strip ("Khẩn cấp chưa nhận") */}
             {urgentUnclaimedIncidents.length > 0 && (
               <div
