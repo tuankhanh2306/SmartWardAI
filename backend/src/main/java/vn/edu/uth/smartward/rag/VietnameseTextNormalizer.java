@@ -22,7 +22,8 @@ public final class VietnameseTextNormalizer {
             Pattern.compile("\\s+");
 
     // Precompiled regex replacement map for high performance (sub-millisecond execution)
-    private static final Map<Pattern, String> PRECOMPILED_REPLACEMENTS = new LinkedHashMap<>();
+    private record Replacement(String literal, Pattern pattern, String replacement) {}
+    private static final List<Replacement> PRECOMPILED_REPLACEMENTS = new ArrayList<>();
 
     // Dialect mappings (Southern vernacular -> Standard administrative Vietnamese)
     private static final Map<String, String> DIALECT_MAP = new LinkedHashMap<>();
@@ -117,15 +118,9 @@ public final class VietnameseTextNormalizer {
         TELEX_CORRECTIONS.put("ho so", "hồ sơ");
         TELEX_CORRECTIONS.put("hoof sow", "hồ sơ");
 
-        // Precompile all regex patterns into static Map<Pattern, String>
-        for (Map.Entry<String, String> entry : TELEX_CORRECTIONS.entrySet()) {
-            PRECOMPILED_REPLACEMENTS.put(createWordOrPhrasePattern(entry.getKey()), entry.getValue());
-        }
-        for (Map.Entry<String, String> entry : DIALECT_MAP.entrySet()) {
-            PRECOMPILED_REPLACEMENTS.put(createWordOrPhrasePattern(entry.getKey()), entry.getValue());
-        }
-        for (Map.Entry<String, String> entry : ABBREVIATION_MAP.entrySet()) {
-            PRECOMPILED_REPLACEMENTS.put(createWordOrPhrasePattern(entry.getKey()), entry.getValue());
+        for (Map<String, String> rules : List.of(TELEX_CORRECTIONS, DIALECT_MAP, ABBREVIATION_MAP)) {
+            rules.forEach((literal, value) -> PRECOMPILED_REPLACEMENTS.add(
+                    new Replacement(literal, createWordOrPhrasePattern(literal), Matcher.quoteReplacement(value))));
         }
     }
 
@@ -161,8 +156,10 @@ public final class VietnameseTextNormalizer {
         String normalized = input.trim().toLowerCase();
 
         // 1. Apply precompiled replacements (Telex -> Dialect -> Abbreviations)
-        for (Map.Entry<Pattern, String> entry : PRECOMPILED_REPLACEMENTS.entrySet()) {
-            normalized = entry.getKey().matcher(normalized).replaceAll(Matcher.quoteReplacement(entry.getValue()));
+        for (Replacement rule : PRECOMPILED_REPLACEMENTS) {
+            if (normalized.contains(rule.literal())) {
+                normalized = rule.pattern().matcher(normalized).replaceAll(rule.replacement());
+            }
         }
 
         // 2. Clean redundant whitespace
