@@ -14,6 +14,7 @@ import type {
   ApiResponse,
   CivicReportRequest,
   CivicReportResponse,
+  ClusterHandlingUpdateRequest,
   DossierSubmissionResponse,
   DossierTrackingRequest,
   DossierTrackingResponse,
@@ -594,7 +595,22 @@ function mapRawIssueClusters(rawList: unknown[]): IssueClusterDto[] {
       action: typeof h.action === 'string' ? h.action : undefined,
       status: typeof h.status === 'string' ? h.status : undefined,
       assignedUnit: typeof h.assignedUnit === 'string' ? h.assignedUnit : undefined,
+      assignedToOfficer: typeof h.assignedToOfficer === 'string' ? h.assignedToOfficer : undefined,
+      visibility: typeof h.visibility === 'string' ? h.visibility : undefined,
       note: typeof h.note === 'string' ? h.note : undefined,
+    }));
+    const rawExternalContacts = Array.isArray(item.externalContacts)
+      ? (item.externalContacts as Array<Record<string, unknown>>)
+      : [];
+    const mappedExternalContacts = rawExternalContacts.map((ec) => ({
+      id: typeof ec.id === 'string' ? ec.id : undefined,
+      timestamp: typeof ec.timestamp === 'string' ? ec.timestamp : undefined,
+      actorBadge: typeof ec.actorBadge === 'string' ? ec.actorBadge : undefined,
+      agency: typeof ec.agency === 'string' ? ec.agency : undefined,
+      dialedPhone: typeof ec.dialedPhone === 'string' ? ec.dialedPhone : undefined,
+      contactPerson: typeof ec.contactPerson === 'string' ? ec.contactPerson : undefined,
+      outcome: typeof ec.outcome === 'string' ? ec.outcome : undefined,
+      note: typeof ec.note === 'string' ? ec.note : undefined,
     }));
     return {
       id: String(item.id ?? item.clusterCode ?? ''),
@@ -605,6 +621,7 @@ function mapRawIssueClusters(rawList: unknown[]): IssueClusterDto[] {
       title: String(item.title ?? 'Sự cố hiện trường'),
       descriptionSummary: String(item.descriptionSummary ?? item.title ?? ''),
       status: String(item.status ?? 'OPEN'),
+      version: typeof item.version === 'number' ? item.version : 0,
       reportCount: Number(item.reportCount ?? 1),
       addressText: typeof item.addressText === 'string' ? item.addressText : undefined,
       locationSource: typeof item.locationSource === 'string' ? item.locationSource : undefined,
@@ -619,6 +636,9 @@ function mapRawIssueClusters(rawList: unknown[]): IssueClusterDto[] {
           ? item.photoUrls.length
           : 0,
       assignedUnit: typeof item.assignedUnit === 'string' ? item.assignedUnit : undefined,
+      assignedToOfficer:
+        typeof item.assignedToOfficer === 'string' ? item.assignedToOfficer : undefined,
+      assignmentTask: typeof item.assignmentTask === 'string' ? item.assignmentTask : undefined,
       assignedByBadge: typeof item.assignedByBadge === 'string' ? item.assignedByBadge : undefined,
       assignedAt: typeof item.assignedAt === 'string' ? item.assignedAt : undefined,
       resolutionNote: typeof item.resolutionNote === 'string' ? item.resolutionNote : undefined,
@@ -627,6 +647,7 @@ function mapRawIssueClusters(rawList: unknown[]): IssueClusterDto[] {
       externalContactAt: typeof item.externalContactAt === 'string' ? item.externalContactAt : undefined,
       externalContactNote:
         typeof item.externalContactNote === 'string' ? item.externalContactNote : undefined,
+      externalContacts: mappedExternalContacts,
       handlingHistory: mappedHistory,
       reports: mappedReports,
       createdAt: String(item.firstReportedAt ?? item.createdAt ?? new Date().toISOString()),
@@ -704,17 +725,24 @@ export async function resolveOfficerHitlItem(
   return unwrapData(resp.data);
 }
 
+export async function submitOfficerClusterHandling(
+  clusterCode: string,
+  payload: ClusterHandlingUpdateRequest
+): Promise<IssueClusterDto> {
+  const resp = await apiClient.patch<ApiResponse<unknown>>(
+    `/issues/clusters/${encodeURIComponent(clusterCode.trim())}/status`,
+    payload
+  );
+  const raw = unwrapData(resp.data);
+  return mapRawIssueClusters([raw])[0];
+}
+
 export async function updateIssueClusterStatus(
   clusterCode: string,
   status: 'OPEN' | 'IN_PROGRESS' | 'RESOLVED',
   note?: string
 ): Promise<IssueClusterDto> {
-  const resp = await apiClient.patch<ApiResponse<unknown>>(
-    `/issues/clusters/${encodeURIComponent(clusterCode.trim())}/status`,
-    { status, note }
-  );
-  const raw = unwrapData(resp.data);
-  return mapRawIssueClusters([raw])[0];
+  return submitOfficerClusterHandling(clusterCode, { status, resolutionNote: note });
 }
 
 // ============================================================================

@@ -58,8 +58,18 @@ public class IssueCluster {
     @Builder.Default
     private String status = "OPEN";
 
+    @Column(name = "version", nullable = false)
+    @Builder.Default
+    private Long version = 0L;
+
     @Column(name = "assigned_unit", length = 200)
     private String assignedUnit;
+
+    @Column(name = "assigned_to_officer", length = 160)
+    private String assignedToOfficer;
+
+    @Column(name = "assignment_task", columnDefinition = "TEXT")
+    private String assignmentTask;
 
     @Column(name = "assigned_by_badge", length = 64)
     private String assignedByBadge;
@@ -78,6 +88,11 @@ public class IssueCluster {
 
     @Column(name = "external_contact_note", columnDefinition = "TEXT")
     private String externalContactNote;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "external_contacts", columnDefinition = "jsonb", nullable = false)
+    @Builder.Default
+    private List<Map<String, Object>> externalContacts = new ArrayList<>();
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "handling_history", columnDefinition = "jsonb", nullable = false)

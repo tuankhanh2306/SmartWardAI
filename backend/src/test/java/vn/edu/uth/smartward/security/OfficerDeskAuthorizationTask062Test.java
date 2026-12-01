@@ -146,7 +146,10 @@ class OfficerDeskAuthorizationTask062Test {
         assertEquals(ErrorCode.FORBIDDEN, photoEx.getErrorCode());
 
         BusinessException statusEx = assertThrows(BusinessException.class, () ->
-                triageController.updateClusterStatus("CL-LX-01", Map.of("status", "IN_PROGRESS"), requestWithPrincipal(principal)));
+                triageController.updateClusterStatus(
+                        "CL-LX-01",
+                        vn.edu.uth.smartward.triage.dto.ClusterHandlingUpdateRequest.builder().status("IN_PROGRESS").build(),
+                        requestWithPrincipal(principal)));
         assertEquals(ErrorCode.FORBIDDEN, statusEx.getErrorCode());
 
         verifyNoInteractions(triageService, incidentPhotoService);
@@ -166,11 +169,15 @@ class OfficerDeskAuthorizationTask062Test {
         when(triageService.getOfficerClusters("OPEN", null, "AG_P_LONGXUYEN")).thenReturn(List.of());
         when(incidentPhotoService.loadPhotoForOfficer("inc_AG_P_LONGXUYEN_01.jpg", principal))
                 .thenReturn(new IncidentPhotoService.OfficerPhotoResource(new byte[]{1, 2}, "image/jpeg", "inc_AG_P_LONGXUYEN_01.jpg"));
-        when(triageService.updateClusterStatus("CL-LX-01", "IN_PROGRESS")).thenReturn(IssueClusterDto.builder().build());
+        when(triageService.handleClusterUpdate(eq("CL-LX-01"), any(vn.edu.uth.smartward.triage.dto.ClusterHandlingUpdateRequest.class), eq(principal)))
+                .thenReturn(IssueClusterDto.builder().build());
 
         assertEquals(200, triageController.getOfficerClusters("OPEN", null, "AG_P_LONGXUYEN", requestWithPrincipal(principal)).getStatusCode().value());
         assertEquals(200, triageController.viewOfficerIncidentPhoto("inc_AG_P_LONGXUYEN_01.jpg", requestWithPrincipal(principal)).getStatusCode().value());
-        assertEquals(200, triageController.updateClusterStatus("CL-LX-01", Map.of("status", "IN_PROGRESS"), requestWithPrincipal(principal)).getStatusCode().value());
+        assertEquals(200, triageController.updateClusterStatus(
+                "CL-LX-01",
+                vn.edu.uth.smartward.triage.dto.ClusterHandlingUpdateRequest.builder().status("IN_PROGRESS").build(),
+                requestWithPrincipal(principal)).getStatusCode().value());
 
         // 2. BLOCKED (403 FORBIDDEN) on TTPVHCC Dossier Desk in the EXACT SAME WARD (AG_P_LONGXUYEN)
         BusinessException listEx = assertThrows(BusinessException.class, () ->

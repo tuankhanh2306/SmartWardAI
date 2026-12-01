@@ -223,39 +223,23 @@ public class TriageController {
 
     @PatchMapping("/clusters/{clusterCode}/status")
     @Operation(
-            summary = "Cập nhật trạng thái, phân công xử lý, ghi phản hồi hoặc xác nhận liên hệ cơ quan ngoài cho cụm sự cố hiện trường",
-            description = "Yêu cầu cán bộ bàn Sự cố UBND (UBND_INCIDENT / ALL_DESKS). Chỉ ghi nhận liên hệ cơ quan ngoài khi confirmExternalContact=true."
+            summary = "Cập nhật trạng thái, phân công xử lý, ghi nhiều cuộc gọi liên hệ, cập nhật tiến độ, hoàn tất hoặc mở lại sự cố",
+            description = "Yêu cầu cán bộ bàn Sự cố UBND (UBND_INCIDENT / ALL_DESKS). Hỗ trợ TASK-073 & TASK-074 kèm kiểm tra expectedVersion (409 CONFLICT)."
     )
     public ResponseEntity<ApiResponse<IssueClusterDto>> updateClusterStatus(
             @PathVariable("clusterCode") String clusterCode,
-            @RequestBody(required = false) java.util.Map<String, Object> body,
+            @RequestBody(required = false) vn.edu.uth.smartward.triage.dto.ClusterHandlingUpdateRequest body,
             jakarta.servlet.http.HttpServletRequest httpRequest) {
         vn.edu.uth.smartward.security.OfficerAuthService.OfficerPrincipal principal =
                 (vn.edu.uth.smartward.security.OfficerAuthService.OfficerPrincipal) httpRequest.getAttribute("officerPrincipal");
         OfficerDeskAuthorization.requireIncidentDesk(principal);
         if (principal != null) {
-            log.info("SEC-09: Officer '{}' from ward '{}' updating cluster '{}' status",
-                    principal.badgeId(), principal.wardCode(), clusterCode);
+            log.info("SEC-09: Officer '{}' from ward '{}' updating cluster '{}' (actionType='{}', status='{}')",
+                    principal.badgeId(), principal.wardCode(), clusterCode,
+                    body != null ? body.getActionType() : null,
+                    body != null ? body.getStatus() : null);
         }
-        String newStatus = (body != null && body.get("status") != null) ? String.valueOf(body.get("status")) : "RESOLVED";
-        String assignedUnit = (body != null && body.get("assignedUnit") != null) ? String.valueOf(body.get("assignedUnit")) : null;
-        String resolutionNote = (body != null && body.get("resolutionNote") != null) ? String.valueOf(body.get("resolutionNote")) : null;
-        if ((resolutionNote == null || resolutionNote.isBlank()) && body != null && body.get("note") != null) {
-            resolutionNote = String.valueOf(body.get("note"));
-        }
-        boolean confirmExternalContact = body != null && Boolean.parseBoolean(String.valueOf(body.getOrDefault("confirmExternalContact", false)));
-        String externalContactAgency = (body != null && body.get("externalContactAgency") != null) ? String.valueOf(body.get("externalContactAgency")) : null;
-        String externalContactNote = (body != null && body.get("externalContactNote") != null) ? String.valueOf(body.get("externalContactNote")) : null;
-
-        IssueClusterDto updated = triageService.handleClusterUpdate(
-                clusterCode,
-                newStatus,
-                assignedUnit,
-                resolutionNote,
-                confirmExternalContact,
-                externalContactAgency,
-                externalContactNote,
-                principal);
+        IssueClusterDto updated = triageService.handleClusterUpdate(clusterCode, body, principal);
         return ResponseEntity.ok(ApiResponse.ok(updated));
     }
 }
