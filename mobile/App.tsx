@@ -21,6 +21,11 @@ import { BottomTabNavigator } from './src/navigation/BottomTabNavigator';
 import { MobileRoleGatewayScreen } from './src/screens/MobileRoleGatewayScreen';
 import { OfficerMobileAuditScreen } from './src/screens/OfficerMobileAuditScreen';
 import { OnboardingWardScreen } from './src/screens/OnboardingWardScreen';
+import {
+  configureForegroundNotificationHandler,
+  subscribeUrgentIncidentNotificationTap,
+  unregisterOfficerIncidentPushSubscription,
+} from './src/services/pushNotifications';
 import { initLocalDatabase } from './src/storage/sqliteDb';
 import { COLORS, RADIUS, SPACING } from './src/theme/tokens';
 
@@ -63,9 +68,18 @@ const AppShell: React.FC = () => {
   } = useOfficerAuth();
   const [selectedRole, setSelectedRole] = useState<MobileAppRole>(null);
   const [wardModalVisible, setWardModalVisible] = useState(false);
+  const [pendingAlertClusterCode, setPendingAlertClusterCode] = useState<string | null>(null);
 
   useEffect(() => {
     void initLocalDatabase();
+    void configureForegroundNotificationHandler();
+  }, []);
+
+  useEffect(() => {
+    return subscribeUrgentIncidentNotificationTap((clusterCode) => {
+      setPendingAlertClusterCode(clusterCode);
+      setSelectedRole('OFFICER');
+    });
   }, []);
 
   const entryView = resolveMobileEntryView({
@@ -129,7 +143,10 @@ const AppShell: React.FC = () => {
               accessibilityRole="button"
               accessibilityLabel="Đăng xuất phiên Cán bộ"
               onPress={() => {
-                void logoutOfficer().finally(() => setSelectedRole(null));
+                setPendingAlertClusterCode(null);
+                void unregisterOfficerIncidentPushSubscription().finally(() => {
+                  void logoutOfficer().finally(() => setSelectedRole(null));
+                });
               }}
               style={styles.officerLogoutTopBtn}
             >
@@ -139,7 +156,12 @@ const AppShell: React.FC = () => {
           ) : null}
         </View>
         <OfficerMobileAuditScreen
-          onLoggedOut={() => setSelectedRole(null)}
+          onLoggedOut={() => {
+            setPendingAlertClusterCode(null);
+            setSelectedRole(null);
+          }}
+          pendingAlertClusterCode={pendingAlertClusterCode}
+          onPendingAlertHandled={() => setPendingAlertClusterCode(null)}
         />
       </SafeAreaView>
     );

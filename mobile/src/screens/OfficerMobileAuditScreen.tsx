@@ -63,6 +63,7 @@ import {
   registerOfficerIncidentPushSubscription,
   subscribeUrgentIncidentNotificationTap,
   unregisterOfficerIncidentPushSubscription,
+  type PushRegistrationOutcome,
 } from '../services/pushNotifications';
 import { MobileOfficerChangePinModal } from '../components/MobileOfficerChangePinModal';
 import { MobileOfficerIncidentDetailModal } from '../components/MobileOfficerIncidentDetailModal';
@@ -127,10 +128,14 @@ const INCIDENT_FILTER_CHIPS: Array<{ key: IncidentStatusFilter; label: string }>
 
 export interface OfficerMobileAuditScreenProps {
   onLoggedOut?: () => void;
+  pendingAlertClusterCode?: string | null;
+  onPendingAlertHandled?: () => void;
 }
 
 export const OfficerMobileAuditScreen: React.FC<OfficerMobileAuditScreenProps> = ({
   onLoggedOut,
+  pendingAlertClusterCode = null,
+  onPendingAlertHandled,
 }) => {
   const { currentWard, allWards, selectWard } = useWard();
   const {
@@ -196,6 +201,7 @@ export const OfficerMobileAuditScreen: React.FC<OfficerMobileAuditScreenProps> =
   // Tab 2: Field Incidents (Triage Clusters + Phase 1 Detail Sheet + TASK-080 Urgent Alerts)
   const [clusters, setClusters] = useState<IssueClusterDto[]>([]);
   const [urgentAlerts, setUrgentAlerts] = useState<UrgentIncidentAlertDto[]>([]);
+  const [officerPushStatus, setOfficerPushStatus] = useState<PushRegistrationOutcome | null>(null);
   const [incidentFilter, setIncidentFilter] = useState<IncidentStatusFilter>('ALL');
   const [updatingClusterCode, setUpdatingClusterCode] = useState<string | null>(null);
   const [selectedCluster, setSelectedCluster] = useState<IssueClusterDto | null>(null);
@@ -547,14 +553,32 @@ export const OfficerMobileAuditScreen: React.FC<OfficerMobileAuditScreenProps> =
     [clusters, currentWard.code, currentWard.lat, currentWard.lon, handleOpenClusterDetail, officer?.wardCode]
   );
 
+  const syncOfficerPushRegistration = useCallback(async () => {
+    if (!isAuthenticated || !officer || !canAccessIncidents) return;
+    try {
+      const outcome = await registerOfficerIncidentPushSubscription({
+        deviceLabel: `${officer.badgeId} (${Platform.OS})`,
+        onDuty: true,
+      });
+      setOfficerPushStatus(outcome);
+    } catch {
+      setOfficerPushStatus({
+        ok: false,
+        permissionStatus: 'unsupported',
+        errorCode: 'TOKEN_ERROR',
+        message: 'Không thể đăng ký thiết bị nhận push lúc này.',
+      });
+    }
+  }, [isAuthenticated, officer, canAccessIncidents]);
+
   // TASK-080: Register on-duty incident officer Expo Push Token & route notification taps straight to the cluster
   useEffect(() => {
-    if (!isAuthenticated || !officer || !canAccessIncidents) return;
-    void registerOfficerIncidentPushSubscription({
-      deviceLabel: `${officer.badgeId} (${Platform.OS})`,
-      onDuty: true,
-    }).catch(() => {});
-  }, [isAuthenticated, officer, canAccessIncidents]);
+    if (!isAuthenticated || !officer || !canAccessIncidents) {
+      setOfficerPushStatus(null);
+      return;
+    }
+    void syncOfficerPushRegistration();
+  }, [isAuthenticated, officer, canAccessIncidents, syncOfficerPushRegistration]);
 
   useEffect(() => {
     if (!isAuthenticated || !officer || !canAccessIncidents) return;
@@ -562,6 +586,19 @@ export const OfficerMobileAuditScreen: React.FC<OfficerMobileAuditScreenProps> =
       handleOpenClusterByCode(clusterCode);
     });
   }, [isAuthenticated, officer, canAccessIncidents, handleOpenClusterByCode]);
+
+  useEffect(() => {
+    if (!isAuthenticated || !officer || !canAccessIncidents || !pendingAlertClusterCode) return;
+    handleOpenClusterByCode(pendingAlertClusterCode);
+    onPendingAlertHandled?.();
+  }, [
+    isAuthenticated,
+    officer,
+    canAccessIncidents,
+    pendingAlertClusterCode,
+    handleOpenClusterByCode,
+    onPendingAlertHandled,
+  ]);
 
   const handleSubmitClusterHandling = async (
     clusterCode: string,
@@ -1716,6 +1753,33 @@ export const OfficerMobileAuditScreen: React.FC<OfficerMobileAuditScreenProps> =
               <RefreshCw size={15} color={COLORS.citizenCrimson} />
             </Pressable>
           </View>
+
+          {officerPushStatus ? (
+            <View
+              style={[
+                styles.pushDiagBanner,
+                officerPushStatus.ok ? styles.pushDiagOk : styles.pushDiagWarn,
+              ]}
+            >
+              <Text
+                style={officerPushStatus.ok ? styles.pushDiagTextOk : styles.pushDiagTextWarn}
+              >
+                {officerPushStatus.ok
+                  ? '🔔 Đã đăng ký nhận push khẩn trên thiết bị này'
+                  : `⚠️ Push chưa bật (${officerPushStatus.errorCode || 'INFO'}): ${officerPushStatus.message}`}
+              </Text>
+              {!officerPushStatus.ok ? (
+                <Pressable
+                  onPress={() => {
+                    void syncOfficerPushRegistration();
+                  }}
+                  style={styles.pushRetryBtn}
+                >
+                  <Text style={styles.pushRetryText}>Thử lại</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          ) : null}
 
           {/* Phase 1: Urgent Unclaimed Section at Top */}
           {urgentUnclaimedClusters.length > 0 ? (
@@ -2996,5 +3060,46 @@ const styles = StyleSheet.create({
   urgentClaimedByText: { fontSize: 11.5, fontWeight: '700', color: '#1D4ED8' },
   urgentUnclaimedSubText: { fontSize: 11.5, fontWeight: '700', color: '#B91C1C' },
   urgentClaimedLink: { fontSize: 11.5, fontWeight: '800', color: '#1D4ED8' },
+  pushDiagBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+  },
+  pushDiagOk: {
+    backgroundColor: '#ECFDF5',
+    borderColor: '#A7F3D0',
+  },
+  pushDiagWarn: {
+    backgroundColor: '#FFFBEB',
+    borderColor: '#FCD34D',
+  },
+  pushDiagTextOk: {
+    flex: 1,
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#065F46',
+  },
+  pushDiagTextWarn: {
+    flex: 1,
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#92400E',
+  },
+  pushRetryBtn: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: RADIUS.sm,
+    backgroundColor: '#92400E',
+  },
+  pushRetryText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
   pressed: { opacity: 0.84 },
 });
