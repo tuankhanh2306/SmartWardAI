@@ -65,7 +65,6 @@ export interface VisionGateEvaluationInput {
   isBlankTemplate?: boolean;
   /** Real count of matched extracted fields; null/undefined when OCR hasn't extracted fields */
   extractedFieldsCount?: number | null;
-  totalExpectedFields?: number;
 }
 
 export interface VisionGateResult {
@@ -82,7 +81,6 @@ export interface VisionGateResult {
   detectedFormCode: DetectedDocumentType;
   expectedFormCode: ExpectedDocumentType;
   extractedFieldsCount: number | null;
-  totalExpectedFields: number;
   qualityMessage: string;
   templateMessage: string;
   fieldsMessage: string;
@@ -363,7 +361,6 @@ export function evaluateDocumentVisionGate(
     mime.includes('wordprocessingml') ||
     mime.includes('pdf');
 
-  const totalExpectedFields = input.totalExpectedFields ?? 5;
 
   // 1. Quality / Readability assessment (NO fake 92/185 defaults!)
   const sharpnessScore =
@@ -520,7 +517,7 @@ export function evaluateDocumentVisionGate(
     extractedFieldsCount = Math.max(0, Math.round(input.extractedFieldsCount));
     fieldsMessage =
       extractedFieldsCount > 0
-        ? `Đọc được ${extractedFieldsCount}/${totalExpectedFields} mục có dữ liệu`
+        ? `Đọc được ${extractedFieldsCount} trường có dữ liệu trên ảnh`
         : '0 trường phù hợp đọc được từ ảnh';
   } else if (templateMatchStatus === 'UNIDENTIFIED' || templateMatchStatus === 'WRONG_DOCUMENT') {
     extractedFieldsCount = 0;
@@ -596,7 +593,6 @@ export function evaluateDocumentVisionGate(
     detectedFormCode,
     expectedFormCode: input.expectedFormType,
     extractedFieldsCount,
-    totalExpectedFields,
     qualityMessage,
     templateMessage,
     fieldsMessage,
