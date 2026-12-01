@@ -590,4 +590,34 @@ class TwoStageTriageServiceTest {
         verify(clusterRepository, times(1)).save(any(IssueCluster.class));
         verify(reportRepository, times(1)).save(any(CivicReport.class));
     }
+
+    @Test
+    void testNormalizeAndProcessTrafficAccidentCategory() {
+        assertEquals("TRAFFIC_ACCIDENT", TwoStageTriageService.normalizeCategory("TRAFFIC_ACCIDENT"));
+        assertEquals("TRAFFIC_ACCIDENT", TwoStageTriageService.normalizeCategory("accident"));
+        assertEquals("TRAFFIC_ACCIDENT", TwoStageTriageService.normalizeCategory("traffic"));
+
+        CivicReportRequest request = CivicReportRequest.builder()
+                .category("TRAFFIC_ACCIDENT")
+                .description("Va chạm xe máy tại ngã tư đường Trần Hưng Đạo, cần hỗ trợ phân luồng")
+                .latitude(new BigDecimal("10.3839650"))
+                .longitude(new BigDecimal("105.4267160"))
+                .locationSource("GPS")
+                .wardCode("AG_P_LONGXUYEN")
+                .build();
+
+        float[] mockVec = new float[768];
+        mockVec[0] = 1.0f;
+        when(aiModelClient.generateEmbedding(anyString())).thenReturn(mockVec);
+        when(aiModelClient.toPgVectorString(any())).thenReturn("[1.0, 0.0]");
+        when(spatialIndexService.findNearbyClusters(anyDouble(), anyDouble(), anyDouble()))
+                .thenReturn(Collections.emptyList());
+        when(clusterRepository.save(any(IssueCluster.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        CivicReportResponse response = triageService.processReport(request, "TRAFFIC_ACCIDENT_KEY_01");
+
+        assertNotNull(response);
+        assertEquals("TRAFFIC_ACCIDENT", response.getCategory());
+        assertTrue(response.isNewCluster());
+    }
 }

@@ -148,6 +148,51 @@ export interface StructuredFormPrecheckResponse {
   processingTimeMs: number;
 }
 
+export interface ExtractedFormOcrFields {
+  fullName?: string | null;
+  birthDate?: string | null;
+  gender?: string | null;
+  cccdNumber?: string | null;
+  issueDate?: string | null;
+  issuePlace?: string | null;
+  permanentAddress?: string | null;
+  phoneNumber?: string | null;
+  childFullName?: string | null;
+  childDob?: string | null;
+  childGender?: string | null;
+  childEthnicity?: string | null;
+  childBirthPlace?: string | null;
+  motherFullName?: string | null;
+  fatherFullName?: string | null;
+  birthCertNumber?: string | null;
+  birthCertIssueDate?: string | null;
+  hospitalName?: string | null;
+  hasRedSeal?: boolean | null;
+  ocrStatus?: string | null;
+  readabilityStatus?: string | null;
+  readabilityReason?: string | null;
+  detectedDocumentType?: string | null;
+  isBlankTemplate?: boolean | null;
+  rawTextExcerpt?: string | null;
+  overallConfidence?: number | null;
+  fieldConfidences?: Record<string, number>;
+}
+
+export interface FormImagePrecheckResponse {
+  submissionCode?: string;
+  formType?: string;
+  valid: boolean;
+  overallConfidence?: number;
+  extractedFields?: ExtractedFormOcrFields;
+  summaryMessage?: string;
+  ocrStatus?: 'COMPLETED' | 'UNAVAILABLE' | string;
+  readabilityStatus?: 'CLEAR' | 'BLURRY' | 'TOO_DARK' | 'GLARE' | 'CROPPED' | 'UNREADABLE' | 'NOT_EVALUATED' | string;
+  readabilityReason?: string | null;
+  detectedDocumentType?: string | null;
+  isBlankTemplate?: boolean | null;
+  matchedFieldCount?: number | null;
+}
+
 // ============================================================================
 // 3. Zero-Trust Document Vault (Module 4 — Decree 13/2023/ND-CP)
 // ============================================================================
@@ -172,7 +217,19 @@ export interface VaultUploadResponse {
 // 4. Citizen Dossiers & Electronic QR Appointment Pass (PostgreSQL Sync)
 // ============================================================================
 
-export type DossierStatus = 'PENDING' | 'APPROVED' | 'SUPPLEMENT_REQUIRED' | 'REJECTED';
+export type DossierStatus =
+  | 'PENDING'
+  | 'OFFICIALLY_ACCEPTED'
+  | 'UNDER_APPRAISAL'
+  | 'PENDING_UBND_SIGNATURE'
+  | 'CENTER_SIGNED'
+  | 'TRANSFERRED_AWAITING_DECISION'
+  | 'APPROVED'
+  | 'SUPPLEMENT_REQUIRED'
+  | 'SUPPLEMENTED'
+  | 'READY_FOR_RETURN'
+  | 'COMPLETED'
+  | 'REJECTED';
 
 export interface SubmitDossierRequest {
   dossierCode?: string;
@@ -192,6 +249,13 @@ export interface DossierSubmissionResponse {
   status: DossierStatus | string;
   slaDeadline?: string | null;
   createdAt: string;
+  vaultDocIds?: string[];
+  routingChannel?: string;
+  receivingAgency?: string | null;
+  officialReceiptNo?: string | null;
+  receiptVerifiedAt?: string | null;
+  qrKind?: 'SW_DRAFT' | 'SW_RECEIPT' | string;
+  receiptVerified?: boolean;
 }
 
 export interface DossierTrackingRequest {
@@ -224,6 +288,12 @@ export interface DossierTrackingResponse {
   createdAt: string;
   updatedAt: string;
   timeline?: DossierTimelineEvent[];
+  routingChannel?: string;
+  receivingAgency?: string | null;
+  officialReceiptNo?: string | null;
+  receiptVerifiedAt?: string | null;
+  qrKind?: 'SW_DRAFT' | 'SW_RECEIPT' | string;
+  receiptVerified?: boolean;
 }
 
 export interface OfficerDossierDto {
@@ -241,16 +311,27 @@ export interface OfficerDossierDto {
   formData: Record<string, unknown>;
   precheckReport?: Record<string, unknown>;
   vaultDocIds?: string[];
+  requestedSupplementItems?: string[];
+  supplementedAt?: string | null;
+  supplementCount?: number;
   createdAt: string;
   updatedAt: string;
+  routingChannel?: string;
+  receivingAgency?: string | null;
+  officialReceiptNo?: string | null;
+  receiptVerifiedAt?: string | null;
+  qrKind?: 'SW_DRAFT' | 'SW_RECEIPT' | string;
+  receiptVerified?: boolean;
 }
 
 export interface OfficerReviewRequest {
-  status: 'APPROVED' | 'SUPPLEMENT_REQUIRED' | 'REJECTED';
+  status: DossierStatus;
   officerFeedback?: string;
   reviewStatus?: string;
   feedbackReason?: string;
   appointmentCode?: string;
+  receivingAgency?: string;
+  officialReceiptNo?: string;
 }
 
 // ============================================================================
@@ -262,7 +343,8 @@ export type IncidentCategory =
   | 'FLOODING'
   | 'LIGHTING_ELECTRICAL'
   | 'ENVIRONMENT'
-  | 'ORDER_SECURITY';
+  | 'ORDER_SECURITY'
+  | 'TRAFFIC_ACCIDENT';
 
 export interface CivicReportRequest {
   category: IncidentCategory;
@@ -306,6 +388,64 @@ export interface CivicReportResponse {
   message?: string;
 }
 
+export interface IncidentHandlingHistoryEntry {
+  timestamp?: string;
+  actorBadge?: string;
+  action?: string;
+  status?: string;
+  assignedUnit?: string;
+  assignedToOfficer?: string;
+  visibility?: 'INTERNAL' | 'PUBLIC' | string;
+  note?: string;
+}
+
+export interface ExternalContactEntry {
+  id?: string;
+  timestamp?: string;
+  actorBadge?: string;
+  agency?: string;
+  dialedPhone?: string;
+  contactPerson?: string;
+  outcome?: 'NO_ANSWER' | 'SPOKE' | 'CONFIRMED_RECEIVED' | string;
+  note?: string;
+}
+
+export interface ClusterHandlingUpdateRequest {
+  status?: 'OPEN' | 'IN_PROGRESS' | 'RESOLVED' | 'REJECTED';
+  actionType?:
+    | 'CLAIM'
+    | 'ASSIGN'
+    | 'LOG_EXTERNAL_CONTACT'
+    | 'PROGRESS_UPDATE'
+    | 'RESOLVE'
+    | 'RETURN_TO_QUEUE'
+    | 'REOPEN';
+  expectedVersion?: number;
+  assignedUnit?: string;
+  assignedToOfficer?: string;
+  assignmentTask?: string;
+  internalProgressNote?: string;
+  resolutionNote?: string;
+  confirmExternalContact?: boolean;
+  externalContactAgency?: string;
+  externalContactPhone?: string;
+  externalContactPerson?: string;
+  externalContactOutcome?: 'NO_ANSWER' | 'SPOKE' | 'CONFIRMED_RECEIVED';
+  externalContactNote?: string;
+  reason?: string;
+}
+
+export interface ClusterReportItem {
+  reportCode: string;
+  description: string;
+  submittedAt?: string;
+  photoUrls?: string[];
+  reporterPhone?: string;
+  addressText?: string;
+  latitude?: number;
+  longitude?: number;
+}
+
 export interface IssueClusterDto {
   id: string;
   clusterCode: string;
@@ -315,13 +455,46 @@ export interface IssueClusterDto {
   title: string;
   descriptionSummary: string;
   status: 'OPEN' | 'IN_PROGRESS' | 'RESOLVED' | string;
+  version?: number;
   reportCount: number;
+  addressText?: string;
+  locationSource?: string;
+  locationAccuracyM?: number;
   wardCode?: string;
   wardName?: string;
   photoUrls?: string[];
   photoCount?: number;
+  assignedUnit?: string;
+  assignedToOfficer?: string;
+  assignmentTask?: string;
+  assignedByBadge?: string;
+  assignedAt?: string;
+  resolutionNote?: string;
+  externalContactAgency?: string;
+  externalContactAt?: string;
+  externalContactNote?: string;
+  externalContacts?: ExternalContactEntry[];
+  handlingHistory?: IncidentHandlingHistoryEntry[];
+  reports?: ClusterReportItem[];
   createdAt: string;
   lastReportAt: string;
+}
+
+export interface HitlGrayZoneItemDto {
+  id: string;
+  question: string;
+  query?: string;
+  maxSimilarity: number;
+  similarityScore?: number;
+  suggestedAnswer: string;
+  status: 'PENDING' | 'APPROVED' | string;
+  wardName?: string;
+  legalReference?: string;
+  candidateProcedureName?: string;
+  createdAt?: string;
+  resolvedAt?: string;
+  resolvedBy?: string;
+  approvedAnswer?: string;
 }
 
 // ============================================================================
@@ -349,6 +522,7 @@ export interface OfficerPrincipal {
   wardName: string;
   department?: string;
   mustChangePin?: boolean;
+  deskScope?: 'TTPVHCC_DOSSIER' | 'UBND_INCIDENT' | 'ALL_DESKS' | string;
 }
 
 // ============================================================================
@@ -397,8 +571,10 @@ export interface RegisterPushDeviceResponse {
 }
 
 export interface OfficerLoginResponse {
-  accessToken: string;
+  token?: string;
+  accessToken?: string;
   tokenType?: string;
+  expiresAtEpochSec?: number;
   expiresInSeconds?: number;
   expiresAt?: string;
   officer?: OfficerPrincipal;
@@ -408,4 +584,5 @@ export interface OfficerLoginResponse {
   wardCode?: string;
   wardName?: string;
   mustChangePin?: boolean;
+  deskScope?: 'TTPVHCC_DOSSIER' | 'UBND_INCIDENT' | 'ALL_DESKS' | string;
 }

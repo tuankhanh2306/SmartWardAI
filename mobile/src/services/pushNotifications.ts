@@ -18,9 +18,15 @@ export interface PushRegistrationOutcome {
   message: string;
 }
 
-async function loadExpoNotificationsModule(): Promise<typeof import('expo-notifications') | null> {
+type ExpoNotificationsModule = typeof import('expo-notifications');
+
+async function loadExpoNotificationsModule(): Promise<ExpoNotificationsModule | null> {
+  if (Platform.OS === 'web') {
+    return null;
+  }
   try {
-    return await import('expo-notifications');
+    const mod = await import('expo-notifications');
+    return mod ?? null;
   } catch {
     return null;
   }

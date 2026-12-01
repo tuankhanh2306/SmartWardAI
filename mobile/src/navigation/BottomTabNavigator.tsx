@@ -12,15 +12,17 @@ import {
   BookOpen,
   FileCheck2,
   MapPin,
+  PhoneCall,
 } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccessibility } from '../context/AccessibilityContext';
+import { EmergencyHelpScreen } from '../screens/EmergencyHelpScreen';
 import { FieldIncidentReportScreen } from '../screens/FieldIncidentReportScreen';
 import { LegalRagChatScreen } from '../screens/LegalRagChatScreen';
 import { SmartFormPrecheckScreen } from '../screens/SmartFormPrecheckScreen';
 import { useResponsivePhone } from '../theme/responsive';
 import { COLORS, TOUCH_TARGETS } from '../theme/tokens';
-import type { CoreFormType } from '../types/api.types';
+import type { CoreFormType, IncidentCategory } from '../types/api.types';
 
 export interface InitialFormDraft {
   fullName?: string;
@@ -33,8 +35,22 @@ export interface InitialFormDraft {
 
 export type RootTabParamList = {
   LegalRagTab: undefined;
-  IncidentTab: undefined;
+  IncidentTab:
+    | {
+        initialCategory?: IncidentCategory;
+        fromEmergency?: boolean;
+        initialLat?: number;
+        initialLon?: number;
+      }
+    | undefined;
   SmartFormTab: { initialFormType?: CoreFormType; initialDraft?: InitialFormDraft } | undefined;
+  EmergencyTab:
+    | {
+        initialLat?: number;
+        initialLon?: number;
+        fromTrafficReport?: boolean;
+      }
+    | undefined;
 };
 
 const Tab = createBottomTabNavigator<RootTabParamList>();
@@ -77,24 +93,33 @@ export const BottomTabNavigator: React.FC = () => {
         name="LegalRagTab"
         component={LegalRagChatScreen}
         options={{
-          title: '40 TTHC',
-          tabBarIcon: ({ color }) => <BookOpen size={21} color={color} />,
-        }}
-      />
-      <Tab.Screen
-        name="IncidentTab"
-        component={FieldIncidentReportScreen}
-        options={{
-          title: 'Báo cáo sự cố',
-          tabBarIcon: ({ color }) => <MapPin size={21} color={color} />,
+          title: 'Làm giấy tờ',
+          tabBarIcon: ({ color }) => <BookOpen size={20} color={color} />,
         }}
       />
       <Tab.Screen
         name="SmartFormTab"
         component={SmartFormPrecheckScreen}
         options={{
-          title: 'Kiểm tra tờ khai',
-          tabBarIcon: ({ color }) => <FileCheck2 size={21} color={color} />,
+          title: 'Tờ khai',
+          tabBarIcon: ({ color }) => <FileCheck2 size={20} color={color} />,
+        }}
+      />
+      <Tab.Screen
+        name="IncidentTab"
+        component={FieldIncidentReportScreen}
+        options={{
+          title: 'Phản ánh',
+          tabBarIcon: ({ color }) => <MapPin size={20} color={color} />,
+        }}
+      />
+      <Tab.Screen
+        name="EmergencyTab"
+        component={EmergencyHelpScreen}
+        options={{
+          title: 'Khẩn cấp',
+          tabBarActiveTintColor: '#DC2626',
+          tabBarIcon: ({ color }) => <PhoneCall size={20} color={color} />,
         }}
       />
     </Tab.Navigator>

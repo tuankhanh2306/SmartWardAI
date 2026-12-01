@@ -75,21 +75,19 @@ export interface OfflineProcedureEntry extends ProcedureItem {
 export const AN_GIANG_40_PROCEDURES: OfflineProcedureEntry[] = [
   {
     procedureCode: 'TTHC-BT-01',
-    officialPortalCode: '3.000733',
-    procedureName: 'Thủ tục trợ cấp xã hội hằng tháng cho đối tượng bảo trợ xã hội ở cộng đồng',
+    officialPortalCode: '1.116909',
+    procedureName: 'Thực hiện trợ cấp xã hội và nhận chăm sóc, nuôi dưỡng, hỗ trợ kinh phí nhận chăm sóc, nuôi dưỡng hằng tháng',
     category: 'Bảo trợ xã hội',
-    agency: 'UBND cấp xã / phường',
-    processingTime: '07 ngày làm việc',
-    fee: 'Miễn phí hoàn toàn (0 đồng)',
+    agency: 'Tiếp nhận tại Trung tâm Phục vụ hành chính công bất kỳ trong tỉnh An Giang. Phòng Văn hóa - Xã hội thẩm định, Chủ tịch UBND cấp xã quyết định.',
+    processingTime: '07 ngày làm việc (56 giờ làm việc)',
+    fee: 'Tra cứu phí, lệ phí theo công bố của cơ quan tiếp nhận',
     status: 'ACTIVE',
-    chunksCount: 4,
+    chunksCount: 5,
     formType: 'TK-BTXH',
-    legalBasis: 'Nghị định 20/2021/NĐ-CP; Nghị định 335/2026/NĐ-CP; Luật BHXH 2024',
+    legalBasis: 'Nghị định 335/2026/NĐ-CP; Quyết định 4937/QĐ-UBND An Giang',
     requiredDocs: [
-      'Tờ khai đề nghị trợ giúp xã hội hằng tháng (Mẫu TK-BTXH)',
-      'CCCD gắn chip 12 số của người hưởng hoặc người giám hộ',
-      'Giấy xác nhận mức độ khuyết tật nặng/đặc biệt nặng hoặc Giấy chứng nhận hộ nghèo/cận nghèo (nếu thuộc diện 75–79 tuổi)',
-      'Thông tin Số tài khoản ngân hàng nhận chi trả an sinh không dùng tiền mặt (Đề án 06)',
+      'Mẫu số 01 khi đề nghị hưởng trợ cấp xã hội hằng tháng',
+      'Mẫu số 02 khi đề nghị hỗ trợ kinh phí nhận chăm sóc, nuôi dưỡng hằng tháng',
     ],
     keywords: ['tro cap', 'bao tro', 'nguoi cao tuoi', 'tien gia', 'khuyet tat', 'tk-btxh', 'tthc-bt-01'],
   },
@@ -145,24 +143,23 @@ export const AN_GIANG_40_PROCEDURES: OfflineProcedureEntry[] = [
   {
     procedureCode: 'TTHC-BT-05',
     officialPortalCode: '3.000731',
-    procedureName: 'Thủ tục hỗ trợ chi phí mai táng cho đối tượng được trợ cấp xã hội hàng tháng ở cộng đồng',
+    procedureName: '[Chờ xác minh An Giang] Hỗ trợ chi phí mai táng / Trợ cấp xã hội đột xuất (đang đối chiếu QĐ 4937/QĐ-UBND)',
     category: 'Bảo trợ xã hội',
-    agency: 'UBND cấp xã / phường',
-    processingTime: '05 ngày làm việc',
+    agency: 'Chỉ tra cứu — Đang chờ xác minh thủ tục tương ứng tại An Giang',
+    processingTime: 'Theo quy định sau xác minh',
     fee: 'Miễn phí hoàn toàn (0 đồng)',
-    status: 'ACTIVE',
+    status: 'PENDING_VERIFICATION',
     chunksCount: 4,
-    formType: 'TK-BTXH',
-    legalBasis: 'Nghị định 20/2021/NĐ-CP',
-    requiredDocs: ['Tờ khai đề nghị hỗ trợ chi phí mai táng', 'Bản sao Trích lục khai tử'],
-    keywords: ['mai tang cong dong', 'tro cap hang thang', 'tthc-bt-05'],
+    legalBasis: 'Quyết định 4937/QĐ-UBND (tỉnh An Giang)',
+    requiredDocs: ['Tờ khai đề nghị (chỉ tra cứu tham khảo — chưa mở nộp trực tuyến)', 'Bản sao Trích lục khai tử'],
+    keywords: ['mai tang cong dong', 'tro cap dot xuat', 'cho xac minh', 'tthc-bt-05'],
   },
   {
     procedureCode: 'TTHC-CR-01',
     officialPortalCode: '1.116788',
     procedureName: 'Đăng ký thường trú',
     category: 'Cư trú',
-    agency: 'Công an cấp xã / Bộ phận Một cửa UBND',
+    agency: 'Công an cấp xã / VNeID / Cổng DVC Bộ Công an (không qua hàng đợi UBND)',
     processingTime: '07 ngày làm việc',
     fee: '10.000đ (trực tuyến) / 20.000đ (trực tiếp); Miễn phí cho hộ nghèo, người có công',
     status: 'ACTIVE',
@@ -659,30 +656,30 @@ export const AN_GIANG_40_PROCEDURES: OfflineProcedureEntry[] = [
   {
     procedureCode: 'TTHC-XD-01',
     officialPortalCode: '3.000761',
-    procedureName: 'Cấp Giấy phép xây dựng mới đối với nhà ở riêng lẻ đô thị và nông thôn',
+    procedureName: 'Cấp giấy phép xây dựng mới đối với nhà ở riêng lẻ',
     category: 'Xây dựng',
-    agency: 'UBND cấp xã / Bộ phận Một cửa',
+    agency: 'Trung tâm PVHCC tiếp nhận • UBND cấp xã cấp phép (NĐ 140/2025/NĐ-CP)',
     processingTime: '15 ngày làm việc',
-    fee: '75.000đ/giấy phép nhà ở riêng lẻ',
-    status: 'ACTIVE',
+    fee: 'Theo quy định của HĐND tỉnh An Giang',
+    status: 'PENDING_VERIFICATION',
     chunksCount: 4,
-    legalBasis: 'Luật Xây dựng 2014 (sửa đổi 2020); Nghị định 15/2021/NĐ-CP',
-    requiredDocs: ['Đơn đề nghị cấp giấy phép xây dựng', 'Bản sao Sổ đỏ (Giấy chứng nhận QSDĐ)', '02 bộ bản vẽ thiết kế xây dựng nhà ở'],
+    legalBasis: 'Luật Xây dựng 2014 (sửa đổi 2020); Nghị định 140/2025/NĐ-CP',
+    requiredDocs: ['Đơn đề nghị cấp giấy phép xây dựng', 'Giấy tờ chứng minh quyền sử dụng đất', '02 bộ bản vẽ thiết kế xây dựng nhà ở'],
     keywords: ['giay phep xay dung', 'xay nha', 'nha o rieng le', 'tthc-xd-01'],
   },
   {
     procedureCode: 'TTHC-XD-02',
     officialPortalCode: '3.000785',
-    procedureName: 'Điều chỉnh, gia hạn Giấy phép xây dựng nhà ở riêng lẻ',
+    procedureName: 'Thông báo khởi công xây dựng công trình nhà ở riêng lẻ (Chỉ tra cứu hướng dẫn diện miễn thủ tục)',
     category: 'Xây dựng',
-    agency: 'UBND cấp xã / Bộ phận Một cửa',
-    processingTime: '05–15 ngày làm việc',
-    fee: '15.000đ/lần gia hạn hoặc điều chỉnh',
-    status: 'ACTIVE',
+    agency: 'UBND cấp xã (nhà ở riêng lẻ hộ gia đình, cá nhân được miễn thông báo khởi công)',
+    processingTime: 'Không phát sinh thủ tục bắt buộc đối với nhà ở riêng lẻ thông thường',
+    fee: 'Miễn phí',
+    status: 'PENDING_VERIFICATION',
     chunksCount: 4,
-    legalBasis: 'Luật Xây dựng 2014 (sửa đổi 2020)',
-    requiredDocs: ['Đơn đề nghị điều chỉnh/gia hạn giấy phép xây dựng', 'Bản chính Giấy phép xây dựng đã cấp', 'Bản vẽ thiết kế điều chỉnh (nếu có)'],
-    keywords: ['gia han giay phep xay dung', 'dieu chinh giay phep xay dung', 'tthc-xd-02'],
+    legalBasis: 'Điều 107 Luật Xây dựng 2014 (sửa đổi 2020)',
+    requiredDocs: ['Thông báo khởi công (chỉ áp dụng diện không được miễn)'],
+    keywords: ['thong bao khoi cong', 'mien khoi cong', 'xay dung nha o', 'tthc-xd-02'],
   },
 ];
 
@@ -724,12 +721,10 @@ export function matchesProcedureFilter(
 export function resolveCoreFormTypeForProcedure(procedureCode?: string): CoreFormType | null {
   if (!procedureCode) return null;
   const clean = procedureCode.trim().toUpperCase();
-  const found = AN_GIANG_40_PROCEDURES.find((p) => p.procedureCode === clean);
-  if (found?.formType) return found.formType;
-  if (clean.startsWith('TTHC-CR-')) return 'CT01';
-  if (clean === 'TTHC-HT-01' || clean === 'TTHC-HT-04' || clean === 'TTHC-HT-08') return 'TK-KS';
-  if (clean === 'TTHC-HT-02' || clean === 'TTHC-HT-09' || clean === 'TTHC-HT-11') return 'TK-KH';
-  if (clean.startsWith('TTHC-BT-') || clean.startsWith('TTHC-NCC-')) return 'TK-BTXH';
+  if (clean === 'TTHC-CR-01') return 'CT01';
+  if (clean === 'TTHC-HT-01') return 'TK-KS';
+  if (clean === 'TTHC-HT-02' || clean === 'TTHC-HT-11') return 'TK-KH';
+  if (clean === 'TTHC-BT-01') return 'TK-BTXH';
   return null;
 }
 

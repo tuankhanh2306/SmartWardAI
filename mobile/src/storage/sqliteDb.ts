@@ -158,7 +158,7 @@ async function getDatabase(): Promise<MinimalSQLiteDatabase | null> {
   if (initialized) return dbInstance;
   initialized = true;
   try {
-    const SQLite = await import('expo-sqlite');
+    const SQLite = require('expo-sqlite') as typeof import('expo-sqlite');
     if (typeof SQLite.openDatabaseAsync === 'function') {
       const db = await SQLite.openDatabaseAsync(SQLITE_DB_NAME);
       try {
@@ -251,7 +251,28 @@ export function buildSmartWardPassPayload(
   appointmentCode: string | null | undefined,
   wardCode: string
 ): string {
-  return `SMARTWARD_PASS|${dossierCode}|${appointmentCode || 'PENDING'}|${wardCode}`;
+  if (!appointmentCode || appointmentCode === 'PENDING') {
+    return `SW_DRAFT|${dossierCode}|${wardCode}`;
+  }
+  return `SW_DRAFT|${dossierCode}|${appointmentCode}|${wardCode}`;
+}
+
+export function buildOfficialReceiptQrPayload(
+  officialReceiptNo: string,
+  receivingAgency: string,
+  dueDate?: string | null
+): string {
+  return `SW_RECEIPT|${officialReceiptNo}|${receivingAgency}|${dueDate || 'TBD'}`;
+}
+
+export function walletQrForTracking(tracked: {
+  dossierCode: string; receiptVerified?: boolean; officialReceiptNo?: string | null;
+  receivingAgency?: string | null; slaDeadline?: string | null;
+}, appointmentCode: string | null | undefined, wardCode: string) {
+  if (tracked.receiptVerified && tracked.officialReceiptNo && tracked.receivingAgency) {
+    return buildOfficialReceiptQrPayload(tracked.officialReceiptNo, tracked.receivingAgency, tracked.slaDeadline);
+  }
+  return buildSmartWardPassPayload(tracked.dossierCode, appointmentCode, wardCode);
 }
 
 export async function upsertWalletQrPass(row: WalletQrPassRow): Promise<void> {
@@ -369,7 +390,7 @@ export const OFFLINE_INCIDENT_PHOTOS_DIR_NAME = 'offline_incident_photos/';
 export async function persistOfflineIncidentPhotos(localUris: string[]): Promise<string[]> {
   if (!localUris || localUris.length === 0) return [];
   try {
-    const FileSystem = (await import('expo-file-system')) as unknown as {
+    const FileSystem = require('expo-file-system/legacy') as unknown as {
       documentDirectory?: string | null;
       makeDirectoryAsync?: (uri: string, opts?: { intermediates?: boolean }) => Promise<void>;
       copyAsync?: (opts: { from: string; to: string }) => Promise<void>;
@@ -402,7 +423,7 @@ export async function persistOfflineIncidentPhotos(localUris: string[]): Promise
 export async function cleanupOfflineIncidentPhotos(localUris: string[]): Promise<void> {
   if (!localUris || localUris.length === 0) return;
   try {
-    const FileSystem = (await import('expo-file-system')) as unknown as {
+    const FileSystem = require('expo-file-system/legacy') as unknown as {
       deleteAsync?: (uri: string, opts?: { idempotent?: boolean }) => Promise<void>;
     };
     if (typeof FileSystem.deleteAsync !== 'function') return;
@@ -418,10 +439,14 @@ export async function cleanupOfflineIncidentPhotos(localUris: string[]): Promise
 
 export async function enqueueOfflineIncident(
   payload: CivicReportRequest,
-  localPhotoUris: string[] = []
+  localPhotoUris: string[] = [],
+  preferredLocalId?: string
 ): Promise<OfflineIncidentQueueRow> {
+  const cleanPreferred = preferredLocalId?.trim();
   const row: OfflineIncidentQueueRow = {
-    local_id: `OFFLINE_INC_${Date.now()}_${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
+    local_id:
+      cleanPreferred ||
+      `OFFLINE_INC_${Date.now()}_${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
     payload_json: JSON.stringify(payload),
     photo_uris_json: JSON.stringify(localPhotoUris.slice(0, 3)),
     retry_count: 0,
@@ -432,7 +457,7 @@ export async function enqueueOfflineIncident(
   const db = await getDatabase();
   if (db) {
     await db.runAsync(
-      `INSERT INTO offline_incident_queue (local_id, payload_json, photo_uris_json, retry_count, last_error, created_at)
+      `INSERT OR REPLACE INTO offline_incident_queue (local_id, payload_json, photo_uris_json, retry_count, last_error, created_at)
        VALUES (?, ?, ?, ?, ?, ?)`,
       row.local_id,
       row.payload_json,

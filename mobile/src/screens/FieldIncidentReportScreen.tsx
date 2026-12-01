@@ -8,6 +8,9 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
+import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
+import type { RootTabParamList } from '../navigation/BottomTabNavigator';
 import {
   ActivityIndicator,
   Image,
@@ -33,6 +36,7 @@ import {
   MapPin,
   Navigation,
   Phone,
+  PhoneCall,
   RotateCcw,
   Send,
   Settings,
@@ -77,9 +81,12 @@ function getMobileGeocodeCacheKey(lat: number, lon: number): string {
 }
 
 export const FieldIncidentReportScreen: React.FC = () => {
+  const navigation = useNavigation<BottomTabNavigationProp<RootTabParamList>>();
+  const route = useRoute<RouteProp<RootTabParamList, 'IncidentTab'>>();
   const { currentWard } = useWard();
   const { typography, fontScaleMode } = useAccessibility();
   const responsive = useResponsivePhone(fontScaleMode);
+  const [fromEmergencyNotice, setFromEmergencyNotice] = useState<boolean>(false);
 
   // GPS Coordinates & accuracy (MOB-4.6)
   const [latitude, setLatitude] = useState<number>(currentWard.lat);
@@ -104,10 +111,32 @@ export const FieldIncidentReportScreen: React.FC = () => {
   }, [locationSource]);
 
   // Form fields (MOB-4.8 & MOB-4.9)
-  const [category, setCategory] = useState<IncidentCategory>('ROAD_DAMAGE');
+  const [category, setCategory] = useState<IncidentCategory | null>(null);
   const [addressText, setAddressText] = useState<string>('');
   const [description, setDescription] = useState<string>('');
   const [reporterPhone, setReporterPhone] = useState<string>('');
+
+  // TASK-061: Apply handover params from EmergencyHelpScreen (e.g., "Báo ổ gà cho UBND")
+  useEffect(() => {
+    const params = route.params;
+    if (!params) return;
+    if (params.initialCategory) {
+      setCategory(params.initialCategory);
+    }
+    if (params.fromEmergency) {
+      setFromEmergencyNotice(true);
+    }
+    if (typeof params.initialLat === 'number' && typeof params.initialLon === 'number') {
+      setLatitude(params.initialLat);
+      setLongitude(params.initialLon);
+      setLocationSource('GPS');
+    }
+  }, [route.params]);
+
+  const routedTargetWard = useMemo(
+    () => resolveWardFromLocationBox(addressText, latitude, longitude, currentWard.code).ward,
+    [addressText, latitude, longitude, currentWard.code]
+  );
 
   // Field Photos (TASK-029: up to 3 compressed photos <= 1920px)
   const [photos, setPhotos] = useState<Array<{ uri: string; warning?: string }>>([]);
@@ -503,6 +532,11 @@ export const FieldIncidentReportScreen: React.FC = () => {
   // MOB-4.10: Submit 2-Phase Triage Report or Queue Offline
   const handleSubmitIncident = async () => {
     if (submitting) return;
+    if (!category) {
+      const message = 'Vui lòng chọn danh mục sự cố.';
+      setOutcome({ success: false, mode: 'VALIDATION_FAILED', errors: [message], message });
+      return;
+    }
 
     if (locationSource === 'WARD_DEFAULT') {
       setOutcome({
@@ -518,26 +552,40 @@ export const FieldIncidentReportScreen: React.FC = () => {
     setOutcome(null);
     setFlushNotice(null);
 
-    const res = await executeIncidentSubmission({
-      category,
-      description,
-      addressText,
-      reporterPhone,
-      latitude,
-      longitude,
-      fallbackWardCode: currentWard.code,
-      locationSource,
-      locationAccuracyM: gpsAccuracy ?? undefined,
-      localPhotoUris: photos.map((p) => p.uri),
-    });
+    try {
+      const res = await executeIncidentSubmission({
+        category,
+        description,
+        addressText,
+        reporterPhone,
+        latitude,
+        longitude,
+        fallbackWardCode: currentWard.code,
+        locationSource,
+        locationAccuracyM: gpsAccuracy ?? undefined,
+        localPhotoUris: photos.map((p) => p.uri),
+      });
 
-    setOutcome(res);
-    await loadOfflineQueue();
-    if (res.success) {
-      setDescription('');
-      setPhotos([]);
+      setOutcome(res);
+      await loadOfflineQueue();
+      if (res.success) {
+        setCategory(null);
+        setDescription('');
+        setPhotos([]);
+      }
+    } catch (err) {
+      setOutcome({
+        success: false,
+        mode: 'VALIDATION_FAILED',
+        errors: ['Không thể gửi phản ánh lúc này. Vui lòng thử lại.'],
+        message:
+          err instanceof Error && err.message
+            ? err.message
+            : 'Không thể gửi phản ánh lúc này. Vui lòng thử lại.',
+      });
+    } finally {
+      setSubmitting(false);
     }
-    setSubmitting(false);
   };
 
   const handleFlushQueue = async (targetLocalId?: string) => {
@@ -545,17 +593,22 @@ export const FieldIncidentReportScreen: React.FC = () => {
     setFlushing(true);
     setBusyHistoryLocalId(targetLocalId ?? null);
     setFlushNotice(null);
-    const res = await flushOfflineIncidentQueue(targetLocalId ? { localId: targetLocalId } : {});
-    await loadOfflineQueue();
-    setFlushNotice(
-      res.syncedCount > 0
-        ? `Đã đồng bộ thành công ${res.syncedCount}/${res.totalQueued} báo cáo lên máy chủ.`
-        : res.editRequiredCount > 0
-        ? 'Có phản ánh cần chỉnh sửa lại vị trí hoặc thông tin trước khi gửi lại.'
-        : 'Chưa kết nối được máy chủ. Các báo cáo vẫn được giữ an toàn trong hàng đợi.'
-    );
-    setBusyHistoryLocalId(null);
-    setFlushing(false);
+    try {
+      const res = await flushOfflineIncidentQueue(targetLocalId ? { localId: targetLocalId } : {});
+      await loadOfflineQueue();
+      setFlushNotice(
+        res.syncedCount > 0
+          ? `Đã đồng bộ thành công ${res.syncedCount}/${res.totalQueued} báo cáo lên máy chủ.`
+          : res.editRequiredCount > 0
+          ? 'Có phản ánh cần chỉnh sửa lại vị trí hoặc thông tin trước khi gửi lại.'
+          : 'Chưa kết nối được máy chủ. Các báo cáo vẫn được giữ an toàn trong hàng đợi.'
+      );
+    } catch {
+      setFlushNotice('Có lỗi khi đồng bộ hàng đợi phản ánh. Vui lòng thử lại.');
+    } finally {
+      setBusyHistoryLocalId(null);
+      setFlushing(false);
+    }
   };
 
   const handleEditSyncHistoryItem = async (item: IncidentSyncHistoryRow) => {
@@ -639,7 +692,7 @@ export const FieldIncidentReportScreen: React.FC = () => {
 
       {/* MOB-4.9: Incident Form Card */}
       <View style={[styles.formCard, { padding: responsive.cardPadding }]}>
-        <Text style={[styles.label, typography.bodyBold]}>Loại sự cố</Text>
+        <Text style={[styles.label, typography.bodyBold]}>Chọn danh mục sự cố *</Text>
         <View style={styles.categoryWrap}>
           {INCIDENT_CATEGORY_OPTIONS.map((opt) => {
             const active = category === opt.key;
@@ -737,7 +790,7 @@ export const FieldIncidentReportScreen: React.FC = () => {
         {/* TASK-029: Field Incident Photos (max 3, >=48dp touch targets, auto-resize <=1920px) */}
         <View style={styles.field}>
           <Text style={[styles.label, typography.captionSm]}>
-            Hình ảnh hiện trường ({photos.length}/3 ảnh — Tự nén gọn cho 4G)
+            Hình ảnh hiện trường ({photos.length}/3 ảnh, cần ít nhất 1 ảnh)
           </Text>
           <View style={{ flexDirection: 'row', gap: 10 }}>
             <Pressable
@@ -914,6 +967,39 @@ export const FieldIncidentReportScreen: React.FC = () => {
               ))
             : null}
 
+          {outcome.success && outcome.submittedCategory === 'TRAFFIC_ACCIDENT' && (
+            <View style={styles.trafficEmergencyBox}>
+              <View style={styles.trafficEmergencyHeader}>
+                <AlertTriangle size={16} color="#DC2626" />
+                <Text style={styles.trafficEmergencyTitle}>
+                  Cảm ơn bạn đã gửi thông tin tai nạn giao thông!
+                </Text>
+              </View>
+              <Text style={styles.trafficEmergencyDesc}>
+                Thông tin kèm địa điểm và hình ảnh hiện trường đã được ghi nhận. Nếu bạn thấy tình huống khẩn cấp, hãy gọi ngay cho Cấp cứu và Công an gần nhất.
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  navigation.navigate('EmergencyTab', {
+                    initialLat: latitude,
+                    initialLon: longitude,
+                    fromTrafficReport: true,
+                  });
+                }}
+                style={({ pressed }) => [
+                  styles.trafficEmergencyBtn,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <PhoneCall size={15} color="#FFFFFF" />
+                <Text style={styles.trafficEmergencyBtnText}>
+                  Chuyển đến danh sách cuộc gọi khẩn cấp
+                </Text>
+              </Pressable>
+            </View>
+          )}
+
           {outcome.success && (
             <View style={styles.outcomeNavRow}>
               <Pressable
@@ -964,12 +1050,20 @@ export const FieldIncidentReportScreen: React.FC = () => {
         )}
         <Text style={styles.submitBtnText}>
           {submitting
-            ? 'Đang gửi phản ánh...'
+            ? `Đang gửi tới UBND ${routedTargetWard.name}...`
             : locationSource === 'WARD_DEFAULT'
-            ? 'Chạm bản đồ để xác nhận vị trí'
-            : 'Gửi báo cáo sự cố'}
+            ? `Chạm bản đồ để gửi tới UBND ${routedTargetWard.name}`
+            : `Gửi phản ánh tới UBND ${routedTargetWard.name}`}
         </Text>
       </Pressable>
+
+      {fromEmergencyNotice ? (
+        <View style={{ backgroundColor: '#FFFBEB', borderColor: '#FDE68A', borderWidth: 1, borderRadius: RADIUS.md, padding: 10 }}>
+          <Text style={{ fontSize: 12, color: '#92400E', lineHeight: 17 }}>
+            Lưu ý tách trạng thái: Cuộc gọi 113/115 là hỗ trợ khẩn cấp bên ngoài. Phiếu này chỉ gửi riêng tới UBND {routedTargetWard.name} để tiếp nhận sửa ổ gà / hạ tầng.
+          </Text>
+        </View>
+      ) : null}
 
       {/* MOB-4.10: Offline Mutation Queue Strip */}
       {offlineQueue.length > 0 ? (
@@ -1309,6 +1403,47 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     color: COLORS.textPrimary,
+  },
+  trafficEmergencyBox: {
+    marginTop: 10,
+    padding: 12,
+    borderRadius: RADIUS.md,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1.5,
+    borderColor: '#FCA5A5',
+    gap: 8,
+  },
+  trafficEmergencyHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  trafficEmergencyTitle: {
+    flex: 1,
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: '#991B1B',
+  },
+  trafficEmergencyDesc: {
+    fontSize: 12.5,
+    lineHeight: 18,
+    color: '#7F1D1D',
+  },
+  trafficEmergencyBtn: {
+    minHeight: Math.max(MIN_TOUCH_TARGET, 46),
+    borderRadius: RADIUS.md,
+    backgroundColor: '#DC2626',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  trafficEmergencyBtnText: {
+    color: '#FFFFFF',
+    fontSize: 13.5,
+    fontWeight: '800',
   },
   pressed: { opacity: 0.84 },
 });

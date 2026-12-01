@@ -112,6 +112,28 @@ public class IncidentPhotoService {
         );
     }
 
+    public void requireUploadedPhoto(String key, String wardCode) {
+        String cleanKey = validatePhotoKey(key);
+        String photoWard = extractWardCodeFromKey(cleanKey);
+        if (wardCode != null && !wardCode.isBlank() && !photoWard.equalsIgnoreCase(wardCode.trim())) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Ảnh hiện trường thuộc địa bàn khác.");
+        }
+        if (minioClient == null) {
+            throw new BusinessException(ErrorCode.STORAGE_UNAVAILABLE, "Chưa kết nối được kho ảnh hiện trường.");
+        }
+        try {
+            minioClient.statObject(io.minio.StatObjectArgs.builder().bucket(bucketName)
+                    .object(MINIO_PREFIX + photoWard + "/" + cleanKey).build());
+        } catch (io.minio.errors.ErrorResponseException ex) {
+            if (ex.response().code() == 404) {
+                throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Không tìm thấy ảnh hiện trường đã tải lên.");
+            }
+            throw new BusinessException(ErrorCode.STORAGE_UNAVAILABLE, "Chưa xác minh được ảnh trong kho.");
+        } catch (Exception ex) {
+            throw new BusinessException(ErrorCode.STORAGE_UNAVAILABLE, "Chưa xác minh được ảnh trong kho.");
+        }
+    }
+
     public OfficerPhotoResource loadPhotoForOfficer(String photoKey, OfficerPrincipal principal) {
         if (principal == null || principal.badgeId() == null || principal.badgeId().isBlank()) {
             throw new BusinessException(ErrorCode.UNAUTHORIZED, "Yêu cầu xác thực cán bộ.");
@@ -119,6 +141,7 @@ public class IncidentPhotoService {
         if (!"OFFICER".equalsIgnoreCase(principal.role())) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "Chỉ cán bộ cấp xã (ROLE_OFFICER) được xem ảnh hiện trường sự cố.");
         }
+        vn.edu.uth.smartward.security.OfficerDeskAuthorization.requireIncidentDesk(principal);
         String cleanKey = validatePhotoKey(photoKey);
         String photoWardCode = extractWardCodeFromKey(cleanKey);
 

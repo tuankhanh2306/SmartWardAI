@@ -48,13 +48,13 @@ describe('walletAndIncidentFlow — Chặng M4 (Ví Mã QR Offline, Xuất PDF &
     };
 
     const html = buildElectronicQrPassHtml(pass);
-    expect(html).toContain('PHIẾU HẸN SƠ DUYỆT ĐIỆN TỬ');
-    expect(html).toContain('UBND Phường Long Xuyên');
+    expect(html).toContain('MÃ BẢN NHÁP SMARTWARD (KIỂM TRA TRƯỚC)');
+    expect(html).toContain('Phường Long Xuyên');
     expect(html).toContain('LH-20261118-8899');
     expect(html).toContain('********3490');
     expect(html).toContain('<svg');
     expect(html).toContain('Hồ sơ hợp lệ 100%');
-    expect(getDossierStatusVietnamese('APPROVED')).toContain('Có mã hẹn QR');
+    expect(getDossierStatusVietnamese('APPROVED')).toContain('Đã kiểm tra sơ bộ');
   });
 
   it('hoạt động Offline 100% (Airplane Mode): lưu và đọc lại Phiếu hẹn QR từ sqliteDb', async () => {
@@ -91,13 +91,14 @@ describe('walletAndIncidentFlow — Chặng M4 (Ví Mã QR Offline, Xuất PDF &
     expect(offlineHtml).not.toContain('NĐ 13');
   });
 
-  it('kiểm định đủ 5 danh mục sự cố chuẩn Backend và chặn khi thiếu SĐT khẩn cấp hoặc mô tả < 10 ký tự', () => {
+  it('kiểm định đủ 6 danh mục sự cố chuẩn Backend (bao gồm Tai nạn giao thông) và chặn khi thiếu SĐT khẩn cấp hoặc mô tả < 10 ký tự', () => {
     expect(INCIDENT_CATEGORY_OPTIONS.map((c) => c.key)).toEqual([
       'ROAD_DAMAGE',
       'FLOODING',
       'LIGHTING_ELECTRICAL',
       'ENVIRONMENT',
       'ORDER_SECURITY',
+      'TRAFFIC_ACCIDENT',
     ]);
 
     const invalid = validateIncidentDraft({
@@ -111,7 +112,8 @@ describe('walletAndIncidentFlow — Chặng M4 (Ví Mã QR Offline, Xuất PDF &
     });
 
     expect(invalid.valid).toBe(false);
-    expect(invalid.errors).toHaveLength(2);
+    expect(invalid.errors).toHaveLength(3);
+    expect(invalid.errors).toContain('Vui lòng thêm ít nhất một ảnh hiện trường.');
 
     // Chặn gửi khi vị trí vẫn ở trạng thái mặc định trụ sở xã (WARD_DEFAULT) chưa xác nhận
     const unconfirmed = validateIncidentDraft({
@@ -143,6 +145,7 @@ describe('walletAndIncidentFlow — Chặng M4 (Ví Mã QR Offline, Xuất PDF &
 
     // Cho phép gửi bằng tọa độ ghim ngay cả khi geocoding lỗi (addressText rỗng)
     const emptyAddressValidPin = validateIncidentDraft({
+      localPhotoUris: ["file:///road.jpg"],
       category: 'ROAD_DAMAGE',
       description: 'Đoạn đường sụt lún ổ gà sâu nguy hiểm cho xe máy.',
       addressText: '',
@@ -170,6 +173,7 @@ describe('walletAndIncidentFlow — Chặng M4 (Ví Mã QR Offline, Xuất PDF &
 
     const outcome = await executeIncidentSubmission(
       {
+        localPhotoUris: ["file:///road.jpg"],
         category: 'FLOODING',
         description: 'Ngập nước sâu 40cm sau mưa lớn trước cổng chợ Dương Đông gây kẹt xe.',
         addressText: 'Đường 30/4, Đặc khu Phú Quốc, Tỉnh An Giang',
@@ -179,7 +183,7 @@ describe('walletAndIncidentFlow — Chặng M4 (Ví Mã QR Offline, Xuất PDF &
         longitude: 105.426716,
         fallbackWardCode: 'AG_P_LONGXUYEN',
       },
-      { submitApi }
+      { submitApi, uploadPhotoApi: vi.fn().mockResolvedValue({ photoKey: 'uploaded.jpg' }) }
     );
 
     expect(outcome.success).toBe(true);
@@ -197,6 +201,7 @@ describe('walletAndIncidentFlow — Chặng M4 (Ví Mã QR Offline, Xuất PDF &
 
     const outcome = await executeIncidentSubmission(
       {
+        localPhotoUris: ["file:///road.jpg"],
         category: 'LIGHTING_ELECTRICAL',
         description: 'Đèn đường bị tắt toàn tuyến dài 200m rất tối và nguy hiểm ban đêm.',
         addressText: 'Đường Nguyễn Trãi, Phường Long Xuyên',
@@ -205,7 +210,7 @@ describe('walletAndIncidentFlow — Chặng M4 (Ví Mã QR Offline, Xuất PDF &
         longitude: 105.426716,
         fallbackWardCode: 'AG_P_LONGXUYEN',
       },
-      { submitApi: offlineApi }
+      { submitApi: offlineApi, uploadPhotoApi: vi.fn().mockResolvedValue({ photoKey: 'uploaded.jpg' }) }
     );
 
     expect(outcome.success).toBe(true);
@@ -262,7 +267,7 @@ describe('walletAndIncidentFlow — Chặng M4 (Ví Mã QR Offline, Xuất PDF &
           message: 'Đã tiếp nhận',
         });
 
-      const firstFlush = await flushOfflineIncidentQueue({ submitApi });
+      const firstFlush = await flushOfflineIncidentQueue({ submitApi, uploadPhotoApi: vi.fn().mockResolvedValue({ photoKey: 'uploaded.jpg' }) });
       expect(firstFlush.failedCount).toBe(1);
       expect(firstFlush.syncedCount).toBe(0);
 
@@ -271,7 +276,7 @@ describe('walletAndIncidentFlow — Chặng M4 (Ví Mã QR Offline, Xuất PDF &
       expect(pending).toBeDefined();
       expect(pending?.retry_count).toBe(1);
 
-      const secondFlush = await flushOfflineIncidentQueue({ submitApi });
+      const secondFlush = await flushOfflineIncidentQueue({ submitApi, uploadPhotoApi: vi.fn().mockResolvedValue({ photoKey: 'uploaded.jpg' }) });
       expect(secondFlush.syncedCount).toBe(1);
       expect(secondFlush.failedCount).toBe(0);
 
@@ -367,5 +372,48 @@ describe('walletAndIncidentFlow — Chặng M4 (Ví Mã QR Offline, Xuất PDF &
     } finally {
       await removeOfflineIncident(localId);
     }
+  });
+
+  it('gửi phản ánh Tai nạn giao thông kèm vị trí & ảnh trả về submittedCategory = TRAFFIC_ACCIDENT để hiện gợi ý gọi khẩn cấp', async () => {
+    const uploadPhotoApi = vi.fn().mockResolvedValue({
+      photoKey: 'AG_P_LONGXUYEN__20261130_99999999-9999-9999-9999-999999999999.jpg',
+      viewUrl: '/api/v1/issues/officer/photos/AG_P_LONGXUYEN__20261130_99999999-9999-9999-9999-999999999999.jpg',
+      contentType: 'image/jpeg',
+      sizeBytes: 95000,
+      exifStripped: true,
+    });
+    const submitApi = vi.fn().mockResolvedValue({
+      reportCode: 'RPT-TA-01',
+      clusterCode: 'CLUST-TA-01',
+      category: 'TRAFFIC_ACCIDENT',
+      clusterReportCount: 1,
+      targetWardCode: 'AG_P_LONGXUYEN',
+      targetWardName: 'Phường Long Xuyên',
+    });
+
+    const outcome = await executeIncidentSubmission(
+      {
+        category: 'TRAFFIC_ACCIDENT',
+        description: 'Va chạm giữa hai xe máy tại ngã tư đường Trần Hưng Đạo, hiện trường có mảnh vỡ.',
+        addressText: 'Ngã tư Trần Hưng Đạo, Phường Long Xuyên',
+        reporterPhone: '0918234567',
+        latitude: 10.3839,
+        longitude: 105.4267,
+        fallbackWardCode: 'AG_P_LONGXUYEN',
+        locationSource: 'GPS',
+        localPhotoUris: ['file:///traffic-scene.jpg'],
+      },
+      {
+        uploadPhotoApi,
+        submitApi,
+        upsertHistory: vi.fn().mockResolvedValue(undefined),
+      }
+    );
+
+    expect(outcome.success).toBe(true);
+    expect(outcome.mode).toBe('SUBMITTED_ONLINE');
+    expect(outcome.submittedCategory).toBe('TRAFFIC_ACCIDENT');
+    expect(submitApi).toHaveBeenCalledTimes(1);
+    expect(submitApi.mock.calls[0][0].category).toBe('TRAFFIC_ACCIDENT');
   });
 });

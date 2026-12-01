@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   AlertCircle, AlertTriangle, Camera, Check, CheckCircle2,
   Layers, MapPin, Navigation, PhoneCall, Radio, RefreshCw, RotateCcw, Send, Shield, X
 } from 'lucide-react';
 import { AN_GIANG_WARDS, type WardItem } from '../../data/anGiangWards';
 import type { IssueReportResponse, LiveCitizenIncident } from '../../api/client';
+import { trackCitizenIncident, type IssueCluster } from '../../api/modules/incident.api';
 import { IncidentLocationMap } from './IncidentLocationMap';
 
 export interface CivicIncidentTabProps {
@@ -54,6 +55,8 @@ export interface CivicIncidentTabProps {
   incidentPhotos?: Array<{ file: File; previewUrl: string }>;
   onAddIncidentPhotos?: (files: FileList | null) => void;
   onRemoveIncidentPhoto?: (index: number) => void;
+  fromEmergency?: boolean;
+  onOpenEmergencyHelp?: () => void;
 }
 
 export const CivicIncidentTab: React.FC<CivicIncidentTabProps> = (props) => {
@@ -68,10 +71,67 @@ export const CivicIncidentTab: React.FC<CivicIncidentTabProps> = (props) => {
     userGpsLocation, onLocationChange, onRecenterToGps, isAddressManuallyEdited, isGeocodingAddress, onResetAddressFromPin,
     incidentErrors, onClearIncidentError,
     incidentPhotos = [], onAddIncidentPhotos, onRemoveIncidentPhoto,
+    fromEmergency = false,
+    onOpenEmergencyHelp,
   } = props;
+
+  const [liveTrackedById, setLiveTrackedById] = useState<Record<string, IssueCluster>>({});
+  const [refreshingId, setRefreshingId] = useState<string | null>(null);
+  const [lookupCodeInput, setLookupCodeInput] = useState<string>('');
+  const [lookupLoading, setLookupLoading] = useState<boolean>(false);
+  const [lookupError, setLookupError] = useState<string | null>(null);
+  const [lookupResult, setLookupResult] = useState<IssueCluster | null>(null);
+
+  const handleRefreshCitizenIncident = async (code: string) => {
+    setRefreshingId(code);
+    try {
+      const tracked = await trackCitizenIncident(code);
+      setLiveTrackedById((prev) => ({ ...prev, [code]: tracked }));
+    } catch {
+      // Giữ trạng thái cục bộ nếu sự cố chưa đồng bộ lên máy chủ hoặc đang ngoại tuyến
+    } finally {
+      setRefreshingId(null);
+    }
+  };
+
+  const handleLookupByCode = async () => {
+    const clean = lookupCodeInput.trim();
+    if (!clean) {
+      setLookupError('Vui lòng nhập mã sự cố (CLUST_...) hoặc mã phản ánh (RPT_...).');
+      return;
+    }
+    setLookupLoading(true);
+    setLookupError(null);
+    try {
+      const tracked = await trackCitizenIncident(clean);
+      setLookupResult(tracked);
+    } catch {
+      setLookupResult(null);
+      setLookupError('Không tìm thấy mã sự cố này trên máy chủ. Vui lòng kiểm tra lại mã.');
+    } finally {
+      setLookupLoading(false);
+    }
+  };
 
   return (
         <section className="flex flex-col gap-5 animate-fadeIn">
+          {fromEmergency && (
+            <div
+              role="status"
+              className="p-4 rounded-2xl bg-[#FFFBEB] border-2 border-[#F59E0B] text-[#78350F] text-xs sm:text-sm flex items-start gap-3 shadow-xs"
+            >
+              <AlertTriangle className="w-5 h-5 text-[#B45309] shrink-0 mt-0.5" />
+              <div className="flex flex-col gap-1">
+                <strong className="font-extrabold text-[#92400E]">
+                  Hai luồng riêng biệt: Cuộc gọi 113 / 115 là cứu hộ khẩn cấp; biểu mẫu này gửi UBND xử lý hiện trường
+                </strong>
+                <p className="leading-relaxed">
+                  Hãy bảo đảm nạn nhân đã được gọi cấp cứu (<strong className="font-mono">115</strong>) hoặc Công an (<strong className="font-mono">113</strong>) trực tiếp. Phản ánh bên dưới chỉ chuyển về{' '}
+                  <strong>UBND {resolvedJurisdiction?.ward?.name || currentWard.name}</strong> để khắc phục ổ gà / mối nguy trên đường — không tự gọi thay cơ quan khẩn cấp.
+                </p>
+              </div>
+            </div>
+          )}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* LEFT COLUMN (6 Cols / 50%): Compact Citizen Incident Form */}
             <div className="lg:col-span-6 p-5 sm:p-6 rounded-2xl bg-white border border-slate-200/80 shadow-[0_6px_28px_rgba(15,23,42,0.05)] flex flex-col gap-5">
@@ -247,7 +307,7 @@ export const CivicIncidentTab: React.FC<CivicIncidentTabProps> = (props) => {
               <div className="flex flex-col gap-3">
                 <div className="flex flex-col gap-1.5">
                   <span id="p4-cat-label" className="text-xs font-bold text-[#334155]">
-                    2. Lĩnh vực &amp; Mức độ:
+                    2. Chọn danh mục sự cố *
                   </span>
                   <div role="group" aria-labelledby="p4-cat-label" className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                     {[
@@ -256,11 +316,13 @@ export const CivicIncidentTab: React.FC<CivicIncidentTabProps> = (props) => {
                       { id: 'LIGHTING_ELECTRICAL', label: 'Chiếu Sáng / Điện' },
                       { id: 'ENVIRONMENT', label: 'Môi Trường' },
                       { id: 'ORDER_SECURITY', label: 'Trật Tự Đô Thị' },
+                      { id: 'TRAFFIC_ACCIDENT', label: 'Tai Nạn Giao Thông' },
                     ].map((cat) => (
                       <button
                         key={cat.id}
                         type="button"
-                        onClick={() => setCategory(cat.id)}
+                        aria-pressed={category === cat.id}
+                        onClick={() => { setCategory(cat.id); onClearIncidentError?.('category'); }}
                         className={`py-2 px-2.5 rounded-xl text-xs font-semibold border transition cursor-pointer gov-focus-ring ${
                           category === cat.id
                             ? 'bg-[#B90E23] text-white border-[#8F0A1B] shadow-xs'
@@ -272,6 +334,8 @@ export const CivicIncidentTab: React.FC<CivicIncidentTabProps> = (props) => {
                     ))}
                   </div>
                 </div>
+
+                {incidentErrors?.category && <p role="alert">{incidentErrors.category}</p>}
 
                 {/* Urgency Selector */}
                 <div className="flex flex-wrap items-center gap-2">
@@ -305,7 +369,7 @@ export const CivicIncidentTab: React.FC<CivicIncidentTabProps> = (props) => {
                 {/* Description Content Box */}
                 <div className="flex flex-col gap-1.5">
                   <label htmlFor="p4-description" className="text-xs font-bold text-[#334155]">
-                    Mô tả sự cố:
+                    Mô tả sự cố * (ít nhất 10 ký tự)
                   </label>
                   <textarea
                     id="p4-description"
@@ -336,7 +400,7 @@ export const CivicIncidentTab: React.FC<CivicIncidentTabProps> = (props) => {
                     <div className="flex items-center justify-between gap-2">
                       <label htmlFor="p4-incident-photos" className="text-xs font-bold text-[#334155] flex items-center gap-1.5">
                         <Camera className="w-3.5 h-3.5 text-[#B90E23]" />
-                        <span>Ảnh hiện trường ({incidentPhotos.length}/3 ảnh, tùy chọn)</span>
+                        <span>Ảnh hiện trường ({incidentPhotos.length}/3 ảnh, cần ít nhất 1 ảnh)</span>
                       </label>
                       {incidentPhotos.length < 3 && (
                         <label
@@ -358,6 +422,7 @@ export const CivicIncidentTab: React.FC<CivicIncidentTabProps> = (props) => {
                         e.currentTarget.value = '';
                       }}
                     />
+                    {incidentPhotos.length === 0 && incidentErrors?.photoCount && <p role="alert">{incidentErrors.photoCount}</p>}
                     {incidentPhotos.length > 0 && (
                       <div className="grid grid-cols-3 gap-2">
                         {incidentPhotos.map((item, idx) => (
@@ -617,6 +682,35 @@ export const CivicIncidentTab: React.FC<CivicIncidentTabProps> = (props) => {
                       <span className="font-bold text-[#750715]">{reportResult.totalReportsInCluster} phản ánh</span>
                     </div>
                   </div>
+
+                  {(reportResult.category || '').toUpperCase() === 'TRAFFIC_ACCIDENT' && (
+                    <div
+                      role="alert"
+                      className="p-4 rounded-xl bg-[#FEF2F2] border-2 border-[#FCA5A5] text-[#7F1D1D] flex flex-col gap-3"
+                    >
+                      <div className="flex items-start gap-2.5">
+                        <AlertTriangle className="w-5 h-5 text-[#DC2626] shrink-0 mt-0.5" />
+                        <div className="text-xs sm:text-sm leading-relaxed">
+                          <p className="font-extrabold text-[#991B1B]">
+                            Cảm ơn bạn đã gửi thông tin tai nạn giao thông!
+                          </p>
+                          <p className="mt-1 text-[#7F1D1D]">
+                            Thông tin kèm vị trí và hình ảnh hiện trường đã được ghi nhận. Nếu bạn thấy tình huống khẩn cấp, hãy gọi ngay cho <strong>Cấp cứu</strong> và <strong>Công an gần nhất</strong>.
+                          </p>
+                        </div>
+                      </div>
+                      {onOpenEmergencyHelp && (
+                        <button
+                          type="button"
+                          onClick={onOpenEmergencyHelp}
+                          className="w-full py-2.5 px-4 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] text-white text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 shadow-sm transition cursor-pointer gov-focus-ring"
+                        >
+                          <PhoneCall className="w-4 h-4 shrink-0" />
+                          <span>Chuyển đến danh sách cuộc gọi khẩn cấp</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex items-start gap-3">
@@ -632,6 +726,109 @@ export const CivicIncidentTab: React.FC<CivicIncidentTabProps> = (props) => {
                 </div>
               )}
 
+              {/* CITIZEN INCIDENT LOOKUP BY CODE (Supports tracking iPhone/Web clusterCode or reportCode) */}
+              <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex flex-col gap-3">
+                <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-2">
+                  <span className="text-xs font-extrabold text-[#0F2942] flex items-center gap-1.5 uppercase tracking-wide">
+                    <Radio className="w-4 h-4 text-[#00687A]" />
+                    <span>Tra Cứu Tiến Độ Theo Mã Sự Cố</span>
+                  </span>
+                  <span className="text-[11px] text-[#475569]">Công khai kết quả xử lý</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={lookupCodeInput}
+                    onChange={(e) => {
+                      setLookupCodeInput(e.target.value);
+                      if (lookupError) setLookupError(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        void handleLookupByCode();
+                      }
+                    }}
+                    placeholder="Nhập mã CLUST_... hoặc RPT_..."
+                    className="flex-1 h-9 px-3 rounded-xl bg-[#F8FAFC] border border-[#CBD5E1] text-xs font-mono font-semibold text-[#0F172A] focus:outline-none focus:border-[#00687A]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void handleLookupByCode()}
+                    disabled={lookupLoading}
+                    className="h-9 px-3.5 rounded-xl bg-[#0F2942] hover:bg-[#1E3A5F] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${lookupLoading ? 'animate-spin' : ''}`} />
+                    <span>Tra cứu</span>
+                  </button>
+                </div>
+                {lookupError && (
+                  <p role="alert" className="text-xs font-semibold text-[#991B1B]">
+                    {lookupError}
+                  </p>
+                )}
+                {lookupResult && (
+                  <div className="p-3 rounded-xl bg-[#F8FAFC] border border-[#CBD5E1] flex flex-col gap-1.5 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono font-extrabold text-[#0F2942]">
+                        {lookupResult.clusterCode}
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                          (lookupResult.status || '').toUpperCase() === 'RESOLVED'
+                            ? 'bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0]'
+                            : (lookupResult.status || '').toUpperCase() === 'IN_PROGRESS'
+                            ? 'bg-[#EFF6FF] text-[#1E40AF] border border-[#BFDBFE]'
+                            : 'bg-[#FFFBEB] text-[#92400E] border border-[#FDE68A]'
+                        }`}
+                      >
+                        {(lookupResult.status || '').toUpperCase() === 'RESOLVED'
+                          ? 'Đã khắc phục xong'
+                          : (lookupResult.status || '').toUpperCase() === 'IN_PROGRESS'
+                          ? 'UBND đang xử lý'
+                          : 'Chờ tiếp nhận'}
+                      </span>
+                    </div>
+                    <p className="font-bold text-[#0F172A]">{lookupResult.title}</p>
+                    {lookupResult.assignedUnit && (
+                      <div className="text-[11px] text-[#1E40AF] font-semibold">
+                        Đơn vị phụ trách: {lookupResult.assignedUnit}
+                      </div>
+                    )}
+                    {lookupResult.resolutionNote && (
+                      <div className="p-2 rounded-lg bg-white border border-[#CBD5E1] text-[11px] text-[#065F46] font-medium">
+                        <strong>Kết quả / Phản hồi UBND:</strong> {lookupResult.resolutionNote}
+                      </div>
+                    )}
+                    {lookupResult.externalContactAgency && (
+                      <div className="p-2 rounded-lg bg-[#FFFBEB] border border-[#FDE68A] text-[11px] text-[#92400E]">
+                        <strong>Cán bộ UBND đã xác nhận liên hệ:</strong> {lookupResult.externalContactAgency}
+                        {lookupResult.externalContactAt
+                          ? ` (${new Date(lookupResult.externalContactAt).toLocaleString('vi-VN')})`
+                          : ''}
+                      </div>
+                    )}
+                    {Array.isArray(lookupResult.handlingHistory) && lookupResult.handlingHistory.length > 0 && (
+                      <div className="mt-1 pt-1.5 border-t border-[#E2E8F0] flex flex-col gap-1">
+                        <span className="text-[10px] font-extrabold text-[#475569] uppercase">
+                          Diễn biến công bố từ UBND:
+                        </span>
+                        {lookupResult.handlingHistory.map((h, idx) => (
+                          <div key={idx} className="text-[11px] text-[#334155] flex items-start justify-between gap-2">
+                            <span>• {h.note || h.action}</span>
+                            {h.timestamp && (
+                              <span className="font-mono text-[10px] text-[#64748B] shrink-0">
+                                {new Date(h.timestamp).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}
+                              </span>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
               {/* CITIZEN INCIDENT TRACKER */}
               {myIncidents.length > 0 && (
                 <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex flex-col gap-3">
@@ -642,37 +839,76 @@ export const CivicIncidentTab: React.FC<CivicIncidentTabProps> = (props) => {
                     </span>
                     <span className="text-[11px] text-[#475569]">Đồng bộ theo dõi</span>
                   </div>
-                  <div className="flex flex-col gap-2 max-h-52 overflow-y-auto pr-1">
-                    {myIncidents.slice(0, 4).map((inc) => (
-                      <div key={inc.id} className="p-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex flex-col gap-1 text-xs">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-bold text-[#0F172A] truncate">{inc.title}</span>
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
-                              inc.status === 'RESOLVED'
-                                ? 'bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0]'
-                                : inc.status === 'IN_PROGRESS'
-                                ? 'bg-[#EFF6FF] text-[#1E40AF] border border-[#BFDBFE]'
-                                : 'bg-[#FFFBEB] text-[#92400E] border border-[#FDE68A]'
-                            }`}
-                          >
-                            {inc.status === 'RESOLVED'
-                              ? 'Đã khắc phục xong'
-                              : inc.status === 'IN_PROGRESS'
-                              ? 'Đang cử cán bộ xử lý'
-                              : 'Chờ tiếp nhận'}
-                          </span>
-                        </div>
-                        <span className="text-[11px] text-[#475569] truncate">
-                          UBND {inc.wardName} • {inc.address}
-                        </span>
-                        {inc.officerNote && (
-                          <div className="mt-1 p-2 rounded-lg bg-white border border-[#CBD5E1] text-[11px] text-[#750715] font-medium">
-                            <strong>Ghi nhận xử lý:</strong> {inc.officerNote}
+                  <div className="flex flex-col gap-2 max-h-72 overflow-y-auto pr-1">
+                    {myIncidents.slice(0, 4).map((inc) => {
+                      const live = liveTrackedById[inc.id];
+                      const effectiveStatus = (live?.status || inc.status || 'PENDING').toUpperCase();
+                      const effectiveNote = live?.resolutionNote || inc.officerNote;
+                      const effectiveUnit = live?.assignedUnit;
+                      return (
+                        <div key={inc.id} className="p-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex flex-col gap-1.5 text-xs">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-bold text-[#0F172A] truncate">{inc.title}</span>
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                                effectiveStatus === 'RESOLVED'
+                                  ? 'bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0]'
+                                  : effectiveStatus === 'IN_PROGRESS'
+                                  ? 'bg-[#EFF6FF] text-[#1E40AF] border border-[#BFDBFE]'
+                                  : 'bg-[#FFFBEB] text-[#92400E] border border-[#FDE68A]'
+                              }`}
+                            >
+                              {effectiveStatus === 'RESOLVED'
+                                ? 'Đã khắc phục xong'
+                                : effectiveStatus === 'IN_PROGRESS'
+                                ? 'UBND đang xử lý'
+                                : 'Chờ tiếp nhận'}
+                            </span>
                           </div>
-                        )}
-                      </div>
-                    ))}
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] text-[#475569] truncate">
+                              UBND {inc.wardName} • {inc.address}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => void handleRefreshCitizenIncident(inc.id)}
+                              disabled={refreshingId === inc.id}
+                              className="px-2 py-0.5 rounded-md bg-white hover:bg-slate-100 border border-[#CBD5E1] text-[10px] font-bold text-[#0F2942] inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                            >
+                              <RefreshCw className={`w-3 h-3 ${refreshingId === inc.id ? 'animate-spin' : ''}`} />
+                              <span>Cập nhật từ UBND</span>
+                            </button>
+                          </div>
+                          {effectiveUnit && (
+                            <div className="text-[11px] text-[#1E40AF] font-semibold">
+                              Đơn vị phụ trách: {effectiveUnit}
+                            </div>
+                          )}
+                          {effectiveNote && (
+                            <div className="mt-0.5 p-2 rounded-lg bg-white border border-[#CBD5E1] text-[11px] text-[#065F46] font-medium">
+                              <strong>Kết quả / Phản hồi UBND:</strong> {effectiveNote}
+                            </div>
+                          )}
+                          {live?.externalContactAgency && (
+                            <div className="p-2 rounded-lg bg-[#FFFBEB] border border-[#FDE68A] text-[11px] text-[#92400E]">
+                              <strong>Cán bộ UBND đã xác nhận liên hệ:</strong> {live.externalContactAgency}
+                              {live.externalContactAt
+                                ? ` (${new Date(live.externalContactAt).toLocaleString('vi-VN')})`
+                                : ''}
+                            </div>
+                          )}
+                          {Array.isArray(live?.handlingHistory) && live.handlingHistory.length > 0 && (
+                            <div className="mt-0.5 pt-1 border-t border-[#E2E8F0] flex flex-col gap-0.5">
+                              {live.handlingHistory.slice(-3).map((h, idx) => (
+                                <div key={idx} className="text-[11px] text-[#334155]">
+                                  • {h.note || h.action}
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               )}

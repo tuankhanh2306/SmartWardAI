@@ -13,6 +13,7 @@ import {
   resetRuntimeApiConfigForTests,
   resolveDefaultApiBaseUrl,
   shouldSkipRagOnlineCall,
+  syncStaleLanHostInApiUrl,
 } from '../api/client';
 import {
   clearOfficerSession,
@@ -284,6 +285,15 @@ describe('legalRagAndTts — Chặng M2 (40 TTHC, Guardrail θ=0.78, Template Ex
       expect(getApiBaseUrl()).toBe('http://192.168.1.25:8080/api/v1');
       expect(isUnreachableIosDefaultUrl()).toBe(false);
       expect(shouldSkipRagOnlineCall()).toBe(false);
+
+      // Khi mobile/.env chứa IP LAN cũ sau khi đổi Wi-Fi DHCP -> tự đồng bộ sang IP Metro hiện tại và giữ nguyên cổng :3000
+      expect(
+        syncStaleLanHostInApiUrl('http://192.168.3.57:3000/api/v1', '192.168.3.67')
+      ).toBe('http://192.168.3.67:3000/api/v1');
+      // Không ghi đè domain production công khai
+      expect(
+        syncStaleLanHostInApiUrl('https://api.smartward.vn/api/v1', '192.168.3.67')
+      ).toBe('https://api.smartward.vn/api/v1');
     } finally {
       resetRuntimeApiConfigForTests();
     }

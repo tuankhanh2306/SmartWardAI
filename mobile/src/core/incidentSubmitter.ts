@@ -1,6 +1,6 @@
 /**
  * SmartWard AI Mobile — Kiểm định & Gửi Báo Cáo Sự Cố Hiện Trường GPS 25m (MOB-4.8 -> MOB-4.10)
- * - 5 danh mục chuẩn Backend (TriageController.java): ROAD_DAMAGE, FLOODING, LIGHTING_ELECTRICAL, ENVIRONMENT, ORDER_SECURITY
+ * - 6 danh mục chuẩn Backend (TriageController.java): ROAD_DAMAGE, FLOODING, LIGHTING_ELECTRICAL, ENVIRONMENT, ORDER_SECURITY, TRAFFIC_ACCIDENT
  * - Bắt buộc SĐT liên hệ khẩn cấp (10 chữ số VN) & mô tả >= 10 ký tự
  * - Tự động định tuyến liên xã/phường qua resolveWardFromLocationBox(addressText, lat, lon, fallbackWardCode)
  * - Khi mất mạng -> lưu ngay vào offline_incident_queue (expo-sqlite) để đồng bộ khi có sóng 4G
@@ -53,6 +53,11 @@ export const INCIDENT_CATEGORY_OPTIONS: IncidentCategoryOption[] = [
     label: 'Trật tự đô thị',
     defaultTitle: 'Lấn chiếm lòng lề đường / Trật tự đô thị',
   },
+  {
+    key: 'TRAFFIC_ACCIDENT',
+    label: 'Tai nạn giao thông',
+    defaultTitle: 'Tai nạn giao thông tại hiện trường',
+  },
 ];
 
 const VN_PHONE_REGEX = /^(0|\+84)(3|5|7|8|9|2)\d{8,9}$/;
@@ -69,6 +74,11 @@ export interface IncidentDraftInput {
   locationSource?: 'GPS' | 'PIN_DRAGGED' | 'WARD_DEFAULT';
   locationAccuracyM?: number;
   localPhotoUris?: string[];
+  idempotencyKey?: string;
+}
+
+export function generateIncidentIdempotencyKey(): string {
+  return `INC_${Date.now()}_${Math.random().toString(36).slice(2, 10).toUpperCase()}`;
 }
 
 export interface IncidentValidationResult {
@@ -110,12 +120,16 @@ export function validateIncidentDraft(input: IncidentDraftInput): IncidentValida
     errors.push('Tọa độ nằm ngoài phạm vi địa bàn Tỉnh An Giang và các Đặc khu hải đảo.');
   }
 
+  if (!input.localPhotoUris?.some((uri) => uri.trim())) {
+    errors.push('Vui lòng thêm ít nhất một ảnh hiện trường.');
+  }
   return { valid: errors.length === 0, errors };
 }
 
 export interface IncidentSubmissionOutcome {
   success: boolean;
   mode: 'VALIDATION_FAILED' | 'SUBMITTED_ONLINE' | 'QUEUED_OFFLINE';
+  submittedCategory?: IncidentCategory;
   errors?: string[];
   targetWardCode?: string;
   targetWardName?: string;
@@ -173,6 +187,10 @@ export async function executeIncidentSubmission(
   const uploadedPhotoKeys: string[] = [];
   let remainingUris = [...pendingUris];
 
+  // TASK-075: Generate a single Idempotency-Key BEFORE the first send attempt,
+  // persist it alongside the queued incident if network drops, and reuse it on EVERY retry.
+  const idempotencyKey = input.idempotencyKey?.trim() || generateIncidentIdempotencyKey();
+
   const payload: CivicReportRequest = {
     category: input.category,
     title: (input.title || '').trim() || catOption.defaultTitle,
@@ -197,7 +215,7 @@ export async function executeIncidentSubmission(
       payload.photoKeys = uploadedPhotoKeys;
     }
 
-    const resp = await submitApi(payload);
+    const resp = await submitApi(payload, { idempotencyKey });
     const merged =
       resp.mergedIntoExistingCluster ||
       resp.assignedAction === 'MERGED_INTO_EXISTING_CLUSTER';
@@ -209,7 +227,7 @@ export async function executeIncidentSubmission(
     const targetWardName = resp.targetWardName || routed.ward.name;
 
     await upsertHistory({
-      local_id: `ONLINE_INC_${now}_${Math.random().toString(36).slice(2, 7).toUpperCase()}`,
+      local_id: idempotencyKey,
       category: payload.category,
       title: payload.title,
       description: payload.description,
@@ -233,6 +251,7 @@ export async function executeIncidentSubmission(
     return {
       success: true,
       mode: 'SUBMITTED_ONLINE',
+      submittedCategory: payload.category,
       targetWardCode,
       targetWardName,
       matchedBy: routed.matchedBy,
@@ -283,7 +302,7 @@ export async function executeIncidentSubmission(
       payload.photoKeys = uploadedPhotoKeys;
     }
     const persistedUris = await persistPhotos(remainingUris);
-    const queued = await enqueueOffline(payload, persistedUris);
+    const queued = await enqueueOffline(payload, persistedUris, idempotencyKey);
     await upsertHistory({
       local_id: queued.local_id,
       category: payload.category,
@@ -309,14 +328,15 @@ export async function executeIncidentSubmission(
     return {
       success: true,
       mode: 'QUEUED_OFFLINE',
+      submittedCategory: payload.category,
       offlineLocalId: queued.local_id,
       targetWardCode: routed.ward.code,
       targetWardName: routed.ward.name,
       matchedBy: routed.matchedBy,
       message:
         persistedUris.length > 0
-          ? `Đã lưu báo cáo kèm ${persistedUris.length} ảnh vào hàng đợi Offline (${routed.ward.name}) — Tự động gửi ngay khi có sóng 4G.`
-          : `Đã lưu vào hàng đợi Offline (${routed.ward.name}) — Tự động gửi ngay khi có sóng 4G.`,
+          ? `Đã lưu trên máy kèm ${persistedUris.length} ảnh · UBND ${routed.ward.name} chưa nhận được (sẽ tự gửi 1 phiếu khi có mạng).`
+          : `Đã lưu trên máy · UBND ${routed.ward.name} chưa nhận được (sẽ tự gửi 1 phiếu khi có mạng).`,
     };
   }
 }

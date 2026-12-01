@@ -29,6 +29,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc(addFilters = false)
 class TriageControllerTest {
 
+    @org.springframework.boot.test.mock.mockito.MockBean
+    private vn.edu.uth.smartward.triage.IncidentPhotoService incidentPhotoService;
+
     @Autowired
     private MockMvc mockMvc;
 
@@ -37,6 +40,17 @@ class TriageControllerTest {
 
     @MockBean
     private TwoStageTriageService triageService;
+
+    @Test
+    void reportWithoutEvidenceIsRejected() throws Exception {
+        CivicReportRequest request = CivicReportRequest.builder().category("FLOODING")
+                .description("Ngập nước trước cổng trường").latitude(BigDecimal.TEN)
+                .longitude(BigDecimal.valueOf(105)).build();
+        mockMvc.perform(post("/api/v1/issues/report").contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().is4xxClientError());
+        org.mockito.Mockito.verifyNoInteractions(triageService);
+    }
 
     @Test
     void testReportIssue_success() throws Exception {
@@ -54,6 +68,7 @@ class TriageControllerTest {
         when(triageService.processReport(any(CivicReportRequest.class))).thenReturn(mockResponse);
 
         CivicReportRequest request = CivicReportRequest.builder()
+                .photoKeys(java.util.List.of("AG_P_LONGXUYEN__20261130_00000000-0000-4000-8000-000000000001.jpg"))
                 .category("ROAD_DAMAGE")
                 .description("Đường Võ Oanh bị sụt lún nguy hiểm")
                 .latitude(BigDecimal.valueOf(10.80356))
@@ -158,6 +173,7 @@ class TriageControllerTest {
                 .thenReturn(mockResponse);
 
         CivicReportRequest request = CivicReportRequest.builder()
+                .photoKeys(java.util.List.of("AG_P_LONGXUYEN__20261130_00000000-0000-4000-8000-000000000001.jpg"))
                 .category("ROAD_DAMAGE")
                 .description("Mặt đường sụt lún đoạn qua chợ Long Xuyên")
                 .latitude(BigDecimal.valueOf(10.3839650))

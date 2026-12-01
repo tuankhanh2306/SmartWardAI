@@ -35,13 +35,28 @@ export const ProceduresCatalogPage: React.FC = () => {
         const deprecatedCodes = new Set(['TTHC-BT-06', 'TTHC-CR-05', 'TTHC-CT-03']);
         const mapped: ProcedureCatalogItem[] = data
           .filter((p) => !deprecatedCodes.has((p.procedureCode || '').trim().toUpperCase()))
-          .map((p) => ({
-            code: p.procedureCode,
-            name: p.procedureName,
-            category: p.category,
-            portalCode: p.officialPortalCode || '',
-            chunksCount: p.chunksCount || 4,
-          }));
+          .map((p) => {
+            const localMeta = PROCEDURES_CATALOG.find((item) => item.code === p.procedureCode);
+            const raw = p as Record<string, any>;
+            return {
+              code: p.procedureCode,
+              name: p.procedureName,
+              category: p.category,
+              portalCode: p.officialPortalCode || localMeta?.portalCode || '',
+              chunksCount: p.chunksCount || localMeta?.chunksCount || 4,
+              workflowGroup: raw.workflowGroup || localMeta?.workflowGroup || 'W3',
+              submissionMode: raw.submissionMode || localMeta?.submissionMode || 'PRECHECK_ENABLED',
+              catalogStatus: raw.catalogStatus || localMeta?.catalogStatus || 'VERIFIED_AN_GIANG',
+              receivingAgency: raw.receivingAgency || localMeta?.receivingAgency || 'Trung tâm Phục vụ Hành chính công cấp xã',
+              appraisalUnit: raw.appraisalUnit || localMeta?.appraisalUnit || 'Công chức chuyên môn UBND cấp xã',
+              signingAuthority: raw.signingAuthority || localMeta?.signingAuthority || 'Chủ tịch / Phó Chủ tịch UBND cấp xã',
+              requiresDelegationToSignAtCenter:
+                typeof raw.requiresDelegationToSignAtCenter === 'boolean'
+                  ? raw.requiresDelegationToSignAtCenter
+                  : localMeta?.requiresDelegationToSignAtCenter ?? false,
+              verificationNote: raw.verificationNote || localMeta?.verificationNote,
+            };
+          });
         setProcedures(mapped);
       })
       .catch((err) => {
@@ -182,10 +197,7 @@ export const ProceduresCatalogPage: React.FC = () => {
 
   const getFormUrl = (code: string, wardCode: string = currentWard.code) => {
     const cleanCode = code.trim().toUpperCase();
-    if (['TTHC-CR-01', 'TTHC-HT-01', 'TTHC-HT-02', 'TTHC-BT-01'].includes(cleanCode)) {
-      return `/citizen/form?procedure=${encodeURIComponent(cleanCode)}&ward=${encodeURIComponent(wardCode)}#form`;
-    }
-    return `/citizen/form?ward=${encodeURIComponent(wardCode)}#form`;
+    return `/citizen/form?procedure=${encodeURIComponent(cleanCode)}&ward=${encodeURIComponent(wardCode)}#form`;
   };
 
   const quickProcedures = useMemo(
@@ -390,7 +402,7 @@ export const ProceduresCatalogPage: React.FC = () => {
                             <span className="w-5 h-5 rounded-md bg-[#FFF3E6] text-[#C2410C] flex items-center justify-center shrink-0">
                               <FolderOpen className="w-3.5 h-3.5" />
                             </span>
-                            <span>{catName}</span>
+                            <span>{highlightMatchedText(catName, searchTerm)}</span>
                           </div>
                           {items.map((proc) => (
                             <button
@@ -409,11 +421,14 @@ export const ProceduresCatalogPage: React.FC = () => {
                             >
                               <FileText className="w-4 h-4 text-slate-500 shrink-0 mt-0.5" />
                               <div className="min-w-0 flex-1">
-                                <div className="text-xs sm:text-sm font-medium text-slate-900 truncate">
+                                <div className="text-sm font-medium text-slate-900 line-clamp-2">
                                   {highlightMatchedText(proc.name, searchTerm)}
                                 </div>
                                 <div className="text-[11px] text-slate-600 truncate mt-0.5">
-                                  &ldquo;Mã {highlightMatchedText(proc.code, searchTerm)} •{' '}
+                                  &ldquo;Mã {highlightMatchedText(proc.code, searchTerm)}
+                                  {proc.portalCode !== proc.code && normalizeVi(searchTerm).trim() &&
+                                    normalizeVi(proc.portalCode).includes(normalizeVi(searchTerm).trim()) &&
+                                    <> ({highlightMatchedText(proc.portalCode, searchTerm)})</>} •{' '}
                                   {isFeeExempt(proc) ? 'Miễn 100% lệ phí' : 'Thu phí HĐND'}&rdquo;
                                 </div>
                               </div>
@@ -537,16 +552,6 @@ export const ProceduresCatalogPage: React.FC = () => {
               ) : (
                 filteredProcedures.map((proc) => {
                   const freeFee = isFeeExempt(proc);
-                  const supportedFormType =
-                    proc.code === 'TTHC-CR-01'
-                      ? 'CT01'
-                      : proc.code === 'TTHC-HT-01'
-                      ? 'TK-KS'
-                      : proc.code === 'TTHC-HT-02'
-                      ? 'TK-KH'
-                      : proc.code === 'TTHC-BT-01'
-                      ? 'TK-BTXH'
-                      : null;
                   return (
                     <ProcedureSummaryCard
                       key={proc.code}
@@ -555,7 +560,11 @@ export const ProceduresCatalogPage: React.FC = () => {
                       category={proc.category}
                       isFeeExempt={freeFee}
                       feeLabel={freeFee ? 'Miễn phí' : 'Có thu phí'}
-                      supportedFormType={supportedFormType}
+                      workflowGroup={proc.workflowGroup}
+                      submissionMode={proc.submissionMode}
+                      catalogStatus={proc.catalogStatus}
+                      receivingAgency={proc.receivingAgency}
+                      verificationNote={proc.verificationNote}
                       ward={currentWard}
                       onStartForm={(code, _ft, wardCode) => navigate(getFormUrl(code, wardCode))}
                       onViewDocsAndOffice={() => handleOpenA4(proc)}

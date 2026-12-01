@@ -104,6 +104,7 @@ it('citizenDossierFormSchema catches invalid CCCD, phone, email, and missing fie
 // 3. civicIncidentSchema
 it('civicIncidentSchema accepts valid GPS incident report with empty optional phone', () => {
   const res = civicIncidentSchema.safeParse({
+    category: "ROAD_DAMAGE", photoCount: 1,
     locationSource: 'GPS',
     latitude: 10.386,
     longitude: 105.435,
@@ -115,6 +116,7 @@ it('civicIncidentSchema accepts valid GPS incident report with empty optional ph
 
 it('civicIncidentSchema accepts valid VN phone and rejects WARD_DEFAULT, short desc, invalid phone', () => {
   const validPhone = civicIncidentSchema.safeParse({
+    category: "ROAD_DAMAGE", photoCount: 1,
     locationSource: 'PIN_DRAGGED',
     latitude: 10.386,
     longitude: 105.435,
@@ -124,6 +126,7 @@ it('civicIncidentSchema accepts valid VN phone and rejects WARD_DEFAULT, short d
   assert.strictEqual(validPhone.success, true);
 
   const invalid = civicIncidentSchema.safeParse({
+    category: "ROAD_DAMAGE", photoCount: 0,
     locationSource: 'WARD_DEFAULT',
     latitude: Number.NaN,
     longitude: Number.POSITIVE_INFINITY,
@@ -132,6 +135,7 @@ it('civicIncidentSchema accepts valid VN phone and rejects WARD_DEFAULT, short d
   });
   assert.strictEqual(invalid.success, false);
   const errs = extractZodFieldErrors(invalid.error);
+  assert.ok(errs.photoCount);
   assert.ok(errs.locationSource);
   assert.ok(errs.latitude);
   assert.ok(errs.longitude);

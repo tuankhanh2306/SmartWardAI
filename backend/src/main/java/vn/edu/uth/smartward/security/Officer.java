@@ -26,9 +26,16 @@ public class Officer {
     @Column(name = "ward_code", nullable = false, length = 64)
     private String wardCode;
 
+    @Column(name = "job_title", length = 160)
+    private String jobTitle;
+
     @Column(name = "role", nullable = false, length = 32)
     @Builder.Default
     private String role = "OFFICER";
+
+    @Column(name = "desk_scope", nullable = false, length = 32)
+    @Builder.Default
+    private String deskScope = OfficerDeskAuthorization.DESK_ALL;
 
     @Column(name = "password_hash", nullable = false, length = 255)
     private String passwordHash;

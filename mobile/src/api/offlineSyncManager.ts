@@ -6,7 +6,7 @@
 import { submitCivicIncidentReport, trackCitizenDossier, uploadIncidentPhoto } from './client';
 import { classifyIncidentSyncError } from '../core/incidentSyncHistory';
 import {
-  buildSmartWardPassPayload,
+  walletQrForTracking,
   cleanupOfflineIncidentPhotos,
   getAllWalletQrPasses,
   getOfflineIncidentQueue,
@@ -166,13 +166,15 @@ export async function syncWalletQrPassesFromServer(): Promise<{
       });
 
       const appointmentCode = remote.appointmentCode || pass.appointment_code;
+      const qrPayload = walletQrForTracking(remote, appointmentCode, pass.ward_code);
+
       await upsertWalletQrPass({
         ...pass,
         status: remote.status || pass.status,
         appointment_code: appointmentCode,
         officer_feedback: remote.officerFeedback ?? pass.officer_feedback,
         sla_deadline: remote.slaDeadline || pass.sla_deadline,
-        qr_payload: buildSmartWardPassPayload(pass.dossier_code, appointmentCode, pass.ward_code),
+        qr_payload: qrPayload,
         synced_at: Date.now(),
       });
       updated += 1;

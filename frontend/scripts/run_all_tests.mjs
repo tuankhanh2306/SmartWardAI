@@ -71,6 +71,14 @@ const suites = [
     cwd: rootDir,
   },
   {
+    name: '10b. Web Vision Gate Honest Rejection Suite (TASK-056, 8 assertions)',
+    cmd: process.platform === 'win32' ? 'cmd.exe' : 'npx',
+    args: process.platform === 'win32'
+      ? ['/c', 'npx --prefix frontend tsx frontend/scripts/test_vision_gate_task056.ts']
+      : ['--prefix', 'frontend', 'tsx', 'frontend/scripts/test_vision_gate_task056.ts'],
+    cwd: rootDir,
+  },
+  {
     name: '11. Frontend TypeScript & Production Build (Vite)',
     cmd: process.platform === 'win32' ? 'cmd.exe' : 'npm',
     args: process.platform === 'win32' ? ['/c', 'npm --prefix frontend run build'] : ['--prefix', 'frontend', 'run', 'build'],

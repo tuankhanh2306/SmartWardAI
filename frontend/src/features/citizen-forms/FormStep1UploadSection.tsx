@@ -13,7 +13,7 @@ import {
   Upload,
 } from 'lucide-react';
 import type { ExtractedFormFieldsResult } from '../../services/geminiClient';
-import type { VisionQualityGateResult } from '../../services/tesseractOcr';
+import { isWebVisionGateBlocked, type VisionQualityGateResult } from '../../services/tesseractOcr';
 import type { CitizenFormType, VaultDocInfo } from './useFormOcrUpload';
 import { FormStep1VisionStatusBanners } from './FormStep1VisionStatusBanners';
 
@@ -57,13 +57,7 @@ export const FormStep1UploadSection: React.FC<FormStep1UploadSectionProps> = (pr
     handleDragOver, handleDragLeave, handleDrop, onOpenQrModal, onOpenPrintModal, onNextStep,
   } = props;
 
-  const visionBlocked = Boolean(
-    visionGateResult &&
-      (visionGateResult.isBlurry ||
-        visionGateResult.isTooDark ||
-        visionGateResult.isGlared ||
-        !visionGateResult.templateMatched)
-  );
+  const visionBlocked = isWebVisionGateBlocked(visionGateResult);
 
   return (
     <div className="p-5 sm:p-6 rounded-2xl bg-white border border-[#CBD5E1] shadow-xs flex flex-col gap-5">

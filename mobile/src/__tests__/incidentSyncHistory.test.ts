@@ -145,6 +145,7 @@ describe('TASK-055: Mobile Incident Sync History & Ordered Flush', () => {
 
     const outcome = await executeIncidentSubmission(
       {
+        localPhotoUris: ["file:///road.jpg"],
         category: 'FLOODING',
         description: 'Đoạn đường ngập nước cục bộ sau mưa lớn kéo dài.',
         addressText: 'Phường Long Xuyên, Tỉnh An Giang',
@@ -154,7 +155,7 @@ describe('TASK-055: Mobile Incident Sync History & Ordered Flush', () => {
         fallbackWardCode: 'AG_P_LONGXUYEN',
         locationSource: 'GPS',
       },
-      { submitApi }
+      { submitApi, uploadPhotoApi: vi.fn().mockResolvedValue({ photoKey: 'uploaded.jpg' }) }
     );
 
     expect(outcome.success).toBe(false);
@@ -165,6 +166,150 @@ describe('TASK-055: Mobile Incident Sync History & Ordered Flush', () => {
     expect(editItem?.error_category).toBe('LOCATION_OR_VALIDATION');
     if (editItem) {
       await deleteIncidentSyncHistory(editItem.local_id);
+    }
+  });
+
+  it('khi mất mạng phải báo rõ "Đã lưu trên máy · UBND Phường Long Xuyên chưa nhận được" và đồng bộ lại chỉ tạo đúng 1 phiếu', async () => {
+    const failingSubmit = vi.fn().mockRejectedValue(new Error('Network request failed'));
+    const offlineOutcome = await executeIncidentSubmission(
+      {
+        localPhotoUris: ["file:///road.jpg"],
+        category: 'ROAD_DAMAGE',
+        description: 'Ổ gà sâu trước số 45 Trần Hưng Đạo, vừa có người ngã xe máy.',
+        addressText: '45 Trần Hưng Đạo, Phường Long Xuyên',
+        reporterPhone: '0918234567',
+        latitude: 10.383965,
+        longitude: 105.426716,
+        fallbackWardCode: 'AG_P_LONGXUYEN',
+        locationSource: 'GPS',
+      },
+      { submitApi: failingSubmit, uploadPhotoApi: vi.fn().mockResolvedValue({ photoKey: 'uploaded.jpg' }) }
+    );
+
+    expect(offlineOutcome.success).toBe(true);
+    expect(offlineOutcome.mode).toBe('QUEUED_OFFLINE');
+    expect(offlineOutcome.message).toContain('Đã lưu trên máy');
+    expect(offlineOutcome.message).toContain('UBND Phường Long Xuyên chưa nhận được');
+    expect(offlineOutcome.offlineLocalId).toBeDefined();
+
+    const localId = offlineOutcome.offlineLocalId!;
+    try {
+      const onlineSubmit = vi.fn().mockResolvedValue({
+        reportCode: 'RPT-LX-POTHOLE-01',
+        clusterCode: 'CLU-LX-POTHOLE-01',
+        category: 'ROAD_DAMAGE',
+        clusterReportCount: 1,
+        targetWardCode: 'AG_P_LONGXUYEN',
+        targetWardName: 'Phường Long Xuyên',
+      });
+
+      // Flush once when online, then flush again -> must only submit ONCE (no duplicate ticket)
+      const firstFlush = await flushOfflineIncidentQueue({ localId, submitApi: onlineSubmit });
+      const secondFlush = await flushOfflineIncidentQueue({ localId, submitApi: onlineSubmit });
+
+      expect(firstFlush.syncedCount).toBe(1);
+      expect(secondFlush.syncedCount).toBe(0);
+      expect(onlineSubmit).toHaveBeenCalledTimes(1);
+    } finally {
+      await removeOfflineIncident(localId);
+      await deleteIncidentSyncHistory(localId);
+    }
+  });
+
+  it('TASK-075: tạo 1 Idempotency-Key trước lần gửi đầu tiên, lưu cùng phiếu và dùng lại nguyên khóa qua mọi lần thử sau khi rớt mạng', async () => {
+    const receivedKeys: string[] = [];
+    const serverStoreByKey = new Map<string, { reportCode: string; clusterCode: string }>();
+
+    // Simulate server saving the report on attempt #1, then network drops BEFORE iPhone receives response!
+    const submitDropsAfterSave = vi.fn().mockImplementation(async (_payload, opts) => {
+      const key = opts?.idempotencyKey;
+      expect(typeof key).toBe('string');
+      expect(key.length).toBeGreaterThan(8);
+      receivedKeys.push(key);
+      if (!serverStoreByKey.has(key)) {
+        serverStoreByKey.set(key, {
+          reportCode: 'RPT-RG-075-SINGLE',
+          clusterCode: 'CLU-RG-075-SINGLE',
+        });
+      }
+      throw new Error('Network connection lost after server commit');
+    });
+
+    const uploadMock = vi.fn().mockResolvedValue({ photoKey: 'AG_P_RACHGIA__photo075.jpg' });
+
+    const firstAttempt = await executeIncidentSubmission(
+      {
+        localPhotoUris: ['file:///accident-rg.jpg'],
+        category: 'TRAFFIC_ACCIDENT',
+        description: 'Va chạm xe máy đường Nguyễn Trung Trực, Rạch Giá, cần hỗ trợ.',
+        addressText: 'Nguyễn Trung Trực, Phường Rạch Giá',
+        reporterPhone: '0918234567',
+        latitude: 10.01245,
+        longitude: 105.0809,
+        fallbackWardCode: 'AG_P_RACHGIA',
+        locationSource: 'GPS',
+      },
+      { submitApi: submitDropsAfterSave, uploadPhotoApi: uploadMock }
+    );
+
+    expect(firstAttempt.success).toBe(true);
+    expect(firstAttempt.mode).toBe('QUEUED_OFFLINE');
+    const persistedKey = firstAttempt.offlineLocalId!;
+    expect(receivedKeys).toHaveLength(1);
+    expect(persistedKey).toBe(receivedKeys[0]);
+
+    try {
+      // Attempt #2 fails again (still offline) -> MUST reuse exact same Idempotency-Key
+      const secondAttemptFails = vi.fn().mockImplementation(async (_payload, opts) => {
+        receivedKeys.push(opts?.idempotencyKey);
+        throw new Error('Request timed out');
+      });
+      const failedRetry = await flushOfflineIncidentQueue({
+        localId: persistedKey,
+        submitApi: secondAttemptFails,
+        uploadPhotoApi: uploadMock,
+      });
+      expect(failedRetry.failedCount).toBe(1);
+      expect(receivedKeys[1]).toBe(persistedKey);
+
+      // Attempt #3 succeeds when network returns -> MUST reuse exact same Idempotency-Key & return same server ticket (1 ticket total!)
+      const thirdAttemptSucceeds = vi.fn().mockImplementation(async (payload, opts) => {
+        const key = opts?.idempotencyKey;
+        receivedKeys.push(key);
+        expect(payload.photoKeys).toEqual(['AG_P_RACHGIA__photo075.jpg']);
+        const existing = serverStoreByKey.get(key);
+        expect(existing).toBeDefined();
+        return {
+          reportCode: existing!.reportCode,
+          clusterCode: existing!.clusterCode,
+          category: 'TRAFFIC_ACCIDENT',
+          clusterReportCount: 1,
+          targetWardCode: 'AG_P_RACHGIA',
+          targetWardName: 'Phường Rạch Giá',
+        };
+      });
+
+      const okFlush = await flushOfflineIncidentQueue({
+        localId: persistedKey,
+        submitApi: thirdAttemptSucceeds,
+        uploadPhotoApi: uploadMock,
+      });
+
+      expect(okFlush.syncedCount).toBe(1);
+      // Photo was uploaded ONCE on attempt #1 and NOT re-uploaded on retries
+      expect(uploadMock).toHaveBeenCalledTimes(1);
+      // All 3 attempts sent the EXACT SAME Idempotency-Key -> only 1 report created on server
+      expect(receivedKeys).toEqual([persistedKey, persistedKey, persistedKey]);
+      expect(serverStoreByKey.size).toBe(1);
+
+      const history = await getIncidentSyncHistory();
+      const row = history.find((h) => h.local_id === persistedKey);
+      expect(row?.sync_status).toBe('ACCEPTED');
+      expect(row?.report_code).toBe('RPT-RG-075-SINGLE');
+      expect(row?.cluster_code).toBe('CLU-RG-075-SINGLE');
+    } finally {
+      await removeOfflineIncident(persistedKey);
+      await deleteIncidentSyncHistory(persistedKey);
     }
   });
 });

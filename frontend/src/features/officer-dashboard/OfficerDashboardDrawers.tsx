@@ -1,16 +1,62 @@
+import { PROCEDURES_CATALOG } from '../../data/proceduresCatalog';
+import { paperDetails } from '../citizen-forms/paperForm';
 import React, { useEffect, useState } from 'react';
 import {
   AlertCircle, AlertTriangle, BookOpen, BrainCircuit, Camera, Check,
   CheckCircle2, ExternalLink, FileCheck2, Mail, Navigation, PhoneCall, RefreshCw, ShieldCheck, Sparkles, UserCheck, X, ZoomIn
 } from 'lucide-react';
 import type { WardItem } from '../../data/anGiangWards';
-import { fetchOfficerIncidentPhotoBlobUrl, type HitlGrayZoneItem } from '../../api/client';
+import {
+  fetchOfficerIncidentPhotoBlobUrl,
+  type HitlGrayZoneItem,
+} from '../../api/client';
+import {
+  hasInjuryWarningInReport,
+  normalizeCallablePhone,
+} from './officerIncidentUtils';
+import {
+  getIncidentDraft,
+  patchIncidentDraft,
+  type ExternalCallOutcomeDraft,
+  type IncidentDraftMap,
+  type OfficerIncidentDraft,
+} from './officerIncidentDrafts';
+
+export interface IncidentUpdateExtraPayload {
+  actionType?:
+    | 'CLAIM'
+    | 'ASSIGN'
+    | 'LOG_EXTERNAL_CONTACT'
+    | 'PROGRESS_UPDATE'
+    | 'RESOLVE'
+    | 'RETURN_TO_QUEUE'
+    | 'REOPEN';
+  expectedVersion?: number;
+  assignedUnit?: string;
+  assignedToOfficer?: string;
+  assignmentTask?: string;
+  internalProgressNote?: string;
+  resolutionNote?: string;
+  confirmExternalContact?: boolean;
+  externalContactAgency?: string;
+  externalContactPhone?: string;
+  externalContactPerson?: string;
+  externalContactOutcome?: 'NO_ANSWER' | 'SPOKE' | 'CONFIRMED_RECEIVED';
+  externalContactNote?: string;
+  reason?: string;
+}
 
 export interface OfficerDashboardDrawersProps {
   ward: WardItem;
   selectedIncident: any;
   setSelectedIncident: (v: any) => void;
-  updateIncidentStatus: (id: string, status: 'PENDING' | 'IN_PROGRESS' | 'RESOLVED') => void;
+  updateIncidentStatus: (
+    id: string,
+    status: 'PENDING' | 'IN_PROGRESS' | 'RESOLVED',
+    extra?: IncidentUpdateExtraPayload
+  ) => Promise<{ ok: boolean; conflict?: boolean; error?: string }> | void;
+  onRefreshIncident?: (id: string) => void;
+  incidentRefreshing?: boolean;
   selectedHitlItem: HitlGrayZoneItem | null;
   setSelectedHitlItem: (v: HitlGrayZoneItem | null) => void;
   draftAnswers: Record<string, string>;
@@ -24,14 +70,36 @@ export interface OfficerDashboardDrawersProps {
   showVaultScan: boolean;
   vaultLoading: boolean;
   handleCloseVaultDocument: () => void;
-  handleOpenVaultDocument: () => void;
+  handleOpenVaultDocument: (tokenOverride?: string) => void;
+  consumedVaultTokens?: Record<string, boolean>;
   vaultImageBlobUrl: string | null;
   vaultError: string | null;
   officerCustomNote: string;
   setOfficerCustomNote: (v: string) => void;
   handleApproveDossier: (id: string) => void;
   handleRequestSupplement: (id: string, requestedItems?: string[]) => void;
+  handleTransitionDossierStatus?: (
+    id: string,
+    status:
+      | 'OFFICIALLY_ACCEPTED'
+      | 'UNDER_APPRAISAL'
+      | 'PENDING_UBND_SIGNATURE'
+      | 'CENTER_SIGNED'
+      | 'TRANSFERRED_AWAITING_DECISION'
+      | 'READY_FOR_RETURN'
+      | 'COMPLETED',
+    extra?: { receivingAgency?: string; officialReceiptNo?: string }
+  ) => void;
 }
+
+const dossierActions = [
+  { status: 'UNDER_APPRAISAL', label: 'Chuyển thẩm định', from: ['OFFICIALLY_ACCEPTED'] },
+  { status: 'PENDING_UBND_SIGNATURE', label: 'Trình UBND ký', from: ['UNDER_APPRAISAL'] },
+  { status: 'TRANSFERRED_AWAITING_DECISION', label: 'Chuyển cơ sở chờ quyết định', from: ['UNDER_APPRAISAL'] },
+  { status: 'CENTER_SIGNED', label: 'Ký theo ủy quyền', from: ['OFFICIALLY_ACCEPTED', 'UNDER_APPRAISAL', 'PENDING_UBND_SIGNATURE'] },
+  { status: 'READY_FOR_RETURN', label: 'Có kết quả – chờ trả', from: ['CENTER_SIGNED', 'PENDING_UBND_SIGNATURE', 'TRANSFERRED_AWAITING_DECISION'] },
+  { status: 'COMPLETED', label: 'Đã trả kết quả', from: ['READY_FOR_RETURN'] },
+] as const;
 
 const SUPPLEMENT_PRESET_CHIPS = [
   'Giấy chứng sinh bản chính / bản chụp rõ nét',
@@ -44,27 +112,87 @@ const SUPPLEMENT_PRESET_CHIPS = [
 export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (props) => {
   const {
     ward, selectedIncident, setSelectedIncident, updateIncidentStatus,
+    onRefreshIncident, incidentRefreshing = false,
     selectedHitlItem, setSelectedHitlItem, draftAnswers, setDraftAnswers,
     resolvingId, handleApproveHitl, selectedDossier, setSelectedDossier,
     vaultStatus, vaultTokenConsumed, showVaultScan, vaultLoading,
-    handleCloseVaultDocument, handleOpenVaultDocument, vaultImageBlobUrl,
+    handleCloseVaultDocument, handleOpenVaultDocument, consumedVaultTokens = {}, vaultImageBlobUrl,
     vaultError, officerCustomNote, setOfficerCustomNote,
-    handleApproveDossier, handleRequestSupplement,
+    handleApproveDossier, handleRequestSupplement, handleTransitionDossierStatus,
   } = props;
 
-  // TASK-031: Load authenticated SEC-09 field incident photos & Lightbox modal
+  // TASK-031 + Phase 1: Load authenticated SEC-09 field incident photos keyed by URL & Lightbox modal
   const [incidentPhotoBlobs, setIncidentPhotoBlobs] = useState<string[]>([]);
+  const [incidentPhotoMap, setIncidentPhotoMap] = useState<Record<string, string>>({});
   const [incidentPhotosLoading, setIncidentPhotosLoading] = useState(false);
   const [lightboxPhotoUrl, setLightboxPhotoUrl] = useState<string | null>(null);
   const [selectedSupplementItems, setSelectedSupplementItems] = useState<string[]>([]);
+  const [receivingAgencyInput, setReceivingAgencyInput] = useState<string>(
+    `Trung tâm Phục vụ Hành chính công ${ward.name}`
+  );
+  const [officialReceiptNoInput, setOfficialReceiptNoInput] = useState<string>('');
+  const [receiptValidationError, setReceiptValidationError] = useState<string | null>(null);
+
+  // UBND Incident Detail Handling state (TASK-073 & TASK-074 — Per-case isolated drafts synced with Mobile)
+  const [incidentDrafts, setIncidentDrafts] = useState<IncidentDraftMap>({});
+  const [externalContactError, setExternalContactError] = useState<string | null>(null);
+  const [workflowError, setWorkflowError] = useState<string | null>(null);
+  const [confirmResolveOpen, setConfirmResolveOpen] = useState<boolean>(false);
+
+  const activeIncidentDraft: OfficerIncidentDraft = selectedIncident
+    ? getIncidentDraft(incidentDrafts, selectedIncident, ward.name)
+    : {
+        assignedUnit: '',
+        assignedOfficer: '',
+        assignmentTask: '',
+        extAgency: '',
+        extPhone: '',
+        extPerson: '',
+        extOutcome: '',
+        extNote: '',
+        internalNote: '',
+        citizenFeedback: '',
+        reopenReason: '',
+      };
+
+  const updateActiveDraft = (patch: Partial<OfficerIncidentDraft>) => {
+    if (!selectedIncident) return;
+    setIncidentDrafts((prev) => patchIncidentDraft(prev, selectedIncident, ward.name, patch));
+  };
+
+  useEffect(() => {
+    setExternalContactError(null);
+    setWorkflowError(null);
+    setConfirmResolveOpen(false);
+  }, [selectedIncident?.id]);
 
   useEffect(() => {
     setSelectedSupplementItems([]);
-  }, [selectedDossier?.id]);
+    setReceivingAgencyInput(
+      selectedDossier?.receivingAgency || `Trung tâm Phục vụ Hành chính công ${ward.name}`
+    );
+    setOfficialReceiptNoInput(selectedDossier?.officialReceiptNo || '');
+    setReceiptValidationError(null);
+  }, [selectedDossier?.id, selectedDossier?.receivingAgency, selectedDossier?.officialReceiptNo, ward.name]);
 
-  const selectedPhotoUrlsKey = Array.isArray(selectedIncident?.photoUrls)
-    ? (selectedIncident.photoUrls as string[]).join('|')
-    : '';
+  const selectedPhotoUrlsKey = (() => {
+    const unique = new Set<string>();
+    if (Array.isArray(selectedIncident?.photoUrls)) {
+      for (const u of selectedIncident.photoUrls as string[]) {
+        if (u) unique.add(u);
+      }
+    }
+    if (Array.isArray(selectedIncident?.reports)) {
+      for (const rep of selectedIncident.reports as Array<{ photoUrls?: string[] }>) {
+        if (Array.isArray(rep?.photoUrls)) {
+          for (const u of rep.photoUrls) {
+            if (u) unique.add(u);
+          }
+        }
+      }
+    }
+    return Array.from(unique).join('|');
+  })();
 
   useEffect(() => {
     let active = true;
@@ -72,6 +200,7 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
     setLightboxPhotoUrl(null);
     if (!selectedPhotoUrlsKey) {
       setIncidentPhotoBlobs([]);
+      setIncidentPhotoMap({});
       setIncidentPhotosLoading(false);
       return;
     }
@@ -82,14 +211,20 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
         try {
           const blobUrl = await fetchOfficerIncidentPhotoBlobUrl(u);
           createdUrls.push(blobUrl);
-          return blobUrl;
+          return { key: u, blobUrl };
         } catch {
           return null;
         }
       })
     ).then((loaded) => {
       if (!active) return;
-      setIncidentPhotoBlobs(loaded.filter((x): x is string => Boolean(x)));
+      const valid = loaded.filter((x): x is { key: string; blobUrl: string } => Boolean(x));
+      const nextMap: Record<string, string> = {};
+      for (const item of valid) {
+        nextMap[item.key] = item.blobUrl;
+      }
+      setIncidentPhotoMap(nextMap);
+      setIncidentPhotoBlobs(valid.map((item) => item.blobUrl));
       setIncidentPhotosLoading(false);
     });
     return () => {
@@ -142,13 +277,27 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => setSelectedIncident(null)}
-                className="p-2 rounded-xl text-white/80 hover:text-white hover:bg-white/20 cursor-pointer"
-              >
-                <X className="w-6 h-6" />
-              </button>
+              <div className="flex items-center gap-1.5">
+                {onRefreshIncident && (
+                  <button
+                    type="button"
+                    onClick={() => onRefreshIncident(selectedIncident.id)}
+                    disabled={incidentRefreshing}
+                    title="Làm mới dữ liệu mới nhất từ máy chủ (giữ nguyên bản nháp đang soạn)"
+                    className="px-2.5 py-2 rounded-xl text-white/90 hover:text-white hover:bg-white/20 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                  >
+                    <RefreshCw className={`w-4 h-4 ${incidentRefreshing ? 'animate-spin' : ''}`} />
+                    <span className="hidden sm:inline">Làm mới</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setSelectedIncident(null)}
+                  className="p-2 rounded-xl text-white/80 hover:text-white hover:bg-white/20 cursor-pointer"
+                >
+                  <X className="w-6 h-6" />
+                </button>
+              </div>
             </div>
 
             {/* Drawer Content */}
@@ -269,73 +418,627 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                   )}
                 </div>
 
-                <div className="p-3 rounded-xl bg-[#FEF2F2] border border-[#FECACA]">
-                  <span className="text-[#991B1B] block text-[11px] font-bold">
-                    SĐT người dân báo tin khẩn (Giám sát liên hệ):
+                {(() => {
+                  const callablePrimaryPhone = normalizeCallablePhone(selectedIncident.reporterPhone);
+                  return (
+                    <div className="p-3 rounded-xl bg-[#FEF2F2] border border-[#FECACA]">
+                      <span className="text-[#991B1B] block text-[11px] font-bold">
+                        SĐT người dân báo tin (Giám sát liên hệ):
+                      </span>
+                      <div className="flex items-center justify-between gap-2 mt-1">
+                        {callablePrimaryPhone ? (
+                          <>
+                            <span className="font-mono font-extrabold text-sm text-[#DC2626]">
+                              {selectedIncident.reporterPhone}
+                            </span>
+                            <a
+                              href={`tel:${callablePrimaryPhone}`}
+                              className="px-2.5 py-1 rounded-lg bg-[#DC2626] hover:bg-[#B91C1C] text-white text-[11px] font-bold flex items-center gap-1 shadow-2xs"
+                            >
+                              <PhoneCall className="w-3 h-3" />
+                              <span>Gọi người báo</span>
+                            </a>
+                          </>
+                        ) : (
+                          <span className="text-xs font-semibold text-[#64748B]">
+                            Người dân không cung cấp SĐT thực (chưa có số để gọi)
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-[11px] text-[#16A34A] mt-1 block font-semibold">
+                        {selectedIncident.reporterHomeWardName &&
+                        selectedIncident.reporterHomeWardName !== ward.name
+                          ? `Công dân từ ${selectedIncident.reporterHomeWardName} báo khi đi qua địa bàn`
+                          : callablePrimaryPhone
+                          ? 'Chỉ hiển thị SĐT thực cho cán bộ bàn UBND đúng địa bàn'
+                          : 'Bấm vào từng báo cáo bên dưới để xem thêm liên hệ nếu có nhiều người báo'}
+                      </span>
+                    </div>
+                  );
+                })()}
+              </div>
+
+              {/* Phase 1: Per-Report Citizen Evidence Breakdown (Each report keeps its own photos, text & phone) */}
+              {Array.isArray(selectedIncident.reports) && selectedIncident.reports.length > 0 && (
+                <div className="flex flex-col gap-2.5">
+                  <span className="text-xs font-extrabold text-[#0F2942] flex items-center justify-between">
+                    <span>Từng báo cáo gốc của người dân ({selectedIncident.reports.length} lượt)</span>
+                    <span className="text-[11px] font-medium text-[#64748B]">Ảnh &amp; liên hệ gắn đúng người báo</span>
                   </span>
-                  <div className="flex items-center justify-between gap-2 mt-1">
-                    <span className="font-mono font-extrabold text-sm text-[#DC2626]">
-                      {selectedIncident.reporterPhone || '0912.***.***'}
-                    </span>
-                    {selectedIncident.reporterPhone && (
-                      <a
-                        href={`tel:${selectedIncident.reporterPhone.replace(/\*/g, '0')}`}
-                        className="px-2.5 py-1 rounded-lg bg-[#DC2626] hover:bg-[#B91C1C] text-white text-[11px] font-bold flex items-center gap-1 shadow-2xs"
+                  <div className="flex flex-col gap-2.5">
+                    {(selectedIncident.reports as Array<{
+                      reportCode: string;
+                      description: string;
+                      submittedAt?: string;
+                      photoUrls?: string[];
+                      reporterPhone?: string;
+                      addressText?: string;
+                    }>).map((rep, idx) => {
+                      const repCallablePhone = normalizeCallablePhone(rep.reporterPhone);
+                      const repHasInjury = hasInjuryWarningInReport(rep.description);
+                      const repPhotos = (rep.photoUrls || [])
+                        .map((url) => ({ url, blobUrl: incidentPhotoMap[url] }))
+                        .filter((p) => Boolean(p.blobUrl));
+                      return (
+                        <div
+                          key={rep.reportCode || idx}
+                          className={`p-3.5 rounded-xl flex flex-col gap-2 text-xs ${
+                            repHasInjury
+                              ? 'bg-[#FEF2F2] border-2 border-[#F87171]'
+                              : 'bg-[#F8FAFC] border border-[#CBD5E1]'
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-mono font-bold text-[#0F2942]">
+                              #{idx + 1} • {rep.reportCode}
+                            </span>
+                            {rep.submittedAt && (
+                              <span className="text-[11px] text-[#64748B]">
+                                {new Date(rep.submittedAt).toLocaleString('vi-VN')}
+                              </span>
+                            )}
+                          </div>
+                          {repHasInjury && (
+                            <div className="inline-flex items-center gap-1.5 self-start px-2.5 py-1 rounded-lg bg-[#DC2626] text-white text-[11px] font-extrabold">
+                              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                              <span>Có thông tin người bị thương / cần cứu hộ</span>
+                            </div>
+                          )}
+                          <p className="text-[#0F172A] leading-relaxed whitespace-pre-wrap">
+                            {rep.description}
+                          </p>
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-200">
+                            {repCallablePhone ? (
+                              <>
+                                <span className="font-mono font-bold text-[#B91C1C]">
+                                  SĐT: {rep.reporterPhone}
+                                </span>
+                                <a
+                                  href={`tel:${repCallablePhone}`}
+                                  className="px-2.5 py-1 rounded-lg bg-[#DC2626] hover:bg-[#B91C1C] text-white text-[11px] font-bold inline-flex items-center gap-1"
+                                >
+                                  <PhoneCall className="w-3 h-3" />
+                                  <span>Gọi người báo</span>
+                                </a>
+                              </>
+                            ) : (
+                              <span className="text-[11px] text-[#64748B]">Không cung cấp SĐT liên hệ</span>
+                            )}
+                          </div>
+                          {repPhotos.length > 0 && (
+                            <div className="grid grid-cols-3 gap-2 pt-1">
+                              {repPhotos.map((p, pIdx) => (
+                                <button
+                                  key={p.url}
+                                  type="button"
+                                  onClick={() => setLightboxPhotoUrl(p.blobUrl)}
+                                  className="group relative aspect-square rounded-lg overflow-hidden border border-[#CBD5E1] bg-slate-100 cursor-pointer"
+                                  aria-label={`Xem ảnh ${pIdx + 1} của báo cáo ${rep.reportCode}`}
+                                >
+                                  <img
+                                    src={p.blobUrl}
+                                    alt={`Ảnh ${pIdx + 1} - ${rep.reportCode}`}
+                                    className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                                  />
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* TASK-073: Phân công đến cá nhân & Việc cần làm (Bàn UBND) */}
+              <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#CBD5E1] flex flex-col gap-3 text-xs">
+                <span className="font-extrabold text-[#0F2942] flex items-center gap-1.5">
+                  <UserCheck className="w-4 h-4 text-[#00687A]" />
+                  <span>Phân công xử lý (Đơn vị &amp; Cán bộ phụ trách)</span>
+                </span>
+
+                <div className="flex flex-col gap-1">
+                  <label htmlFor="ubnd-assign-unit" className="font-bold text-[#334155]">
+                    Đơn vị phụ trách:
+                  </label>
+                  <input
+                    id="ubnd-assign-unit"
+                    type="text"
+                    value={activeIncidentDraft.assignedUnit}
+                    onChange={(e) => updateActiveDraft({ assignedUnit: e.target.value })}
+                    placeholder={`VD: Tổ Duy tu Hạ tầng – Đô thị ${ward.name}`}
+                    className="w-full h-9 px-3 rounded-lg bg-white border border-[#CBD5E1] text-xs font-semibold text-[#0F172A]"
+                  />
+                  <div className="flex flex-wrap gap-1.5 mt-1">
+                    {[
+                      `Tổ Duy tu Hạ tầng – Đô thị ${ward.name}`,
+                      `Tổ Thoát nước & Môi trường ${ward.name}`,
+                      `Tổ Trật tự Đô thị ${ward.name}`,
+                    ].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => updateActiveDraft({ assignedUnit: preset })}
+                        className="px-2 py-0.5 rounded-md bg-white hover:bg-[#EFF6FF] border border-[#CBD5E1] text-[10px] font-semibold text-[#334155] cursor-pointer"
                       >
-                        <PhoneCall className="w-3 h-3" />
-                        <span>Gọi xác minh</span>
-                      </a>
+                        {preset}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div className="flex flex-col gap-1">
+                    <label htmlFor="ubnd-assign-officer" className="font-bold text-[#334155]">
+                      Cán bộ được giao (cá nhân):
+                    </label>
+                    <input
+                      id="ubnd-assign-officer"
+                      type="text"
+                      value={activeIncidentDraft.assignedOfficer}
+                      onChange={(e) => updateActiveDraft({ assignedOfficer: e.target.value })}
+                      placeholder="VD: Cán bộ Trần Văn B"
+                      className="w-full h-9 px-3 rounded-lg bg-white border border-[#CBD5E1] text-xs font-semibold text-[#0F172A]"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label htmlFor="ubnd-assign-task" className="font-bold text-[#334155]">
+                      Việc cần làm:
+                    </label>
+                    <input
+                      id="ubnd-assign-task"
+                      type="text"
+                      value={activeIncidentDraft.assignmentTask}
+                      onChange={(e) => updateActiveDraft({ assignmentTask: e.target.value })}
+                      placeholder="VD: Xuống xác minh & rào chắn hiện trường"
+                      className="w-full h-9 px-3 rounded-lg bg-white border border-[#CBD5E1] text-xs text-[#0F172A]"
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (!activeIncidentDraft.assignedUnit.trim() && !activeIncidentDraft.assignedOfficer.trim()) {
+                      setWorkflowError('Vui lòng nhập đơn vị phụ trách hoặc tên cán bộ được giao.');
+                      return;
+                    }
+                    setWorkflowError(null);
+                    const res = await updateIncidentStatus(selectedIncident.id, 'IN_PROGRESS', {
+                      actionType: 'ASSIGN',
+                      assignedUnit: activeIncidentDraft.assignedUnit.trim() || undefined,
+                      assignedToOfficer: activeIncidentDraft.assignedOfficer.trim() || undefined,
+                      assignmentTask: activeIncidentDraft.assignmentTask.trim() || undefined,
+                    });
+                    if (res && !res.ok) {
+                      setWorkflowError(res.error || 'Chưa lưu được phân công. Nội dung bạn nhập vẫn được giữ nguyên.');
+                    }
+                  }}
+                  className="self-start px-3.5 py-2 rounded-lg bg-[#0F2942] hover:bg-[#1E3A5F] text-white text-[11px] font-bold cursor-pointer shadow-2xs"
+                >
+                  Giao người xử lý (lưu lịch sử phân công)
+                </button>
+
+                {(selectedIncident.assignedUnit || selectedIncident.assignedToOfficer) && (
+                  <div className="p-2.5 rounded-lg bg-[#EFF6FF] border border-[#BFDBFE] text-[11px] text-[#1E40AF] space-y-0.5">
+                    <div>
+                      <strong>Đang phụ trách:</strong>{' '}
+                      {selectedIncident.assignedToOfficer
+                        ? `${selectedIncident.assignedToOfficer} (${selectedIncident.assignedUnit || 'UBND'})`
+                        : selectedIncident.assignedUnit}
+                    </div>
+                    {selectedIncident.assignedByBadge && (
+                      <div>
+                        <strong>Người giao / tiếp nhận:</strong> {selectedIncident.assignedByBadge}
+                      </div>
+                    )}
+                    {selectedIncident.assignmentTask && (
+                      <div>
+                        <strong>Việc cần làm:</strong> {selectedIncident.assignmentTask}
+                      </div>
                     )}
                   </div>
-                  <span className="text-[11px] text-[#16A34A] mt-1 block font-semibold">
-                    {selectedIncident.reporterHomeWardName &&
-                    selectedIncident.reporterHomeWardName !== ward.name
-                      ? `Công dân từ ${selectedIncident.reporterHomeWardName} báo khi đi qua địa bàn`
-                      : 'Kèm SĐT bắt buộc để người giám sát liên hệ'}
+                )}
+              </div>
+
+              {/* TASK-074: Cập nhật tiến độ nội bộ & Phản hồi riêng cho người dân */}
+              <div className="p-4 rounded-xl bg-white border border-[#CBD5E1] flex flex-col gap-3 text-xs">
+                <span className="font-extrabold text-[#0F2942]">
+                  Cập nhật tiến độ &amp; Phản hồi người dân
+                </span>
+
+                <div className="flex flex-col gap-1">
+                  <label htmlFor="ubnd-internal-progress" className="font-bold text-[#334155]">
+                    Đã xử lý như thế nào? (Nhật ký nội bộ — người dân không thấy):
+                  </label>
+                  <textarea
+                    id="ubnd-internal-progress"
+                    rows={2}
+                    value={activeIncidentDraft.internalNote}
+                    onChange={(e) => updateActiveDraft({ internalNote: e.target.value })}
+                    placeholder="Ghi diễn biến nội bộ, phối hợp xe/nhân sự tại hiện trường..."
+                    className="w-full p-2.5 rounded-lg bg-[#F8FAFC] border border-[#CBD5E1] text-xs text-[#0F172A] resize-none"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  <label htmlFor="ubnd-resolution-note" className="font-bold text-[#334155]">
+                    Nội dung phản hồi gửi người dân / Kết quả xử lý:
+                  </label>
+                  <textarea
+                    id="ubnd-resolution-note"
+                    rows={3}
+                    value={activeIncidentDraft.citizenFeedback}
+                    onChange={(e) => {
+                      updateActiveDraft({ citizenFeedback: e.target.value });
+                      setWorkflowError(null);
+                    }}
+                    placeholder="VD: UBND đã báo đầu mối phụ trách và ghi nhận hiện trường / Đã vá phẳng ổ gà..."
+                    className="w-full p-2.5 rounded-lg bg-white border border-[#CBD5E1] text-xs text-[#0F172A] resize-none"
+                  />
+                </div>
+
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (!activeIncidentDraft.internalNote.trim() && !activeIncidentDraft.citizenFeedback.trim()) {
+                      setWorkflowError('Vui lòng nhập tiến độ nội bộ hoặc nội dung phản hồi gửi người dân.');
+                      return;
+                    }
+                    setWorkflowError(null);
+                    const res = await updateIncidentStatus(
+                      selectedIncident.id,
+                      selectedIncident.status === 'RESOLVED' ? 'RESOLVED' : 'IN_PROGRESS',
+                      {
+                        actionType: 'PROGRESS_UPDATE',
+                        internalProgressNote: activeIncidentDraft.internalNote.trim() || undefined,
+                        resolutionNote: activeIncidentDraft.citizenFeedback.trim() || undefined,
+                      }
+                    );
+                    if (res && !res.ok) {
+                      setWorkflowError(res.error || 'Chưa lưu được tiến độ. Nội dung bạn nhập vẫn được giữ nguyên.');
+                      return;
+                    }
+                    updateActiveDraft({ internalNote: '' });
+                  }}
+                  className="self-start px-3.5 py-2 rounded-lg bg-[#00687A] hover:bg-[#005361] text-white text-[11px] font-bold cursor-pointer shadow-2xs"
+                >
+                  Lưu cập nhật tiến độ
+                </button>
+              </div>
+
+              {/* TASK-073: Ghi nhiều cuộc gọi liên hệ cơ quan bên ngoài */}
+              <div className="p-4 rounded-xl bg-[#FFFBEB] border border-[#FDE68A] flex flex-col gap-2.5 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-extrabold text-[#92400E] flex items-center gap-1.5">
+                    <PhoneCall className="w-4 h-4 text-[#B45309]" />
+                    <span>Nhật ký liên hệ cơ quan bên ngoài (cho phép ghi nhiều cuộc gọi)</span>
                   </span>
                 </div>
+                <p className="text-[11px] text-[#78350F] leading-relaxed">
+                  Ghi nhận sau mỗi lần gọi Công an / Cấp cứu / Điện lực. Việc ghi nhận liên hệ <strong>không tự đóng vụ việc</strong>.
+                </p>
+
+                {Array.isArray(selectedIncident.externalContacts) && selectedIncident.externalContacts.length > 0 && (
+                  <div className="flex flex-col gap-1.5">
+                    {selectedIncident.externalContacts.map((call: any, idx: number) => (
+                      <div key={call.id || idx} className="p-2.5 rounded-lg bg-white border border-[#F59E0B] text-[11px] text-[#78350F] space-y-0.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <strong>Lần {idx + 1}: {call.agency}</strong>
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            call.outcome === 'NO_ANSWER'
+                              ? 'bg-red-100 text-red-800'
+                              : call.outcome === 'SPOKE'
+                              ? 'bg-blue-100 text-blue-800'
+                              : 'bg-emerald-100 text-emerald-800'
+                          }`}>
+                            {call.outcome === 'NO_ANSWER'
+                              ? 'Chưa bắt máy'
+                              : call.outcome === 'SPOKE'
+                              ? 'Đã trao đổi'
+                              : 'Đầu mối xác nhận tiếp nhận'}
+                          </span>
+                        </div>
+                        <div className="text-[10px] text-slate-600">
+                          {call.dialedPhone ? `SĐT gọi: ${call.dialedPhone} • ` : ''}
+                          {call.contactPerson ? `Người nghe: ${call.contactPerson} • ` : ''}
+                          {call.timestamp ? new Date(call.timestamp).toLocaleString('vi-VN') : ''}
+                        </div>
+                        {call.note && <div className="text-[#0F172A]">{call.note}</div>}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="flex flex-col gap-1.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                    <input
+                      type="text"
+                      value={activeIncidentDraft.extAgency}
+                      onChange={(e) => {
+                        updateActiveDraft({ extAgency: e.target.value });
+                        setExternalContactError(null);
+                      }}
+                      placeholder={`Cơ quan (VD: Công an ${ward.name})`}
+                      className="w-full h-9 px-3 rounded-lg bg-white border border-[#FCD34D] text-xs font-semibold text-[#0F172A]"
+                    />
+                    <input
+                      type="tel"
+                      value={activeIncidentDraft.extPhone}
+                      onChange={(e) => updateActiveDraft({ extPhone: e.target.value })}
+                      placeholder="SĐT thực tế đã gọi (VD: 02963843062)"
+                      className="w-full h-9 px-3 rounded-lg bg-white border border-[#FCD34D] text-xs font-mono text-[#0F172A]"
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                    <input
+                      type="text"
+                      value={activeIncidentDraft.extPerson}
+                      onChange={(e) => updateActiveDraft({ extPerson: e.target.value })}
+                      placeholder="Người nghe máy (nếu biết)"
+                      className="w-full h-9 px-3 rounded-lg bg-white border border-[#FCD34D] text-xs text-[#0F172A]"
+                    />
+                    <select
+                      value={activeIncidentDraft.extOutcome}
+                      onChange={(e) => {
+                        updateActiveDraft({
+                          extOutcome: e.target.value as ExternalCallOutcomeDraft,
+                        });
+                        setExternalContactError(null);
+                      }}
+                      className="w-full h-9 px-2.5 rounded-lg bg-white border border-[#FCD34D] text-xs font-bold text-[#0F172A]"
+                    >
+                      <option value="">-- Chọn kết quả cuộc gọi * --</option>
+                      <option value="NO_ANSWER">Chưa bắt máy</option>
+                      <option value="SPOKE">Đã trao đổi</option>
+                      <option value="CONFIRMED_RECEIVED">Đầu mối xác nhận tiếp nhận</option>
+                    </select>
+                  </div>
+                  <input
+                    type="text"
+                    value={activeIncidentDraft.extNote}
+                    onChange={(e) => updateActiveDraft({ extNote: e.target.value })}
+                    placeholder="Nội dung trao đổi (VD: 08:17, trực ban xác nhận đã nhận vị trí)..."
+                    className="w-full h-9 px-3 rounded-lg bg-white border border-[#FCD34D] text-xs text-[#0F172A]"
+                  />
+                  {externalContactError && (
+                    <span className="text-[11px] font-bold text-[#991B1B]">{externalContactError}</span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (!activeIncidentDraft.extAgency.trim()) {
+                        setExternalContactError('Vui lòng nhập tên đầu mối cơ quan bên ngoài trước khi lưu.');
+                        return;
+                      }
+                      if (!activeIncidentDraft.extOutcome) {
+                        setExternalContactError('Vui lòng chọn kết quả cuộc gọi (Chưa bắt máy, Đã trao đổi hoặc Đầu mối xác nhận tiếp nhận).');
+                        return;
+                      }
+                      setExternalContactError(null);
+                      const res = await updateIncidentStatus(selectedIncident.id, selectedIncident.status || 'IN_PROGRESS', {
+                        actionType: 'LOG_EXTERNAL_CONTACT',
+                        confirmExternalContact: true,
+                        externalContactAgency: activeIncidentDraft.extAgency.trim(),
+                        externalContactPhone: activeIncidentDraft.extPhone.trim() || undefined,
+                        externalContactPerson: activeIncidentDraft.extPerson.trim() || undefined,
+                        externalContactOutcome: activeIncidentDraft.extOutcome,
+                        externalContactNote: activeIncidentDraft.extNote.trim() || undefined,
+                      });
+                      if (res && !res.ok) {
+                        setExternalContactError(res.error || 'Chưa lưu được nhật ký cuộc gọi. Nội dung bạn nhập vẫn được giữ nguyên.');
+                        return;
+                      }
+                      updateActiveDraft({ extOutcome: '', extNote: '' });
+                    }}
+                    className="self-start px-3 py-2 rounded-lg bg-[#B45309] hover:bg-[#92400E] text-white text-[11px] font-bold cursor-pointer shadow-2xs"
+                  >
+                    + Thêm nhật ký cuộc gọi liên hệ
+                  </button>
+                </div>
               </div>
+
+              {/* Handling History Timeline */}
+              {Array.isArray(selectedIncident.handlingHistory) && selectedIncident.handlingHistory.length > 0 && (
+                <div className="p-3.5 rounded-xl bg-white border border-[#E2E8F0] flex flex-col gap-2 text-xs">
+                  <span className="font-bold text-[#0F2942]">Lịch sử xử lý ({selectedIncident.handlingHistory.length}):</span>
+                  <div className="flex flex-col gap-1.5 max-h-40 overflow-y-auto">
+                    {selectedIncident.handlingHistory.map((h: any, idx: number) => {
+                      const isPublic = (h.visibility || '').toUpperCase() === 'PUBLIC';
+                      return (
+                        <div key={idx} className="p-2 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-[11px]">
+                          <div className="flex flex-wrap items-center justify-between gap-1.5 text-[#475569]">
+                            <div className="flex items-center gap-1.5">
+                              <strong className="text-[#0F172A]">{h.actorBadge || 'Cán bộ UBND'}</strong>
+                              <span
+                                className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold ${
+                                  isPublic
+                                    ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                                    : 'bg-slate-200 text-slate-700 border border-slate-300'
+                                }`}
+                              >
+                                {isPublic ? 'Công khai' : 'Nội bộ'}
+                              </span>
+                            </div>
+                            <span className="font-mono text-[10px]">
+                              {h.timestamp ? new Date(h.timestamp).toLocaleString('vi-VN') : ''}
+                            </span>
+                          </div>
+                          <p className="text-[#334155] mt-0.5">{h.note || h.action}</p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               {/* Officer Note */}
               {selectedIncident.officerNote && (
                 <div className="p-3.5 rounded-xl bg-[#F0FDF4] border border-[#BBF7D0] text-xs">
-                  <span className="font-bold text-[#166534] block mb-1">Ghi chú cán bộ phụ trách:</span>
+                  <span className="font-bold text-[#166534] block mb-1">Phản hồi hiện tại gửi người dân:</span>
                   <p className="text-[#14532D] leading-relaxed">{selectedIncident.officerNote}</p>
                 </div>
               )}
             </div>
 
-            {/* Drawer Footer Actions */}
+            {/* Drawer Footer Actions (TASK-074: Confirm Resolve, Return to Queue, Reopen with mandatory reason) */}
             <div className="p-5 border-t border-[#E2E8F0] bg-[#F8FAFC] flex flex-col gap-2.5">
-              <span className="text-xs font-bold text-[#475569]">Chuyển đổi trạng thái xử lý:</span>
-              <div className="flex items-center gap-2">
-                {selectedIncident.status !== 'IN_PROGRESS' && (
+              {workflowError && (
+                <div className="p-2.5 rounded-lg bg-red-50 border border-red-300 text-xs font-bold text-red-800">
+                  {workflowError}
+                </div>
+              )}
+
+              {confirmResolveOpen && selectedIncident.status !== 'RESOLVED' && (
+                <div className="p-3 rounded-xl bg-emerald-50 border-2 border-emerald-400 text-xs flex flex-col gap-2">
+                  <strong className="text-emerald-900">
+                    Xác nhận hoàn tất sự cố {selectedIncident.id}?
+                  </strong>
+                  <p className="text-emerald-800">
+                    Nội dung người dân sẽ nhìn thấy: <em>&ldquo;{activeIncidentDraft.citizenFeedback.trim()}&rdquo;</em>
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const res = await updateIncidentStatus(selectedIncident.id, 'RESOLVED', {
+                          actionType: 'RESOLVE',
+                          resolutionNote: activeIncidentDraft.citizenFeedback.trim(),
+                        });
+                        if (res && !res.ok) {
+                          setWorkflowError(res.error || 'Chưa hoàn tất được sự cố. Nội dung bạn nhập vẫn được giữ nguyên.');
+                          return;
+                        }
+                        setConfirmResolveOpen(false);
+                      }}
+                      className="flex-1 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold cursor-pointer"
+                    >
+                      Xác nhận đóng vụ việc
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmResolveOpen(false)}
+                      className="px-3 py-2 rounded-lg bg-white border border-slate-300 text-slate-700 font-bold cursor-pointer"
+                    >
+                      Hủy
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {selectedIncident.status === 'RESOLVED' && (
+                <div className="flex flex-col gap-1.5">
+                  <input
+                    type="text"
+                    value={activeIncidentDraft.reopenReason}
+                    onChange={(e) => {
+                      updateActiveDraft({ reopenReason: e.target.value });
+                      setWorkflowError(null);
+                    }}
+                    placeholder="Bắt buộc nhập lý do mở lại vụ việc (VD: Hiện trường vẫn còn nguy hiểm)..."
+                    className="w-full h-9 px-3 rounded-lg bg-white border border-[#CBD5E1] text-xs text-[#0F172A]"
+                  />
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center gap-2">
+                {selectedIncident.status === 'PENDING' && (
                   <button
                     type="button"
-                    onClick={() => updateIncidentStatus(selectedIncident.id, 'IN_PROGRESS')}
+                    onClick={async () => {
+                      setWorkflowError(null);
+                      const res = await updateIncidentStatus(selectedIncident.id, 'IN_PROGRESS', {
+                        actionType: 'CLAIM',
+                      });
+                      if (res && !res.ok) {
+                        setWorkflowError(res.error || 'Chưa nhận xử lý được sự cố. Vui lòng làm mới và thử lại.');
+                      }
+                    }}
                     className="flex-1 py-2.5 rounded-xl bg-[#0F2942] hover:bg-[#1E3A5F] text-white text-xs font-bold transition active:scale-95 cursor-pointer shadow-xs"
                   >
-                    Tiếp Nhận Xử Lý
+                    Nhận Xử Lý
+                  </button>
+                )}
+
+                {selectedIncident.status === 'IN_PROGRESS' && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setWorkflowError(null);
+                      const res = await updateIncidentStatus(selectedIncident.id, 'PENDING', {
+                        actionType: 'RETURN_TO_QUEUE',
+                        reason: 'Cán bộ trả sự cố về hàng chờ tiếp nhận.',
+                      });
+                      if (res && !res.ok) {
+                        setWorkflowError(res.error || 'Chưa trả sự cố về hàng chờ được. Vui lòng thử lại.');
+                      }
+                    }}
+                    className="px-3.5 py-2.5 rounded-xl border border-amber-400 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-bold transition cursor-pointer"
+                  >
+                    Trả Về Hàng Chờ
                   </button>
                 )}
 
                 {selectedIncident.status !== 'RESOLVED' && (
                   <button
                     type="button"
-                    onClick={() => updateIncidentStatus(selectedIncident.id, 'RESOLVED')}
+                    onClick={() => {
+                      if (!activeIncidentDraft.citizenFeedback.trim()) {
+                        setWorkflowError('Bắt buộc nhập kết quả xử lý / phản hồi người dân trước khi hoàn tất.');
+                        return;
+                      }
+                      setWorkflowError(null);
+                      setConfirmResolveOpen(true);
+                    }}
                     className="flex-1 py-2.5 rounded-xl bg-[#0F766E] hover:bg-[#115E59] text-white text-xs font-bold transition active:scale-95 cursor-pointer shadow-xs"
                   >
-                    Báo Cáo Hoàn Thành
+                    Hoàn Tất &amp; Gửi Kết Quả
                   </button>
                 )}
 
                 {selectedIncident.status === 'RESOLVED' && (
                   <button
                     type="button"
-                    onClick={() => updateIncidentStatus(selectedIncident.id, 'PENDING')}
-                    className="flex-1 py-2.5 rounded-xl border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-[#475569] text-xs font-bold transition cursor-pointer"
+                    onClick={async () => {
+                      if (!activeIncidentDraft.reopenReason.trim()) {
+                        setWorkflowError('Bắt buộc nhập lý do trước khi mở lại vụ việc đã hoàn tất.');
+                        return;
+                      }
+                      setWorkflowError(null);
+                      const res = await updateIncidentStatus(selectedIncident.id, 'IN_PROGRESS', {
+                        actionType: 'REOPEN',
+                        reason: activeIncidentDraft.reopenReason.trim(),
+                      });
+                      if (res && !res.ok) {
+                        setWorkflowError(res.error || 'Chưa mở lại được vụ việc. Lý do bạn nhập vẫn được giữ nguyên.');
+                        return;
+                      }
+                      updateActiveDraft({ reopenReason: '' });
+                    }}
+                    className="flex-1 py-2.5 rounded-xl border border-amber-400 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-bold transition cursor-pointer"
                   >
-                    Mở Lại Xử Lý
+                    Mở Lại Vụ Việc
                   </button>
                 )}
 
@@ -553,6 +1256,7 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                 </h3>
               </div>
 
+              {paperDetails(selectedDossier.details || {}).map(([label,value]) => <p key={label} className="text-sm"><strong>{label}</strong> · {value}</p>)}
               {(selectedDossier.rawStatus || '').toUpperCase() === 'SUPPLEMENTED' && (
                 <div className="p-3.5 rounded-2xl bg-[#EFF6FF] border border-[#93C5FD] text-xs text-[#1E3A8A] flex flex-col gap-1">
                   <span className="font-extrabold uppercase tracking-wide text-[#1D4ED8]">
@@ -661,8 +1365,8 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                       <div>
                         <span className="text-[#64748B] block">Dân tộc / Tình trạng hôn nhân cha mẹ:</span>
                         <span className="font-semibold text-[#0F172A]">
-                          {(selectedDossier.details as any)?.childEthnicity || 'Kinh'} •{' '}
-                          {(selectedDossier.details as any)?.parentsMarried === 'NO' ? 'Chưa ĐKKH' : 'Đã ĐKKH'}
+                          {(selectedDossier.details as any)?.childEthnicity || 'Chưa khai'} •{' '}
+                          {(selectedDossier.details as any)?.parentsMarried === 'YES' ? 'Đã ĐKKH' : (selectedDossier.details as any)?.parentsMarried === 'NO' ? 'Chưa ĐKKH' : 'Chưa khai'}
                         </span>
                       </div>
                       <div className="sm:col-span-2">
@@ -682,7 +1386,13 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                   <div>
                     <span className="font-bold block">Chốt Chặn AI Thị Giác: Đã Xác Thực Trước Khi Nộp</span>
                     <span className="text-[11px] text-[#0F766E]/90">
-                      Độ sắc nét: <strong>{selectedDossier.details?.sharpnessScore ?? 96}/100</strong> • Khớp đúng biểu mẫu <strong>{selectedDossier.formType}</strong>
+                      Độ sắc nét:{' '}
+                      <strong>
+                        {typeof selectedDossier.details?.sharpnessScore === 'number'
+                          ? `${selectedDossier.details.sharpnessScore}/100`
+                          : 'Chưa đánh giá'}
+                      </strong>{' '}
+                      • Biểu mẫu <strong>{selectedDossier.formType}</strong>
                     </span>
                   </div>
                 </div>
@@ -776,6 +1486,44 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                     )}
                   </button>
                 </div>
+
+                {/* TASK-058: Labeled multi-attachment list separating durable documentCode from 1-time view token */}
+                {Array.isArray(selectedDossier.attachments) && selectedDossier.attachments.length > 0 && (
+                  <div className="flex flex-col gap-1.5">
+                    {selectedDossier.attachments.map((att: any, idx: number) => {
+                      const token = att.oneTimeToken || '';
+                      const isUsed = Boolean(token && consumedVaultTokens[token]);
+                      return (
+                        <div
+                          key={`${att.documentCode || idx}_${idx}`}
+                          className="p-2.5 rounded-xl bg-white border border-[#CBD5E1] flex items-center justify-between gap-2 text-xs"
+                        >
+                          <div className="min-w-0">
+                            <span className="font-bold text-[#0F2942] block truncate">
+                              {att.docLabel || `Ảnh giấy tờ #${idx + 1}`} · Trang {att.pageIndex || idx + 1}
+                              {att.verified === false ? ' (Tham khảo)' : ''}
+                            </span>
+                            <span className="text-[11px] text-[#64748B] font-mono block truncate">
+                              Mã liên kết bền: {att.documentCode || `LEGACY_${idx + 1}`}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={vaultLoading || isUsed || !token}
+                            onClick={() => handleOpenVaultDocument(token)}
+                            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold shrink-0 transition ${
+                              isUsed || !token
+                                ? 'bg-[#E2E8F0] text-[#64748B] cursor-not-allowed'
+                                : 'bg-[#0F2942] hover:bg-[#1E3A5F] text-white cursor-pointer'
+                            }`}
+                          >
+                            {isUsed ? 'Đã xem (410 Gone)' : 'Mở trang (1 lần)'}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
 
                 {/* BANNER ĐỎ CẢNH BÁO TỰ HỦY TÀI LIỆU MỘT LẦN (HTTP 410 GONE) */}
                 {(vaultStatus === 'CONSUMED_410' || (vaultTokenConsumed && !showVaultScan)) && (
@@ -882,6 +1630,68 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                   })}
                 </div>
               </div>
+
+              {handleTransitionDossierStatus && (
+                <div className="p-3 rounded-xl bg-white border border-slate-200 flex flex-col gap-2">
+                  <span className="text-[11px] font-extrabold text-[#0F2942] uppercase tracking-wide">
+                    Nghiệp vụ TTPVHCC • Tiếp nhận biên nhận &amp; Trả kết quả
+                  </span>
+                  {['PENDING', 'RECEIVED', 'APPROVED', 'SUPPLEMENTED'].includes(selectedDossier.rawStatus || 'PENDING') && <>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      value={receivingAgencyInput}
+                      onChange={(e) => {
+                        setReceivingAgencyInput(e.target.value);
+                        setReceiptValidationError(null);
+                      }}
+                      placeholder="Cơ quan tiếp nhận (VD: TTPVHCC xã...)"
+                      className="h-9 px-2.5 rounded-lg border border-slate-300 text-xs text-slate-900 bg-slate-50"
+                    />
+                    <input
+                      type="text"
+                      value={officialReceiptNoInput}
+                      onChange={(e) => {
+                        setOfficialReceiptNoInput(e.target.value);
+                        setReceiptValidationError(null);
+                      }}
+                      placeholder="Số biên nhận chính thức (VD: BN-2026-001)"
+                      className="h-9 px-2.5 rounded-lg border border-slate-300 text-xs font-mono text-slate-900 bg-slate-50"
+                    />
+                  </div>
+                  {receiptValidationError && (
+                    <span className="text-[11px] font-semibold text-red-700">{receiptValidationError}</span>
+                  )}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!receivingAgencyInput.trim() || !officialReceiptNoInput.trim()) {
+                          setReceiptValidationError('Cần nhập đủ Cơ quan tiếp nhận và Số biên nhận trước khi xác nhận.');
+                          return;
+                        }
+                        handleTransitionDossierStatus(selectedDossier.id, 'OFFICIALLY_ACCEPTED', {
+                          receivingAgency: receivingAgencyInput.trim(),
+                          officialReceiptNo: officialReceiptNoInput.trim(),
+                        });
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-[#0F766E] hover:bg-[#115E59] text-white text-[11px] font-bold cursor-pointer"
+                    >
+                      Xác nhận tiếp nhận (Biên nhận)
+                    </button>
+                  </div>
+                  </>}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {dossierActions.filter(action => (action.status !== 'TRANSFERRED_AWAITING_DECISION' || PROCEDURES_CATALOG.find(p => p.code === selectedDossier.procedureCode)?.workflowGroup === 'W4') && action.from.some(status => status === selectedDossier.rawStatus)).map(action => (
+                      <button key={action.status} type="button"
+                        onClick={() => handleTransitionDossierStatus(selectedDossier.id, action.status)}
+                        className="px-3 py-1.5 rounded-lg bg-[#1D4ED8] text-white text-[11px] font-bold cursor-pointer">
+                        {action.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               <div className="flex items-center gap-2">
                 <button

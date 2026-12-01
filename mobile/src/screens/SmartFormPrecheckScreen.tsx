@@ -1,3 +1,5 @@
+import { PaperFields } from '../components/PaperFields';
+import { emptyPaper, paperValues, type PaperDraft, type PaperForm } from '../core/paperForm';
 /**
  * SmartWard AI Mobile — Tab 3: Kiểm Tra Tờ Khai & Sơ Duyệt (Chặng M3: MOB-3.1 -> MOB-3.13)
  * - Segmented 4 biểu mẫu: CT01 | Khai sinh | Kết hôn | Bảo trợ
@@ -30,16 +32,26 @@ import {
   QrCode,
   ShieldCheck,
 } from 'lucide-react-native';
+import { BirthDocumentCaptureCard } from '../components/BirthDocumentCaptureCard';
 import { CccdQrScannerModal } from '../components/CccdQrScannerModal';
+import { DocumentCameraModal, type CapturedMediaAsset } from '../components/DocumentCameraModal';
 import {
   FormSpecificFields,
   INITIAL_FORM_EXTRA,
   type FormExtraState,
 } from '../components/FormSpecificFields';
-import { VisionGateCard } from '../components/VisionGateCard';
 import { DossierAndQrPassScreen } from './DossierAndQrPassScreen';
+import { isNetworkOrTimeoutError, precheckFormDocumentImage } from '../api/client';
 import { useAccessibility } from '../context/AccessibilityContext';
 import { useWard } from '../context/WardContext';
+import {
+  canProposeOcrPrefill,
+  computePrefillPlan,
+  evaluateServerOcrIntoVisionGate,
+  getSlotDocLabel,
+  reassignCapturedPageSlot,
+  type CapturedDocumentPage,
+} from '../core/birthDocumentWorkflow';
 import {
   detectDiscrepancies,
   type DecodedCccdQr,
@@ -54,8 +66,14 @@ import { formatMobileSlaDeadline } from '../core/qrPassPdfExporter';
 import {
   evaluateDocumentVisionGate,
   resizeImageForUpload,
+  type ExpectedDocumentType,
   type VisionGateResult,
 } from '../core/visionQualityGate';
+import {
+  loadPersistedDossierAttachments,
+  persistDossierPhotoToDurableDir,
+  savePersistedDossierAttachments,
+} from '../storage/dossierAttachmentStore';
 import type { RootTabParamList } from '../navigation/BottomTabNavigator';
 import { useResponsivePhone } from '../theme/responsive';
 import { COLORS, MIN_TOUCH_TARGET, RADIUS, SPACING } from '../theme/tokens';
@@ -79,23 +97,38 @@ export const SmartFormPrecheckScreen: React.FC = () => {
   const [scannerVisible, setScannerVisible] = useState(false);
 
   // Common citizen fields
-  const [fullName, setFullName] = useState('');
+  const adultFullName = useState('');
+  const childFullName = useState('');
+  const [fullName, setFullName] = formType === 'TK-KS' ? childFullName : adultFullName;
   const [citizenCccd, setCitizenCccd] = useState('');
-  const [dateOfBirth, setDateOfBirth] = useState('');
-  const [gender, setGender] = useState<'Nam' | 'Nữ'>('Nam');
+  const adultDateOfBirth = useState('');
+  const childDateOfBirth = useState('');
+  const [dateOfBirth, setDateOfBirth] = formType === 'TK-KS' ? childDateOfBirth : adultDateOfBirth;
+  const adultGender = useState<'Nam' | 'Nữ'>('Nam');
+  const childGender = useState<'Nam' | 'Nữ'>('Nam');
+  const [gender, setGender] = formType === 'TK-KS' ? childGender : adultGender;
   const [address, setAddress] = useState('');
   const [citizenEmail, setCitizenEmail] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
 
   // Form-specific fields (MOB-3.8 -> 3.11)
   const [extra, setExtra] = useState<FormExtraState>(INITIAL_FORM_EXTRA);
+  const [paperByType, setPaperByType] = useState<Partial<Record<PaperForm, PaperDraft>>>({});
+  const paper = paperByType[formType] ?? emptyPaper;
+  const setPaper = (next: PaperDraft) => setPaperByType(prev => ({...prev, [formType]:next}));
+
 
   // QR CCCD & Discrepancy state (MOB-3.2 -> 3.4)
   const [decodedQr, setDecodedQr] = useState<DecodedCccdQr | null>(null);
 
-  // AI Vision Gate & Attachment state (MOB-3.5 -> 3.7)
+  // AI Vision Gate & Multi-Slot Captured Pages (TASK-056, TASK-057, TASK-058)
   const [attachment, setAttachment] = useState<SelectedAttachment | null>(null);
   const [visionGate, setVisionGate] = useState<VisionGateResult | null>(null);
+  const [capturedPages, setCapturedPages] = useState<CapturedDocumentPage[]>([]);
+  const [cameraModalTarget, setCameraModalTarget] = useState<{
+    slotRole: ExpectedDocumentType;
+    replacePageId?: string;
+  } | null>(null);
 
   // Submission state (MOB-3.13)
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -121,17 +154,17 @@ export const SmartFormPrecheckScreen: React.FC = () => {
     }
     if (draft) {
       setSectionMode('form');
-      if (draft.fullName) setFullName(draft.fullName);
+      if ((incoming ?? formType) !== 'TK-KS' && (draft.fullName)) adultFullName[1](draft.fullName);
       if (draft.citizenCccd) setCitizenCccd(draft.citizenCccd);
-      if (draft.dateOfBirth) setDateOfBirth(formatDateToDmy(draft.dateOfBirth));
-      if (draft.gender === 'Nam' || draft.gender === 'Nữ') setGender(draft.gender);
+      if ((incoming ?? formType) !== 'TK-KS' && (draft.dateOfBirth)) adultDateOfBirth[1](formatDateToDmy(draft.dateOfBirth));
+      if ((incoming ?? formType) !== 'TK-KS' && (draft.gender === 'Nam' || draft.gender === 'Nữ')) adultGender[1](draft.gender);
       if (draft.address) setAddress(draft.address);
       if (draft.phoneNumber) setPhoneNumber(draft.phoneNumber);
     }
   }, [route.params?.initialFormType, route.params?.initialDraft]);
 
   const discrepancies = useMemo(() => {
-    if (!decodedQr) return [];
+    if (!decodedQr || formType === 'TK-KS') return [];
     return detectDiscrepancies(decodedQr, {
       fullName,
       cccd: citizenCccd,
@@ -139,7 +172,7 @@ export const SmartFormPrecheckScreen: React.FC = () => {
       gender,
       address,
     });
-  }, [decodedQr, fullName, citizenCccd, dateOfBirth, gender, address]);
+  }, [decodedQr, formType, fullName, citizenCccd, dateOfBirth, gender, address]);
 
   const handleSelectFormTab = (nextForm: CoreFormType) => {
     setFormType(nextForm);
@@ -167,102 +200,206 @@ export const SmartFormPrecheckScreen: React.FC = () => {
   // MOB-3.3: Auto-fill < 0.5s on CCCD QR decode
   const handleQrDecoded = (qr: DecodedCccdQr) => {
     setDecodedQr(qr);
-    setFullName(qr.fullName);
+    if (formType === 'TK-KS') {
+      setPaper({...paper, fields:{...paper.fields, declarerName:qr.fullName}});
+    } else {
+      setFullName(qr.fullName);
+      setDateOfBirth(formatDateToDmy(qr.dateOfBirth));
+      setGender(qr.gender);
+    }
     setCitizenCccd(qr.cccdNumber);
-    setDateOfBirth(formatDateToDmy(qr.dateOfBirth));
-    setGender(qr.gender);
     setAddress(qr.address);
     setSubmitResult(null);
   };
 
-  // MOB-3.5: Capture form photo & resize <= 1920px to prevent Backend Pixel-Flood OOM
-  const handleCapturePhoto = async () => {
+  // TASK-058: Hydrate durable pending attachments for the active formType across app restarts
+  useEffect(() => {
+    let active = true;
+    void loadPersistedDossierAttachments(formType).then((saved) => {
+      if (!active) return;
+      setCapturedPages(saved?.pages ?? []);
+      setVisionGate(saved?.pages?.[saved.pages.length - 1]?.gate ?? null);
+    });
+    return () => {
+      active = false;
+    };
+  }, [formType]);
+
+  // Persist durable attachment state whenever pages change
+  const updateCapturedPagesDurable = (
+    updater: (prev: CapturedDocumentPage[]) => CapturedDocumentPage[]
+  ) => {
+    setCapturedPages((prev) => {
+      const next = updater(prev);
+      void savePersistedDossierAttachments(formType, next);
+      return next;
+    });
+  };
+
+  // TASK-057: Unified OCR inspection for both camera & library photos (never fabricates scores or overwrites user fields)
+  const inspectCapturedPageWithOcr = async (
+    pageId: string,
+    uri: string,
+    mimeType: string,
+    fileName: string,
+    expectedSlot: ExpectedDocumentType
+  ) => {
+    updateCapturedPagesDurable((prev) =>
+      prev.map((p) => (p.id === pageId ? { ...p, checking: true } : p))
+    );
     try {
-      const perm = await ImagePicker.requestCameraPermissionsAsync();
-      if (!perm.granted) {
-        const lib = await ImagePicker.launchImageLibraryAsync({
-          mediaTypes: ['images'],
-          quality: 0.9,
-        });
-        if (lib.canceled || !lib.assets?.[0]) return;
-        const asset = lib.assets[0];
-        const resized = await resizeImageForUpload(asset.uri, asset.width, asset.height);
-        const fileName = asset.fileName || `${formType.toLowerCase()}_capture.jpg`;
-        setAttachment({
-          uri: resized.uri,
-          fileName,
-          mimeType: 'image/jpeg',
-          isTempCacheFile: true,
-        });
-        setVisionGate(
-          evaluateDocumentVisionGate({
-            expectedFormType: formType,
-            fileName,
-            mimeType: 'image/jpeg',
-            sharpnessScore: 91,
-            brightnessScore: 188,
-          })
-        );
-        return;
-      }
-
-      const photo = await ImagePicker.launchCameraAsync({
-        mediaTypes: ['images'],
-        quality: 0.9,
-      });
-      if (photo.canceled || !photo.assets?.[0]) return;
-      const asset = photo.assets[0];
-      const resized = await resizeImageForUpload(asset.uri, asset.width, asset.height);
-      const fileName = asset.fileName || `${formType.toLowerCase()}_capture.jpg`;
-
-      setAttachment({
-        uri: resized.uri,
-        fileName,
-        mimeType: 'image/jpeg',
-        isTempCacheFile: true,
-      });
-      setVisionGate(
-        evaluateDocumentVisionGate({
-          expectedFormType: formType,
-          fileName,
-          mimeType: 'image/jpeg',
-          sharpnessScore: 92,
-          brightnessScore: 190,
-        })
+      const resp = await precheckFormDocumentImage(uri, mimeType, expectedSlot, fileName);
+      const nextGate = evaluateServerOcrIntoVisionGate(resp, expectedSlot, fileName, mimeType);
+      updateCapturedPagesDurable((prev) =>
+        prev.map((p) =>
+          p.id === pageId
+            ? {
+                ...p,
+                gate: nextGate,
+                ocrFields: resp.extractedFields || null,
+                checking: false,
+                attachedAsReference: false,
+              }
+            : p
+        )
       );
-    } catch {
-      // Fallback to real device photo library when camera is unavailable (emulator / web)
-      try {
-        const lib = await ImagePicker.launchImageLibraryAsync({
-          mediaTypes: ['images'],
-          quality: 0.9,
-        });
-        if (lib.canceled || !lib.assets?.[0]) return;
-        const asset = lib.assets[0];
-        const resized = await resizeImageForUpload(asset.uri, asset.width, asset.height);
-        const fileName = asset.fileName || `${formType.toLowerCase()}_library.jpg`;
-        setAttachment({
-          uri: resized.uri,
-          fileName,
-          mimeType: 'image/jpeg',
-          isTempCacheFile: true,
-        });
-        setVisionGate(
-          evaluateDocumentVisionGate({
-            expectedFormType: formType,
-            fileName,
-            mimeType: 'image/jpeg',
-            sharpnessScore: 91,
-            brightnessScore: 188,
-          })
-        );
-      } catch {
-        // User canceled or picker unavailable; leave state unchanged
-      }
+      setVisionGate(nextGate);
+    } catch (err) {
+      const offline = isNetworkOrTimeoutError(err);
+      const failGate = evaluateDocumentVisionGate({
+        expectedFormType: expectedSlot,
+        fileName,
+        mimeType,
+        ocrStatus: offline ? 'NETWORK_ERROR' : 'UNAVAILABLE',
+      });
+      updateCapturedPagesDurable((prev) =>
+        prev.map((p) =>
+          p.id === pageId ? { ...p, gate: failGate, checking: false } : p
+        )
+      );
+      setVisionGate(failGate);
     }
   };
 
-  // MOB-3.5: Pick .DOCX / .PDF document
+  const handleCameraPhotoSelected = async (asset: CapturedMediaAsset) => {
+    const target = cameraModalTarget ?? { slotRole: formType as ExpectedDocumentType };
+    const resized = await resizeImageForUpload(asset.uri, asset.width, asset.height);
+    const durableUri = await persistDossierPhotoToDurableDir(resized.uri);
+    const mimeType = asset.mimeType || 'image/jpeg';
+    const fileName = asset.fileName || `doc_capture_${Date.now()}.jpg`;
+    const initialGate = evaluateDocumentVisionGate({
+      expectedFormType: target.slotRole,
+      fileName,
+      mimeType,
+      ocrStatus: 'NOT_RUN',
+    });
+
+    const pageId = target.replacePageId || `pg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    setAttachment({
+      uri: durableUri,
+      fileName,
+      mimeType,
+      isTempCacheFile: true,
+    });
+    setVisionGate(initialGate);
+
+    updateCapturedPagesDurable((prev) => {
+      if (target.replacePageId) {
+        return prev.map((p) =>
+          p.id === target.replacePageId
+            ? {
+                ...p,
+                uri: durableUri,
+                fileName,
+                mimeType,
+                gate: initialGate,
+                ocrFields: null,
+                attachedAsReference: false,
+                checking: true,
+                uploadStatus: 'PENDING',
+                documentCode: undefined,
+                oneTimeToken: undefined,
+                lastError: null,
+              }
+            : p
+        );
+      }
+      const nextPageIndex = prev.filter((p) => p.slotRole === target.slotRole).length + 1;
+      return [
+        ...prev,
+        {
+          id: pageId,
+          slotRole: target.slotRole,
+          docLabel: getSlotDocLabel(target.slotRole),
+          pageIndex: nextPageIndex,
+          uri: durableUri,
+          fileName,
+          mimeType,
+          gate: initialGate,
+          ocrFields: null,
+          attachedAsReference: false,
+          checking: true,
+          uploadStatus: 'PENDING',
+        },
+      ];
+    });
+
+    await inspectCapturedPageWithOcr(pageId, durableUri, mimeType, fileName, target.slotRole);
+  };
+
+  const handleCapturePhoto = async () => {
+    setCameraModalTarget({ slotRole: formType });
+  };
+
+  const handleApplyOcrPrefill = (pageId: string, allowOverwrite: boolean) => {
+    const page = capturedPages.find((p) => p.id === pageId);
+    if (!page || !page.ocrFields || !canProposeOcrPrefill(page.gate)) return;
+    const plan = computePrefillPlan(
+      formType,
+      page.slotRole,
+      {
+        fullName,
+        citizenCccd,
+        dateOfBirth,
+        gender,
+        address,
+        phoneNumber,
+        motherName: extra.motherName,
+        fatherName: extra.fatherName,
+        hospitalBirthDate: extra.hospitalBirthDate,
+        hospitalMotherName: extra.hospitalMotherName,
+        birthCertNumber: paper.fields.birthCertNumber || '',
+        childBirthPlace: paper.fields.childBirthPlace || '',
+      },
+      page.ocrFields
+    );
+
+    const nextPaperFields = { ...paper.fields };
+    let paperDirty = false;
+    for (const item of plan.items) {
+      if (item.willOverwrite && !allowOverwrite) continue;
+      if (item.key === 'fullName') setFullName(item.extractedValue);
+      else if (item.key === 'citizenCccd') setCitizenCccd(item.extractedValue.replace(/[^0-9]/g, '').slice(0, 12));
+      else if (item.key === 'dateOfBirth') setDateOfBirth(item.extractedValue);
+      else if (item.key === 'gender' && (item.extractedValue === 'Nam' || item.extractedValue === 'Nữ')) {
+        setGender(item.extractedValue);
+      } else if (item.key === 'address') setAddress(item.extractedValue);
+      else if (item.key === 'phoneNumber') setPhoneNumber(item.extractedValue.replace(/[^0-9]/g, '').slice(0, 10));
+      else if (item.key === 'motherName') handleExtraChange('motherName', item.extractedValue);
+      else if (item.key === 'fatherName') handleExtraChange('fatherName', item.extractedValue);
+      else if (item.key === 'hospitalBirthDate') handleExtraChange('hospitalBirthDate', item.extractedValue);
+      else if (item.key === 'hospitalMotherName') handleExtraChange('hospitalMotherName', item.extractedValue);
+      else if (item.key === 'birthCertNumber' || item.key === 'childBirthPlace') {
+        nextPaperFields[item.key] = item.extractedValue;
+        paperDirty = true;
+      }
+    }
+    if (paperDirty) {
+      setPaper({ ...paper, fields: nextPaperFields });
+    }
+  };
+
+  // MOB-3.5 / TASK-056: Pick .DOCX / .PDF / image through unified pipeline
   const handlePickDocument = async () => {
     try {
       const picked = await DocumentPicker.getDocumentAsync({
@@ -276,7 +413,19 @@ export const SmartFormPrecheckScreen: React.FC = () => {
       if (picked.canceled || !picked.assets?.[0]) return;
       const file = picked.assets[0];
       const mime = file.mimeType || 'application/octet-stream';
-      const fileName = file.name || `${formType}_upload.docx`;
+      const fileName = file.name || `document_${Date.now()}`;
+
+      if (mime.startsWith('image/')) {
+        setCameraModalTarget({ slotRole: formType });
+        await handleCameraPhotoSelected({
+          uri: file.uri,
+          fileName,
+          mimeType: mime,
+          source: 'LIBRARY',
+        });
+        setCameraModalTarget(null);
+        return;
+      }
 
       setAttachment({
         uri: file.uri,
@@ -289,6 +438,7 @@ export const SmartFormPrecheckScreen: React.FC = () => {
           expectedFormType: formType,
           fileName,
           mimeType: mime,
+          ocrStatus: 'NOT_RUN',
         })
       );
     } catch {
@@ -296,17 +446,23 @@ export const SmartFormPrecheckScreen: React.FC = () => {
     }
   };
 
-  // MOB-3.13: Closed-loop Precheck -> Vault -> Dossiers -> SQLite
+  // MOB-3.13 / TASK-058: Closed-loop Precheck -> Idempotent Multi-Attachment Vault -> Dossiers -> Receipt Verification -> SQLite
   const handleSubmitDossier = async () => {
     if (isSubmitting) return;
     setIsSubmitting(true);
     setSubmitResult(null);
 
+    const hasPages = capturedPages.length > 0;
+    const blockingPage = capturedPages.find(
+      (p) => !p.attachedAsReference && !p.gate.isVerifiedForSubmission
+    );
+
     const res = await executeDossierSubmissionPipeline({
       wardCode: currentWard.code,
       wardName: currentWard.name,
-      visionGate,
-      attachment,
+      visionGate: hasPages ? (blockingPage?.gate ?? null) : visionGate,
+      attachment: hasPages ? null : attachment,
+      attachments: hasPages ? capturedPages : undefined,
       validationInput: {
         formType,
         fullName,
@@ -317,18 +473,40 @@ export const SmartFormPrecheckScreen: React.FC = () => {
         citizenEmail,
         phoneNumber,
         qrVerified: Boolean(decodedQr),
+        paper:
+          formType === 'TK-KH' && extra.marriageMode === 'MARITAL_STATUS_CONFIRMATION'
+            ? {}
+            : paperValues(formType, paper, extra.parentsMarried),
         extra,
       },
     });
 
+    if (res.updatedAttachments !== undefined) {
+      setCapturedPages(res.updatedAttachments);
+      if (res.updatedAttachments.length === 0) {
+        setVisionGate(null);
+        setAttachment(null);
+      }
+    }
     setSubmitResult(res);
     setIsSubmitting(false);
   };
 
-  const isVisionLocked = Boolean(visionGate && !visionGate.canSubmit);
-  const submitLabel = isVisionLocked
-    ? visionGate!.submitButtonLabel
-    : 'Kiểm tra & Gửi sơ duyệt';
+  const hasBlockingPage = capturedPages.some(
+    (p) => !p.attachedAsReference && !p.gate.isVerifiedForSubmission
+  );
+  const isCt01External = formType === 'CT01';
+  const isVisionLocked =
+    capturedPages.length > 0
+      ? hasBlockingPage
+      : Boolean(visionGate && !visionGate.canSubmit);
+  const submitLabel = hasBlockingPage
+    ? 'Kiểm tra / Chụp lại ảnh chưa đạt'
+    : isVisionLocked && visionGate
+    ? visionGate.submitButtonLabel
+    : isCt01External
+    ? 'Kiểm tra bản nháp CT01 (Nộp tại Công an cấp xã / VNeID)'
+    : `Gửi yêu cầu kiểm tra trước → TTPVHCC ${currentWard.name}`;
 
   return (
     <View style={styles.screen}>
@@ -428,7 +606,7 @@ export const SmartFormPrecheckScreen: React.FC = () => {
         >
           <QrCode size={16} color={COLORS.onPrimary} />
           <Text style={styles.qrBtnText} numberOfLines={1}>
-            Quét QR CCCD
+            {formType === 'TK-KS' ? 'Quét CCCD người đi khai' : 'Quét QR CCCD'}
           </Text>
         </Pressable>
 
@@ -492,10 +670,47 @@ export const SmartFormPrecheckScreen: React.FC = () => {
         </View>
       ) : null}
 
-      {/* MOB-3.6: AI Vision Gate 3-Criteria Card */}
-      <VisionGateCard
-        result={visionGate}
-        fileName={attachment?.fileName}
+      {/* TASK-057: Multi-Slot Framed Camera Capture, OCR Verification & Confirmable Draft Prefill */}
+      <BirthDocumentCaptureCard
+        formType={formType}
+        pages={capturedPages}
+        currentDraft={{
+          fullName,
+          citizenCccd,
+          dateOfBirth,
+          gender,
+          address,
+          phoneNumber,
+          motherName: extra.motherName,
+          fatherName: extra.fatherName,
+          hospitalBirthDate: extra.hospitalBirthDate,
+          hospitalMotherName: extra.hospitalMotherName,
+          birthCertNumber: paper.fields.birthCertNumber || '',
+          childBirthPlace: paper.fields.childBirthPlace || '',
+        }}
+        onOpenCameraForSlot={(slotRole, replacePageId) => {
+          setCameraModalTarget({ slotRole, replacePageId });
+        }}
+        onRetryCheckPage={(pageId) => {
+          const pg = capturedPages.find((p) => p.id === pageId);
+          if (pg && pg.slotRole !== 'OTHER') {
+            void inspectCapturedPageWithOcr(pg.id, pg.uri, pg.mimeType, pg.fileName, pg.slotRole);
+          }
+        }}
+        onReassignPageSlot={(pageId, targetSlot) => {
+          setCapturedPages((prev) => reassignCapturedPageSlot(prev, pageId, targetSlot));
+        }}
+        onToggleReferenceOnly={(pageId) => {
+          setCapturedPages((prev) =>
+            prev.map((p) =>
+              p.id === pageId ? { ...p, attachedAsReference: !p.attachedAsReference } : p
+            )
+          );
+        }}
+        onRemovePage={(pageId) => {
+          setCapturedPages((prev) => prev.filter((p) => p.id !== pageId));
+        }}
+        onApplyPrefill={handleApplyOcrPrefill}
       />
 
       {/* Main Form Card */}
@@ -519,7 +734,7 @@ export const SmartFormPrecheckScreen: React.FC = () => {
 
         <View style={styles.field}>
           <Text style={[styles.label, typography.captionSm]}>
-            {formType === 'TK-KS' ? 'Số CCCD Cha/Mẹ (12 số) *' : 'Số CCCD (12 chữ số) *'}
+            {formType === 'TK-KS' ? 'Số CCCD người đi khai (12 số) *' : 'Số CCCD (12 chữ số) *'}
           </Text>
           <TextInput
             value={citizenCccd}
@@ -571,10 +786,10 @@ export const SmartFormPrecheckScreen: React.FC = () => {
           </View>
         </View>
 
-        {formType === 'CT01' ? (
+        {(
           <View style={styles.field}>
             <Text style={[styles.label, typography.captionSm]}>
-              Địa chỉ cư trú đề nghị *
+              {formType === 'TK-KS' ? 'Địa chỉ người đi khai' : 'Nơi thường trú'}
             </Text>
             <TextInput
               value={address}
@@ -584,11 +799,12 @@ export const SmartFormPrecheckScreen: React.FC = () => {
               style={[styles.input, typography.bodyMd]}
             />
           </View>
-        ) : null}
+        )}
 
         <View style={styles.hairline} />
 
         {/* MOB-3.8 -> MOB-3.11: Specialized Fields */}
+        {(formType !== 'TK-KH' || extra.marriageMode !== 'MARITAL_STATUS_CONFIRMATION') && <PaperFields address={address} fullName={fullName} form={formType} draft={paper} onChange={setPaper} married={extra.parentsMarried} existing={formType === 'TK-BTXH' ? ['bankName'] : []} />}
         <FormSpecificFields
           formType={formType}
           extra={extra}
@@ -681,16 +897,37 @@ export const SmartFormPrecheckScreen: React.FC = () => {
             </Text>
           ))}
 
-          {submitResult.success ? (
+          {submitResult.success && submitResult.stage !== 'EXTERNAL_CHANNEL_GUIDED' ? (
             <Pressable
               accessibilityRole="button"
               onPress={() => setSectionMode('wallet')}
               style={styles.openWalletBtn}
             >
               <QrCode size={15} color={COLORS.onPrimary} />
-              <Text style={styles.openWalletBtnText}>Mở Ví Phiếu Hẹn Mã QR →</Text>
+              <Text style={styles.openWalletBtnText}>Mở Mã Bản Nháp &amp; Ví QR →</Text>
             </Pressable>
           ) : null}
+        </View>
+      ) : null}
+
+      {isCt01External ? (
+        <View
+          style={{
+            backgroundColor: '#F0F9FF',
+            borderColor: '#BAE6FD',
+            borderWidth: 1,
+            borderRadius: RADIUS.md,
+            padding: SPACING.md,
+            marginBottom: SPACING.sm,
+            gap: 4,
+          }}
+        >
+          <Text style={{ fontSize: 13, fontWeight: '800', color: '#0C4A6E' }}>
+            Phương án 3A • Kênh giải quyết: Công an cấp xã / VNeID
+          </Text>
+          <Text style={{ fontSize: 12, color: '#0369A1', lineHeight: 17 }}>
+            SmartWard hỗ trợ kiểm tra lỗi và chuẩn bị bản nháp CT01, KHÔNG chuyển hồ sơ cư trú vào hàng đợi duyệt của UBND xã. Vui lòng nộp tại Công an {currentWard.name} hoặc VNeID / Cổng DVC Bộ Công an.
+          </Text>
         </View>
       ) : null}
 
@@ -721,6 +958,20 @@ export const SmartFormPrecheckScreen: React.FC = () => {
         visible={scannerVisible}
         onClose={() => setScannerVisible(false)}
         onDecoded={handleQrDecoded}
+      />
+
+      <DocumentCameraModal
+        visible={cameraModalTarget !== null}
+        frameMode={cameraModalTarget?.slotRole === 'CCCD' ? 'CCCD' : 'A4'}
+        title={
+          cameraModalTarget?.slotRole
+            ? `Chụp ${getSlotDocLabel(cameraModalTarget.slotRole)}`
+            : 'Chụp giấy tờ hành chính'
+        }
+        onClose={() => setCameraModalTarget(null)}
+        onPhotoSelected={(asset) => {
+          void handleCameraPhotoSelected(asset);
+        }}
       />
         </ScrollView>
       )}

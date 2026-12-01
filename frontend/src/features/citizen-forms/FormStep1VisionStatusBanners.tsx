@@ -8,7 +8,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import type { ExtractedFormFieldsResult } from '../../services/geminiClient';
-import type { VisionQualityGateResult } from '../../services/tesseractOcr';
+import { isWebVisionGateBlocked, type VisionQualityGateResult } from '../../services/tesseractOcr';
 import type { CitizenFormType, VaultDocInfo } from './useFormOcrUpload';
 
 interface FormStep1VisionStatusBannersProps {
@@ -46,12 +46,14 @@ export const FormStep1VisionStatusBanners: React.FC<FormStep1VisionStatusBanners
   gender,
   address,
 }) => {
-  const visionBlocked = Boolean(
+  const visionBlocked = isWebVisionGateBlocked(visionGateResult);
+  const qualityPassed = Boolean(
     visionGateResult &&
-      (visionGateResult.isBlurry ||
-        visionGateResult.isTooDark ||
-        visionGateResult.isGlared ||
-        !visionGateResult.templateMatched)
+      visionGateResult.qualityStatus === 'GOOD' &&
+      !visionGateResult.isBlurry &&
+      !visionGateResult.isTooDark &&
+      !visionGateResult.isGlared &&
+      !visionGateResult.isUnmeasured
   );
 
   return (
@@ -82,14 +84,16 @@ export const FormStep1VisionStatusBanners: React.FC<FormStep1VisionStatusBanners
             <div className="p-2.5 rounded-lg bg-white border border-current/15 flex flex-col gap-1">
               <div className="flex items-center justify-between">
                 <span className="font-bold text-[#0F172A] text-[11px]">1. Độ nét &amp; Ánh sáng</span>
-                {!visionGateResult.isBlurry && !visionGateResult.isTooDark && !visionGateResult.isGlared ? (
+                {qualityPassed ? (
                   <CheckCircle2 className="w-3.5 h-3.5 text-[#065F46]" />
                 ) : (
                   <XCircle className="w-3.5 h-3.5 text-[#991B1B]" />
                 )}
               </div>
               <span className="font-mono font-extrabold text-xs">
-                Nét: {visionGateResult.sharpnessScore}/100 • Sáng: {visionGateResult.brightnessScore}/255
+                {visionGateResult.sharpnessScore !== null && visionGateResult.brightnessScore !== null
+                  ? `Nét: ${visionGateResult.sharpnessScore}/100 • Sáng: ${visionGateResult.brightnessScore}/255`
+                  : 'Chưa đo được độ nét / ánh sáng'}
               </span>
               <span className="text-[10px] text-[#334155] leading-tight">{visionGateResult.qualityMessage}</span>
             </div>

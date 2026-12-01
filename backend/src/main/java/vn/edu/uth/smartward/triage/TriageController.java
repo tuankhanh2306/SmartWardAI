@@ -19,6 +19,7 @@ import vn.edu.uth.smartward.common.ClientIpResolver;
 import vn.edu.uth.smartward.common.ErrorCode;
 import vn.edu.uth.smartward.common.RedisRateLimiter;
 import vn.edu.uth.smartward.security.OfficerAuthService.OfficerPrincipal;
+import vn.edu.uth.smartward.security.OfficerDeskAuthorization;
 import vn.edu.uth.smartward.triage.dto.CivicReportRequest;
 import vn.edu.uth.smartward.triage.dto.CivicReportResponse;
 import vn.edu.uth.smartward.triage.dto.IssueClusterDto;
@@ -77,6 +78,15 @@ public class TriageController {
                 String.format(Locale.US, "%.3f", coarseLat),
                 String.format(Locale.US, "%.3f", coarseLon));
 
+        if (incidentPhotoService == null) {
+            throw new BusinessException(ErrorCode.STORAGE_UNAVAILABLE, "Dịch vụ lưu trữ ảnh hiện trường chưa sẵn sàng.");
+        }
+        var keys = request.getPhotoKeys();
+        if (keys == null || keys.isEmpty()) {
+            incidentPhotoService.requireUploadedPhoto(request.getImageUrl(), request.getWardCode());
+        } else {
+            keys.forEach(key -> incidentPhotoService.requireUploadedPhoto(key, request.getWardCode()));
+        }
         CivicReportResponse response = (idempotencyKey != null && !idempotencyKey.isBlank())
                 ? triageService.processReport(request, idempotencyKey.trim())
                 : triageService.processReport(request);
@@ -113,6 +123,7 @@ public class TriageController {
             throw new BusinessException(ErrorCode.STORAGE_UNAVAILABLE, "Dịch vụ lưu trữ ảnh hiện trường chưa sẵn sàng.");
         }
         OfficerPrincipal principal = (OfficerPrincipal) httpRequest.getAttribute("officerPrincipal");
+        OfficerDeskAuthorization.requireIncidentDesk(principal);
         IncidentPhotoService.OfficerPhotoResource resource = incidentPhotoService.loadPhotoForOfficer(photoKey, principal);
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(resource.contentType()))
@@ -131,7 +142,7 @@ public class TriageController {
             @Parameter(description = "Trạng thái cụm sự cố (mặc định: OPEN)")
             @RequestParam(value = "status", defaultValue = "OPEN") String status,
 
-            @Parameter(description = "Lĩnh vực sự cố cần lọc (ROAD_DAMAGE, FLOODING, ENVIRONMENT, LIGHTING_ELECTRICAL, ORDER_SECURITY)")
+            @Parameter(description = "Lĩnh vực sự cố cần lọc (ROAD_DAMAGE, FLOODING, ENVIRONMENT, LIGHTING_ELECTRICAL, ORDER_SECURITY, TRAFFIC_ACCIDENT)")
             @RequestParam(value = "category", required = false) String category) {
 
         List<IssueClusterDto> publicClusters = triageService.getActiveClusters(status, category).stream()
@@ -156,10 +167,7 @@ public class TriageController {
         if (principal == null) {
             throw new BusinessException(ErrorCode.UNAUTHORIZED, "Yêu cầu xác thực cán bộ.");
         }
-        if ("ADMIN".equalsIgnoreCase(principal.role())) {
-            throw new BusinessException(ErrorCode.FORBIDDEN,
-                    "Quản trị viên không truy cập trực tiếp bàn làm việc sự cố cấp xã.");
-        }
+        OfficerDeskAuthorization.requireIncidentDesk(principal);
         if (requestedWardCode != null && !requestedWardCode.isBlank()
                 && principal.wardCode() != null && !principal.wardCode().isBlank()
                 && !requestedWardCode.trim().equalsIgnoreCase(principal.wardCode().trim())) {
@@ -170,7 +178,22 @@ public class TriageController {
         }
 
         List<IssueClusterDto> clusters = triageService.getOfficerClusters(status, category, principal.wardCode());
+        log.info("Officer '{}' (ward='{}', desk='{}') fetched {} clusters (status='{}')",
+                principal.badgeId(), principal.wardCode(), principal.deskScope(), clusters.size(), status);
         return ResponseEntity.ok(ApiResponse.ok(clusters));
+    }
+
+    @GetMapping("/officer/clusters/{clusterCode}")
+    @Operation(
+            summary = "Lấy chi tiết đầy đủ 1 cụm sự cố và từng báo cáo người dân dành cho Cán bộ bàn Sự cố UBND",
+            description = "Yêu cầu xác thực cán bộ bàn UBND_INCIDENT đúng địa bàn (SEC-09). Trả về từng báo cáo gốc kèm mô tả, thời điểm, ảnh hiện trường và SĐT người báo."
+    )
+    public ResponseEntity<ApiResponse<IssueClusterDto>> getOfficerClusterDetail(
+            @PathVariable("clusterCode") String clusterCode,
+            HttpServletRequest httpRequest) {
+        OfficerPrincipal principal = (OfficerPrincipal) httpRequest.getAttribute("officerPrincipal");
+        IssueClusterDto detail = triageService.getOfficerClusterDetail(clusterCode, principal);
+        return ResponseEntity.ok(ApiResponse.ok(detail));
     }
 
     @PostMapping("/clusters/rebuild-index")
@@ -187,23 +210,36 @@ public class TriageController {
         )));
     }
 
+    @GetMapping("/track")
+    @Operation(
+            summary = "Tra cứu tiến độ xử lý phản ánh hiện trường dành cho người dân",
+            description = "Cho phép công dân tra cứu bằng mã phản ánh (RPT_...) hoặc mã cụm sự cố (CLUST_...) để xem đơn vị phụ trách, kết quả xử lý và lịch sử cập nhật từ UBND."
+    )
+    public ResponseEntity<ApiResponse<IssueClusterDto>> trackCitizenIncident(
+            @RequestParam("code") String code) {
+        IssueClusterDto tracked = triageService.trackIncidentForCitizen(code);
+        return ResponseEntity.ok(ApiResponse.ok(tracked));
+    }
+
     @PatchMapping("/clusters/{clusterCode}/status")
     @Operation(
-            summary = "Cập nhật trạng thái cụm sự cố hiện trường (OPEN, IN_PROGRESS, RESOLVED)",
-            description = "Khi cán bộ Một cửa đánh dấu sự cố là RESOLVED, cụm sự cố tự động được loại bỏ khỏi Redis GEO index."
+            summary = "Cập nhật trạng thái, phân công xử lý, ghi nhiều cuộc gọi liên hệ, cập nhật tiến độ, hoàn tất hoặc mở lại sự cố",
+            description = "Yêu cầu cán bộ bàn Sự cố UBND (UBND_INCIDENT / ALL_DESKS). Hỗ trợ TASK-073 & TASK-074 kèm kiểm tra expectedVersion (409 CONFLICT)."
     )
     public ResponseEntity<ApiResponse<IssueClusterDto>> updateClusterStatus(
             @PathVariable("clusterCode") String clusterCode,
-            @RequestBody(required = false) java.util.Map<String, String> body,
+            @RequestBody(required = false) vn.edu.uth.smartward.triage.dto.ClusterHandlingUpdateRequest body,
             jakarta.servlet.http.HttpServletRequest httpRequest) {
         vn.edu.uth.smartward.security.OfficerAuthService.OfficerPrincipal principal =
                 (vn.edu.uth.smartward.security.OfficerAuthService.OfficerPrincipal) httpRequest.getAttribute("officerPrincipal");
+        OfficerDeskAuthorization.requireIncidentDesk(principal);
         if (principal != null) {
-            log.info("SEC-09: Officer '{}' from ward '{}' updating cluster '{}' status",
-                    principal.badgeId(), principal.wardCode(), clusterCode);
+            log.info("SEC-09: Officer '{}' from ward '{}' updating cluster '{}' (actionType='{}', status='{}')",
+                    principal.badgeId(), principal.wardCode(), clusterCode,
+                    body != null ? body.getActionType() : null,
+                    body != null ? body.getStatus() : null);
         }
-        String newStatus = (body != null && body.containsKey("status")) ? body.get("status") : "RESOLVED";
-        IssueClusterDto updated = triageService.updateClusterStatus(clusterCode, newStatus);
+        IssueClusterDto updated = triageService.handleClusterUpdate(clusterCode, body, principal);
         return ResponseEntity.ok(ApiResponse.ok(updated));
     }
 }

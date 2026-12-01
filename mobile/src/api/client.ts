@@ -14,9 +14,12 @@ import type {
   ApiResponse,
   CivicReportRequest,
   CivicReportResponse,
+  ClusterHandlingUpdateRequest,
   DossierSubmissionResponse,
   DossierTrackingRequest,
   DossierTrackingResponse,
+  FormImagePrecheckResponse,
+  HitlGrayZoneItemDto,
   IncidentPhotoUploadResponse,
   IssueClusterDto,
   OfficerChangePinRequest,
@@ -42,7 +45,32 @@ export const DEFAULT_EMULATOR_API_BASE_URL = 'http://10.0.2.2:8080/api/v1';
 export const RAG_EXPLICIT_TIMEOUT_MS = 12000;
 export const RAG_AUTO_LAN_TIMEOUT_MS = 4500;
 export const PROCEDURES_SYNC_TIMEOUT_MS = 4000;
+export const OFFICER_AUTH_TIMEOUT_MS = 8000;
 export const RAG_CIRCUIT_COOLDOWN_MS = 45000;
+
+export function isPrivateLanIpv4(host?: string | null): boolean {
+  if (!host || typeof host !== 'string') return false;
+  const trimmed = host.trim();
+  const match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(trimmed);
+  if (!match) return false;
+  const a = Number(match[1]);
+  const b = Number(match[2]);
+  if (a === 192 && b === 168) return true;
+  if (a === 10 && trimmed !== '10.0.2.2') return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  return false;
+}
+
+export function syncStaleLanHostInApiUrl(configuredUrl: string, liveLanHost: string): string {
+  if (!configuredUrl || !liveLanHost || !isPrivateLanIpv4(liveLanHost)) return configuredUrl;
+  const match = /^(https?:\/\/)([^/:?#]+)(:\d+)?(\/.*)?$/i.exec(configuredUrl.trim());
+  if (!match) return configuredUrl;
+  const [, scheme, configuredHost, portPart = '', pathPart = ''] = match;
+  if (isPrivateLanIpv4(configuredHost) && configuredHost !== liveLanHost) {
+    return `${scheme}${liveLanHost}${portPart}${pathPart}`.replace(/\/+$/, '');
+  }
+  return configuredUrl.trim().replace(/\/+$/, '');
+}
 
 export function extractLanHostFromExpoUri(rawUri?: string | null): string | null {
   if (!rawUri || typeof rawUri !== 'string') return null;
@@ -123,11 +151,21 @@ export function configureRuntimeApiBaseUrl(params: {
   scriptUrl?: string | null;
 }): string {
   runtimePlatformOs = params.platformOs || 'unknown';
-  if (!process.env.EXPO_PUBLIC_API_BASE_URL && !hasExplicitApiBaseUrl && runtimePlatformOs !== 'web') {
+  if (runtimePlatformOs !== 'web') {
     const lanHost = extractLanHostFromExpoUri(params.scriptUrl);
     if (lanHost) {
-      apiClient.defaults.baseURL = `http://${lanHost}:8080/api/v1`;
-      ragBackendCircuitOpenUntil = 0;
+      const envUrl = process.env.EXPO_PUBLIC_API_BASE_URL?.trim();
+      if (envUrl) {
+        // Auto-heal stale private LAN IPv4 in mobile/.env after Wi-Fi DHCP IP change while preserving port (e.g. :3000)
+        const synced = syncStaleLanHostInApiUrl(envUrl, lanHost);
+        if (synced !== apiClient.defaults.baseURL) {
+          apiClient.defaults.baseURL = synced;
+          ragBackendCircuitOpenUntil = 0;
+        }
+      } else if (!hasExplicitApiBaseUrl) {
+        apiClient.defaults.baseURL = `http://${lanHost}:8080/api/v1`;
+        ragBackendCircuitOpenUntil = 0;
+      }
     }
   }
   return getApiBaseUrl();
@@ -381,6 +419,30 @@ export async function precheckStructuredForm(
   return unwrapData(resp.data);
 }
 
+export async function precheckFormDocumentImage(
+  fileUri: string,
+  mimeType: string,
+  expectedDocType: string,
+  fileName = `doc_${Date.now()}.jpg`
+): Promise<FormImagePrecheckResponse> {
+  const formData = new FormData();
+  formData.append('file', {
+    uri: fileUri,
+    name: fileName,
+    type: mimeType || 'image/jpeg',
+  } as unknown as Blob);
+  formData.append('formType', expectedDocType);
+  const resp = await apiClient.post<ApiResponse<FormImagePrecheckResponse>>(
+    '/forms/precheck',
+    formData,
+    {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: 25000,
+    }
+  );
+  return unwrapData(resp.data);
+}
+
 export async function uploadVaultDocument(formData: FormData): Promise<VaultUploadResponse> {
   const resp = await apiClient.post<ApiResponse<VaultUploadResponse>>('/vault/upload', formData, {
     headers: { 'Content-Type': 'multipart/form-data' },
@@ -482,9 +544,10 @@ export async function submitCivicIncidentReport(
 ): Promise<CivicReportResponse> {
   const idempotencyKey = (options?.idempotencyKey || '').trim();
   const config = idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : undefined;
+  const { title: _localOnlyTitle, ...apiPayload } = request;
   const resp = await apiClient.post<ApiResponse<CivicReportResponse>>(
     '/issues/report',
-    request,
+    apiPayload,
     config
   );
   return unwrapData(resp.data);
@@ -499,16 +562,187 @@ export async function fetchIssueClusters(params?: {
   return Array.isArray(list) ? list : [];
 }
 
+export function getActiveApiBaseUrl(): string {
+  return String(apiClient.defaults.baseURL || DEFAULT_EMULATOR_API_BASE_URL);
+}
+
+export async function getOfficerPhotoAuthHeaders(): Promise<Record<string, string>> {
+  const token = await getOfficerToken();
+  if (!token || isJwtExpired(token)) return {};
+  return { Authorization: `Bearer ${token}` };
+}
+
+function mapRawIssueClusters(rawList: unknown[]): IssueClusterDto[] {
+  return rawList.map((raw) => {
+    const item = raw as Record<string, unknown>;
+    const rawReports = Array.isArray(item.reports) ? (item.reports as Array<Record<string, unknown>>) : [];
+    const mappedReports = rawReports.map((rep) => ({
+      reportCode: String(rep.reportCode ?? ''),
+      description: String(rep.description ?? ''),
+      submittedAt: typeof rep.submittedAt === 'string' ? rep.submittedAt : undefined,
+      photoUrls: Array.isArray(rep.photoUrls) ? (rep.photoUrls as string[]) : [],
+      reporterPhone: typeof rep.reporterPhone === 'string' ? rep.reporterPhone : undefined,
+      addressText: typeof rep.addressText === 'string' ? rep.addressText : undefined,
+      latitude: typeof rep.latitude === 'number' ? rep.latitude : Number.isFinite(Number(rep.latitude)) ? Number(rep.latitude) : undefined,
+      longitude: typeof rep.longitude === 'number' ? rep.longitude : Number.isFinite(Number(rep.longitude)) ? Number(rep.longitude) : undefined,
+    }));
+    const rawHistory = Array.isArray(item.handlingHistory)
+      ? (item.handlingHistory as Array<Record<string, unknown>>)
+      : [];
+    const mappedHistory = rawHistory.map((h) => ({
+      timestamp: typeof h.timestamp === 'string' ? h.timestamp : undefined,
+      actorBadge: typeof h.actorBadge === 'string' ? h.actorBadge : undefined,
+      action: typeof h.action === 'string' ? h.action : undefined,
+      status: typeof h.status === 'string' ? h.status : undefined,
+      assignedUnit: typeof h.assignedUnit === 'string' ? h.assignedUnit : undefined,
+      assignedToOfficer: typeof h.assignedToOfficer === 'string' ? h.assignedToOfficer : undefined,
+      visibility: typeof h.visibility === 'string' ? h.visibility : undefined,
+      note: typeof h.note === 'string' ? h.note : undefined,
+    }));
+    const rawExternalContacts = Array.isArray(item.externalContacts)
+      ? (item.externalContacts as Array<Record<string, unknown>>)
+      : [];
+    const mappedExternalContacts = rawExternalContacts.map((ec) => ({
+      id: typeof ec.id === 'string' ? ec.id : undefined,
+      timestamp: typeof ec.timestamp === 'string' ? ec.timestamp : undefined,
+      actorBadge: typeof ec.actorBadge === 'string' ? ec.actorBadge : undefined,
+      agency: typeof ec.agency === 'string' ? ec.agency : undefined,
+      dialedPhone: typeof ec.dialedPhone === 'string' ? ec.dialedPhone : undefined,
+      contactPerson: typeof ec.contactPerson === 'string' ? ec.contactPerson : undefined,
+      outcome: typeof ec.outcome === 'string' ? ec.outcome : undefined,
+      note: typeof ec.note === 'string' ? ec.note : undefined,
+    }));
+    return {
+      id: String(item.id ?? item.clusterCode ?? ''),
+      clusterCode: String(item.clusterCode ?? ''),
+      category: String(item.category ?? 'ROAD_DAMAGE'),
+      centroidLatitude: Number(item.centerLatitude ?? item.centroidLatitude ?? 10.3864),
+      centroidLongitude: Number(item.centerLongitude ?? item.centroidLongitude ?? 105.4352),
+      title: String(item.title ?? 'Sự cố hiện trường'),
+      descriptionSummary: String(item.descriptionSummary ?? item.title ?? ''),
+      status: String(item.status ?? 'OPEN'),
+      version: typeof item.version === 'number' ? item.version : 0,
+      reportCount: Number(item.reportCount ?? 1),
+      addressText: typeof item.addressText === 'string' ? item.addressText : undefined,
+      locationSource: typeof item.locationSource === 'string' ? item.locationSource : undefined,
+      locationAccuracyM: typeof item.locationAccuracyM === 'number' ? item.locationAccuracyM : undefined,
+      wardCode: typeof item.wardCode === 'string' ? item.wardCode : undefined,
+      wardName: typeof item.wardName === 'string' ? item.wardName : undefined,
+      photoUrls: Array.isArray(item.photoUrls) ? (item.photoUrls as string[]) : [],
+      photoCount:
+        typeof item.photoCount === 'number'
+          ? item.photoCount
+          : Array.isArray(item.photoUrls)
+          ? item.photoUrls.length
+          : 0,
+      assignedUnit: typeof item.assignedUnit === 'string' ? item.assignedUnit : undefined,
+      assignedToOfficer:
+        typeof item.assignedToOfficer === 'string' ? item.assignedToOfficer : undefined,
+      assignmentTask: typeof item.assignmentTask === 'string' ? item.assignmentTask : undefined,
+      assignedByBadge: typeof item.assignedByBadge === 'string' ? item.assignedByBadge : undefined,
+      assignedAt: typeof item.assignedAt === 'string' ? item.assignedAt : undefined,
+      resolutionNote: typeof item.resolutionNote === 'string' ? item.resolutionNote : undefined,
+      externalContactAgency:
+        typeof item.externalContactAgency === 'string' ? item.externalContactAgency : undefined,
+      externalContactAt: typeof item.externalContactAt === 'string' ? item.externalContactAt : undefined,
+      externalContactNote:
+        typeof item.externalContactNote === 'string' ? item.externalContactNote : undefined,
+      externalContacts: mappedExternalContacts,
+      handlingHistory: mappedHistory,
+      reports: mappedReports,
+      createdAt: String(item.firstReportedAt ?? item.createdAt ?? new Date().toISOString()),
+      lastReportAt: String(item.lastReportedAt ?? item.createdAt ?? new Date().toISOString()),
+    };
+  });
+}
+
+export async function fetchOfficerIssueClusters(params?: {
+  wardCode?: string;
+  status?: string;
+}): Promise<IssueClusterDto[]> {
+  const effectiveParams = {
+    status: 'ALL',
+    ...(params || {}),
+  };
+  const resp = await apiClient.get<ApiResponse<unknown[]>>('/issues/officer/clusters', {
+    params: effectiveParams,
+  });
+  const list = unwrapData(resp.data);
+  return Array.isArray(list) ? mapRawIssueClusters(list) : [];
+}
+
+export async function fetchOfficerIssueClusterDetail(clusterCode: string): Promise<IssueClusterDto> {
+  const resp = await apiClient.get<ApiResponse<unknown>>(
+    `/issues/officer/clusters/${encodeURIComponent(clusterCode.trim())}`
+  );
+  const item = unwrapData(resp.data);
+  return mapRawIssueClusters([item])[0];
+}
+
+export async function fetchOfficerHitlQueue(): Promise<HitlGrayZoneItemDto[]> {
+  const resp = await apiClient.get<ApiResponse<Array<Record<string, unknown>>>>('/rag/hitl-queue');
+  const list = unwrapData(resp.data);
+  if (!Array.isArray(list)) return [];
+  return list.map((raw) => {
+    const questionText = String(raw.query ?? raw.question ?? '').trim();
+    const sim = Number(raw.similarityScore ?? raw.maxSimilarity ?? 0);
+    return {
+      id: String(raw.id ?? ''),
+      question: questionText,
+      query: questionText,
+      maxSimilarity: Number.isFinite(sim) ? sim : 0,
+      similarityScore: Number.isFinite(sim) ? sim : 0,
+      suggestedAnswer: String(raw.suggestedAnswer ?? ''),
+      approvedAnswer:
+        typeof raw.approvedAnswer === 'string' ? raw.approvedAnswer : undefined,
+      status: String(raw.status ?? 'PENDING'),
+      wardName: typeof raw.wardName === 'string' ? raw.wardName : undefined,
+      legalReference:
+        typeof raw.legalReference === 'string' ? raw.legalReference : undefined,
+      candidateProcedureName:
+        typeof raw.candidateProcedureName === 'string'
+          ? raw.candidateProcedureName
+          : undefined,
+      createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : undefined,
+      resolvedAt: typeof raw.resolvedAt === 'string' ? raw.resolvedAt : undefined,
+      resolvedBy: typeof raw.resolvedBy === 'string' ? raw.resolvedBy : undefined,
+    };
+  });
+}
+
+export async function resolveOfficerHitlItem(
+  id: string,
+  approvedAnswer: string,
+  officerName?: string
+): Promise<HitlGrayZoneItemDto> {
+  const resp = await apiClient.post<ApiResponse<HitlGrayZoneItemDto>>(
+    `/rag/hitl-queue/${encodeURIComponent(id.trim())}/resolve`,
+    {
+      approvedAnswer: approvedAnswer.trim(),
+      officerName: officerName?.trim() || undefined,
+    }
+  );
+  return unwrapData(resp.data);
+}
+
+export async function submitOfficerClusterHandling(
+  clusterCode: string,
+  payload: ClusterHandlingUpdateRequest
+): Promise<IssueClusterDto> {
+  const resp = await apiClient.patch<ApiResponse<unknown>>(
+    `/issues/clusters/${encodeURIComponent(clusterCode.trim())}/status`,
+    payload
+  );
+  const raw = unwrapData(resp.data);
+  return mapRawIssueClusters([raw])[0];
+}
+
 export async function updateIssueClusterStatus(
   clusterCode: string,
   status: 'OPEN' | 'IN_PROGRESS' | 'RESOLVED',
   note?: string
 ): Promise<IssueClusterDto> {
-  const resp = await apiClient.patch<ApiResponse<IssueClusterDto>>(
-    `/issues/clusters/${encodeURIComponent(clusterCode.trim())}/status`,
-    { status, note }
-  );
-  return unwrapData(resp.data);
+  return submitOfficerClusterHandling(clusterCode, { status, resolutionNote: note });
 }
 
 // ============================================================================
@@ -518,24 +752,33 @@ export async function updateIssueClusterStatus(
 export async function loginOfficer(request: OfficerLoginRequest): Promise<OfficerLoginResponse> {
   const resp = await apiClient.post<ApiResponse<OfficerLoginResponse>>(
     '/auth/officer/login',
-    request
+    {
+      badgeId: request.badgeId.trim().toUpperCase(),
+      pin: request.pin.trim(),
+      wardCode: request.wardCode?.trim() || undefined,
+    },
+    { timeout: OFFICER_AUTH_TIMEOUT_MS }
   );
   return unwrapData(resp.data);
 }
 
 export async function fetchCurrentOfficer(): Promise<OfficerPrincipal> {
-  const resp = await apiClient.get<ApiResponse<OfficerPrincipal>>('/auth/officer/me');
+  const resp = await apiClient.get<ApiResponse<OfficerPrincipal>>('/auth/officer/me', {
+    timeout: OFFICER_AUTH_TIMEOUT_MS,
+  });
   return unwrapData(resp.data);
 }
 
 export async function changeOfficerPin(request: OfficerChangePinRequest): Promise<unknown> {
-  const resp = await apiClient.post<ApiResponse<unknown>>('/auth/officer/change-pin', request);
+  const resp = await apiClient.post<ApiResponse<unknown>>('/auth/officer/change-pin', request, {
+    timeout: OFFICER_AUTH_TIMEOUT_MS,
+  });
   return unwrapData(resp.data);
 }
 
 export async function logoutOfficer(): Promise<void> {
   try {
-    await apiClient.post('/auth/officer/logout');
+    await apiClient.post('/auth/officer/logout', undefined, { timeout: OFFICER_AUTH_TIMEOUT_MS });
   } finally {
     await clearOfficerSession();
   }
