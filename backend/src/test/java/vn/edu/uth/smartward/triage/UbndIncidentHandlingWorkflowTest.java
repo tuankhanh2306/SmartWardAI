@@ -68,6 +68,17 @@ class UbndIncidentHandlingWorkflowTest {
             clusterStore.put(c.getClusterCode(), c);
             return c;
         });
+        when(clusterRepository.saveAndFlush(any(IssueCluster.class))).thenAnswer(inv -> {
+            IssueCluster c = inv.getArgument(0);
+            if (c.getId() == null) {
+                c.setId(nextClusterId++);
+                if (c.getVersion() == null) c.setVersion(0L);
+            } else {
+                c.setVersion((c.getVersion() == null ? 0L : c.getVersion()) + 1L);
+            }
+            clusterStore.put(c.getClusterCode(), c);
+            return c;
+        });
         when(clusterRepository.findByClusterCode(anyString())).thenAnswer(inv ->
                 Optional.ofNullable(clusterStore.get(inv.getArgument(0))));
 
@@ -176,15 +187,16 @@ class UbndIncidentHandlingWorkflowTest {
         assertNull(assigned.getExternalContactAt());
         assertEquals(1, assigned.getHandlingHistory().size());
 
-        // 3. UBND Officer explicitly confirms external agency contact ONLY after actually calling
+        // 3. UBND Officer explicitly confirms external agency contact ONLY after actually calling (with explicit outcome)
         IssueClusterDto contacted = triageService.handleClusterUpdate(
                 clusterCode,
-                "IN_PROGRESS",
-                null,
-                null,
-                true,
-                "Công an Phường Long Xuyên",
-                "Đã gọi báo trực ban hỗ trợ phân luồng giao thông trong lúc vá mặt đường.",
+                ClusterHandlingUpdateRequest.builder()
+                        .status("IN_PROGRESS")
+                        .confirmExternalContact(true)
+                        .externalContactAgency("Công an Phường Long Xuyên")
+                        .externalContactOutcome("CONFIRMED_RECEIVED")
+                        .externalContactNote("Đã gọi báo trực ban hỗ trợ phân luồng giao thông trong lúc vá mặt đường.")
+                        .build(),
                 ubndLongXuyenOfficer
         );
 
@@ -222,7 +234,9 @@ class UbndIncidentHandlingWorkflowTest {
             assertNotNull(tracked.getExternalContactAt());
             assertNull(tracked.getExternalContactNote(), "Internal external contact note must NOT leak to citizen");
             assertNull(tracked.getExternalContacts(), "Detailed call logs must NOT leak to citizen");
-            assertEquals(2, tracked.getHandlingHistory().size(), "Only PUBLIC history entries should be visible to citizen");
+            assertEquals(1, tracked.getHandlingHistory().size(), "Only allowlisted PUBLIC history entries (RESOLVED) should be visible to citizen; ASSIGNED_UNIT & EXTERNAL_CONTACT stay INTERNAL");
+            assertEquals("RESOLVED", tracked.getHandlingHistory().get(0).getAction());
+            assertNull(tracked.getHandlingHistory().get(0).getAssignedToOfficer(), "Personal officer name must not leak in public history");
             // Public sanitization preserved: raw address & officer photo URLs stripped
             assertNull(tracked.getAddressText());
             assertTrue(tracked.getPhotoUrls() == null || tracked.getPhotoUrls().isEmpty());
@@ -591,5 +605,124 @@ class UbndIncidentHandlingWorkflowTest {
         assertEquals("OPEN", returned.getStatus());
         assertNull(returned.getAssignedByBadge());
         assertEquals("RETURNED_TO_QUEUE", returned.getHandlingHistory().get(returned.getHandlingHistory().size() - 1).getAction());
+        verify(clusterRepository, atLeast(7)).saveAndFlush(any(IssueCluster.class));
+    }
+
+    @Test
+    void sanitizeForPublic_filtersLegacyPublicExternalContactAndAssignmentHistory() {
+        List<IssueClusterDto.HandlingHistoryEntry> legacyMixedHistory = List.of(
+                IssueClusterDto.HandlingHistoryEntry.builder()
+                        .action("EXTERNAL_CONTACT_CONFIRMED")
+                        .visibility("PUBLIC") // Legacy row saved before INTERNAL hardening
+                        .note("Liên hệ Công an (02963843062) [Người nghe: Thiếu tá Minh]: gọi nội bộ")
+                        .build(),
+                IssueClusterDto.HandlingHistoryEntry.builder()
+                        .action("ASSIGNED_UNIT")
+                        .visibility("PUBLIC") // Legacy assignment row
+                        .assignedToOfficer("Cán bộ Trần Văn B")
+                        .note("Cán bộ A giao Cán bộ Trần Văn B xuống kiểm tra")
+                        .build(),
+                IssueClusterDto.HandlingHistoryEntry.builder()
+                        .action("EXTERNAL_CONTACT_CONFIRMED")
+                        .visibility(null) // Legacy row with null visibility
+                        .note("Số gọi nội bộ 0912345678")
+                        .build(),
+                IssueClusterDto.HandlingHistoryEntry.builder()
+                        .action("CITIZEN_FEEDBACK")
+                        .visibility("PUBLIC")
+                        .assignedToOfficer("Cán bộ Trần Văn B")
+                        .note("UBND đã tiếp nhận và cử lực lượng xử lý.")
+                        .build(),
+                IssueClusterDto.HandlingHistoryEntry.builder()
+                        .action("RESOLVED")
+                        .visibility("PUBLIC")
+                        .note("Đã khắc phục xong mặt đường.")
+                        .build()
+        );
+
+        IssueClusterDto rawDto = IssueClusterDto.builder()
+                .clusterCode("CLUST-LEGACY-01")
+                .category("TRAFFIC_ACCIDENT")
+                .title("Tai nạn giao thông")
+                .status("RESOLVED")
+                .externalContactAgency("Công an Phường Long Xuyên")
+                .externalContactNote("Ghi chú gọi nội bộ")
+                .handlingHistory(legacyMixedHistory)
+                .build();
+
+        IssueClusterDto publicDto = TwoStageTriageService.sanitizeForPublic(rawDto);
+        assertNotNull(publicDto);
+        assertNull(publicDto.getExternalContactNote());
+        assertNull(publicDto.getExternalContacts());
+        assertEquals(2, publicDto.getHandlingHistory().size(),
+                "Legacy PUBLIC EXTERNAL_CONTACT_CONFIRMED and ASSIGNED_UNIT rows must be stripped by action allowlist");
+        assertTrue(publicDto.getHandlingHistory().stream().noneMatch(h ->
+                h.getNote().contains("02963843062") || h.getNote().contains("Thiếu tá Minh") || h.getNote().contains("0912345678")
+                        || h.getNote().contains("giao Cán bộ")));
+        assertTrue(publicDto.getHandlingHistory().stream().allMatch(h -> h.getAssignedToOfficer() == null));
+    }
+
+    @Test
+    void legacyCompatibilityPaths_enforceMandatoryReopenReasonAndExternalCallOutcome() {
+        CivicReportRequest report = new CivicReportRequest();
+        report.setCategory("TRAFFIC_ACCIDENT");
+        report.setDescription("Va chạm xe máy tại đường Trần Hưng Đạo, cần hỗ trợ khẩn.");
+        report.setLatitude(new BigDecimal("10.386500"));
+        report.setLongitude(new BigDecimal("105.435200"));
+        report.setWardCode("AG_P_LONGXUYEN");
+        report.setAddressText("Trần Hưng Đạo, Long Xuyên");
+        report.setLocationSource("GPS");
+
+        String code = triageService.processReport(report, "idem-legacy-rules-01").getClusterCode();
+
+        // 1. Legacy confirmExternalContact=true WITHOUT actionType and WITHOUT outcome -> MUST reject 400
+        BusinessException missingLegacyOutcome = assertThrows(BusinessException.class, () ->
+                triageService.handleClusterUpdate(
+                        code,
+                        ClusterHandlingUpdateRequest.builder()
+                                .status("IN_PROGRESS")
+                                .confirmExternalContact(true)
+                                .externalContactAgency("Công an Phường Long Xuyên")
+                                .externalContactOutcome("")
+                                .build(),
+                        ubndLongXuyenOfficer
+                ));
+        assertEquals(ErrorCode.INVALID_REQUEST, missingLegacyOutcome.getErrorCode());
+
+        // 2. Resolve the cluster first
+        IssueClusterDto resolved = triageService.handleClusterUpdate(
+                code,
+                ClusterHandlingUpdateRequest.builder()
+                        .actionType("RESOLVE")
+                        .resolutionNote("Đã dọn hiện trường.")
+                        .build(),
+                ubndLongXuyenOfficer
+        );
+        assertEquals("RESOLVED", resolved.getStatus());
+
+        // 3. Legacy status-only transition (RESOLVED -> IN_PROGRESS without actionType and without reason) -> MUST reject 400
+        BusinessException legacyReopenNoReason = assertThrows(BusinessException.class, () ->
+                triageService.handleClusterUpdate(
+                        code,
+                        ClusterHandlingUpdateRequest.builder()
+                                .status("IN_PROGRESS")
+                                .expectedVersion(resolved.getVersion())
+                                .build(),
+                        ubndLongXuyenOfficer
+                ));
+        assertEquals(ErrorCode.INVALID_REQUEST, legacyReopenNoReason.getErrorCode());
+
+        // 4. Legacy status-only reopen WITH explicit reason -> succeeds and logs REOPENED
+        IssueClusterDto legacyReopened = triageService.handleClusterUpdate(
+                code,
+                ClusterHandlingUpdateRequest.builder()
+                        .status("IN_PROGRESS")
+                        .expectedVersion(resolved.getVersion())
+                        .reason("Cần rải cát xử lý vết dầu loang còn sót lại.")
+                        .build(),
+                ubndLongXuyenOfficer
+        );
+        assertEquals("IN_PROGRESS", legacyReopened.getStatus());
+        assertEquals("REOPENED", legacyReopened.getHandlingHistory().get(legacyReopened.getHandlingHistory().size() - 1).getAction());
     }
 }
