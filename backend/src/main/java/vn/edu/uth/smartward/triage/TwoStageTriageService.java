@@ -196,9 +196,10 @@ public class TwoStageTriageService {
                 .toList();
 
         // Only expose "đã xác nhận liên hệ" to citizens when an external agency actually confirmed receipt (CONFIRMED_RECEIVED).
-        // Applies to both new records and legacy saved clusters that have externalContacts recorded (e.g. NO_ANSWER).
-        String publicExternalAgency = dto.getExternalContactAgency();
-        OffsetDateTime publicExternalAt = dto.getExternalContactAt();
+        // Legacy clusters that have externalContactAgency saved WITHOUT any recorded CONFIRMED_RECEIVED outcome
+        // (empty/null externalContacts or missing outcome) MUST NOT claim confirmed external contact to citizens.
+        String publicExternalAgency = null;
+        OffsetDateTime publicExternalAt = null;
         if (dto.getExternalContacts() != null && !dto.getExternalContacts().isEmpty()) {
             IssueClusterDto.ExternalContactEntry latestConfirmed = null;
             for (int i = dto.getExternalContacts().size() - 1; i >= 0; i--) {
@@ -211,9 +212,6 @@ public class TwoStageTriageService {
             if (latestConfirmed != null) {
                 publicExternalAgency = latestConfirmed.getAgency();
                 publicExternalAt = parseOffsetDateTimeSafe(latestConfirmed.getTimestamp(), dto.getExternalContactAt());
-            } else {
-                publicExternalAgency = null;
-                publicExternalAt = null;
             }
         }
 

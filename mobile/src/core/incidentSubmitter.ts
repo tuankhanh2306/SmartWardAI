@@ -74,6 +74,11 @@ export interface IncidentDraftInput {
   locationSource?: 'GPS' | 'PIN_DRAGGED' | 'WARD_DEFAULT';
   locationAccuracyM?: number;
   localPhotoUris?: string[];
+  idempotencyKey?: string;
+}
+
+export function generateIncidentIdempotencyKey(): string {
+  return `INC_${Date.now()}_${Math.random().toString(36).slice(2, 10).toUpperCase()}`;
 }
 
 export interface IncidentValidationResult {
@@ -182,6 +187,10 @@ export async function executeIncidentSubmission(
   const uploadedPhotoKeys: string[] = [];
   let remainingUris = [...pendingUris];
 
+  // TASK-075: Generate a single Idempotency-Key BEFORE the first send attempt,
+  // persist it alongside the queued incident if network drops, and reuse it on EVERY retry.
+  const idempotencyKey = input.idempotencyKey?.trim() || generateIncidentIdempotencyKey();
+
   const payload: CivicReportRequest = {
     category: input.category,
     title: (input.title || '').trim() || catOption.defaultTitle,
@@ -206,7 +215,7 @@ export async function executeIncidentSubmission(
       payload.photoKeys = uploadedPhotoKeys;
     }
 
-    const resp = await submitApi(payload);
+    const resp = await submitApi(payload, { idempotencyKey });
     const merged =
       resp.mergedIntoExistingCluster ||
       resp.assignedAction === 'MERGED_INTO_EXISTING_CLUSTER';
@@ -218,7 +227,7 @@ export async function executeIncidentSubmission(
     const targetWardName = resp.targetWardName || routed.ward.name;
 
     await upsertHistory({
-      local_id: `ONLINE_INC_${now}_${Math.random().toString(36).slice(2, 7).toUpperCase()}`,
+      local_id: idempotencyKey,
       category: payload.category,
       title: payload.title,
       description: payload.description,
@@ -293,7 +302,7 @@ export async function executeIncidentSubmission(
       payload.photoKeys = uploadedPhotoKeys;
     }
     const persistedUris = await persistPhotos(remainingUris);
-    const queued = await enqueueOffline(payload, persistedUris);
+    const queued = await enqueueOffline(payload, persistedUris, idempotencyKey);
     await upsertHistory({
       local_id: queued.local_id,
       category: payload.category,

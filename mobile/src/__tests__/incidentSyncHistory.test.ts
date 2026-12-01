@@ -215,4 +215,101 @@ describe('TASK-055: Mobile Incident Sync History & Ordered Flush', () => {
       await deleteIncidentSyncHistory(localId);
     }
   });
+
+  it('TASK-075: tạo 1 Idempotency-Key trước lần gửi đầu tiên, lưu cùng phiếu và dùng lại nguyên khóa qua mọi lần thử sau khi rớt mạng', async () => {
+    const receivedKeys: string[] = [];
+    const serverStoreByKey = new Map<string, { reportCode: string; clusterCode: string }>();
+
+    // Simulate server saving the report on attempt #1, then network drops BEFORE iPhone receives response!
+    const submitDropsAfterSave = vi.fn().mockImplementation(async (_payload, opts) => {
+      const key = opts?.idempotencyKey;
+      expect(typeof key).toBe('string');
+      expect(key.length).toBeGreaterThan(8);
+      receivedKeys.push(key);
+      if (!serverStoreByKey.has(key)) {
+        serverStoreByKey.set(key, {
+          reportCode: 'RPT-RG-075-SINGLE',
+          clusterCode: 'CLU-RG-075-SINGLE',
+        });
+      }
+      throw new Error('Network connection lost after server commit');
+    });
+
+    const uploadMock = vi.fn().mockResolvedValue({ photoKey: 'AG_P_RACHGIA__photo075.jpg' });
+
+    const firstAttempt = await executeIncidentSubmission(
+      {
+        localPhotoUris: ['file:///accident-rg.jpg'],
+        category: 'TRAFFIC_ACCIDENT',
+        description: 'Va chạm xe máy đường Nguyễn Trung Trực, Rạch Giá, cần hỗ trợ.',
+        addressText: 'Nguyễn Trung Trực, Phường Rạch Giá',
+        reporterPhone: '0918234567',
+        latitude: 10.01245,
+        longitude: 105.0809,
+        fallbackWardCode: 'AG_P_RACHGIA',
+        locationSource: 'GPS',
+      },
+      { submitApi: submitDropsAfterSave, uploadPhotoApi: uploadMock }
+    );
+
+    expect(firstAttempt.success).toBe(true);
+    expect(firstAttempt.mode).toBe('QUEUED_OFFLINE');
+    const persistedKey = firstAttempt.offlineLocalId!;
+    expect(receivedKeys).toHaveLength(1);
+    expect(persistedKey).toBe(receivedKeys[0]);
+
+    try {
+      // Attempt #2 fails again (still offline) -> MUST reuse exact same Idempotency-Key
+      const secondAttemptFails = vi.fn().mockImplementation(async (_payload, opts) => {
+        receivedKeys.push(opts?.idempotencyKey);
+        throw new Error('Request timed out');
+      });
+      const failedRetry = await flushOfflineIncidentQueue({
+        localId: persistedKey,
+        submitApi: secondAttemptFails,
+        uploadPhotoApi: uploadMock,
+      });
+      expect(failedRetry.failedCount).toBe(1);
+      expect(receivedKeys[1]).toBe(persistedKey);
+
+      // Attempt #3 succeeds when network returns -> MUST reuse exact same Idempotency-Key & return same server ticket (1 ticket total!)
+      const thirdAttemptSucceeds = vi.fn().mockImplementation(async (payload, opts) => {
+        const key = opts?.idempotencyKey;
+        receivedKeys.push(key);
+        expect(payload.photoKeys).toEqual(['AG_P_RACHGIA__photo075.jpg']);
+        const existing = serverStoreByKey.get(key);
+        expect(existing).toBeDefined();
+        return {
+          reportCode: existing!.reportCode,
+          clusterCode: existing!.clusterCode,
+          category: 'TRAFFIC_ACCIDENT',
+          clusterReportCount: 1,
+          targetWardCode: 'AG_P_RACHGIA',
+          targetWardName: 'Phường Rạch Giá',
+        };
+      });
+
+      const okFlush = await flushOfflineIncidentQueue({
+        localId: persistedKey,
+        submitApi: thirdAttemptSucceeds,
+        uploadPhotoApi: uploadMock,
+      });
+
+      expect(okFlush.syncedCount).toBe(1);
+      // Photo was uploaded ONCE on attempt #1 and NOT re-uploaded on retries
+      expect(uploadMock).toHaveBeenCalledTimes(1);
+      // All 3 attempts sent the EXACT SAME Idempotency-Key -> only 1 report created on server
+      expect(receivedKeys).toEqual([persistedKey, persistedKey, persistedKey]);
+      expect(serverStoreByKey.size).toBe(1);
+
+      const history = await getIncidentSyncHistory();
+      const row = history.find((h) => h.local_id === persistedKey);
+      expect(row?.sync_status).toBe('ACCEPTED');
+      expect(row?.report_code).toBe('RPT-RG-075-SINGLE');
+      expect(row?.cluster_code).toBe('CLU-RG-075-SINGLE');
+    } finally {
+      await removeOfflineIncident(persistedKey);
+      await deleteIncidentSyncHistory(persistedKey);
+    }
+  });
 });
