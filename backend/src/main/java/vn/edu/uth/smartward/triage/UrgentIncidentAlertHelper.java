@@ -19,6 +19,10 @@ public final class UrgentIncidentAlertHelper {
     public static final String REASON_STORM_FLOOD_COLLAPSE = "Bão / ngập sâu / sập đổ";
 
     private static final Pattern COMBINING_MARKS = Pattern.compile("\\p{InCombiningDiacriticalMarks}+");
+    private static final Pattern STORM_TILDE_WORD_PATTERN = Pattern.compile(
+            "(?<![\\p{L}\\p{N}])bão(?![\\p{L}\\p{N}])",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
+    );
 
     private static final List<String> INJURY_KEYWORDS = List.of(
             "bi thuong", "nan nhan", "chay mau", "nguy kich",
@@ -26,14 +30,16 @@ public final class UrgentIncidentAlertHelper {
     );
 
     private static final List<String> ELECTRICAL_HAZARD_KEYWORDS = List.of(
-            "dut day dien", "chap dien", "ro dien", "dien giat",
-            "mat dien nguy hiem", "chay tru dien", "dien ro",
-            "no tram bien ap", "tru dien nga"
+            "dut day dien", "day dien dut", "day dien roi", "day dien cham dat",
+            "chap dien", "ro dien", "dien ro", "dien giat",
+            "mat dien nguy hiem", "chay tru dien",
+            "no tram bien ap", "tru dien nga", "cot dien nga", "cot dien do"
     );
 
     private static final List<String> STORM_FLOOD_COLLAPSE_KEYWORDS = List.of(
             "sap nha", "sap tuong", "sup lun", "loc xoay",
-            "bao", "cay de", "ngap sau", "nuoc xiet",
+            "mua bao", "con bao", "bao lon", "gio bao", "bao lu", "sau bao", "bao so",
+            "cay de", "ngap sau", "nuoc xiet",
             "sat lo", "vo de", "toc mai"
     );
 
@@ -62,7 +68,8 @@ public final class UrgentIncidentAlertHelper {
                 if (t != null) combined.append(t).append(' ');
             }
         }
-        String haystack = normalizeForKeywordMatch(combined.toString());
+        String rawCombined = combined.toString();
+        String haystack = normalizeForKeywordMatch(rawCombined);
         if (haystack.isBlank()) {
             return null;
         }
@@ -73,7 +80,9 @@ public final class UrgentIncidentAlertHelper {
         if (ELECTRICAL_HAZARD_KEYWORDS.stream().anyMatch(haystack::contains)) {
             return REASON_ELECTRICAL_HAZARD;
         }
-        if (STORM_FLOOD_COLLAPSE_KEYWORDS.stream().anyMatch(haystack::contains)) {
+        String nfcLower = Normalizer.normalize(rawCombined, Normalizer.Form.NFC).toLowerCase(Locale.ROOT);
+        if (STORM_TILDE_WORD_PATTERN.matcher(nfcLower).find()
+                || STORM_FLOOD_COLLAPSE_KEYWORDS.stream().anyMatch(haystack::contains)) {
             return REASON_STORM_FLOOD_COLLAPSE;
         }
         return null;
