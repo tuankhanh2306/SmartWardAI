@@ -439,10 +439,14 @@ export async function cleanupOfflineIncidentPhotos(localUris: string[]): Promise
 
 export async function enqueueOfflineIncident(
   payload: CivicReportRequest,
-  localPhotoUris: string[] = []
+  localPhotoUris: string[] = [],
+  preferredLocalId?: string
 ): Promise<OfflineIncidentQueueRow> {
+  const cleanPreferred = preferredLocalId?.trim();
   const row: OfflineIncidentQueueRow = {
-    local_id: `OFFLINE_INC_${Date.now()}_${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
+    local_id:
+      cleanPreferred ||
+      `OFFLINE_INC_${Date.now()}_${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
     payload_json: JSON.stringify(payload),
     photo_uris_json: JSON.stringify(localPhotoUris.slice(0, 3)),
     retry_count: 0,
@@ -453,7 +457,7 @@ export async function enqueueOfflineIncident(
   const db = await getDatabase();
   if (db) {
     await db.runAsync(
-      `INSERT INTO offline_incident_queue (local_id, payload_json, photo_uris_json, retry_count, last_error, created_at)
+      `INSERT OR REPLACE INTO offline_incident_queue (local_id, payload_json, photo_uris_json, retry_count, last_error, created_at)
        VALUES (?, ?, ?, ?, ?, ?)`,
       row.local_id,
       row.payload_json,

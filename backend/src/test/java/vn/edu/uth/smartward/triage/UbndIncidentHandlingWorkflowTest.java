@@ -862,5 +862,39 @@ class UbndIncidentHandlingWorkflowTest {
         assertEquals(1, sanitizedLegacy.getHandlingHistory().size());
         assertEquals("UBND đã mở lại vụ việc để tiếp tục xử lý", sanitizedLegacy.getHandlingHistory().get(0).getNote());
         assertNull(sanitizedLegacy.getHandlingHistory().get(0).getActorBadge());
+
+        // 5. Legacy cluster with externalContactAgency saved in DB WITHOUT any recorded outcome (empty/null externalContacts or blank outcome)
+        IssueClusterDto legacyNoOutcomeCluster = IssueClusterDto.builder()
+                .clusterCode("CLUST-LEGACY-NO-OUTCOME")
+                .category("TRAFFIC_ACCIDENT")
+                .title("Sự cố cũ thiếu kết quả cuộc gọi")
+                .status("IN_PROGRESS")
+                .externalContactAgency("Công an Phường Cũ")
+                .externalContactAt(java.time.OffsetDateTime.now())
+                .externalContacts(null)
+                .build();
+        IssueClusterDto sanitizedNoOutcome = TwoStageTriageService.sanitizeForPublic(legacyNoOutcomeCluster);
+        assertNull(sanitizedNoOutcome.getExternalContactAgency(),
+                "Legacy record missing call outcome (externalContacts=null) must NOT show confirmed contact to citizen");
+        assertNull(sanitizedNoOutcome.getExternalContactAt());
+
+        IssueClusterDto legacyBlankOutcomeCluster = IssueClusterDto.builder()
+                .clusterCode("CLUST-LEGACY-BLANK-OUTCOME")
+                .category("TRAFFIC_ACCIDENT")
+                .title("Sự cố cũ outcome rỗng")
+                .status("IN_PROGRESS")
+                .externalContactAgency("Công an Phường Cũ")
+                .externalContactAt(java.time.OffsetDateTime.now())
+                .externalContacts(List.of(
+                        IssueClusterDto.ExternalContactEntry.builder()
+                                .agency("Công an Phường Cũ")
+                                .outcome("")
+                                .build()
+                ))
+                .build();
+        IssueClusterDto sanitizedBlankOutcome = TwoStageTriageService.sanitizeForPublic(legacyBlankOutcomeCluster);
+        assertNull(sanitizedBlankOutcome.getExternalContactAgency(),
+                "Legacy record with blank call outcome must NOT show confirmed contact to citizen");
+        assertNull(sanitizedBlankOutcome.getExternalContactAt());
     }
 }
