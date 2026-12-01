@@ -2,6 +2,10 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useWard } from '../context/WardContext';
 import { OfficerDashboardDrawers } from '../features/officer-dashboard/OfficerDashboardDrawers';
+import {
+  hasAnyInjuryWarning,
+  isUrgentUnclaimedIncident,
+} from '../features/officer-dashboard/officerIncidentUtils';
 import { useRole } from '../context/RoleContext';
 import { AN_GIANG_WARDS, type WardItem } from '../data/anGiangWards';
 import { calculateHaversineMeters, toLeafletLatLng } from '../utils/geoUtils';
@@ -12,6 +16,7 @@ import {
   resolveHitlItem,
   rebuildSpatialIndex,
   getIssueClusters,
+  getOfficerIssueClusterDetail,
   updateClusterStatus,
   getLiveSubmittedIncidents,
   getLiveSubmittedDossiers,
@@ -231,6 +236,7 @@ export const PerWardDashboard: React.FC = () => {
   // Progressive Disclosure: Drawer / Modal States (Only open when needed!)
   const [officerAgentOpen, setOfficerAgentOpen] = useState<boolean>(false);
   const [selectedIncident, setSelectedIncident] = useState<LocalIncident | null>(null);
+  const [incidentDetailRefreshing, setIncidentDetailRefreshing] = useState<boolean>(false);
   const [expandedClusterId, setExpandedClusterId] = useState<string | null>(null);
   const [selectedHitlItem, setSelectedHitlItem] = useState<HitlGrayZoneItem | null>(null);
   const [selectedDossier, setSelectedDossier] = useState<QuickDossierItem | null>(null);
@@ -855,6 +861,11 @@ export const PerWardDashboard: React.FC = () => {
   };
 
   // Filtered incidents based on status & search
+  const urgentUnclaimedIncidents = useMemo(
+    () => incidents.filter((item) => isUrgentUnclaimedIncident(item)),
+    [incidents]
+  );
+
   const filteredIncidents = useMemo(() => {
     return incidents.filter((item) => {
       const matchStatus = statusFilter === 'ALL' || item.status === statusFilter;
@@ -1316,7 +1327,9 @@ export const PerWardDashboard: React.FC = () => {
             reportedTime: formattedTime,
             status: statusMap[c.status] || 'PENDING',
             urgency:
-              (c.category || '').toUpperCase() === 'TRAFFIC_ACCIDENT' || c.reportCount >= 4
+              (c.category || '').toUpperCase() === 'TRAFFIC_ACCIDENT' ||
+              hasAnyInjuryWarning(c) ||
+              c.reportCount >= 4
                 ? 'HIGH'
                 : c.reportCount >= 2
                 ? 'MEDIUM'
@@ -1377,6 +1390,66 @@ export const PerWardDashboard: React.FC = () => {
       window.removeEventListener('focus', onFocusSync);
     };
   }, [ward.code, ward.name, ward.province]);
+
+  const refreshIncidentDetail = async (incidentId: string) => {
+    if (!incidentId) return;
+    setIncidentDetailRefreshing(true);
+    try {
+      const fresh = await getOfficerIssueClusterDetail(incidentId);
+      if (!fresh) return;
+      const statusMap: Record<string, LocalIncident['status']> = {
+        OPEN: 'PENDING',
+        IN_PROGRESS: 'IN_PROGRESS',
+        RESOLVED: 'RESOLVED',
+      };
+      const realReporterPhone = (fresh.reports || [])
+        .slice()
+        .reverse()
+        .map((r) => r.reporterPhone?.trim())
+        .find((p) => Boolean(p && !p.includes('*')));
+      const applyFresh = (item: LocalIncident): LocalIncident => ({
+        ...item,
+        status: statusMap[(fresh.status || '').toUpperCase()] || item.status,
+        version: fresh.version ?? item.version,
+        duplicatesMerged: fresh.reportCount ?? item.duplicatesMerged,
+        reporterPhone: realReporterPhone || item.reporterPhone,
+        photoUrls: fresh.photoUrls && fresh.photoUrls.length > 0 ? fresh.photoUrls : item.photoUrls,
+        photoCount: fresh.photoCount ?? (fresh.photoUrls?.length ?? item.photoCount),
+        assignedUnit: fresh.assignedUnit,
+        assignedToOfficer: fresh.assignedToOfficer,
+        assignmentTask: fresh.assignmentTask,
+        assignedByBadge: fresh.assignedByBadge,
+        assignedAt: fresh.assignedAt,
+        resolutionNote: fresh.resolutionNote,
+        officerNote: fresh.resolutionNote ?? item.officerNote,
+        externalContactAgency: fresh.externalContactAgency,
+        externalContactAt: fresh.externalContactAt,
+        externalContactNote: fresh.externalContactNote,
+        externalContacts: fresh.externalContacts || [],
+        handlingHistory: fresh.handlingHistory || [],
+        reports: fresh.reports || item.reports || [],
+        urgency:
+          (fresh.category || '').toUpperCase() === 'TRAFFIC_ACCIDENT' ||
+          hasAnyInjuryWarning(fresh) ||
+          (fresh.reportCount ?? 1) >= 4
+            ? 'HIGH'
+            : (fresh.reportCount ?? 1) >= 2
+            ? 'MEDIUM'
+            : item.urgency,
+      });
+      setIncidents((prev) => prev.map((it) => (it.id === incidentId ? applyFresh(it) : it)));
+      setSelectedIncident((prev) => (prev && prev.id === incidentId ? applyFresh(prev) : prev));
+    } catch {
+      // Giữ nguyên dữ liệu hiện có nếu không gọi được detail endpoint (VD: sự cố mẫu cục bộ)
+    } finally {
+      setIncidentDetailRefreshing(false);
+    }
+  };
+
+  const handleOpenIncident = (inc: LocalIncident) => {
+    setSelectedIncident(inc);
+    void refreshIncidentDetail(inc.id);
+  };
 
   const updateIncidentStatus = async (
     id: string,
@@ -1867,6 +1940,65 @@ export const PerWardDashboard: React.FC = () => {
         {/* ========================================================================= */}
         {activeTab === 'INCIDENTS' && (
           <div className="bg-white rounded-2xl border-2 border-slate-200 shadow-sm overflow-hidden flex flex-col">
+            {/* Mobile Parity: Urgent Unclaimed Priority Strip ("Khẩn cấp chưa nhận") */}
+            {urgentUnclaimedIncidents.length > 0 && (
+              <div
+                data-testid="web-urgent-unclaimed-strip"
+                className="p-4 sm:p-5 bg-[#FEF2F2] border-b-2 border-[#FCA5A5] flex flex-col gap-3"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-[#991B1B] font-extrabold text-sm sm:text-base">
+                    <AlertTriangle className="w-5 h-5 text-[#DC2626] shrink-0" />
+                    <span>Khẩn cấp chưa nhận ({urgentUnclaimedIncidents.length})</span>
+                  </div>
+                  <span className="text-xs font-semibold text-[#B91C1C]">
+                    Tai nạn giao thông / có người bị thương cần mở xem bằng chứng và nhận xử lý ngay
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                  {urgentUnclaimedIncidents.map((urg) => {
+                    const hasInjury = hasAnyInjuryWarning(urg);
+                    return (
+                      <button
+                        key={urg.id}
+                        type="button"
+                        onClick={() => handleOpenIncident(urg)}
+                        className="text-left p-3.5 rounded-xl bg-white hover:bg-[#FFF5F5] border-2 border-[#F87171] shadow-2xs transition cursor-pointer flex flex-col gap-1.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono text-xs font-extrabold text-[#991B1B]">
+                            {urg.id}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full bg-[#DC2626] text-white text-[10px] font-extrabold">
+                            {urg.category}
+                          </span>
+                        </div>
+                        <span className="text-xs sm:text-sm font-extrabold text-slate-900 line-clamp-1">
+                          {urg.title}
+                        </span>
+                        <span className="text-[11px] text-slate-600 truncate">
+                          {urg.address}
+                        </span>
+                        <div className="flex flex-wrap items-center gap-1.5 pt-1 text-[11px] font-bold">
+                          <span className="text-[#991B1B]">{urg.duplicatesMerged} người báo</span>
+                          {(urg.photoCount ?? urg.photoUrls?.length ?? 0) > 0 && (
+                            <span className="text-amber-800">
+                              • 📷 {urg.photoCount ?? urg.photoUrls?.length} ảnh
+                            </span>
+                          )}
+                          {hasInjury && (
+                            <span className="px-1.5 py-0.5 rounded bg-red-100 text-red-800 border border-red-300 text-[10px]">
+                              ⚠️ Có người bị thương
+                            </span>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             {/* Filter and Search Bar */}
             <div className="p-4 sm:p-5 border-b border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-slate-50/80">
               <div className="flex items-center gap-2 flex-1 max-w-lg relative">
@@ -1939,7 +2071,7 @@ export const PerWardDashboard: React.FC = () => {
                     paginatedIncidents.map((inc) => (
                       <tr
                         key={inc.id}
-                        onClick={() => setSelectedIncident(inc)}
+                        onClick={() => handleOpenIncident(inc)}
                         className={`hover:bg-amber-50/40 transition-colors cursor-pointer ${
                           selectedIncident?.id === inc.id ? 'bg-rose-50/60' : ''
                         }`}
@@ -1963,11 +2095,26 @@ export const PerWardDashboard: React.FC = () => {
                             <MapPin className="w-4 h-4 text-[#B90E23] shrink-0" />
                             <span className="truncate">{inc.address}</span>
                           </span>
-                          {(inc.photoCount ?? inc.photoUrls?.length ?? 0) > 0 && (
-                            <span className="inline-flex items-center gap-1 mt-1.5 px-2.5 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-xs font-bold text-amber-800">
-                              <span>📷 {inc.photoCount ?? inc.photoUrls?.length} ảnh hiện trường</span>
+                          <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700">
+                              👥 {inc.duplicatesMerged} phản ánh
                             </span>
-                          )}
+                            {(inc.photoCount ?? inc.photoUrls?.length ?? 0) > 0 && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-xs font-bold text-amber-800">
+                                <span>📷 {inc.photoCount ?? inc.photoUrls?.length} ảnh</span>
+                              </span>
+                            )}
+                            {hasAnyInjuryWarning(inc) && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-red-100 border border-red-300 text-xs font-extrabold text-red-800">
+                                ⚠️ Có người bị thương
+                              </span>
+                            )}
+                            {(inc.assignedToOfficer || inc.assignedUnit) && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50 border border-blue-200 text-xs font-bold text-blue-800">
+                                👤 {inc.assignedToOfficer || inc.assignedUnit}
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td className="p-4 sm:p-5 text-center">
                           <span
@@ -2002,7 +2149,7 @@ export const PerWardDashboard: React.FC = () => {
                         <td className="p-4 sm:p-5 text-right" onClick={(e) => e.stopPropagation()}>
                           <button
                             type="button"
-                            onClick={() => setSelectedIncident(inc)}
+                            onClick={() => handleOpenIncident(inc)}
                             className="px-4 py-2 rounded-xl bg-[#B90E23] hover:bg-[#8F0A1B] text-white text-xs sm:text-sm font-extrabold shadow-sm transition active:scale-95 cursor-pointer inline-flex items-center gap-1.5"
                           >
                             <span>Xem & Xử lý</span>
@@ -2322,6 +2469,8 @@ export const PerWardDashboard: React.FC = () => {
         selectedIncident={selectedIncident}
         setSelectedIncident={setSelectedIncident}
         updateIncidentStatus={updateIncidentStatus}
+        onRefreshIncident={refreshIncidentDetail}
+        incidentRefreshing={incidentDetailRefreshing}
         selectedHitlItem={selectedHitlItem}
         setSelectedHitlItem={setSelectedHitlItem}
         draftAnswers={draftAnswers}

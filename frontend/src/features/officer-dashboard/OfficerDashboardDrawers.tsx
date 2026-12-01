@@ -10,6 +10,17 @@ import {
   fetchOfficerIncidentPhotoBlobUrl,
   type HitlGrayZoneItem,
 } from '../../api/client';
+import {
+  hasInjuryWarningInReport,
+  normalizeCallablePhone,
+} from './officerIncidentUtils';
+import {
+  getIncidentDraft,
+  patchIncidentDraft,
+  type ExternalCallOutcomeDraft,
+  type IncidentDraftMap,
+  type OfficerIncidentDraft,
+} from './officerIncidentDrafts';
 
 export interface IncidentUpdateExtraPayload {
   actionType?:
@@ -44,6 +55,8 @@ export interface OfficerDashboardDrawersProps {
     status: 'PENDING' | 'IN_PROGRESS' | 'RESOLVED',
     extra?: IncidentUpdateExtraPayload
   ) => Promise<{ ok: boolean; conflict?: boolean; error?: string }> | void;
+  onRefreshIncident?: (id: string) => void;
+  incidentRefreshing?: boolean;
   selectedHitlItem: HitlGrayZoneItem | null;
   setSelectedHitlItem: (v: HitlGrayZoneItem | null) => void;
   draftAnswers: Record<string, string>;
@@ -96,18 +109,10 @@ const SUPPLEMENT_PRESET_CHIPS = [
   'Giấy tờ chứng minh nơi cư trú',
 ];
 
-function normalizeCallablePhone(raw?: string | null): string | null {
-  if (!raw || typeof raw !== 'string') return null;
-  const trimmed = raw.trim();
-  if (!trimmed || trimmed.includes('*')) return null;
-  const normalized = trimmed.replace(/[\s.\-()]/g, '');
-  if (!/^(0|\+84)\d{8,10}$/.test(normalized)) return null;
-  return normalized;
-}
-
 export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (props) => {
   const {
     ward, selectedIncident, setSelectedIncident, updateIncidentStatus,
+    onRefreshIncident, incidentRefreshing = false,
     selectedHitlItem, setSelectedHitlItem, draftAnswers, setDraftAnswers,
     resolvingId, handleApproveHitl, selectedDossier, setSelectedDossier,
     vaultStatus, vaultTokenConsumed, showVaultScan, vaultLoading,
@@ -128,40 +133,38 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
   const [officialReceiptNoInput, setOfficialReceiptNoInput] = useState<string>('');
   const [receiptValidationError, setReceiptValidationError] = useState<string | null>(null);
 
-  // UBND Incident Detail Handling state (TASK-073 & TASK-074)
-  const [incidentAssignedUnit, setIncidentAssignedUnit] = useState<string>('');
-  const [incidentAssignedOfficer, setIncidentAssignedOfficer] = useState<string>('');
-  const [incidentAssignmentTask, setIncidentAssignmentTask] = useState<string>('');
-  const [incidentInternalNote, setIncidentInternalNote] = useState<string>('');
-  const [incidentResolutionNote, setIncidentResolutionNote] = useState<string>('');
-  const [externalAgencyInput, setExternalAgencyInput] = useState<string>('');
-  const [externalPhoneInput, setExternalPhoneInput] = useState<string>('');
-  const [externalPersonInput, setExternalPersonInput] = useState<string>('');
-  const [externalOutcomeInput, setExternalOutcomeInput] = useState<'' | 'NO_ANSWER' | 'SPOKE' | 'CONFIRMED_RECEIVED'>('');
-  const [externalContactNoteInput, setExternalContactNoteInput] = useState<string>('');
+  // UBND Incident Detail Handling state (TASK-073 & TASK-074 — Per-case isolated drafts synced with Mobile)
+  const [incidentDrafts, setIncidentDrafts] = useState<IncidentDraftMap>({});
   const [externalContactError, setExternalContactError] = useState<string | null>(null);
-  const [reopenReasonInput, setReopenReasonInput] = useState<string>('');
   const [workflowError, setWorkflowError] = useState<string | null>(null);
   const [confirmResolveOpen, setConfirmResolveOpen] = useState<boolean>(false);
 
+  const activeIncidentDraft: OfficerIncidentDraft = selectedIncident
+    ? getIncidentDraft(incidentDrafts, selectedIncident, ward.name)
+    : {
+        assignedUnit: '',
+        assignedOfficer: '',
+        assignmentTask: '',
+        extAgency: '',
+        extPhone: '',
+        extPerson: '',
+        extOutcome: '',
+        extNote: '',
+        internalNote: '',
+        citizenFeedback: '',
+        reopenReason: '',
+      };
+
+  const updateActiveDraft = (patch: Partial<OfficerIncidentDraft>) => {
+    if (!selectedIncident) return;
+    setIncidentDrafts((prev) => patchIncidentDraft(prev, selectedIncident, ward.name, patch));
+  };
+
   useEffect(() => {
-    setIncidentAssignedUnit(
-      selectedIncident?.assignedUnit || `Tổ Duy tu Hạ tầng – Đô thị ${ward.name}`
-    );
-    setIncidentAssignedOfficer(selectedIncident?.assignedToOfficer || '');
-    setIncidentAssignmentTask(selectedIncident?.assignmentTask || '');
-    setIncidentInternalNote('');
-    setIncidentResolutionNote(selectedIncident?.resolutionNote || '');
-    setExternalAgencyInput(selectedIncident?.externalContactAgency || '');
-    setExternalPhoneInput('');
-    setExternalPersonInput('');
-    setExternalOutcomeInput('');
-    setExternalContactNoteInput('');
     setExternalContactError(null);
-    setReopenReasonInput('');
     setWorkflowError(null);
     setConfirmResolveOpen(false);
-  }, [selectedIncident?.id, ward.name]);
+  }, [selectedIncident?.id]);
 
   useEffect(() => {
     setSelectedSupplementItems([]);
@@ -274,13 +277,27 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => setSelectedIncident(null)}
-                className="p-2 rounded-xl text-white/80 hover:text-white hover:bg-white/20 cursor-pointer"
-              >
-                <X className="w-6 h-6" />
-              </button>
+              <div className="flex items-center gap-1.5">
+                {onRefreshIncident && (
+                  <button
+                    type="button"
+                    onClick={() => onRefreshIncident(selectedIncident.id)}
+                    disabled={incidentRefreshing}
+                    title="Làm mới dữ liệu mới nhất từ máy chủ (giữ nguyên bản nháp đang soạn)"
+                    className="px-2.5 py-2 rounded-xl text-white/90 hover:text-white hover:bg-white/20 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                  >
+                    <RefreshCw className={`w-4 h-4 ${incidentRefreshing ? 'animate-spin' : ''}`} />
+                    <span className="hidden sm:inline">Làm mới</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setSelectedIncident(null)}
+                  className="p-2 rounded-xl text-white/80 hover:text-white hover:bg-white/20 cursor-pointer"
+                >
+                  <X className="w-6 h-6" />
+                </button>
+              </div>
             </div>
 
             {/* Drawer Content */}
@@ -458,13 +475,18 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                       addressText?: string;
                     }>).map((rep, idx) => {
                       const repCallablePhone = normalizeCallablePhone(rep.reporterPhone);
+                      const repHasInjury = hasInjuryWarningInReport(rep.description);
                       const repPhotos = (rep.photoUrls || [])
                         .map((url) => ({ url, blobUrl: incidentPhotoMap[url] }))
                         .filter((p) => Boolean(p.blobUrl));
                       return (
                         <div
                           key={rep.reportCode || idx}
-                          className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#CBD5E1] flex flex-col gap-2 text-xs"
+                          className={`p-3.5 rounded-xl flex flex-col gap-2 text-xs ${
+                            repHasInjury
+                              ? 'bg-[#FEF2F2] border-2 border-[#F87171]'
+                              : 'bg-[#F8FAFC] border border-[#CBD5E1]'
+                          }`}
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <span className="font-mono font-bold text-[#0F2942]">
@@ -476,6 +498,12 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                               </span>
                             )}
                           </div>
+                          {repHasInjury && (
+                            <div className="inline-flex items-center gap-1.5 self-start px-2.5 py-1 rounded-lg bg-[#DC2626] text-white text-[11px] font-extrabold">
+                              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                              <span>Có thông tin người bị thương / cần cứu hộ</span>
+                            </div>
+                          )}
                           <p className="text-[#0F172A] leading-relaxed whitespace-pre-wrap">
                             {rep.description}
                           </p>
@@ -537,8 +565,8 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                   <input
                     id="ubnd-assign-unit"
                     type="text"
-                    value={incidentAssignedUnit}
-                    onChange={(e) => setIncidentAssignedUnit(e.target.value)}
+                    value={activeIncidentDraft.assignedUnit}
+                    onChange={(e) => updateActiveDraft({ assignedUnit: e.target.value })}
                     placeholder={`VD: Tổ Duy tu Hạ tầng – Đô thị ${ward.name}`}
                     className="w-full h-9 px-3 rounded-lg bg-white border border-[#CBD5E1] text-xs font-semibold text-[#0F172A]"
                   />
@@ -551,7 +579,7 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                       <button
                         key={preset}
                         type="button"
-                        onClick={() => setIncidentAssignedUnit(preset)}
+                        onClick={() => updateActiveDraft({ assignedUnit: preset })}
                         className="px-2 py-0.5 rounded-md bg-white hover:bg-[#EFF6FF] border border-[#CBD5E1] text-[10px] font-semibold text-[#334155] cursor-pointer"
                       >
                         {preset}
@@ -568,8 +596,8 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                     <input
                       id="ubnd-assign-officer"
                       type="text"
-                      value={incidentAssignedOfficer}
-                      onChange={(e) => setIncidentAssignedOfficer(e.target.value)}
+                      value={activeIncidentDraft.assignedOfficer}
+                      onChange={(e) => updateActiveDraft({ assignedOfficer: e.target.value })}
                       placeholder="VD: Cán bộ Trần Văn B"
                       className="w-full h-9 px-3 rounded-lg bg-white border border-[#CBD5E1] text-xs font-semibold text-[#0F172A]"
                     />
@@ -581,8 +609,8 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                     <input
                       id="ubnd-assign-task"
                       type="text"
-                      value={incidentAssignmentTask}
-                      onChange={(e) => setIncidentAssignmentTask(e.target.value)}
+                      value={activeIncidentDraft.assignmentTask}
+                      onChange={(e) => updateActiveDraft({ assignmentTask: e.target.value })}
                       placeholder="VD: Xuống xác minh & rào chắn hiện trường"
                       className="w-full h-9 px-3 rounded-lg bg-white border border-[#CBD5E1] text-xs text-[#0F172A]"
                     />
@@ -591,18 +619,21 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
 
                 <button
                   type="button"
-                  onClick={() => {
-                    if (!incidentAssignedUnit.trim() && !incidentAssignedOfficer.trim()) {
+                  onClick={async () => {
+                    if (!activeIncidentDraft.assignedUnit.trim() && !activeIncidentDraft.assignedOfficer.trim()) {
                       setWorkflowError('Vui lòng nhập đơn vị phụ trách hoặc tên cán bộ được giao.');
                       return;
                     }
                     setWorkflowError(null);
-                    updateIncidentStatus(selectedIncident.id, 'IN_PROGRESS', {
+                    const res = await updateIncidentStatus(selectedIncident.id, 'IN_PROGRESS', {
                       actionType: 'ASSIGN',
-                      assignedUnit: incidentAssignedUnit.trim() || undefined,
-                      assignedToOfficer: incidentAssignedOfficer.trim() || undefined,
-                      assignmentTask: incidentAssignmentTask.trim() || undefined,
+                      assignedUnit: activeIncidentDraft.assignedUnit.trim() || undefined,
+                      assignedToOfficer: activeIncidentDraft.assignedOfficer.trim() || undefined,
+                      assignmentTask: activeIncidentDraft.assignmentTask.trim() || undefined,
                     });
+                    if (res && !res.ok) {
+                      setWorkflowError(res.error || 'Chưa lưu được phân công. Nội dung bạn nhập vẫn được giữ nguyên.');
+                    }
                   }}
                   className="self-start px-3.5 py-2 rounded-lg bg-[#0F2942] hover:bg-[#1E3A5F] text-white text-[11px] font-bold cursor-pointer shadow-2xs"
                 >
@@ -644,8 +675,8 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                   <textarea
                     id="ubnd-internal-progress"
                     rows={2}
-                    value={incidentInternalNote}
-                    onChange={(e) => setIncidentInternalNote(e.target.value)}
+                    value={activeIncidentDraft.internalNote}
+                    onChange={(e) => updateActiveDraft({ internalNote: e.target.value })}
                     placeholder="Ghi diễn biến nội bộ, phối hợp xe/nhân sự tại hiện trường..."
                     className="w-full p-2.5 rounded-lg bg-[#F8FAFC] border border-[#CBD5E1] text-xs text-[#0F172A] resize-none"
                   />
@@ -658,9 +689,9 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                   <textarea
                     id="ubnd-resolution-note"
                     rows={3}
-                    value={incidentResolutionNote}
+                    value={activeIncidentDraft.citizenFeedback}
                     onChange={(e) => {
-                      setIncidentResolutionNote(e.target.value);
+                      updateActiveDraft({ citizenFeedback: e.target.value });
                       setWorkflowError(null);
                     }}
                     placeholder="VD: UBND đã báo đầu mối phụ trách và ghi nhận hiện trường / Đã vá phẳng ổ gà..."
@@ -671,7 +702,7 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                 <button
                   type="button"
                   onClick={async () => {
-                    if (!incidentInternalNote.trim() && !incidentResolutionNote.trim()) {
+                    if (!activeIncidentDraft.internalNote.trim() && !activeIncidentDraft.citizenFeedback.trim()) {
                       setWorkflowError('Vui lòng nhập tiến độ nội bộ hoặc nội dung phản hồi gửi người dân.');
                       return;
                     }
@@ -681,15 +712,15 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                       selectedIncident.status === 'RESOLVED' ? 'RESOLVED' : 'IN_PROGRESS',
                       {
                         actionType: 'PROGRESS_UPDATE',
-                        internalProgressNote: incidentInternalNote.trim() || undefined,
-                        resolutionNote: incidentResolutionNote.trim() || undefined,
+                        internalProgressNote: activeIncidentDraft.internalNote.trim() || undefined,
+                        resolutionNote: activeIncidentDraft.citizenFeedback.trim() || undefined,
                       }
                     );
                     if (res && !res.ok) {
                       setWorkflowError(res.error || 'Chưa lưu được tiến độ. Nội dung bạn nhập vẫn được giữ nguyên.');
                       return;
                     }
-                    setIncidentInternalNote('');
+                    updateActiveDraft({ internalNote: '' });
                   }}
                   className="self-start px-3.5 py-2 rounded-lg bg-[#00687A] hover:bg-[#005361] text-white text-[11px] font-bold cursor-pointer shadow-2xs"
                 >
@@ -744,9 +775,9 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                     <input
                       type="text"
-                      value={externalAgencyInput}
+                      value={activeIncidentDraft.extAgency}
                       onChange={(e) => {
-                        setExternalAgencyInput(e.target.value);
+                        updateActiveDraft({ extAgency: e.target.value });
                         setExternalContactError(null);
                       }}
                       placeholder={`Cơ quan (VD: Công an ${ward.name})`}
@@ -754,8 +785,8 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                     />
                     <input
                       type="tel"
-                      value={externalPhoneInput}
-                      onChange={(e) => setExternalPhoneInput(e.target.value)}
+                      value={activeIncidentDraft.extPhone}
+                      onChange={(e) => updateActiveDraft({ extPhone: e.target.value })}
                       placeholder="SĐT thực tế đã gọi (VD: 02963843062)"
                       className="w-full h-9 px-3 rounded-lg bg-white border border-[#FCD34D] text-xs font-mono text-[#0F172A]"
                     />
@@ -763,15 +794,17 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                     <input
                       type="text"
-                      value={externalPersonInput}
-                      onChange={(e) => setExternalPersonInput(e.target.value)}
+                      value={activeIncidentDraft.extPerson}
+                      onChange={(e) => updateActiveDraft({ extPerson: e.target.value })}
                       placeholder="Người nghe máy (nếu biết)"
                       className="w-full h-9 px-3 rounded-lg bg-white border border-[#FCD34D] text-xs text-[#0F172A]"
                     />
                     <select
-                      value={externalOutcomeInput}
+                      value={activeIncidentDraft.extOutcome}
                       onChange={(e) => {
-                        setExternalOutcomeInput(e.target.value as '' | 'NO_ANSWER' | 'SPOKE' | 'CONFIRMED_RECEIVED');
+                        updateActiveDraft({
+                          extOutcome: e.target.value as ExternalCallOutcomeDraft,
+                        });
                         setExternalContactError(null);
                       }}
                       className="w-full h-9 px-2.5 rounded-lg bg-white border border-[#FCD34D] text-xs font-bold text-[#0F172A]"
@@ -784,8 +817,8 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                   </div>
                   <input
                     type="text"
-                    value={externalContactNoteInput}
-                    onChange={(e) => setExternalContactNoteInput(e.target.value)}
+                    value={activeIncidentDraft.extNote}
+                    onChange={(e) => updateActiveDraft({ extNote: e.target.value })}
                     placeholder="Nội dung trao đổi (VD: 08:17, trực ban xác nhận đã nhận vị trí)..."
                     className="w-full h-9 px-3 rounded-lg bg-white border border-[#FCD34D] text-xs text-[#0F172A]"
                   />
@@ -795,11 +828,11 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                   <button
                     type="button"
                     onClick={async () => {
-                      if (!externalAgencyInput.trim()) {
+                      if (!activeIncidentDraft.extAgency.trim()) {
                         setExternalContactError('Vui lòng nhập tên đầu mối cơ quan bên ngoài trước khi lưu.');
                         return;
                       }
-                      if (!externalOutcomeInput) {
+                      if (!activeIncidentDraft.extOutcome) {
                         setExternalContactError('Vui lòng chọn kết quả cuộc gọi (Chưa bắt máy, Đã trao đổi hoặc Đầu mối xác nhận tiếp nhận).');
                         return;
                       }
@@ -807,18 +840,17 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                       const res = await updateIncidentStatus(selectedIncident.id, selectedIncident.status || 'IN_PROGRESS', {
                         actionType: 'LOG_EXTERNAL_CONTACT',
                         confirmExternalContact: true,
-                        externalContactAgency: externalAgencyInput.trim(),
-                        externalContactPhone: externalPhoneInput.trim() || undefined,
-                        externalContactPerson: externalPersonInput.trim() || undefined,
-                        externalContactOutcome: externalOutcomeInput,
-                        externalContactNote: externalContactNoteInput.trim() || undefined,
+                        externalContactAgency: activeIncidentDraft.extAgency.trim(),
+                        externalContactPhone: activeIncidentDraft.extPhone.trim() || undefined,
+                        externalContactPerson: activeIncidentDraft.extPerson.trim() || undefined,
+                        externalContactOutcome: activeIncidentDraft.extOutcome,
+                        externalContactNote: activeIncidentDraft.extNote.trim() || undefined,
                       });
                       if (res && !res.ok) {
                         setExternalContactError(res.error || 'Chưa lưu được nhật ký cuộc gọi. Nội dung bạn nhập vẫn được giữ nguyên.');
                         return;
                       }
-                      setExternalOutcomeInput('');
-                      setExternalContactNoteInput('');
+                      updateActiveDraft({ extOutcome: '', extNote: '' });
                     }}
                     className="self-start px-3 py-2 rounded-lg bg-[#B45309] hover:bg-[#92400E] text-white text-[11px] font-bold cursor-pointer shadow-2xs"
                   >
@@ -832,17 +864,31 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                 <div className="p-3.5 rounded-xl bg-white border border-[#E2E8F0] flex flex-col gap-2 text-xs">
                   <span className="font-bold text-[#0F2942]">Lịch sử xử lý ({selectedIncident.handlingHistory.length}):</span>
                   <div className="flex flex-col gap-1.5 max-h-40 overflow-y-auto">
-                    {selectedIncident.handlingHistory.map((h: any, idx: number) => (
-                      <div key={idx} className="p-2 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-[11px]">
-                        <div className="flex items-center justify-between gap-2 text-[#475569]">
-                          <strong className="text-[#0F172A]">{h.actorBadge || 'Cán bộ UBND'}</strong>
-                          <span className="font-mono text-[10px]">
-                            {h.timestamp ? new Date(h.timestamp).toLocaleString('vi-VN') : ''}
-                          </span>
+                    {selectedIncident.handlingHistory.map((h: any, idx: number) => {
+                      const isPublic = (h.visibility || '').toUpperCase() === 'PUBLIC';
+                      return (
+                        <div key={idx} className="p-2 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-[11px]">
+                          <div className="flex flex-wrap items-center justify-between gap-1.5 text-[#475569]">
+                            <div className="flex items-center gap-1.5">
+                              <strong className="text-[#0F172A]">{h.actorBadge || 'Cán bộ UBND'}</strong>
+                              <span
+                                className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold ${
+                                  isPublic
+                                    ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                                    : 'bg-slate-200 text-slate-700 border border-slate-300'
+                                }`}
+                              >
+                                {isPublic ? 'Công khai' : 'Nội bộ'}
+                              </span>
+                            </div>
+                            <span className="font-mono text-[10px]">
+                              {h.timestamp ? new Date(h.timestamp).toLocaleString('vi-VN') : ''}
+                            </span>
+                          </div>
+                          <p className="text-[#334155] mt-0.5">{h.note || h.action}</p>
                         </div>
-                        <p className="text-[#334155] mt-0.5">{h.note || h.action}</p>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -870,7 +916,7 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                     Xác nhận hoàn tất sự cố {selectedIncident.id}?
                   </strong>
                   <p className="text-emerald-800">
-                    Nội dung người dân sẽ nhìn thấy: <em>&ldquo;{incidentResolutionNote.trim()}&rdquo;</em>
+                    Nội dung người dân sẽ nhìn thấy: <em>&ldquo;{activeIncidentDraft.citizenFeedback.trim()}&rdquo;</em>
                   </p>
                   <div className="flex items-center gap-2">
                     <button
@@ -878,7 +924,7 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                       onClick={async () => {
                         const res = await updateIncidentStatus(selectedIncident.id, 'RESOLVED', {
                           actionType: 'RESOLVE',
-                          resolutionNote: incidentResolutionNote.trim(),
+                          resolutionNote: activeIncidentDraft.citizenFeedback.trim(),
                         });
                         if (res && !res.ok) {
                           setWorkflowError(res.error || 'Chưa hoàn tất được sự cố. Nội dung bạn nhập vẫn được giữ nguyên.');
@@ -905,9 +951,9 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                 <div className="flex flex-col gap-1.5">
                   <input
                     type="text"
-                    value={reopenReasonInput}
+                    value={activeIncidentDraft.reopenReason}
                     onChange={(e) => {
-                      setReopenReasonInput(e.target.value);
+                      updateActiveDraft({ reopenReason: e.target.value });
                       setWorkflowError(null);
                     }}
                     placeholder="Bắt buộc nhập lý do mở lại vụ việc (VD: Hiện trường vẫn còn nguy hiểm)..."
@@ -920,11 +966,14 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                 {selectedIncident.status === 'PENDING' && (
                   <button
                     type="button"
-                    onClick={() => {
+                    onClick={async () => {
                       setWorkflowError(null);
-                      updateIncidentStatus(selectedIncident.id, 'IN_PROGRESS', {
+                      const res = await updateIncidentStatus(selectedIncident.id, 'IN_PROGRESS', {
                         actionType: 'CLAIM',
                       });
+                      if (res && !res.ok) {
+                        setWorkflowError(res.error || 'Chưa nhận xử lý được sự cố. Vui lòng làm mới và thử lại.');
+                      }
                     }}
                     className="flex-1 py-2.5 rounded-xl bg-[#0F2942] hover:bg-[#1E3A5F] text-white text-xs font-bold transition active:scale-95 cursor-pointer shadow-xs"
                   >
@@ -935,12 +984,15 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                 {selectedIncident.status === 'IN_PROGRESS' && (
                   <button
                     type="button"
-                    onClick={() => {
+                    onClick={async () => {
                       setWorkflowError(null);
-                      updateIncidentStatus(selectedIncident.id, 'PENDING', {
+                      const res = await updateIncidentStatus(selectedIncident.id, 'PENDING', {
                         actionType: 'RETURN_TO_QUEUE',
                         reason: 'Cán bộ trả sự cố về hàng chờ tiếp nhận.',
                       });
+                      if (res && !res.ok) {
+                        setWorkflowError(res.error || 'Chưa trả sự cố về hàng chờ được. Vui lòng thử lại.');
+                      }
                     }}
                     className="px-3.5 py-2.5 rounded-xl border border-amber-400 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-bold transition cursor-pointer"
                   >
@@ -952,7 +1004,7 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                   <button
                     type="button"
                     onClick={() => {
-                      if (!incidentResolutionNote.trim()) {
+                      if (!activeIncidentDraft.citizenFeedback.trim()) {
                         setWorkflowError('Bắt buộc nhập kết quả xử lý / phản hồi người dân trước khi hoàn tất.');
                         return;
                       }
@@ -969,20 +1021,20 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                   <button
                     type="button"
                     onClick={async () => {
-                      if (!reopenReasonInput.trim()) {
+                      if (!activeIncidentDraft.reopenReason.trim()) {
                         setWorkflowError('Bắt buộc nhập lý do trước khi mở lại vụ việc đã hoàn tất.');
                         return;
                       }
                       setWorkflowError(null);
                       const res = await updateIncidentStatus(selectedIncident.id, 'IN_PROGRESS', {
                         actionType: 'REOPEN',
-                        reason: reopenReasonInput.trim(),
+                        reason: activeIncidentDraft.reopenReason.trim(),
                       });
                       if (res && !res.ok) {
                         setWorkflowError(res.error || 'Chưa mở lại được vụ việc. Lý do bạn nhập vẫn được giữ nguyên.');
                         return;
                       }
-                      setReopenReasonInput('');
+                      updateActiveDraft({ reopenReason: '' });
                     }}
                     className="flex-1 py-2.5 rounded-xl border border-amber-400 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-bold transition cursor-pointer"
                   >
