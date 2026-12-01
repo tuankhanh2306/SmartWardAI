@@ -75,4 +75,12 @@ public final class OfficerDeskAuthorization {
             );
         }
     }
+
+    public static boolean canAccessIncidentDesk(String rawScope) {
+        if (rawScope == null || rawScope.isBlank()) {
+            return false;
+        }
+        String scope = normalizeScope(rawScope, "OFFICER");
+        return DESK_UBND_INCIDENT.equals(scope) || DESK_ALL.equals(scope);
+    }
 }

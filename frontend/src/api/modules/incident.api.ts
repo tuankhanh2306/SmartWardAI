@@ -347,6 +347,30 @@ export const getOfficerIssueClusterDetail = async (clusterCode: string): Promise
   return mapRawClusters([item])[0];
 };
 
+export interface UrgentIncidentAlert {
+  clusterCode: string;
+  category: string;
+  title: string;
+  addressText?: string;
+  wardCode?: string;
+  status: string;
+  urgencyReason: string;
+  reportCount: number;
+  photoCount: number;
+  claimedByBadge?: string;
+  claimedByName?: string;
+  assignedToOfficer?: string;
+  assignedUnit?: string;
+  firstReportedAt?: string;
+  lastReportAt?: string;
+}
+
+export const getOfficerUrgentAlerts = async (): Promise<UrgentIncidentAlert[]> => {
+  const resp = await api.get<any>('/issues/officer/urgent-alerts');
+  const raw = resp.data?.data ?? resp.data;
+  return Array.isArray(raw) ? raw : [];
+};
+
 export interface UpdateClusterHandlingPayload {
   status?: string;
   actionType?: 'CLAIM' | 'ASSIGN' | 'LOG_EXTERNAL_CONTACT' | 'PROGRESS_UPDATE' | 'RESOLVE' | 'RETURN_TO_QUEUE' | 'REOPEN';
