@@ -124,6 +124,9 @@ class RealDatabaseAndRedisBootSmokeTest {
     @Autowired
     private org.springframework.jdbc.core.JdbcTemplate jdbc;
 
+    @Autowired
+    private vn.edu.uth.smartward.triage.TwoStageTriageService triageService;
+
     @Test
     @DisplayName("Full context boots against PostgreSQL + Redis, /api/v1/health returns UP, null SLA & HITL persist")
     void fullContextBootAndCorePersistence() throws Exception {
@@ -224,5 +227,71 @@ class RealDatabaseAndRedisBootSmokeTest {
         String vec768 = "[" + String.join(",", Collections.nCopies(768, "0.01")) + "]";
         targetChunk.setEmbedding(vec768);
         legalChunkRepository.saveAndFlush(targetChunk);
+
+        // 7. Real PostgreSQL @Version optimistic locking (saveAndFlush verification):
+        //    (a) Same officer saving TWICE consecutively using returned version MUST succeed both times
+        //    (b) Two officers saving from the SAME version MUST yield exactly one success and one 409 CONFLICT
+        long futureExp = (System.currentTimeMillis() / 1000L) + 3600L;
+        OfficerAuthService.OfficerPrincipal officerA = new OfficerAuthService.OfficerPrincipal(
+                "CC-AG-1001", "Cán bộ A", "AG_P_LONGXUYEN", "OFFICER", "tok-a", futureExp, false,
+                OfficerDeskAuthorization.DESK_UBND_INCIDENT);
+        OfficerAuthService.OfficerPrincipal officerB = new OfficerAuthService.OfficerPrincipal(
+                "CC-AG-1002", "Cán bộ B", "AG_P_LONGXUYEN", "OFFICER", "tok-b", futureExp, false,
+                OfficerDeskAuthorization.DESK_UBND_INCIDENT);
+
+        vn.edu.uth.smartward.triage.dto.IssueClusterDto initialDetail = triageService.getOfficerClusterDetail(clusterCode, officerA);
+        long v0 = initialDetail.getVersion();
+
+        // Officer A save #1 (CLAIM): saveAndFlush must increment @Version BEFORE DTO is returned
+        vn.edu.uth.smartward.triage.dto.IssueClusterDto afterClaim = triageService.handleClusterUpdate(
+                clusterCode,
+                vn.edu.uth.smartward.triage.dto.ClusterHandlingUpdateRequest.builder()
+                        .actionType("CLAIM")
+                        .expectedVersion(v0)
+                        .build(),
+                officerA
+        );
+        assertThat(afterClaim.getVersion()).isGreaterThan(v0);
+
+        // Officer A save #2 consecutively using returned version MUST succeed (no false 409)
+        vn.edu.uth.smartward.triage.dto.IssueClusterDto afterAssign = triageService.handleClusterUpdate(
+                clusterCode,
+                vn.edu.uth.smartward.triage.dto.ClusterHandlingUpdateRequest.builder()
+                        .actionType("ASSIGN")
+                        .expectedVersion(afterClaim.getVersion())
+                        .assignedUnit("Tổ Duy tu Hạ tầng Phường Long Xuyên")
+                        .assignedToOfficer("Cán bộ Trần Văn B")
+                        .assignmentTask("Xuống kiểm tra đèn đường")
+                        .build(),
+                officerA
+        );
+        assertThat(afterAssign.getVersion()).isGreaterThan(afterClaim.getVersion());
+
+        // Officer A & Officer B both save from the SAME version (afterAssign.getVersion()):
+        long sharedVersion = afterAssign.getVersion();
+        vn.edu.uth.smartward.triage.dto.IssueClusterDto winner = triageService.handleClusterUpdate(
+                clusterCode,
+                vn.edu.uth.smartward.triage.dto.ClusterHandlingUpdateRequest.builder()
+                        .actionType("PROGRESS_UPDATE")
+                        .expectedVersion(sharedVersion)
+                        .internalProgressNote("Cán bộ A cập nhật trước.")
+                        .build(),
+                officerA
+        );
+        assertThat(winner.getVersion()).isGreaterThan(sharedVersion);
+
+        vn.edu.uth.smartward.common.BusinessException conflict = org.junit.jupiter.api.Assertions.assertThrows(
+                vn.edu.uth.smartward.common.BusinessException.class,
+                () -> triageService.handleClusterUpdate(
+                        clusterCode,
+                        vn.edu.uth.smartward.triage.dto.ClusterHandlingUpdateRequest.builder()
+                                .actionType("PROGRESS_UPDATE")
+                                .expectedVersion(sharedVersion)
+                                .internalProgressNote("Cán bộ B gửi sau từ phiên bản cũ.")
+                                .build(),
+                        officerB
+                )
+        );
+        assertThat(conflict.getErrorCode()).isEqualTo(vn.edu.uth.smartward.common.ErrorCode.CONFLICT);
     }
 }

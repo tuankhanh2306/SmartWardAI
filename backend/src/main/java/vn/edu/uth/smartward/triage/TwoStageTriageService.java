@@ -153,6 +153,14 @@ public class TwoStageTriageService {
         };
     }
 
+    private static final Set<String> PUBLIC_HISTORY_ALLOWED_ACTIONS = Set.of(
+            "CITIZEN_FEEDBACK",
+            "RESOLVED",
+            "CLAIMED_IN_PROGRESS",
+            "REOPENED",
+            "STATUS_UPDATED"
+    );
+
     public static IssueClusterDto sanitizeForPublic(IssueClusterDto dto) {
         if (dto == null) {
             return null;
@@ -166,7 +174,20 @@ public class TwoStageTriageService {
         List<IssueClusterDto.HandlingHistoryEntry> publicHistory = dto.getHandlingHistory() == null
                 ? null
                 : dto.getHandlingHistory().stream()
-                .filter(h -> h != null && !"INTERNAL".equalsIgnoreCase(h.getVisibility()))
+                .filter(h -> h != null
+                        && !"INTERNAL".equalsIgnoreCase(h.getVisibility())
+                        && h.getAction() != null
+                        && PUBLIC_HISTORY_ALLOWED_ACTIONS.contains(h.getAction().trim().toUpperCase(Locale.ROOT)))
+                .map(h -> IssueClusterDto.HandlingHistoryEntry.builder()
+                        .timestamp(h.getTimestamp())
+                        .actorBadge(h.getActorBadge())
+                        .action(h.getAction())
+                        .status(h.getStatus())
+                        .assignedUnit(h.getAssignedUnit())
+                        .assignedToOfficer(null)
+                        .visibility("PUBLIC")
+                        .note(h.getNote())
+                        .build())
                 .toList();
         return IssueClusterDto.builder()
                 .id(dto.getId())
@@ -885,6 +906,7 @@ public class TwoStageTriageService {
         // Determine target status & enforce strict state transitions at Backend
         Set<String> validStatuses = Set.of("OPEN", "IN_PROGRESS", "RESOLVED", "REJECTED");
         String upperStatus;
+        boolean isLegacyReopen = false;
         if ("CLAIM".equals(rawAction)) {
             if ("IN_PROGRESS".equals(previousStatus)) {
                 String claimedBy = cluster.getAssignedByBadge() != null ? cluster.getAssignedByBadge() : "cán bộ khác";
@@ -958,6 +980,18 @@ public class TwoStageTriageService {
             upperStatus = (safeReq.getStatus() != null && !safeReq.getStatus().isBlank())
                     ? safeReq.getStatus().trim().toUpperCase(Locale.ROOT)
                     : previousStatus;
+            boolean reopeningClosedViaLegacyStatus =
+                    ("RESOLVED".equals(previousStatus) || "REJECTED".equals(previousStatus))
+                            && !"RESOLVED".equals(upperStatus)
+                            && !"REJECTED".equals(upperStatus);
+            if (reopeningClosedViaLegacyStatus) {
+                if (cleanReason == null) {
+                    throw new BusinessException(
+                            ErrorCode.INVALID_REQUEST,
+                            "Bắt buộc nhập lý do khi mở lại vụ việc đã hoàn tất.");
+                }
+                isLegacyReopen = true;
+            }
         }
 
         if (!validStatuses.contains(upperStatus)) {
@@ -977,7 +1011,7 @@ public class TwoStageTriageService {
                             ? ("Trả về hàng chờ: " + cleanReason)
                             : ("Cán bộ " + actorLabel + " trả sự cố về hàng chờ."));
             history.add(entry);
-        } else if ("REOPEN".equals(rawAction)) {
+        } else if ("REOPEN".equals(rawAction) || isLegacyReopen) {
             cluster.setAssignedByBadge(actorBadge);
             cluster.setAssignedAt(now);
             Map<String, Object> entry = buildHistoryEntry(
@@ -993,8 +1027,7 @@ public class TwoStageTriageService {
             String cleanPhone = trimToNull(safeReq.getExternalContactPhone());
             String cleanPerson = trimToNull(safeReq.getExternalContactPerson());
             String cleanExtNote = trimToNull(safeReq.getExternalContactNote());
-            boolean strictOutcomeRequired = "LOG_EXTERNAL_CONTACT".equals(rawAction);
-            String outcome = normalizeExternalOutcome(safeReq.getExternalContactOutcome(), strictOutcomeRequired);
+            String outcome = normalizeExternalOutcome(safeReq.getExternalContactOutcome());
 
             Map<String, Object> callRecord = new LinkedHashMap<>();
             callRecord.put("id", "CALL_" + UUID.randomUUID().toString().substring(0, 8).toUpperCase(Locale.ROOT));
@@ -1053,9 +1086,10 @@ public class TwoStageTriageService {
             } else if (cleanResolution != null) {
                 noteBuilder.append(" — ").append(cleanResolution);
             }
+            // Officer assignment details (assignedByBadge, assignedToOfficer, assignmentTask) stay strictly INTERNAL.
             history.add(buildHistoryEntry(
                     now, actorBadge, "ASSIGNED_UNIT", upperStatus,
-                    cluster.getAssignedUnit(), cluster.getAssignedToOfficer(), "PUBLIC", noteBuilder.toString()));
+                    cluster.getAssignedUnit(), cluster.getAssignedToOfficer(), "INTERNAL", noteBuilder.toString()));
         } else if ("PROGRESS_UPDATE".equals(rawAction)) {
             if (cleanInternalNote != null) {
                 history.add(buildHistoryEntry(
@@ -1108,8 +1142,9 @@ public class TwoStageTriageService {
         cluster.setHandlingHistory(history);
 
         // Do NOT overwrite citizen lastReportedAt on administrative status change (6.4)
-        // @Version on IssueCluster atomically enforces optimistic concurrency in PostgreSQL
-        IssueCluster saved = clusterRepository.save(cluster);
+        // saveAndFlush() ensures Hibernate executes UPDATE and increments @Version BEFORE building the response DTO,
+        // so the same officer's next sequential save receives the new version and never hits a false 409 CONFLICT.
+        IssueCluster saved = clusterRepository.saveAndFlush(cluster);
         if (saved == null) {
             saved = cluster;
         }
@@ -1130,26 +1165,18 @@ public class TwoStageTriageService {
         return value.trim();
     }
 
-    private static String normalizeExternalOutcome(String rawOutcome, boolean strictRequired) {
+    private static String normalizeExternalOutcome(String rawOutcome) {
         if (rawOutcome == null || rawOutcome.isBlank()) {
-            if (strictRequired) {
-                throw new BusinessException(
-                        ErrorCode.INVALID_REQUEST,
-                        "Vui lòng chọn kết quả cuộc gọi (Chưa bắt máy, Đã trao đổi hoặc Đầu mối xác nhận tiếp nhận).");
-            }
-            return "CONFIRMED_RECEIVED";
+            throw new BusinessException(
+                    ErrorCode.INVALID_REQUEST,
+                    "Vui lòng chọn kết quả cuộc gọi (Chưa bắt máy, Đã trao đổi hoặc Đầu mối xác nhận tiếp nhận).");
         }
         String upper = rawOutcome.trim().toUpperCase(Locale.ROOT);
         return switch (upper) {
             case "NO_ANSWER", "SPOKE", "CONFIRMED_RECEIVED" -> upper;
-            default -> {
-                if (strictRequired) {
-                    throw new BusinessException(
-                            ErrorCode.INVALID_REQUEST,
-                            "Kết quả cuộc gọi không hợp lệ. Chỉ chấp nhận: NO_ANSWER, SPOKE hoặc CONFIRMED_RECEIVED.");
-                }
-                yield "CONFIRMED_RECEIVED";
-            }
+            default -> throw new BusinessException(
+                    ErrorCode.INVALID_REQUEST,
+                    "Kết quả cuộc gọi không hợp lệ. Chỉ chấp nhận: NO_ANSWER, SPOKE hoặc CONFIRMED_RECEIVED.");
         };
     }
 
