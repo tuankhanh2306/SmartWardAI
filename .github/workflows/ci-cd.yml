@@ -51,7 +51,22 @@ jobs:
 
       - name: Run Backend Unit & Adversarial Tests
         working-directory: ./backend
+        env:
+          JAVA_TOOL_OPTIONS: -Dapi.version=1.40
         run: ./mvnw test -B
+
+      - name: Verify PostgreSQL and Redis integration test actually ran
+        working-directory: ./backend
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from xml.etree import ElementTree
+
+          report, = Path("target/surefire-reports").glob("TEST-*.RealDatabaseAndRedisBootSmokeTest.xml")
+          cases = ElementTree.parse(report).getroot().findall("testcase")
+          if not cases or any(case.find("skipped") is not None for case in cases):
+              raise SystemExit("Real PostgreSQL and Redis integration test was skipped")
+          PY
 
       - name: Verify Backend Executable JAR Packaging
         working-directory: ./backend
