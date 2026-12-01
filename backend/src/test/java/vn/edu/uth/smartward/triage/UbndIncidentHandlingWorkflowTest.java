@@ -712,7 +712,7 @@ class UbndIncidentHandlingWorkflowTest {
                 ));
         assertEquals(ErrorCode.INVALID_REQUEST, legacyReopenNoReason.getErrorCode());
 
-        // 4. Legacy status-only reopen WITH explicit reason -> succeeds and logs REOPENED
+        // 4. Legacy status-only reopen WITH explicit reason -> succeeds and logs REOPENED_INTERNAL + PUBLIC REOPENED
         IssueClusterDto legacyReopened = triageService.handleClusterUpdate(
                 code,
                 ClusterHandlingUpdateRequest.builder()
@@ -724,5 +724,143 @@ class UbndIncidentHandlingWorkflowTest {
         );
         assertEquals("IN_PROGRESS", legacyReopened.getStatus());
         assertEquals("REOPENED", legacyReopened.getHandlingHistory().get(legacyReopened.getHandlingHistory().size() - 1).getAction());
+        assertEquals(TwoStageTriageService.PUBLIC_REOPEN_MESSAGE,
+                legacyReopened.getHandlingHistory().get(legacyReopened.getHandlingHistory().size() - 1).getNote());
+        assertTrue(legacyReopened.getHandlingHistory().stream().anyMatch(h ->
+                "REOPENED_INTERNAL".equals(h.getAction())
+                        && "INTERNAL".equals(h.getVisibility())
+                        && h.getNote().contains("CC-AG-1001")
+                        && h.getNote().contains("vết dầu loang")));
+    }
+
+    @Test
+    void noAnswerDoesNotShowConfirmedContactToCitizen_andReopenKeepsReasonAndBadgeInternal_includingLegacyData() {
+        CivicReportRequest report = new CivicReportRequest();
+        report.setCategory("TRAFFIC_ACCIDENT");
+        report.setDescription("Tai nạn xe máy tại ngã tư Trần Phú Rạch Giá, có ảnh hiện trường.");
+        report.setLatitude(new BigDecimal("10.012450"));
+        report.setLongitude(new BigDecimal("105.080900"));
+        report.setWardCode("AG_P_LONGXUYEN");
+        report.setAddressText("Ngã tư Trần Phú");
+        report.setLocationSource("GPS");
+
+        String code = triageService.processReport(report, "idem-step1-truth-01").getClusterCode();
+
+        // 1. Call #1: NO_ANSWER -> Officer sees call log, Citizen MUST NOT see "đã xác nhận liên hệ"
+        IssueClusterDto afterNoAnswer = triageService.handleClusterUpdate(
+                code,
+                ClusterHandlingUpdateRequest.builder()
+                        .actionType("LOG_EXTERNAL_CONTACT")
+                        .confirmExternalContact(true)
+                        .externalContactAgency("Công an Phường Long Xuyên")
+                        .externalContactPhone("02963843062")
+                        .externalContactOutcome("NO_ANSWER")
+                        .externalContactNote("Gọi lần 1 lúc 09:05 không ai bắt máy")
+                        .build(),
+                ubndLongXuyenOfficer
+        );
+        assertEquals(1, afterNoAnswer.getExternalContacts().size());
+        assertNull(afterNoAnswer.getExternalContactAgency(),
+                "NO_ANSWER must NOT set cluster externalContactAgency");
+        assertNull(afterNoAnswer.getExternalContactAt(),
+                "NO_ANSWER must NOT set cluster externalContactAt");
+
+        IssueClusterDto citizenAfterNoAnswer = triageService.trackIncidentForCitizen(code);
+        assertNull(citizenAfterNoAnswer.getExternalContactAgency(),
+                "Citizen MUST NOT see 'đã xác nhận liên hệ' when officer only logged NO_ANSWER");
+        assertNull(citizenAfterNoAnswer.getExternalContactAt());
+
+        // 2. Call #2: CONFIRMED_RECEIVED -> NOW Citizen sees confirmed agency (still no phone/note)
+        IssueClusterDto afterConfirmed = triageService.handleClusterUpdate(
+                code,
+                ClusterHandlingUpdateRequest.builder()
+                        .actionType("LOG_EXTERNAL_CONTACT")
+                        .expectedVersion(afterNoAnswer.getVersion())
+                        .confirmExternalContact(true)
+                        .externalContactAgency("Công an Phường Long Xuyên")
+                        .externalContactPhone("02963843062")
+                        .externalContactPerson("Trực ban Minh")
+                        .externalContactOutcome("CONFIRMED_RECEIVED")
+                        .externalContactNote("Trực ban xác nhận cử tổ tuần tra")
+                        .build(),
+                ubndLongXuyenOfficer
+        );
+        assertEquals(2, afterConfirmed.getExternalContacts().size());
+        IssueClusterDto citizenAfterConfirmed = triageService.trackIncidentForCitizen(code);
+        assertEquals("Công an Phường Long Xuyên", citizenAfterConfirmed.getExternalContactAgency());
+        assertNotNull(citizenAfterConfirmed.getExternalContactAt());
+        assertNull(citizenAfterConfirmed.getExternalContactNote());
+        assertNull(citizenAfterConfirmed.getExternalContacts());
+
+        // 3. Resolve -> Reopen with sensitive internal reason -> Officer sees full detail, Citizen sees generic message
+        IssueClusterDto resolved = triageService.handleClusterUpdate(
+                code,
+                ClusterHandlingUpdateRequest.builder()
+                        .actionType("RESOLVE")
+                        .expectedVersion(afterConfirmed.getVersion())
+                        .resolutionNote("UBND đã phối hợp giải tỏa hiện trường.")
+                        .build(),
+                ubndLongXuyenOfficer
+        );
+        IssueClusterDto reopened = triageService.handleClusterUpdate(
+                code,
+                ClusterHandlingUpdateRequest.builder()
+                        .actionType("REOPEN")
+                        .expectedVersion(resolved.getVersion())
+                        .reason("Lý do nội bộ: tổ trực ca trước chưa dọn hết mảnh vỡ kính")
+                        .build(),
+                ubndLongXuyenOfficer
+        );
+
+        // Officer sees full internal reopen reason & badge
+        assertTrue(reopened.getHandlingHistory().stream().anyMatch(h ->
+                "REOPENED_INTERNAL".equals(h.getAction())
+                        && "INTERNAL".equals(h.getVisibility())
+                        && "CC-AG-1001".equals(h.getActorBadge())
+                        && h.getNote().contains("mảnh vỡ kính")));
+
+        // Citizen sees ONLY the public reopen message without badge or internal reason
+        IssueClusterDto citizenAfterReopen = triageService.trackIncidentForCitizen(code);
+        List<IssueClusterDto.HandlingHistoryEntry> citizenReopenEntries = citizenAfterReopen.getHandlingHistory().stream()
+                .filter(h -> "REOPENED".equals(h.getAction()))
+                .toList();
+        assertEquals(1, citizenReopenEntries.size());
+        assertEquals("UBND đã mở lại vụ việc để tiếp tục xử lý", citizenReopenEntries.get(0).getNote());
+        assertNull(citizenReopenEntries.get(0).getActorBadge(), "Officer badge must NOT leak to citizen on reopen");
+        assertTrue(citizenAfterReopen.getHandlingHistory().stream().noneMatch(h ->
+                (h.getNote() != null && (h.getNote().contains("mảnh vỡ kính") || h.getNote().contains("CC-AG-1001")))));
+
+        // 4. Legacy saved data sanitization: old NO_ANSWER externalContactAgency + old REOPENED note with badge/reason
+        IssueClusterDto legacyDto = IssueClusterDto.builder()
+                .clusterCode("CLUST-LEGACY-DISPLAY")
+                .category("TRAFFIC_ACCIDENT")
+                .title("Sự cố cũ")
+                .status("IN_PROGRESS")
+                .externalContactAgency("Công an Phường Cũ")
+                .externalContactAt(java.time.OffsetDateTime.now())
+                .externalContacts(List.of(
+                        IssueClusterDto.ExternalContactEntry.builder()
+                                .agency("Công an Phường Cũ")
+                                .outcome("NO_ANSWER")
+                                .note("Không nghe máy")
+                                .build()
+                ))
+                .handlingHistory(List.of(
+                        IssueClusterDto.HandlingHistoryEntry.builder()
+                                .action("REOPENED")
+                                .actorBadge("CC-AG-9999")
+                                .visibility("PUBLIC")
+                                .note("Mở lại vụ việc (CC-AG-9999): lý do nhạy cảm cũ")
+                                .build()
+                ))
+                .build();
+
+        IssueClusterDto sanitizedLegacy = TwoStageTriageService.sanitizeForPublic(legacyDto);
+        assertNull(sanitizedLegacy.getExternalContactAgency(),
+                "Legacy externalContactAgency from NO_ANSWER-only call must be stripped for citizen");
+        assertNull(sanitizedLegacy.getExternalContactAt());
+        assertEquals(1, sanitizedLegacy.getHandlingHistory().size());
+        assertEquals("UBND đã mở lại vụ việc để tiếp tục xử lý", sanitizedLegacy.getHandlingHistory().get(0).getNote());
+        assertNull(sanitizedLegacy.getHandlingHistory().get(0).getActorBadge());
     }
 }
