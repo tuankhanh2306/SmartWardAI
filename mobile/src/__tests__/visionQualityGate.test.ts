@@ -10,6 +10,15 @@ import {
 } from '../theme/tokens';
 
 describe('visionQualityGate — Chốt chặn Kiểm định Ảnh Trung Thực (TASK-056) & Design Tokens', () => {
+  it('hiển thị số trường OCR đọc được của TK-KS khi vượt 5 trường', () => {
+    const gate = evaluateDocumentVisionGate({
+      expectedFormType: 'TK-KS', fileName: 'camera.jpg', mimeType: 'image/jpeg',
+      readabilityStatus: 'CLEAR', ocrStatus: 'COMPLETED',
+      detectedDocumentType: 'TK_KS', extractedFieldsCount: 8,
+    });
+    expect(gate.fieldsMessage).toBe('Đọc được 8 trường có dữ liệu trên ảnh');
+  });
+
   it('xác nhận các hằng số toán học bất biến và kích thước chạm >= 48dp', () => {
     expect(DOMAIN_THRESHOLDS.ragDirectAnswerSimilarity).toBe(0.78);
     expect(DOMAIN_THRESHOLDS.ragHitlLowerSimilarity).toBe(0.42);
@@ -161,7 +170,7 @@ describe('visionQualityGate — Chốt chặn Kiểm định Ảnh Trung Thực 
     expect(gate.isTooDark).toBe(false);
     expect(gate.templateMatched).toBe(true);
     expect(gate.templateMatchStatus).toBe('MATCHED_FILLED');
-    expect(gate.fieldsMessage).toContain('5/5');
+    expect(gate.fieldsMessage).toBe('Đọc được 5 trường có dữ liệu trên ảnh');
   });
 
   it('khóa cứng nút gửi khi ảnh mờ (sharpnessScore < 45)', () => {
