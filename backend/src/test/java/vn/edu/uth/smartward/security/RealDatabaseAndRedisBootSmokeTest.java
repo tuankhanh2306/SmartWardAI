@@ -22,6 +22,8 @@ import vn.edu.uth.smartward.dossier.CitizenDossier;
 import vn.edu.uth.smartward.dossier.CitizenDossierRepository;
 import vn.edu.uth.smartward.dossier.CitizenDossierService;
 import vn.edu.uth.smartward.dossier.dto.DossierSubmissionResponse;
+import vn.edu.uth.smartward.dossier.dto.DossierSupplementRequest;
+import vn.edu.uth.smartward.dossier.dto.OfficerReviewRequest;
 import vn.edu.uth.smartward.dossier.dto.SubmitDossierRequest;
 import vn.edu.uth.smartward.rag.HitlGrayZoneItem;
 import vn.edu.uth.smartward.rag.HitlGrayZoneRepository;
@@ -126,6 +128,34 @@ class RealDatabaseAndRedisBootSmokeTest {
 
     @Autowired
     private vn.edu.uth.smartward.triage.TwoStageTriageService triageService;
+
+    @Test
+    void birthDraftSupplementAndOfficialReceiptRemainLinked() {
+        String ward = "AG_P_LONGXUYEN";
+        var officer = new OfficerAuthService.OfficerPrincipal("CC-AG-8942", "Cán bộ thử", ward,
+                "OFFICER", "integration-test", java.time.Instant.now().plusSeconds(3600).getEpochSecond(),
+                false, OfficerDeskAuthorization.DESK_TTPVHCC_DOSSIER);
+        var draft = dossierService.submitDossier(SubmitDossierRequest.builder()
+                .procedureCode("TTHC-HT-01").wardCode(ward).citizenCccd("089205023490")
+                .formData(Map.of("formType", "TK-KS", "declarerName", "Người khai thử",
+                        "fullName", "Trẻ kiểm thử", "motherName", "Mẹ kiểm thử",
+                        "dob", "10-05-2026", "childBirthPlace", "Long Xuyên", "birthCertNumber", "GCS-TEST"))
+                .build());
+        assertThat(draft.qrKind()).isEqualTo("SW_DRAFT");
+        String code = draft.dossierCode();
+        dossierService.reviewDossier(code, OfficerReviewRequest.builder().status("SUPPLEMENT_REQUIRED")
+                .officerFeedback("Bổ sung nơi sinh").requestedItems(List.of("Nơi sinh")).build(), officer);
+        var supplemented = dossierService.submitSupplement(code, DossierSupplementRequest.builder()
+                .last4Cccd("3490").updatedFields(Map.of("childBirthPlace", "Cơ sở y tế kiểm thử"))
+                .citizenNote("Đã bổ sung nơi sinh").build(), "127.0.0.1", null, null);
+        assertThat(supplemented.status()).isEqualTo("SUPPLEMENTED");
+        dossierService.reviewDossier(code, OfficerReviewRequest.builder().status("OFFICIALLY_ACCEPTED")
+                .receivingAgency("TTPVHCC Long Xuyên").officialReceiptNo("BN-IT-078").build(), officer);
+        var tracked = dossierService.trackDossier(code, "3490", "127.0.0.1");
+        assertThat(tracked.qrKind()).isEqualTo("SW_RECEIPT");
+        assertThat(tracked.officialReceiptNo()).isEqualTo("BN-IT-078");
+        assertThat(tracked.receiptVerified()).isTrue();
+    }
 
     @Test
     @DisplayName("Full context boots against PostgreSQL + Redis, /api/v1/health returns UP, null SLA & HITL persist")
@@ -293,5 +323,14 @@ class RealDatabaseAndRedisBootSmokeTest {
                 )
         );
         assertThat(conflict.getErrorCode()).isEqualTo(vn.edu.uth.smartward.common.ErrorCode.CONFLICT);
+        String result = "Đã sửa đèn và kiểm tra ánh sáng tại hiện trường.";
+        triageService.handleClusterUpdate(clusterCode,
+                vn.edu.uth.smartward.triage.dto.ClusterHandlingUpdateRequest.builder()
+                        .actionType("RESOLVE").expectedVersion(winner.getVersion()).resolutionNote(result).build(),
+                officerA);
+        mockMvc.perform(get("/api/v1/issues/track").param("code", firstReportCode))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("RESOLVED"))
+                .andExpect(jsonPath("$.data.resolutionNote").value(result));
     }
 }
