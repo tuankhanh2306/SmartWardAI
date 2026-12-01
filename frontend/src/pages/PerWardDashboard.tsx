@@ -1378,7 +1378,7 @@ export const PerWardDashboard: React.FC = () => {
     };
   }, [ward.code, ward.name, ward.province]);
 
-  const updateIncidentStatus = (
+  const updateIncidentStatus = async (
     id: string,
     newStatus: 'PENDING' | 'IN_PROGRESS' | 'RESOLVED',
     extra?: {
@@ -1397,7 +1397,7 @@ export const PerWardDashboard: React.FC = () => {
       externalContactNote?: string;
       reason?: string;
     }
-  ) => {
+  ): Promise<{ ok: boolean; conflict?: boolean; error?: string }> => {
     const currentItem = incidents.find((i) => i.id === id) || selectedIncident;
     const backendStatus = newStatus === 'PENDING' ? 'OPEN' : newStatus;
     const payload = {
@@ -1417,100 +1417,104 @@ export const PerWardDashboard: React.FC = () => {
         ? `UBND ${ward.name} đã tiếp nhận và giao ${extra?.assignedToOfficer?.trim() || extra?.assignedUnit?.trim() || 'đơn vị phụ trách'} xử lý.`
         : `Đã trả sự cố về hàng chờ xử lý.`);
 
-    updateClusterStatus(id, backendStatus, payload)
-      .then((serverCluster) => {
-        if (!serverCluster) return;
-        const statusMap: Record<string, LocalIncident['status']> = {
-          OPEN: 'PENDING',
-          IN_PROGRESS: 'IN_PROGRESS',
-          RESOLVED: 'RESOLVED',
-        };
-        const resolvedStatus = statusMap[(serverCluster.status || '').toUpperCase()] || newStatus;
-        updateLiveIncidentStatus(id, resolvedStatus, serverCluster.resolutionNote || noteText);
+    try {
+      const serverCluster = await updateClusterStatus(id, backendStatus, payload);
+      if (!serverCluster) {
+        return { ok: false, error: 'Máy chủ không trả về dữ liệu cập nhật.' };
+      }
+      const statusMap: Record<string, LocalIncident['status']> = {
+        OPEN: 'PENDING',
+        IN_PROGRESS: 'IN_PROGRESS',
+        RESOLVED: 'RESOLVED',
+      };
+      const resolvedStatus = statusMap[(serverCluster.status || '').toUpperCase()] || newStatus;
+      updateLiveIncidentStatus(id, resolvedStatus, serverCluster.resolutionNote || noteText);
 
-        const mergeServer = (item: LocalIncident): LocalIncident => ({
-          ...item,
-          status: resolvedStatus,
-          version: serverCluster.version ?? item.version,
-          assignedUnit: serverCluster.assignedUnit ?? item.assignedUnit,
-          assignedToOfficer: serverCluster.assignedToOfficer ?? item.assignedToOfficer,
-          assignmentTask: serverCluster.assignmentTask ?? item.assignmentTask,
-          assignedByBadge: serverCluster.assignedByBadge,
-          assignedAt: serverCluster.assignedAt,
-          resolutionNote: serverCluster.resolutionNote ?? item.resolutionNote,
-          officerNote: serverCluster.resolutionNote ?? item.officerNote,
-          externalContactAgency: serverCluster.externalContactAgency ?? item.externalContactAgency,
-          externalContactAt: serverCluster.externalContactAt ?? item.externalContactAt,
-          externalContactNote: serverCluster.externalContactNote ?? item.externalContactNote,
-          externalContacts: serverCluster.externalContacts ?? item.externalContacts,
-          handlingHistory:
-            serverCluster.handlingHistory && serverCluster.handlingHistory.length > 0
-              ? serverCluster.handlingHistory
-              : item.handlingHistory,
-        });
-        setIncidents((prev) => {
-          const updated = prev.map((item) => (item.id === id ? mergeServer(item) : item));
-          try {
-            localStorage.setItem(`smartward_incidents_${ward.code}`, JSON.stringify(updated));
-          } catch {
-            // ignore
-          }
-          return updated;
-        });
-        setSelectedIncident((prev) => (prev && prev.id === id ? mergeServer(prev) : prev));
-        setToastBanner(
-          extra?.actionType === 'LOG_EXTERNAL_CONTACT' || extra?.confirmExternalContact
-            ? `Đã lưu nhật ký cuộc gọi ${extra?.externalContactAgency} cho sự cố ${id}.`
-            : extra?.actionType === 'ASSIGN'
-            ? `Đã giao xử lý cho ${extra?.assignedToOfficer || extra?.assignedUnit || 'đơn vị phụ trách'}.`
-            : extra?.actionType === 'REOPEN'
-            ? `Đã mở lại vụ việc ${id} và ghi nhận lý do vào nhật ký.`
-            : extra?.actionType === 'RETURN_TO_QUEUE'
-            ? `Đã trả sự cố ${id} về hàng chờ tiếp nhận.`
-            : `Đã cập nhật sự cố ${id} thành công.`
-        );
-        setTimeout(() => setToastBanner(null), 4000);
-      })
-      .catch((err: any) => {
-        const httpStatus = err?.response?.status;
-        const serverMsg = err?.response?.data?.message;
-        if (httpStatus === 409) {
-          setToastBanner(
-            `Xung đột đồng thời (409): ${serverMsg || 'Sự cố vừa được cán bộ khác cập nhật. Đang tải lại bản mới nhất.'}`
-          );
-          getIssueClusters()
-            .then((freshList) => {
-              const fresh = freshList.find((c) => c.clusterCode === id);
-              if (!fresh) return;
-              const statusMap: Record<string, LocalIncident['status']> = {
-                OPEN: 'PENDING',
-                IN_PROGRESS: 'IN_PROGRESS',
-                RESOLVED: 'RESOLVED',
-              };
-              const applyFresh = (item: LocalIncident): LocalIncident => ({
-                ...item,
-                status: statusMap[(fresh.status || '').toUpperCase()] || item.status,
-                version: fresh.version ?? item.version,
-                assignedUnit: fresh.assignedUnit,
-                assignedToOfficer: fresh.assignedToOfficer,
-                assignmentTask: fresh.assignmentTask,
-                assignedByBadge: fresh.assignedByBadge,
-                assignedAt: fresh.assignedAt,
-                resolutionNote: fresh.resolutionNote,
-                externalContacts: fresh.externalContacts || [],
-                handlingHistory: fresh.handlingHistory || [],
-              });
-              setIncidents((prev) => prev.map((it) => (it.id === id ? applyFresh(it) : it)));
-              setSelectedIncident((prev) => (prev && prev.id === id ? applyFresh(prev) : prev));
-            })
-            .catch(() => {});
-        } else {
-          setToastBanner(
-            serverMsg || `Không đồng bộ được cập nhật sự cố ${id} lên máy chủ Backend. Nội dung bạn nhập vẫn được giữ nguyên.`
-          );
-        }
-        setTimeout(() => setToastBanner(null), 6000);
+      const mergeServer = (item: LocalIncident): LocalIncident => ({
+        ...item,
+        status: resolvedStatus,
+        version: serverCluster.version ?? item.version,
+        assignedUnit: serverCluster.assignedUnit ?? item.assignedUnit,
+        assignedToOfficer: serverCluster.assignedToOfficer ?? item.assignedToOfficer,
+        assignmentTask: serverCluster.assignmentTask ?? item.assignmentTask,
+        assignedByBadge: serverCluster.assignedByBadge,
+        assignedAt: serverCluster.assignedAt,
+        resolutionNote: serverCluster.resolutionNote ?? item.resolutionNote,
+        officerNote: serverCluster.resolutionNote ?? item.officerNote,
+        externalContactAgency: serverCluster.externalContactAgency ?? item.externalContactAgency,
+        externalContactAt: serverCluster.externalContactAt ?? item.externalContactAt,
+        externalContactNote: serverCluster.externalContactNote ?? item.externalContactNote,
+        externalContacts: serverCluster.externalContacts ?? item.externalContacts,
+        handlingHistory:
+          serverCluster.handlingHistory && serverCluster.handlingHistory.length > 0
+            ? serverCluster.handlingHistory
+            : item.handlingHistory,
       });
+      setIncidents((prev) => {
+        const updated = prev.map((item) => (item.id === id ? mergeServer(item) : item));
+        try {
+          localStorage.setItem(`smartward_incidents_${ward.code}`, JSON.stringify(updated));
+        } catch {
+          // ignore
+        }
+        return updated;
+      });
+      setSelectedIncident((prev) => (prev && prev.id === id ? mergeServer(prev) : prev));
+      setToastBanner(
+        extra?.actionType === 'LOG_EXTERNAL_CONTACT' || extra?.confirmExternalContact
+          ? `Đã lưu nhật ký cuộc gọi ${extra?.externalContactAgency} cho sự cố ${id}.`
+          : extra?.actionType === 'ASSIGN'
+          ? `Đã giao xử lý cho ${extra?.assignedToOfficer || extra?.assignedUnit || 'đơn vị phụ trách'}.`
+          : extra?.actionType === 'REOPEN'
+          ? `Đã mở lại vụ việc ${id} và ghi nhận lý do vào nhật ký.`
+          : extra?.actionType === 'RETURN_TO_QUEUE'
+          ? `Đã trả sự cố ${id} về hàng chờ tiếp nhận.`
+          : `Đã cập nhật sự cố ${id} thành công.`
+      );
+      setTimeout(() => setToastBanner(null), 4000);
+      return { ok: true };
+    } catch (err: any) {
+      const httpStatus = err?.response?.status;
+      const serverMsg = err?.response?.data?.message;
+      if (httpStatus === 409) {
+        const conflictMsg =
+          serverMsg || 'Sự cố vừa được cán bộ khác cập nhật. Nội dung bạn đang soạn vẫn được giữ nguyên để kiểm tra và gửi lại.';
+        setToastBanner(`Xung đột đồng thời (409): ${conflictMsg}`);
+        getIssueClusters()
+          .then((freshList) => {
+            const fresh = freshList.find((c) => c.clusterCode === id);
+            if (!fresh) return;
+            const statusMap: Record<string, LocalIncident['status']> = {
+              OPEN: 'PENDING',
+              IN_PROGRESS: 'IN_PROGRESS',
+              RESOLVED: 'RESOLVED',
+            };
+            const applyFresh = (item: LocalIncident): LocalIncident => ({
+              ...item,
+              status: statusMap[(fresh.status || '').toUpperCase()] || item.status,
+              version: fresh.version ?? item.version,
+              assignedUnit: fresh.assignedUnit,
+              assignedToOfficer: fresh.assignedToOfficer,
+              assignmentTask: fresh.assignmentTask,
+              assignedByBadge: fresh.assignedByBadge,
+              assignedAt: fresh.assignedAt,
+              resolutionNote: fresh.resolutionNote,
+              externalContacts: fresh.externalContacts || [],
+              handlingHistory: fresh.handlingHistory || [],
+            });
+            setIncidents((prev) => prev.map((it) => (it.id === id ? applyFresh(it) : it)));
+            setSelectedIncident((prev) => (prev && prev.id === id ? applyFresh(prev) : prev));
+          })
+          .catch(() => {});
+        setTimeout(() => setToastBanner(null), 7000);
+        return { ok: false, conflict: true, error: conflictMsg };
+      }
+      const errMsg =
+        serverMsg || `Không đồng bộ được cập nhật sự cố ${id} lên máy chủ Backend. Nội dung bạn nhập vẫn được giữ nguyên.`;
+      setToastBanner(errMsg);
+      setTimeout(() => setToastBanner(null), 6000);
+      return { ok: false, error: errMsg };
+    }
   };
 
   // Calculate high-signal metrics

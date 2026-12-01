@@ -58,6 +58,7 @@ public class IssueCluster {
     @Builder.Default
     private String status = "OPEN";
 
+    @Version
     @Column(name = "version", nullable = false)
     @Builder.Default
     private Long version = 0L;

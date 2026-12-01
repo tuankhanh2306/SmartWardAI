@@ -44,6 +44,12 @@ import {
   normalizeCallablePhone,
   resolveOfficerPhotoUrl,
 } from '../core/officerIncidentUtils';
+import {
+  getIncidentDraft,
+  patchIncidentDraft,
+  type IncidentDraftMap,
+  type OfficerIncidentDraft,
+} from '../core/officerIncidentDrafts';
 import { COLORS, MIN_TOUCH_TARGET, RADIUS, SPACING } from '../theme/tokens';
 import type { ClusterHandlingUpdateRequest, IssueClusterDto } from '../types/api.types';
 
@@ -83,32 +89,16 @@ export const MobileOfficerIncidentDetailModal: React.FC<MobileOfficerIncidentDet
   const [authHeaders, setAuthHeaders] = useState<Record<string, string>>({});
   const [fullscreenPhoto, setFullscreenPhoto] = useState<FullscreenPhotoState | null>(null);
   const [activePanel, setActivePanel] = useState<'NONE' | 'ASSIGN' | 'CONTACT' | 'PROGRESS' | 'REOPEN'>('NONE');
-  const [assignedUnitInput, setAssignedUnitInput] = useState('');
-  const [assignedOfficerInput, setAssignedOfficerInput] = useState('');
-  const [assignmentTaskInput, setAssignmentTaskInput] = useState('');
-  const [extAgencyInput, setExtAgencyInput] = useState('');
-  const [extPhoneInput, setExtPhoneInput] = useState('');
-  const [extPersonInput, setExtPersonInput] = useState('');
-  const [extOutcomeInput, setExtOutcomeInput] = useState<'NO_ANSWER' | 'SPOKE' | 'CONFIRMED_RECEIVED'>('CONFIRMED_RECEIVED');
-  const [extNoteInput, setExtNoteInput] = useState('');
-  const [internalNoteInput, setInternalNoteInput] = useState('');
-  const [citizenFeedbackInput, setCitizenFeedbackInput] = useState('');
-  const [reopenReasonInput, setReopenReasonInput] = useState('');
+  const [draftsByCode, setDraftsByCode] = useState<IncidentDraftMap>({});
   const [confirmResolveOpen, setConfirmResolveOpen] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const apiBaseUrl = getActiveApiBaseUrl();
 
   useEffect(() => {
-    if (!cluster) return;
-    setAssignedUnitInput(cluster.assignedUnit || (wardName ? `Tổ Duy tu Hạ tầng – Đô thị ${wardName}` : ''));
-    setAssignedOfficerInput(cluster.assignedToOfficer || '');
-    setAssignmentTaskInput(cluster.assignmentTask || '');
-    setExtAgencyInput(cluster.externalContactAgency || (wardName ? `Công an ${wardName}` : ''));
-    setCitizenFeedbackInput(cluster.resolutionNote || '');
     setLocalError(null);
     setConfirmResolveOpen(false);
     setActivePanel('NONE');
-  }, [cluster?.clusterCode, wardName]);
+  }, [cluster?.clusterCode]);
 
   useEffect(() => {
     let mounted = true;
@@ -127,6 +117,11 @@ export const MobileOfficerIncidentDetailModal: React.FC<MobileOfficerIncidentDet
   if (!cluster) {
     return null;
   }
+
+  const draft = getIncidentDraft(draftsByCode, cluster, wardName);
+  const updateDraft = (patch: Partial<OfficerIncidentDraft>) => {
+    setDraftsByCode((prev) => patchIncidentDraft(prev, cluster, wardName, patch));
+  };
 
   const st = (cluster.status || 'OPEN').toUpperCase();
   const isUrgent =
@@ -503,22 +498,22 @@ export const MobileOfficerIncidentDetailModal: React.FC<MobileOfficerIncidentDet
                 <View style={styles.actionFormBox}>
                   <Text style={styles.formLabel}>Đơn vị phụ trách</Text>
                   <TextInput
-                    value={assignedUnitInput}
-                    onChangeText={setAssignedUnitInput}
+                    value={draft.assignedUnit}
+                    onChangeText={(v) => updateDraft({ assignedUnit: v })}
                     placeholder="VD: Tổ Duy tu Hạ tầng – Đô thị"
                     style={styles.formInput}
                   />
                   <Text style={styles.formLabel}>Cán bộ được giao (cá nhân)</Text>
                   <TextInput
-                    value={assignedOfficerInput}
-                    onChangeText={setAssignedOfficerInput}
+                    value={draft.assignedOfficer}
+                    onChangeText={(v) => updateDraft({ assignedOfficer: v })}
                     placeholder="VD: Cán bộ Trần Văn B"
                     style={styles.formInput}
                   />
                   <Text style={styles.formLabel}>Việc cần làm</Text>
                   <TextInput
-                    value={assignmentTaskInput}
-                    onChangeText={setAssignmentTaskInput}
+                    value={draft.assignmentTask}
+                    onChangeText={(v) => updateDraft({ assignmentTask: v })}
                     placeholder="VD: Xuống xác minh và rào chắn hiện trường"
                     style={styles.formInput}
                   />
@@ -526,7 +521,7 @@ export const MobileOfficerIncidentDetailModal: React.FC<MobileOfficerIncidentDet
                     accessibilityRole="button"
                     disabled={claiming}
                     onPress={async () => {
-                      if (!assignedUnitInput.trim() && !assignedOfficerInput.trim()) {
+                      if (!draft.assignedUnit.trim() && !draft.assignedOfficer.trim()) {
                         setLocalError('Vui lòng nhập đơn vị phụ trách hoặc tên cán bộ được giao.');
                         return;
                       }
@@ -534,9 +529,9 @@ export const MobileOfficerIncidentDetailModal: React.FC<MobileOfficerIncidentDet
                       const ok = await onSubmitHandling(cluster.clusterCode, {
                         actionType: 'ASSIGN',
                         expectedVersion: cluster.version,
-                        assignedUnit: assignedUnitInput.trim() || undefined,
-                        assignedToOfficer: assignedOfficerInput.trim() || undefined,
-                        assignmentTask: assignmentTaskInput.trim() || undefined,
+                        assignedUnit: draft.assignedUnit.trim() || undefined,
+                        assignedToOfficer: draft.assignedOfficer.trim() || undefined,
+                        assignmentTask: draft.assignmentTask.trim() || undefined,
                       });
                       if (ok) {
                         setActivePanel('NONE');
@@ -576,27 +571,27 @@ export const MobileOfficerIncidentDetailModal: React.FC<MobileOfficerIncidentDet
 
                   <Text style={styles.formLabel}>Cơ quan / đầu mối đã gọi *</Text>
                   <TextInput
-                    value={extAgencyInput}
-                    onChangeText={setExtAgencyInput}
+                    value={draft.extAgency}
+                    onChangeText={(v) => updateDraft({ extAgency: v })}
                     placeholder="VD: Công an Phường Long Xuyên"
                     style={styles.formInput}
                   />
                   <Text style={styles.formLabel}>SĐT thực tế đã gọi</Text>
                   <TextInput
-                    value={extPhoneInput}
-                    onChangeText={setExtPhoneInput}
+                    value={draft.extPhone}
+                    onChangeText={(v) => updateDraft({ extPhone: v })}
                     keyboardType="phone-pad"
                     placeholder="VD: 02963843062"
                     style={styles.formInput}
                   />
                   <Text style={styles.formLabel}>Người nghe máy (nếu biết)</Text>
                   <TextInput
-                    value={extPersonInput}
-                    onChangeText={setExtPersonInput}
+                    value={draft.extPerson}
+                    onChangeText={(v) => updateDraft({ extPerson: v })}
                     placeholder="VD: Trực ban Minh"
                     style={styles.formInput}
                   />
-                  <Text style={styles.formLabel}>Kết quả cuộc gọi</Text>
+                  <Text style={styles.formLabel}>Kết quả cuộc gọi * (bắt buộc chọn)</Text>
                   <View style={styles.quickActionRow}>
                     {(
                       [
@@ -607,13 +602,16 @@ export const MobileOfficerIncidentDetailModal: React.FC<MobileOfficerIncidentDet
                     ).map((opt) => (
                       <Pressable
                         key={opt.key}
-                        onPress={() => setExtOutcomeInput(opt.key)}
-                        style={[styles.quickChip, extOutcomeInput === opt.key && styles.quickChipActive]}
+                        onPress={() => {
+                          setLocalError(null);
+                          updateDraft({ extOutcome: opt.key });
+                        }}
+                        style={[styles.quickChip, draft.extOutcome === opt.key && styles.quickChipActive]}
                       >
                         <Text
                           style={[
                             styles.quickChipText,
-                            extOutcomeInput === opt.key && styles.quickChipTextActive,
+                            draft.extOutcome === opt.key && styles.quickChipTextActive,
                           ]}
                         >
                           {opt.label}
@@ -623,8 +621,8 @@ export const MobileOfficerIncidentDetailModal: React.FC<MobileOfficerIncidentDet
                   </View>
                   <Text style={styles.formLabel}>Nội dung trao đổi</Text>
                   <TextInput
-                    value={extNoteInput}
-                    onChangeText={setExtNoteInput}
+                    value={draft.extNote}
+                    onChangeText={(v) => updateDraft({ extNote: v })}
                     placeholder="VD: 08:17 trực ban xác nhận đã nhận vị trí"
                     multiline
                     style={[styles.formInput, styles.formMultiline]}
@@ -633,8 +631,12 @@ export const MobileOfficerIncidentDetailModal: React.FC<MobileOfficerIncidentDet
                     accessibilityRole="button"
                     disabled={claiming}
                     onPress={async () => {
-                      if (!extAgencyInput.trim()) {
+                      if (!draft.extAgency.trim()) {
                         setLocalError('Vui lòng nhập tên cơ quan / đầu mối đã liên hệ.');
+                        return;
+                      }
+                      if (!draft.extOutcome) {
+                        setLocalError('Vui lòng chọn kết quả cuộc gọi (Chưa bắt máy, Đã trao đổi hoặc Đã tiếp nhận).');
                         return;
                       }
                       setLocalError(null);
@@ -642,14 +644,14 @@ export const MobileOfficerIncidentDetailModal: React.FC<MobileOfficerIncidentDet
                         actionType: 'LOG_EXTERNAL_CONTACT',
                         expectedVersion: cluster.version,
                         confirmExternalContact: true,
-                        externalContactAgency: extAgencyInput.trim(),
-                        externalContactPhone: extPhoneInput.trim() || undefined,
-                        externalContactPerson: extPersonInput.trim() || undefined,
-                        externalContactOutcome: extOutcomeInput,
-                        externalContactNote: extNoteInput.trim() || undefined,
+                        externalContactAgency: draft.extAgency.trim(),
+                        externalContactPhone: draft.extPhone.trim() || undefined,
+                        externalContactPerson: draft.extPerson.trim() || undefined,
+                        externalContactOutcome: draft.extOutcome,
+                        externalContactNote: draft.extNote.trim() || undefined,
                       });
                       if (ok) {
-                        setExtNoteInput('');
+                        updateDraft({ extOutcome: '', extNote: '' });
                       }
                     }}
                     style={[styles.actionSubmitBtnWarn, claiming && styles.disabledBtn]}
@@ -663,16 +665,16 @@ export const MobileOfficerIncidentDetailModal: React.FC<MobileOfficerIncidentDet
                 <View style={styles.actionFormBox}>
                   <Text style={styles.formLabel}>Đã xử lý như thế nào? (Nhật ký nội bộ)</Text>
                   <TextInput
-                    value={internalNoteInput}
-                    onChangeText={setInternalNoteInput}
+                    value={draft.internalNote}
+                    onChangeText={(v) => updateDraft({ internalNote: v })}
                     placeholder="Diễn biến nội bộ (người dân không thấy)..."
                     multiline
                     style={[styles.formInput, styles.formMultiline]}
                   />
                   <Text style={styles.formLabel}>Nội dung phản hồi gửi người dân / Kết quả</Text>
                   <TextInput
-                    value={citizenFeedbackInput}
-                    onChangeText={setCitizenFeedbackInput}
+                    value={draft.citizenFeedback}
+                    onChangeText={(v) => updateDraft({ citizenFeedback: v })}
                     placeholder="Nội dung hiển thị cho người dân khi tra cứu..."
                     multiline
                     style={[styles.formInput, styles.formMultiline]}
@@ -681,7 +683,7 @@ export const MobileOfficerIncidentDetailModal: React.FC<MobileOfficerIncidentDet
                     accessibilityRole="button"
                     disabled={claiming}
                     onPress={async () => {
-                      if (!internalNoteInput.trim() && !citizenFeedbackInput.trim()) {
+                      if (!draft.internalNote.trim() && !draft.citizenFeedback.trim()) {
                         setLocalError('Vui lòng nhập tiến độ nội bộ hoặc phản hồi gửi người dân.');
                         return;
                       }
@@ -689,11 +691,11 @@ export const MobileOfficerIncidentDetailModal: React.FC<MobileOfficerIncidentDet
                       const ok = await onSubmitHandling(cluster.clusterCode, {
                         actionType: 'PROGRESS_UPDATE',
                         expectedVersion: cluster.version,
-                        internalProgressNote: internalNoteInput.trim() || undefined,
-                        resolutionNote: citizenFeedbackInput.trim() || undefined,
+                        internalProgressNote: draft.internalNote.trim() || undefined,
+                        resolutionNote: draft.citizenFeedback.trim() || undefined,
                       });
                       if (ok) {
-                        setInternalNoteInput('');
+                        updateDraft({ internalNote: '' });
                         setActivePanel('NONE');
                       }
                     }}
@@ -708,8 +710,8 @@ export const MobileOfficerIncidentDetailModal: React.FC<MobileOfficerIncidentDet
                 <View style={styles.actionFormBox}>
                   <Text style={styles.formLabel}>Lý do mở lại vụ việc *</Text>
                   <TextInput
-                    value={reopenReasonInput}
-                    onChangeText={setReopenReasonInput}
+                    value={draft.reopenReason}
+                    onChangeText={(v) => updateDraft({ reopenReason: v })}
                     placeholder="VD: Hiện trường vẫn còn mảnh vỡ / nguy hiểm cần xử lý tiếp"
                     multiline
                     style={[styles.formInput, styles.formMultiline]}
@@ -718,7 +720,7 @@ export const MobileOfficerIncidentDetailModal: React.FC<MobileOfficerIncidentDet
                     accessibilityRole="button"
                     disabled={claiming}
                     onPress={async () => {
-                      if (!reopenReasonInput.trim()) {
+                      if (!draft.reopenReason.trim()) {
                         setLocalError('Bắt buộc nhập lý do mở lại vụ việc.');
                         return;
                       }
@@ -726,10 +728,10 @@ export const MobileOfficerIncidentDetailModal: React.FC<MobileOfficerIncidentDet
                       const ok = await onSubmitHandling(cluster.clusterCode, {
                         actionType: 'REOPEN',
                         expectedVersion: cluster.version,
-                        reason: reopenReasonInput.trim(),
+                        reason: draft.reopenReason.trim(),
                       });
                       if (ok) {
-                        setReopenReasonInput('');
+                        updateDraft({ reopenReason: '' });
                         setActivePanel('NONE');
                       }
                     }}
@@ -767,7 +769,7 @@ export const MobileOfficerIncidentDetailModal: React.FC<MobileOfficerIncidentDet
                 Xác nhận hoàn tất vụ {cluster.clusterCode}?
               </Text>
               <Text style={styles.confirmResolvePreview}>
-                Người dân sẽ thấy: &ldquo;{citizenFeedbackInput.trim()}&rdquo;
+                Người dân sẽ thấy: &ldquo;{draft.citizenFeedback.trim()}&rdquo;
               </Text>
               <View style={styles.footerRow}>
                 <Pressable
@@ -777,7 +779,7 @@ export const MobileOfficerIncidentDetailModal: React.FC<MobileOfficerIncidentDet
                     const ok = await onSubmitHandling(cluster.clusterCode, {
                       actionType: 'RESOLVE',
                       expectedVersion: cluster.version,
-                      resolutionNote: citizenFeedbackInput.trim(),
+                      resolutionNote: draft.citizenFeedback.trim(),
                     });
                     if (ok) {
                       setConfirmResolveOpen(false);
@@ -836,7 +838,7 @@ export const MobileOfficerIncidentDetailModal: React.FC<MobileOfficerIncidentDet
                 accessibilityRole="button"
                 disabled={claiming}
                 onPress={() => {
-                  if (!citizenFeedbackInput.trim()) {
+                  if (!draft.citizenFeedback.trim()) {
                     setActivePanel('PROGRESS');
                     setLocalError('Bắt buộc nhập kết quả xử lý / phản hồi người dân trước khi hoàn tất.');
                     return;
