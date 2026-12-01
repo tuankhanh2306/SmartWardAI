@@ -40,20 +40,30 @@ public class TriageController {
     private final IncidentPhotoService incidentPhotoService;
     private final RedisRateLimiter rateLimiter;
     private final ClientIpResolver clientIpResolver;
+    private final vn.edu.uth.smartward.notification.PushNotificationService pushNotificationService;
 
     @Autowired
     public TriageController(TwoStageTriageService triageService,
                             @Autowired(required = false) IncidentPhotoService incidentPhotoService,
                             @Autowired(required = false) RedisRateLimiter rateLimiter,
-                            @Autowired(required = false) ClientIpResolver clientIpResolver) {
+                            @Autowired(required = false) ClientIpResolver clientIpResolver,
+                            @Autowired(required = false) vn.edu.uth.smartward.notification.PushNotificationService pushNotificationService) {
         this.triageService = triageService;
         this.incidentPhotoService = incidentPhotoService;
         this.rateLimiter = rateLimiter;
         this.clientIpResolver = clientIpResolver != null ? clientIpResolver : new ClientIpResolver();
+        this.pushNotificationService = pushNotificationService;
+    }
+
+    public TriageController(TwoStageTriageService triageService,
+                            IncidentPhotoService incidentPhotoService,
+                            RedisRateLimiter rateLimiter,
+                            ClientIpResolver clientIpResolver) {
+        this(triageService, incidentPhotoService, rateLimiter, clientIpResolver, null);
     }
 
     public TriageController(TwoStageTriageService triageService) {
-        this(triageService, null, null, new ClientIpResolver());
+        this(triageService, null, null, new ClientIpResolver(), null);
     }
 
     @PostMapping("/report")
@@ -194,6 +204,49 @@ public class TriageController {
         OfficerPrincipal principal = (OfficerPrincipal) httpRequest.getAttribute("officerPrincipal");
         IssueClusterDto detail = triageService.getOfficerClusterDetail(clusterCode, principal);
         return ResponseEntity.ok(ApiResponse.ok(detail));
+    }
+
+    @GetMapping("/officer/urgent-alerts")
+    @Operation(
+            summary = "TASK-080: Lấy danh sách cảnh báo khẩn cho cán bộ trực bàn Sự cố UBND đúng địa bàn",
+            description = "Yêu cầu xác thực cán bộ bàn UBND_INCIDENT / ALL_DESKS. Chỉ trả về cảnh báo khẩn thuộc địa bàn của cán bộ, kèm thông tin người đã nhận xử lý."
+    )
+    public ResponseEntity<ApiResponse<List<vn.edu.uth.smartward.triage.dto.UrgentIncidentAlertDto>>> getOfficerUrgentAlerts(
+            HttpServletRequest httpRequest) {
+        OfficerPrincipal principal = (OfficerPrincipal) httpRequest.getAttribute("officerPrincipal");
+        List<vn.edu.uth.smartward.triage.dto.UrgentIncidentAlertDto> alerts =
+                triageService.getUrgentAlertsForOfficer(principal);
+        return ResponseEntity.ok(ApiResponse.ok(alerts));
+    }
+
+    @PostMapping("/officer/push-token")
+    @Operation(
+            summary = "TASK-080: Đăng ký Expo Push Token theo địa bàn, bàn sự cố và trạng thái trực ca cho cán bộ UBND"
+    )
+    public ResponseEntity<ApiResponse<vn.edu.uth.smartward.notification.DeviceRegistrationResponse>> registerOfficerPushToken(
+            @Valid @RequestBody vn.edu.uth.smartward.notification.RegisterOfficerPushRequest request,
+            HttpServletRequest httpRequest) {
+        OfficerPrincipal principal = (OfficerPrincipal) httpRequest.getAttribute("officerPrincipal");
+        if (pushNotificationService == null) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST, "Dịch vụ thông báo đẩy chưa sẵn sàng.");
+        }
+        return ResponseEntity.ok(ApiResponse.ok(pushNotificationService.registerOfficerDevice(request, principal)));
+    }
+
+    @PostMapping("/officer/push-token/unregister")
+    @Operation(
+            summary = "TASK-080: Hủy đăng ký / tắt nhận cảnh báo khẩn khi cán bộ hết ca hoặc đăng xuất"
+    )
+    public ResponseEntity<ApiResponse<java.util.Map<String, Object>>> unregisterOfficerPushToken(
+            @RequestBody(required = false) java.util.Map<String, String> payload,
+            HttpServletRequest httpRequest) {
+        OfficerPrincipal principal = (OfficerPrincipal) httpRequest.getAttribute("officerPrincipal");
+        if (pushNotificationService == null) {
+            return ResponseEntity.ok(ApiResponse.ok(java.util.Map.of("unregistered", false)));
+        }
+        String token = payload != null ? payload.get("expoPushToken") : null;
+        boolean ok = pushNotificationService.unregisterOfficerDevice(token, principal);
+        return ResponseEntity.ok(ApiResponse.ok(java.util.Map.of("unregistered", ok)));
     }
 
     @PostMapping("/clusters/rebuild-index")

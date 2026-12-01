@@ -561,6 +561,31 @@ export interface RegisterPushDeviceRequest {
   deviceLabel?: string;
 }
 
+export interface RegisterOfficerPushRequest {
+  expoPushToken: string;
+  platform: 'ios' | 'android' | 'web';
+  deviceLabel?: string;
+  onDuty?: boolean;
+}
+
+export interface UrgentIncidentAlertDto {
+  clusterCode: string;
+  category: string;
+  title: string;
+  addressText?: string;
+  wardCode?: string;
+  status: string;
+  urgencyReason: string;
+  reportCount: number;
+  photoCount: number;
+  claimedByBadge?: string;
+  claimedByName?: string;
+  assignedToOfficer?: string;
+  assignedUnit?: string;
+  firstReportedAt?: string;
+  lastReportAt?: string;
+}
+
 export interface RegisterPushDeviceResponse {
   registered: boolean;
   deviceId: number;

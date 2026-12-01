@@ -28,28 +28,82 @@ export function normalizeCallablePhone(raw?: string | null): string | null {
 }
 
 const INJURY_KEYWORDS = [
-  'bị thương',
   'bi thuong',
-  'nạn nhân',
   'nan nhan',
-  'chảy máu',
   'chay mau',
-  'nguy kịch',
   'nguy kich',
-  'mắc kẹt',
   'mac ket',
-  'bất tỉnh',
   'bat tinh',
-  'cấp cứu',
   'cap cuu',
-  'người nằm',
   'nguoi nam',
 ];
 
+const ELECTRICAL_HAZARD_KEYWORDS = [
+  'dut day dien',
+  'chap dien',
+  'ro dien',
+  'dien giat',
+  'mat dien nguy hiem',
+  'chay tru dien',
+  'dien ro',
+  'no tram bien ap',
+  'tru dien nga',
+];
+
+const STORM_FLOOD_COLLAPSE_KEYWORDS = [
+  'sap nha',
+  'sap tuong',
+  'sup lun',
+  'loc xoay',
+  'bao',
+  'cay de',
+  'ngap sau',
+  'nuoc xiet',
+  'sat lo',
+  'vo de',
+  'toc mai',
+];
+
+export function normalizeForUrgencyKeyword(raw?: string | null): string {
+  if (!raw || typeof raw !== 'string') return '';
+  return raw
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase();
+}
+
 export function hasInjuryWarningInReport(description?: string | null): boolean {
-  if (!description || typeof description !== 'string') return false;
-  const lower = description.toLowerCase();
+  const lower = normalizeForUrgencyKeyword(description);
+  if (!lower) return false;
   return INJURY_KEYWORDS.some((kw) => lower.includes(kw));
+}
+
+export function classifyUrgencyReason(incident: IncidentLikeForUrgency): string | null {
+  if (isTrafficAccidentCategory(incident.category)) {
+    return 'Tai nạn giao thông';
+  }
+  if (hasAnyInjuryWarning(incident)) {
+    return 'Có người bị thương / cần cứu hộ';
+  }
+  const combined = [
+    incident.title,
+    incident.description,
+    incident.descriptionSummary,
+    ...(Array.isArray(incident.reports) ? incident.reports.map((r) => r?.description) : []),
+  ]
+    .filter(Boolean)
+    .join(' ');
+  const haystack = normalizeForUrgencyKeyword(combined);
+  if (!haystack) return null;
+  if (ELECTRICAL_HAZARD_KEYWORDS.some((kw) => haystack.includes(kw))) {
+    return 'Sự cố điện nguy hiểm';
+  }
+  if (STORM_FLOOD_COLLAPSE_KEYWORDS.some((kw) => haystack.includes(kw))) {
+    return 'Bão / ngập sâu / sập đổ';
+  }
+  return null;
 }
 
 export function isTrafficAccidentCategory(category?: string | null): boolean {
@@ -85,8 +139,5 @@ export function isUrgentUnclaimedIncident(incident: IncidentLikeForUrgency): boo
   if (status !== 'OPEN' && status !== 'PENDING') {
     return false;
   }
-  if (isTrafficAccidentCategory(incident.category)) {
-    return true;
-  }
-  return hasAnyInjuryWarning(incident);
+  return classifyUrgencyReason(incident) !== null;
 }

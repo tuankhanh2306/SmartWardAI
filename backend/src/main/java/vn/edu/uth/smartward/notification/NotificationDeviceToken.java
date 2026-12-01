@@ -45,6 +45,16 @@ public class NotificationDeviceToken {
     @Column(name = "device_label", length = 120)
     private String deviceLabel;
 
+    @Column(name = "officer_badge_id", length = 64)
+    private String officerBadgeId;
+
+    @Column(name = "desk_scope", length = 32)
+    private String deskScope;
+
+    @Column(name = "on_duty", nullable = false)
+    @Builder.Default
+    private boolean onDuty = true;
+
     @Column(name = "active", nullable = false)
     @Builder.Default
     private boolean active = true;
