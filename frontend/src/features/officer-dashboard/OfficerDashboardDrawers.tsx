@@ -43,7 +43,7 @@ export interface OfficerDashboardDrawersProps {
     id: string,
     status: 'PENDING' | 'IN_PROGRESS' | 'RESOLVED',
     extra?: IncidentUpdateExtraPayload
-  ) => void;
+  ) => Promise<{ ok: boolean; conflict?: boolean; error?: string }> | void;
   selectedHitlItem: HitlGrayZoneItem | null;
   setSelectedHitlItem: (v: HitlGrayZoneItem | null) => void;
   draftAnswers: Record<string, string>;
@@ -137,7 +137,7 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
   const [externalAgencyInput, setExternalAgencyInput] = useState<string>('');
   const [externalPhoneInput, setExternalPhoneInput] = useState<string>('');
   const [externalPersonInput, setExternalPersonInput] = useState<string>('');
-  const [externalOutcomeInput, setExternalOutcomeInput] = useState<'NO_ANSWER' | 'SPOKE' | 'CONFIRMED_RECEIVED'>('CONFIRMED_RECEIVED');
+  const [externalOutcomeInput, setExternalOutcomeInput] = useState<'' | 'NO_ANSWER' | 'SPOKE' | 'CONFIRMED_RECEIVED'>('');
   const [externalContactNoteInput, setExternalContactNoteInput] = useState<string>('');
   const [externalContactError, setExternalContactError] = useState<string | null>(null);
   const [reopenReasonInput, setReopenReasonInput] = useState<string>('');
@@ -155,7 +155,7 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
     setExternalAgencyInput(selectedIncident?.externalContactAgency || '');
     setExternalPhoneInput('');
     setExternalPersonInput('');
-    setExternalOutcomeInput('CONFIRMED_RECEIVED');
+    setExternalOutcomeInput('');
     setExternalContactNoteInput('');
     setExternalContactError(null);
     setReopenReasonInput('');
@@ -670,13 +670,13 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
 
                 <button
                   type="button"
-                  onClick={() => {
+                  onClick={async () => {
                     if (!incidentInternalNote.trim() && !incidentResolutionNote.trim()) {
                       setWorkflowError('Vui lòng nhập tiến độ nội bộ hoặc nội dung phản hồi gửi người dân.');
                       return;
                     }
                     setWorkflowError(null);
-                    updateIncidentStatus(
+                    const res = await updateIncidentStatus(
                       selectedIncident.id,
                       selectedIncident.status === 'RESOLVED' ? 'RESOLVED' : 'IN_PROGRESS',
                       {
@@ -685,6 +685,10 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                         resolutionNote: incidentResolutionNote.trim() || undefined,
                       }
                     );
+                    if (res && !res.ok) {
+                      setWorkflowError(res.error || 'Chưa lưu được tiến độ. Nội dung bạn nhập vẫn được giữ nguyên.');
+                      return;
+                    }
                     setIncidentInternalNote('');
                   }}
                   className="self-start px-3.5 py-2 rounded-lg bg-[#00687A] hover:bg-[#005361] text-white text-[11px] font-bold cursor-pointer shadow-2xs"
@@ -766,9 +770,13 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                     />
                     <select
                       value={externalOutcomeInput}
-                      onChange={(e) => setExternalOutcomeInput(e.target.value as 'NO_ANSWER' | 'SPOKE' | 'CONFIRMED_RECEIVED')}
+                      onChange={(e) => {
+                        setExternalOutcomeInput(e.target.value as '' | 'NO_ANSWER' | 'SPOKE' | 'CONFIRMED_RECEIVED');
+                        setExternalContactError(null);
+                      }}
                       className="w-full h-9 px-2.5 rounded-lg bg-white border border-[#FCD34D] text-xs font-bold text-[#0F172A]"
                     >
+                      <option value="">-- Chọn kết quả cuộc gọi * --</option>
                       <option value="NO_ANSWER">Chưa bắt máy</option>
                       <option value="SPOKE">Đã trao đổi</option>
                       <option value="CONFIRMED_RECEIVED">Đầu mối xác nhận tiếp nhận</option>
@@ -786,12 +794,17 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                   )}
                   <button
                     type="button"
-                    onClick={() => {
+                    onClick={async () => {
                       if (!externalAgencyInput.trim()) {
                         setExternalContactError('Vui lòng nhập tên đầu mối cơ quan bên ngoài trước khi lưu.');
                         return;
                       }
-                      updateIncidentStatus(selectedIncident.id, selectedIncident.status || 'IN_PROGRESS', {
+                      if (!externalOutcomeInput) {
+                        setExternalContactError('Vui lòng chọn kết quả cuộc gọi (Chưa bắt máy, Đã trao đổi hoặc Đầu mối xác nhận tiếp nhận).');
+                        return;
+                      }
+                      setExternalContactError(null);
+                      const res = await updateIncidentStatus(selectedIncident.id, selectedIncident.status || 'IN_PROGRESS', {
                         actionType: 'LOG_EXTERNAL_CONTACT',
                         confirmExternalContact: true,
                         externalContactAgency: externalAgencyInput.trim(),
@@ -800,6 +813,11 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                         externalContactOutcome: externalOutcomeInput,
                         externalContactNote: externalContactNoteInput.trim() || undefined,
                       });
+                      if (res && !res.ok) {
+                        setExternalContactError(res.error || 'Chưa lưu được nhật ký cuộc gọi. Nội dung bạn nhập vẫn được giữ nguyên.');
+                        return;
+                      }
+                      setExternalOutcomeInput('');
                       setExternalContactNoteInput('');
                     }}
                     className="self-start px-3 py-2 rounded-lg bg-[#B45309] hover:bg-[#92400E] text-white text-[11px] font-bold cursor-pointer shadow-2xs"
@@ -857,12 +875,16 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => {
-                        setConfirmResolveOpen(false);
-                        updateIncidentStatus(selectedIncident.id, 'RESOLVED', {
+                      onClick={async () => {
+                        const res = await updateIncidentStatus(selectedIncident.id, 'RESOLVED', {
                           actionType: 'RESOLVE',
                           resolutionNote: incidentResolutionNote.trim(),
                         });
+                        if (res && !res.ok) {
+                          setWorkflowError(res.error || 'Chưa hoàn tất được sự cố. Nội dung bạn nhập vẫn được giữ nguyên.');
+                          return;
+                        }
+                        setConfirmResolveOpen(false);
                       }}
                       className="flex-1 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold cursor-pointer"
                     >
@@ -946,16 +968,20 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                 {selectedIncident.status === 'RESOLVED' && (
                   <button
                     type="button"
-                    onClick={() => {
+                    onClick={async () => {
                       if (!reopenReasonInput.trim()) {
                         setWorkflowError('Bắt buộc nhập lý do trước khi mở lại vụ việc đã hoàn tất.');
                         return;
                       }
                       setWorkflowError(null);
-                      updateIncidentStatus(selectedIncident.id, 'IN_PROGRESS', {
+                      const res = await updateIncidentStatus(selectedIncident.id, 'IN_PROGRESS', {
                         actionType: 'REOPEN',
                         reason: reopenReasonInput.trim(),
                       });
+                      if (res && !res.ok) {
+                        setWorkflowError(res.error || 'Chưa mở lại được vụ việc. Lý do bạn nhập vẫn được giữ nguyên.');
+                        return;
+                      }
                       setReopenReasonInput('');
                     }}
                     className="flex-1 py-2.5 rounded-xl border border-amber-400 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-bold transition cursor-pointer"

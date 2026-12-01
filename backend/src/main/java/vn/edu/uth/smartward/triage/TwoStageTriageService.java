@@ -191,7 +191,7 @@ public class TwoStageTriageService {
                 .resolutionNote(dto.getResolutionNote())
                 .externalContactAgency(dto.getExternalContactAgency())
                 .externalContactAt(dto.getExternalContactAt())
-                .externalContactNote(dto.getExternalContactNote())
+                .externalContactNote(null)
                 .externalContacts(null)
                 .handlingHistory(publicHistory)
                 .reports(null)
@@ -882,7 +882,7 @@ public class TwoStageTriageService {
         }
         String cleanReason = trimToNull(safeReq.getReason());
 
-        // Determine target status based on explicit actionType or legacy status field
+        // Determine target status & enforce strict state transitions at Backend
         Set<String> validStatuses = Set.of("OPEN", "IN_PROGRESS", "RESOLVED", "REJECTED");
         String upperStatus;
         if ("CLAIM".equals(rawAction)) {
@@ -892,31 +892,64 @@ public class TwoStageTriageService {
                         ErrorCode.CONFLICT,
                         "Sự cố này đã được " + claimedBy + " nhận xử lý trước đó. Vui lòng tải lại để xem người phụ trách.");
             }
+            if ("RESOLVED".equals(previousStatus) || "REJECTED".equals(previousStatus)) {
+                throw new BusinessException(
+                        ErrorCode.CONFLICT,
+                        "Vụ việc đã hoàn tất. Vui lòng dùng chức năng Mở lại vụ việc (kèm lý do) nếu cần xử lý tiếp.");
+            }
             upperStatus = "IN_PROGRESS";
         } else if ("ASSIGN".equals(rawAction)) {
+            if ("RESOLVED".equals(previousStatus) || "REJECTED".equals(previousStatus)) {
+                throw new BusinessException(
+                        ErrorCode.CONFLICT,
+                        "Vụ việc đã hoàn tất. Vui lòng mở lại vụ việc (kèm lý do) trước khi phân công thêm.");
+            }
             if (cleanAssignedUnit == null && cleanAssignedOfficer == null) {
                 throw new BusinessException(ErrorCode.INVALID_REQUEST, "Vui lòng nhập đơn vị phụ trách hoặc cán bộ được giao.");
             }
             upperStatus = "OPEN".equals(previousStatus) ? "IN_PROGRESS" : previousStatus;
         } else if ("LOG_EXTERNAL_CONTACT".equals(rawAction) || safeReq.isConfirmExternalContact()) {
+            if ("RESOLVED".equals(previousStatus) || "REJECTED".equals(previousStatus)) {
+                throw new BusinessException(
+                        ErrorCode.CONFLICT,
+                        "Vụ việc đã hoàn tất. Vui lòng mở lại vụ việc (kèm lý do) trước khi ghi nhận thêm cuộc gọi.");
+            }
             // Logging an external call NEVER auto-closes an incident
             String reqStatus = trimToNull(safeReq.getStatus());
             upperStatus = (reqStatus != null && !"RESOLVED".equalsIgnoreCase(reqStatus))
                     ? reqStatus.toUpperCase(Locale.ROOT)
                     : previousStatus;
         } else if ("PROGRESS_UPDATE".equals(rawAction)) {
+            if ("RESOLVED".equals(previousStatus) || "REJECTED".equals(previousStatus)) {
+                throw new BusinessException(
+                        ErrorCode.CONFLICT,
+                        "Vụ việc đã hoàn tất. Vui lòng mở lại vụ việc (kèm lý do) trước khi cập nhật tiến độ.");
+            }
             if (cleanInternalNote == null && cleanResolution == null) {
                 throw new BusinessException(ErrorCode.INVALID_REQUEST, "Vui lòng nhập tiến độ xử lý hoặc nội dung phản hồi cho người dân.");
             }
             upperStatus = "OPEN".equals(previousStatus) ? "IN_PROGRESS" : previousStatus;
         } else if ("RESOLVE".equals(rawAction)) {
+            if ("RESOLVED".equals(previousStatus)) {
+                throw new BusinessException(ErrorCode.CONFLICT, "Vụ việc này đã được hoàn tất trước đó.");
+            }
             if (cleanResolution == null) {
                 throw new BusinessException(ErrorCode.INVALID_REQUEST, "Bắt buộc nhập kết quả xử lý trước khi hoàn tất sự cố.");
             }
             upperStatus = "RESOLVED";
         } else if ("RETURN_TO_QUEUE".equals(rawAction)) {
+            if (!"IN_PROGRESS".equals(previousStatus)) {
+                throw new BusinessException(
+                        ErrorCode.CONFLICT,
+                        "Chỉ có thể trả về hàng chờ khi sự cố đang ở trạng thái Đang xử lý.");
+            }
             upperStatus = "OPEN";
         } else if ("REOPEN".equals(rawAction)) {
+            if (!"RESOLVED".equals(previousStatus) && !"REJECTED".equals(previousStatus)) {
+                throw new BusinessException(
+                        ErrorCode.CONFLICT,
+                        "Chỉ có thể mở lại vụ việc khi đang ở trạng thái Đã hoàn tất.");
+            }
             if (cleanReason == null) {
                 throw new BusinessException(ErrorCode.INVALID_REQUEST, "Bắt buộc nhập lý do khi mở lại vụ việc đã hoàn tất.");
             }
@@ -960,7 +993,8 @@ public class TwoStageTriageService {
             String cleanPhone = trimToNull(safeReq.getExternalContactPhone());
             String cleanPerson = trimToNull(safeReq.getExternalContactPerson());
             String cleanExtNote = trimToNull(safeReq.getExternalContactNote());
-            String outcome = normalizeExternalOutcome(safeReq.getExternalContactOutcome());
+            boolean strictOutcomeRequired = "LOG_EXTERNAL_CONTACT".equals(rawAction);
+            String outcome = normalizeExternalOutcome(safeReq.getExternalContactOutcome(), strictOutcomeRequired);
 
             Map<String, Object> callRecord = new LinkedHashMap<>();
             callRecord.put("id", "CALL_" + UUID.randomUUID().toString().substring(0, 8).toUpperCase(Locale.ROOT));
@@ -989,10 +1023,11 @@ public class TwoStageTriageService {
             if (cleanPerson != null) summary.append(" [Người nghe: ").append(cleanPerson).append("]");
             if (cleanExtNote != null) summary.append(": ").append(cleanExtNote);
 
-            String visibility = "NO_ANSWER".equals(outcome) ? "INTERNAL" : "PUBLIC";
+            // Detailed call logs (dialedPhone, contactPerson, internal call notes) stay strictly INTERNAL to officers.
+            // Citizens only see high-level confirmed agency + published feedback.
             history.add(buildHistoryEntry(
                     now, actorBadge, "EXTERNAL_CONTACT_CONFIRMED", upperStatus,
-                    cluster.getAssignedUnit(), cluster.getAssignedToOfficer(), visibility, summary.toString()));
+                    cluster.getAssignedUnit(), cluster.getAssignedToOfficer(), "INTERNAL", summary.toString()));
         } else if ("ASSIGN".equals(rawAction) || (cleanAssignedUnit != null && !"RESOLVED".equals(upperStatus) && !"PROGRESS_UPDATE".equals(rawAction))) {
             if (cleanAssignedUnit != null) {
                 cluster.setAssignedUnit(cleanAssignedUnit);
@@ -1071,9 +1106,9 @@ public class TwoStageTriageService {
         }
 
         cluster.setHandlingHistory(history);
-        cluster.setVersion(currentVersion + 1);
 
         // Do NOT overwrite citizen lastReportedAt on administrative status change (6.4)
+        // @Version on IssueCluster atomically enforces optimistic concurrency in PostgreSQL
         IssueCluster saved = clusterRepository.save(cluster);
         if (saved == null) {
             saved = cluster;
@@ -1095,12 +1130,26 @@ public class TwoStageTriageService {
         return value.trim();
     }
 
-    private static String normalizeExternalOutcome(String rawOutcome) {
-        if (rawOutcome == null || rawOutcome.isBlank()) return "CONFIRMED_RECEIVED";
+    private static String normalizeExternalOutcome(String rawOutcome, boolean strictRequired) {
+        if (rawOutcome == null || rawOutcome.isBlank()) {
+            if (strictRequired) {
+                throw new BusinessException(
+                        ErrorCode.INVALID_REQUEST,
+                        "Vui lòng chọn kết quả cuộc gọi (Chưa bắt máy, Đã trao đổi hoặc Đầu mối xác nhận tiếp nhận).");
+            }
+            return "CONFIRMED_RECEIVED";
+        }
         String upper = rawOutcome.trim().toUpperCase(Locale.ROOT);
         return switch (upper) {
             case "NO_ANSWER", "SPOKE", "CONFIRMED_RECEIVED" -> upper;
-            default -> "CONFIRMED_RECEIVED";
+            default -> {
+                if (strictRequired) {
+                    throw new BusinessException(
+                            ErrorCode.INVALID_REQUEST,
+                            "Kết quả cuộc gọi không hợp lệ. Chỉ chấp nhận: NO_ANSWER, SPOKE hoặc CONFIRMED_RECEIVED.");
+                }
+                yield "CONFIRMED_RECEIVED";
+            }
         };
     }
 

@@ -61,6 +61,9 @@ class UbndIncidentHandlingWorkflowTest {
             IssueCluster c = inv.getArgument(0);
             if (c.getId() == null) {
                 c.setId(nextClusterId++);
+                if (c.getVersion() == null) c.setVersion(0L);
+            } else {
+                c.setVersion((c.getVersion() == null ? 0L : c.getVersion()) + 1L);
             }
             clusterStore.put(c.getClusterCode(), c);
             return c;
@@ -217,7 +220,9 @@ class UbndIncidentHandlingWorkflowTest {
             assertEquals("Đã vá phẳng ổ gà bằng nhựa nóng và thu dọn rào chắn an toàn giao thông.", tracked.getResolutionNote());
             assertEquals("Công an Phường Long Xuyên", tracked.getExternalContactAgency());
             assertNotNull(tracked.getExternalContactAt());
-            assertEquals(3, tracked.getHandlingHistory().size());
+            assertNull(tracked.getExternalContactNote(), "Internal external contact note must NOT leak to citizen");
+            assertNull(tracked.getExternalContacts(), "Detailed call logs must NOT leak to citizen");
+            assertEquals(2, tracked.getHandlingHistory().size(), "Only PUBLIC history entries should be visible to citizen");
             // Public sanitization preserved: raw address & officer photo URLs stripped
             assertNull(tracked.getAddressText());
             assertTrue(tracked.getPhotoUrls() == null || tracked.getPhotoUrls().isEmpty());
@@ -405,7 +410,22 @@ class UbndIncidentHandlingWorkflowTest {
         assertEquals(ErrorCode.CONFLICT, staleConflict.getErrorCode());
         assertTrue(staleConflict.getMessage().contains("CC-AG-1001"));
 
-        // 4. Call #1 to Police -> NO_ANSWER (does NOT auto-close!)
+        // 4a. Missing or invalid call outcome on LOG_EXTERNAL_CONTACT -> 400 INVALID_REQUEST
+        BusinessException missingOutcome = assertThrows(BusinessException.class, () ->
+                triageService.handleClusterUpdate(
+                        code,
+                        ClusterHandlingUpdateRequest.builder()
+                                .actionType("LOG_EXTERNAL_CONTACT")
+                                .expectedVersion(claimed.getVersion())
+                                .confirmExternalContact(true)
+                                .externalContactAgency("Công an Phường Long Xuyên")
+                                .externalContactOutcome("")
+                                .build(),
+                        ubndLongXuyenOfficer
+                ));
+        assertEquals(ErrorCode.INVALID_REQUEST, missingOutcome.getErrorCode());
+
+        // 4b. Call #1 to Police -> NO_ANSWER (does NOT auto-close!)
         IssueClusterDto afterCall1 = triageService.handleClusterUpdate(
                 code,
                 ClusterHandlingUpdateRequest.builder()
@@ -423,7 +443,7 @@ class UbndIncidentHandlingWorkflowTest {
         assertEquals(1, afterCall1.getExternalContacts().size());
         assertEquals("NO_ANSWER", afterCall1.getExternalContacts().get(0).getOutcome());
 
-        // 5. Call #2 to Police -> CONFIRMED_RECEIVED (multiple calls preserved, still IN_PROGRESS!)
+        // 5. Call #2 to Police -> SPOKE (multiple calls preserved, still IN_PROGRESS!)
         IssueClusterDto afterCall2 = triageService.handleClusterUpdate(
                 code,
                 ClusterHandlingUpdateRequest.builder()
@@ -433,14 +453,14 @@ class UbndIncidentHandlingWorkflowTest {
                         .externalContactAgency("Công an Phường Long Xuyên")
                         .externalContactPhone("02963843062")
                         .externalContactPerson("Trực ban Minh")
-                        .externalContactOutcome("CONFIRMED_RECEIVED")
+                        .externalContactOutcome("SPOKE")
                         .externalContactNote("08:17 trực ban xác nhận đã tiếp nhận thông tin vị trí.")
                         .build(),
                 ubndLongXuyenOfficer
         );
         assertEquals("IN_PROGRESS", afterCall2.getStatus());
         assertEquals(2, afterCall2.getExternalContacts().size());
-        assertEquals("CONFIRMED_RECEIVED", afterCall2.getExternalContacts().get(1).getOutcome());
+        assertEquals("SPOKE", afterCall2.getExternalContacts().get(1).getOutcome());
         assertEquals("Trực ban Minh", afterCall2.getExternalContacts().get(1).getContactPerson());
 
         // 6. Assign to Officer Trần B, then reassign to Officer Lê C -> BOTH assignments preserved in history
@@ -487,7 +507,10 @@ class UbndIncidentHandlingWorkflowTest {
         );
         IssueClusterDto citizenView = triageService.trackIncidentForCitizen(code);
         assertNull(citizenView.getExternalContacts());
+        assertNull(citizenView.getExternalContactNote());
         assertTrue(citizenView.getHandlingHistory().stream().noneMatch(h -> "INTERNAL".equalsIgnoreCase(h.getVisibility())));
+        assertTrue(citizenView.getHandlingHistory().stream().noneMatch(h -> h.getNote() != null && h.getNote().contains("02963843062")));
+        assertTrue(citizenView.getHandlingHistory().stream().noneMatch(h -> h.getNote() != null && h.getNote().contains("Trực ban Minh")));
         assertEquals("UBND đã báo đầu mối Công an và cử cán bộ tới hiện trường.", citizenView.getResolutionNote());
 
         // 8. Resolve requires non-blank result
@@ -509,6 +532,30 @@ class UbndIncidentHandlingWorkflowTest {
                 ubndLongXuyenOfficer
         );
         assertEquals("RESOLVED", resolved.getStatus());
+
+        // 8b. Strict state transition check: RESOLVED cluster blocks ASSIGN & RETURN_TO_QUEUE with 409 CONFLICT
+        BusinessException assignOnResolved = assertThrows(BusinessException.class, () ->
+                triageService.handleClusterUpdate(
+                        code,
+                        ClusterHandlingUpdateRequest.builder()
+                                .actionType("ASSIGN")
+                                .expectedVersion(resolved.getVersion())
+                                .assignedToOfficer("Cán bộ X")
+                                .build(),
+                        ubndLongXuyenOfficer
+                ));
+        assertEquals(ErrorCode.CONFLICT, assignOnResolved.getErrorCode());
+
+        BusinessException returnOnResolved = assertThrows(BusinessException.class, () ->
+                triageService.handleClusterUpdate(
+                        code,
+                        ClusterHandlingUpdateRequest.builder()
+                                .actionType("RETURN_TO_QUEUE")
+                                .expectedVersion(resolved.getVersion())
+                                .build(),
+                        ubndLongXuyenOfficer
+                ));
+        assertEquals(ErrorCode.CONFLICT, returnOnResolved.getErrorCode());
 
         // 9. Reopen requires mandatory reason
         BusinessException emptyReopen = assertThrows(BusinessException.class, () ->
