@@ -137,14 +137,16 @@
 
 > **Trạng thái:** **`TESTING`** — Đã sửa các lỗi nhận sai mẫu/chất lượng trên Web & Mobile trong mã nguồn và thêm bộ kiểm thử hành vi (`test_vision_gate_task056.ts` 8/8, `visionQualityGate.test.ts` 12/12, `birthDocumentWorkflow.test.ts` 5/5). **Chưa đóng task** cho tới khi chụp thử đủ **4 ảnh thật trên iPhone** và điền kín bảng nghiệm thu dưới đây.
 
-### Bảng ghi chép nghiệm thu 4 ảnh thật trên iPhone (CHƯA THỬ TRÊN MÁY THẬT)
+### Bảng ghi chép nghiệm thu 4 tình huống trên iPhone
 
 | STT | Ảnh chụp thật trên iPhone | Loại giấy hệ thống nhận diện | Lý do chặn / kết luận hiển thị | Các ô đã nhập tay trước đó có bị thay đổi/xóa không? | Kết luận |
 | :---: | :--- | :--- | :--- | :---: | :---: |
 | 1 | Trang sách thông thường (chụp rõ nét) | _Chờ thử trên iPhone_ | _Chờ thử trên iPhone_ | _Kỳ vọng: KHÔNG thay đổi_ | `PENDING_IPHONE` |
 | 2 | Bài viết / đoạn báo có chữ **"đăng ký khai sinh"** | _Chờ thử trên iPhone_ | _Chờ thử trên iPhone_ | _Kỳ vọng: KHÔNG thay đổi_ | `PENDING_IPHONE` |
 | 3 | Giấy đúng (`TK-KS` hoặc `Giấy chứng sinh`) bị lóa đèn | _Chờ thử trên iPhone_ | _Chờ thử trên iPhone_ | _Kỳ vọng: KHÔNG thay đổi, KHÔNG đề xuất điền_ | `PENDING_IPHONE` |
-| 4 | Giấy đúng (`TK-KS` hoặc `Giấy chứng sinh`) rõ chữ, đọc được | _Chờ thử trên iPhone_ | _Chờ thử trên iPhone_ | _Kỳ vọng: CHỈ đề xuất điền sau xác nhận, không tự xóa ô khác_ | `PENDING_IPHONE` |
+| 4 | Tờ khai rõ, có dữ liệu giả | TK-KS | 01/12/2026, iPhone tại Rạch Giá: ảnh đạt, OCR báo 8 trường, đề xuất 6 ô khớp mẫu thử | Chưa quan sát thao tác bấm điền | Đạt nhận diện và đề xuất |
+
+Hai lượt chụp màn hình hội thoại rõ chữ cũng đã bị chặn trên iPhone (0 trường, hai tệp khác nhau). Chưa xác minh ảnh trang sách hoặc bài viết có tên mẫu trong điều kiện quy định ở dòng 1 và 2.
 
 ## 6. TASK-078 và TASK-079 — Ba hành trình dùng để nghiệm thu
 
