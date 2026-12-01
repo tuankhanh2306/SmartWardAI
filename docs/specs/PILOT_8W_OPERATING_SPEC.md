@@ -145,3 +145,64 @@
 | 2 | Bài viết / đoạn báo có chữ **"đăng ký khai sinh"** | _Chờ thử trên iPhone_ | _Chờ thử trên iPhone_ | _Kỳ vọng: KHÔNG thay đổi_ | `PENDING_IPHONE` |
 | 3 | Giấy đúng (`TK-KS` hoặc `Giấy chứng sinh`) bị lóa đèn | _Chờ thử trên iPhone_ | _Chờ thử trên iPhone_ | _Kỳ vọng: KHÔNG thay đổi, KHÔNG đề xuất điền_ | `PENDING_IPHONE` |
 | 4 | Giấy đúng (`TK-KS` hoặc `Giấy chứng sinh`) rõ chữ, đọc được | _Chờ thử trên iPhone_ | _Chờ thử trên iPhone_ | _Kỳ vọng: CHỈ đề xuất điền sau xác nhận, không tự xóa ô khác_ | `PENDING_IPHONE` |
+
+## 6. TASK-078 và TASK-079 — Ba hành trình dùng để nghiệm thu
+
+### Hồ sơ khai sinh tại bàn TTPVHCC
+
+```mermaid
+flowchart LR
+    A["Người đi khai chuẩn bị TK-KS"] --> B["Kiểm tra ảnh và xác nhận dữ liệu"]
+    B --> C["Gửi yêu cầu kiểm tra trước · SW_DRAFT"]
+    C --> D["Bàn TTPVHCC cùng phường"]
+    D -->|Cần bổ sung| E["Người dân sửa theo yêu cầu"]
+    E --> D
+    D -->|Có đơn vị nhận và số biên nhận| F["Tiếp nhận chính thức · SW_RECEIPT"]
+    F --> G["Ví QR và tra cứu của người dân"]
+```
+
+Chạy riêng ca CT01. Ghi nhận nơi nộp ngoài hệ thống hiển thị cho người dân và kiểm tra hàng đợi TTPVHCC không có hồ sơ CT01 đó.
+
+### Phản ánh địa phương tại bàn UBND
+
+```mermaid
+flowchart LR
+    A["Chọn danh mục, nhập mô tả, thêm ảnh và vị trí"] --> B{"Đã gửi thành công?"}
+    B -->|Chưa có mạng| C["Lưu trên điện thoại"]
+    C -->|Gửi lại với cùng khóa| B
+    B -->|Có mã phiếu| D["Bàn UBND đúng địa bàn"]
+    D --> E["Nhận việc, phân công, ghi diễn biến"]
+    E --> F["Ghi kết quả và hoàn tất"]
+    F --> G["Người báo tra cứu bằng mã phiếu"]
+```
+
+Đối chiếu mã phiếu của người dân với mã cụm trên hai bàn Web và Mobile. Nhiều người báo cùng một sự cố có thể có mã phiếu khác nhau nhưng cùng mã cụm. Ghi riêng trường hợp một lần gửi bị thử lại.
+
+### Liên hệ khẩn cấp và cảnh báo cho cán bộ
+
+```mermaid
+flowchart TD
+    A["Người dân cần trợ giúp"] --> B["Mở trang Khẩn cấp trước đăng nhập"]
+    B --> C["Chọn đầu số phù hợp và mở trình gọi điện"]
+    A -->|Chọn lập phản ánh riêng| D["Gửi phiếu có ảnh tới UBND"]
+    D --> E{"Có dấu hiệu khẩn?"}
+    E -->|Có| F["Cảnh báo bàn UBND đúng phường và thiết bị đăng ký trực"]
+    E -->|Không| G["Hàng đợi sự cố thông thường"]
+    F --> H["Cán bộ nhận xử lý và ghi kết quả liên hệ nếu có"]
+```
+
+Việc bấm nút gọi chỉ mở trình gọi điện. Khi diễn tập, dừng trước bước thực hiện cuộc gọi. Để thử push, ghi rõ thiết bị, trạng thái khóa màn hình, quyền thông báo, phường và bàn đăng nhập.
+
+### Phiếu đo trước và sau tại đơn vị
+
+Mỗi dòng ứng với cùng một tình huống thực hiện bằng hai cách. Ghi thời gian theo đồng hồ thực tế, dùng cùng định nghĩa bắt đầu và kết thúc. Giữ dữ liệu nhận dạng cá nhân ngoài bảng đo.
+
+| Chỉ số | Bắt đầu và kết thúc hoặc quy tắc đếm | Cách hiện tại | SmartWard | Bằng chứng |
+|---|---|---|---|---|
+| Thời gian chuẩn bị khai sinh | Từ khi nhận mẫu tới khi người đi khai xác nhận đủ dữ liệu | Chưa đo | Chưa đo | Phiếu quan sát |
+| Số ô sai hoặc thiếu | Đếm tại lần kiểm tra đầu, tách ô trẻ và người đi khai | Chưa đo | Chưa đo | Danh sách tên trường |
+| Số lần nhập lại | Đếm lần người dùng phải gõ lại một thông tin đã cung cấp | Chưa đo | Chưa đo | Phiếu quan sát |
+| Thời gian phản ánh đến người phụ trách | Từ lúc gửi đến khi cán bộ xác nhận nhận việc | Chưa đo | Chưa đo | Thời điểm gửi và nhận |
+| Thời gian báo kết quả cho người dân | Từ khi cán bộ hoàn tất đến khi người dân xem được kết quả | Chưa đo | Chưa đo | Mốc thời gian và mã thử |
+
+Chỉ tính chênh lệch sau khi có số liệu của cả hai cách. Ghi số lượt thử và số lượt hoàn thành cùng kết quả để đơn vị có cơ sở quyết định phạm vi thí điểm tiếp theo.
