@@ -39,6 +39,18 @@
       "verificationStatus": "VERIFIED",
       "source": "Quy chuẩn đầu số khẩn cấp quốc gia Việt Nam / congan.angiang.gov.vn",
       "verifiedDate": "30/11/2026"
+    },
+    {
+      "id": "NAT_112",
+      "category": "RESCUE",
+      "number": "112",
+      "displayNumber": "112",
+      "title": "Tìm kiếm, cứu nạn",
+      "agency": "Tổng đài 112",
+      "description": "Liên hệ khi cần tìm kiếm, cứu nạn.",
+      "verificationStatus": "VERIFIED",
+      "source": "https://congbao.chinhphu.vn/tai-ve-van-ban-so-04-vbhn-btttt-36965-40179#page=28",
+      "verifiedDate": "01/12/2026"
     }
   ],
   "medicalFacilities": [

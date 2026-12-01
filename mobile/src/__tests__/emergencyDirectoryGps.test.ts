@@ -11,7 +11,7 @@ import {
 describe('GPS Nearest Emergency Directory (102 Wards of An Giang)', () => {
   it('phủ đủ 102/102 xã, phường, đặc khu và mọi cơ sở hiển thị số gọi đều có trạng thái VERIFIED + nguồn đối chiếu', () => {
     expect(WARD_EMERGENCY_DIRECTORY.length).toBe(102);
-    expect(NATIONAL_EMERGENCY_HOTLINES.map((h) => h.number)).toEqual(['113', '115', '114']);
+    expect(NATIONAL_EMERGENCY_HOTLINES.map((h) => h.number)).toEqual(['113', '115', '114', '112']);
     expect(VERIFIED_MEDICAL_FACILITIES.length).toBeGreaterThanOrEqual(26);
 
     for (const m of VERIFIED_MEDICAL_FACILITIES) {
