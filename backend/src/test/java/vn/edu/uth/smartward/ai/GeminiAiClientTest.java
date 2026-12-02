@@ -347,4 +347,38 @@ class GeminiAiClientTest {
                     "Disclaimer must be present on query: " + q);
         }
     }
+
+    @Test
+    @DisplayName("Scenario 9: Vision OCR disables Gemini 2.5 thinking budget and requests JSON output")
+    void scenario9_visionOcrDisablesThinkingAndRequestsJson() {
+        String ocrPayload = "{\"ocrStatus\":\"COMPLETED\",\"readabilityStatus\":\"CLEAR\",\"detectedDocumentType\":\"CT01\",\"fullName\":\"NGUYEN VAN MINH\",\"overallConfidence\":0.95}";
+        String mockResponseBody = """
+            {
+              "candidates": [
+                {
+                  "content": {
+                    "parts": [
+                      { "text": %s }
+                    ],
+                    "role": "model"
+                  },
+                  "finishReason": "STOP"
+                }
+              ]
+            }
+            """.formatted(objectMapper.valueToTree(ocrPayload).toString());
+
+        mockServer.expect(requestTo(BASE_URL + CHAT_PATH + "?key=" + API_KEY))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(jsonPath("$.generationConfig.temperature").value(0.0))
+                .andExpect(jsonPath("$.generationConfig.responseMimeType").value("application/json"))
+                .andExpect(jsonPath("$.generationConfig.thinkingConfig.thinkingBudget").value(0))
+                .andRespond(withSuccess(mockResponseBody, MediaType.APPLICATION_JSON));
+
+        String result = geminiAiClient.performVisionOcr("fake-image".getBytes(), "image/jpeg", "CT01");
+
+        assertNotNull(result);
+        assertTrue(result.contains("\"detectedDocumentType\":\"CT01\""));
+        mockServer.verify();
+    }
 }
