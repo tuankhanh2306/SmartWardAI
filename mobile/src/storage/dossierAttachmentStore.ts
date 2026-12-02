@@ -9,6 +9,7 @@ import type { CapturedDocumentPage } from '../core/birthDocumentWorkflow';
 import type { CoreFormType } from '../types/api.types';
 
 export const DOSSIER_ATTACHMENTS_DIR_NAME = 'dossier_attachments/';
+export const DOSSIER_ATTACHMENT_TTL_MS = 24 * 60 * 60 * 1000;
 const STORAGE_PREFIX = 'smartward_dossier_attachments_v1_';
 
 export interface PersistedSubmissionIntent {
@@ -129,13 +130,27 @@ export async function savePersistedDossierAttachments(
 }
 
 export async function loadPersistedDossierAttachments(
-  formType: CoreFormType
+  formType: CoreFormType,
+  now = Date.now()
 ): Promise<PersistedDossierAttachmentState | null> {
   const raw = await readStorageRaw(`${STORAGE_PREFIX}${formType}`);
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw) as PersistedDossierAttachmentState;
     if (!parsed || !Array.isArray(parsed.pages)) return null;
+    if (
+      typeof parsed.updatedAt === 'number' &&
+      parsed.updatedAt > 0 &&
+      now - parsed.updatedAt > DOSSIER_ATTACHMENT_TTL_MS
+    ) {
+      for (const page of parsed.pages) {
+        if (page?.uri) {
+          await deleteDurableDossierPhoto(page.uri);
+        }
+      }
+      await clearPersistedDossierAttachments(formType);
+      return null;
+    }
     return parsed;
   } catch {
     return null;

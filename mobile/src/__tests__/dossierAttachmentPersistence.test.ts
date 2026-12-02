@@ -7,8 +7,11 @@ import {
   type CapturedDocumentPage,
 } from '../core/birthDocumentWorkflow';
 import {
+  clearPersistedDossierAttachments,
+  DOSSIER_ATTACHMENT_TTL_MS,
   loadPersistedDossierAttachments,
   resetDossierAttachmentMemoryStoreForTests,
+  savePersistedDossierAttachments,
 } from '../storage/dossierAttachmentStore';
 
 const REF_DATE = new Date('2026-11-27T00:00:00Z');
@@ -336,5 +339,90 @@ describe('TASK-058 — Lưu bền ảnh đính kèm, chống trùng Idempotency 
     expect(res.success).toBe(false);
     expect(res.stage).toBe('RECEIPT_MISMATCH');
     expect(deleteTempFile).not.toHaveBeenCalled();
+  });
+
+  it('tự động xóa ảnh nháp quá hạn 24 giờ khi mở lại màn hình (TTL)', async () => {
+    const pages = makeBirthPages();
+    await savePersistedDossierAttachments('TK-KS', pages);
+
+    const fresh = await loadPersistedDossierAttachments('TK-KS');
+    expect(fresh?.pages).toHaveLength(2);
+
+    const expiredNow = (fresh?.updatedAt ?? Date.now()) + DOSSIER_ATTACHMENT_TTL_MS + 1000;
+    const afterExpiry = await loadPersistedDossierAttachments('TK-KS', expiredNow);
+    expect(afterExpiry).toBeNull();
+    expect(await loadPersistedDossierAttachments('TK-KS')).toBeNull();
+  });
+
+  it('xóa sạch ảnh tạm và bộ nhớ bền sau khi hoàn tất kiểm tra bản nháp CT01 (EXTERNAL_CHANNEL_GUIDED)', async () => {
+    const ct01Gate = evaluateServerOcrIntoVisionGate(
+      {
+        valid: true,
+        ocrStatus: 'COMPLETED',
+        readabilityStatus: 'CLEAR',
+        detectedDocumentType: 'CT01',
+        isBlankTemplate: false,
+        matchedFieldCount: 5,
+      },
+      'CT01',
+      'ct01_page1.jpg',
+      'image/jpeg'
+    );
+    const ct01Pages: CapturedDocumentPage[] = [
+      {
+        id: 'pg_ct01_1',
+        uri: 'file:///docs/dossier_attachments/att_ct01_1.jpg',
+        fileName: 'ct01_page1.jpg',
+        mimeType: 'image/jpeg',
+        slotRole: 'CT01',
+        docLabel: 'Tờ khai thay đổi cư trú (CT01)',
+        pageIndex: 1,
+        gate: ct01Gate,
+        uploadStatus: 'PENDING',
+      },
+    ];
+    await savePersistedDossierAttachments('CT01', ct01Pages);
+
+    const deleteTempFile = vi.fn().mockResolvedValue(true);
+    const res = await executeDossierSubmissionPipeline(
+      {
+        wardCode: 'AG_P_LONGXUYEN',
+        wardName: 'Phường Long Xuyên',
+        visionGate: ct01Gate,
+        attachment: null,
+        attachments: ct01Pages,
+        validationInput: {
+          formType: 'CT01',
+          fullName: 'NGUYỄN VĂN MINH',
+          citizenCccd: '089092001234',
+          dateOfBirth: '1992-08-15',
+          gender: 'Nam',
+          address: 'Số 45 đường Trần Hưng Đạo, Phường Long Xuyên, An Giang',
+          phoneNumber: '0912345678',
+          qrVerified: true,
+          referenceDate: REF_DATE,
+          extra: {
+            hostCccdNumber: '089075001122',
+            hostDateOfBirth: '1975-03-10',
+            vneidHostConfirmed: true,
+          },
+        },
+      },
+      { deleteTempFile }
+    );
+
+    expect(res.success).toBe(true);
+    expect(res.stage).toBe('EXTERNAL_CHANNEL_GUIDED');
+    expect(res.updatedAttachments).toEqual([]);
+    expect(res.tempFileCleaned).toBe(true);
+    expect(deleteTempFile).toHaveBeenCalledWith('file:///docs/dossier_attachments/att_ct01_1.jpg');
+    expect(await loadPersistedDossierAttachments('CT01')).toBeNull();
+  });
+
+  it('xóa ảnh khỏi bộ nhớ bền không bị hiện lại sau khi tải lại màn hình', async () => {
+    const pages = makeBirthPages();
+    await savePersistedDossierAttachments('TK-KS', pages);
+    await clearPersistedDossierAttachments('TK-KS');
+    expect(await loadPersistedDossierAttachments('TK-KS')).toBeNull();
   });
 });

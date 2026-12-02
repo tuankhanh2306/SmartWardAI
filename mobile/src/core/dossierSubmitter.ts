@@ -254,6 +254,19 @@ export async function executeDossierSubmissionPipeline(
     };
   }
   if (routingMeta?.submissionMode === 'EXTERNAL_CHANNEL_ONLY') {
+    let externalTempCleaned = false;
+    const externalPages = Array.isArray(input.attachments) ? input.attachments : [];
+    for (const page of externalPages) {
+      if (page?.uri) {
+        const deleted = await deleteTempFile(page.uri);
+        if (deleted) externalTempCleaned = true;
+      }
+    }
+    if (input.attachment?.uri && input.attachment.isTempCacheFile) {
+      const deleted = await deleteTempFile(input.attachment.uri);
+      if (deleted) externalTempCleaned = true;
+    }
+    await clearPersistedAttachments(input.validationInput.formType);
     return {
       success: true,
       stage: 'EXTERNAL_CHANNEL_GUIDED',
@@ -264,6 +277,8 @@ export async function executeDossierSubmissionPipeline(
           'Bản nháp CT01 không chuyển vào hàng đợi duyệt của UBND cấp xã.',
         ])
       ),
+      updatedAttachments: [],
+      tempFileCleaned: externalTempCleaned,
       message:
         'Đã hoàn tất kiểm tra bản nháp CT01 (Phương án 3A). Vui lòng nộp trực tiếp tại Công an cấp xã hoặc qua VNeID / Cổng DVC Bộ Công an.',
     };
