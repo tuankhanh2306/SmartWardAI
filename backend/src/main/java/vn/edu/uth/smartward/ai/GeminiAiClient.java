@@ -64,8 +64,8 @@ public class GeminiAiClient implements AiModelClient {
     @Value("${smartward.ai.gemini.max-output-tokens:8192}")
     private int maxOutputTokens = 8192;
 
-    @Value("${smartward.ai.gemini.timeout-seconds:25}")
-    private int timeoutSeconds = 25;
+    @Value("${smartward.ai.gemini.timeout-seconds:45}")
+    private int timeoutSeconds = 45;
 
     @Value("${smartward.ai.gemini.thinking-budget:0}")
     private int thinkingBudget = 0;
@@ -97,7 +97,7 @@ public class GeminiAiClient implements AiModelClient {
     void initRestClient() {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofSeconds(8));
-        factory.setReadTimeout(Duration.ofSeconds(timeoutSeconds > 0 ? timeoutSeconds : 25));
+        factory.setReadTimeout(Duration.ofSeconds(timeoutSeconds > 0 ? timeoutSeconds : 45));
         this.restClient = RestClient.builder()
                 .requestFactory(factory)
                 .baseUrl(GEMINI_BASE_URL)
@@ -423,6 +423,13 @@ public class GeminiAiClient implements AiModelClient {
                 }
                 """.formatted(expectedHint);
 
+            Map<String, Object> ocrGenConfig = new HashMap<>();
+            ocrGenConfig.put("temperature", 0.0);
+            ocrGenConfig.put("responseMimeType", "application/json");
+            if (thinkingBudget >= 0) {
+                ocrGenConfig.put("thinkingConfig", Map.of("thinkingBudget", thinkingBudget));
+            }
+
             Map<String, Object> body = Map.of(
                     "contents", List.of(
                             Map.of("parts", List.of(
@@ -430,7 +437,7 @@ public class GeminiAiClient implements AiModelClient {
                                     Map.of("inlineData", Map.of("mimeType", mimeType, "data", base64Image))
                             ))
                     ),
-                    "generationConfig", Map.of("temperature", 0.0)
+                    "generationConfig", ocrGenConfig
             );
 
             String response = restClient.post()
