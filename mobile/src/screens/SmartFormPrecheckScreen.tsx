@@ -70,6 +70,8 @@ import {
   type VisionGateResult,
 } from '../core/visionQualityGate';
 import {
+  clearPersistedDossierAttachments,
+  deleteDurableDossierPhoto,
   loadPersistedDossierAttachments,
   persistDossierPhotoToDurableDir,
   savePersistedDossierAttachments,
@@ -231,7 +233,13 @@ export const SmartFormPrecheckScreen: React.FC = () => {
   ) => {
     setCapturedPages((prev) => {
       const next = updater(prev);
-      void savePersistedDossierAttachments(formType, next);
+      if (next.length === 0) {
+        void clearPersistedDossierAttachments(formType);
+        setVisionGate(null);
+        setAttachment(null);
+      } else {
+        void savePersistedDossierAttachments(formType, next);
+      }
       return next;
     });
   };
@@ -698,17 +706,21 @@ export const SmartFormPrecheckScreen: React.FC = () => {
           }
         }}
         onReassignPageSlot={(pageId, targetSlot) => {
-          setCapturedPages((prev) => reassignCapturedPageSlot(prev, pageId, targetSlot));
+          updateCapturedPagesDurable((prev) => reassignCapturedPageSlot(prev, pageId, targetSlot));
         }}
         onToggleReferenceOnly={(pageId) => {
-          setCapturedPages((prev) =>
+          updateCapturedPagesDurable((prev) =>
             prev.map((p) =>
               p.id === pageId ? { ...p, attachedAsReference: !p.attachedAsReference } : p
             )
           );
         }}
         onRemovePage={(pageId) => {
-          setCapturedPages((prev) => prev.filter((p) => p.id !== pageId));
+          const target = capturedPages.find((p) => p.id === pageId);
+          if (target?.uri) {
+            void deleteDurableDossierPhoto(target.uri);
+          }
+          updateCapturedPagesDurable((prev) => prev.filter((p) => p.id !== pageId));
         }}
         onApplyPrefill={handleApplyOcrPrefill}
       />
