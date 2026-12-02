@@ -439,7 +439,7 @@ export async function precheckFormDocumentImage(
     formData,
     {
       headers: { 'Content-Type': 'multipart/form-data' },
-      timeout: 25000,
+      timeout: 60000,
     }
   );
   return unwrapData(resp.data);

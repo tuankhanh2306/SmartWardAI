@@ -58,7 +58,7 @@ smartward:
       embedding-model: ${GEMINI_EMBEDDING_MODEL:gemini-embedding-001}
       embedding-dim: 768
       max-output-tokens: ${GEMINI_MAX_OUTPUT_TOKENS:8192}
-      timeout-seconds: 25
+      timeout-seconds: ${GEMINI_TIMEOUT_SECONDS:45}
       thinking-budget: ${GEMINI_THINKING_BUDGET:0}
     rag:
       default-threshold: ${RAG_DEFAULT_THRESHOLD:0.78}
