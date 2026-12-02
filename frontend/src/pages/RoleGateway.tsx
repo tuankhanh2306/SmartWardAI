@@ -19,7 +19,6 @@ import {
   Sparkles,
   FileText,
   Bot,
-  QrCode,
   Globe,
   ChevronDown,
 } from 'lucide-react';
@@ -285,42 +284,40 @@ export const RoleGateway: React.FC = () => {
           </button>
         </header>
 
-        {/* Centered Interactive Welcome Card */}
-        <div className="flex-1 flex items-center justify-center px-3.5 sm:px-6 py-6 sm:py-10">
-          <div className="w-full max-w-[460px] bg-white rounded-3xl border border-slate-200/90 shadow-[0_12px_40px_rgba(15,23,42,0.06)] p-5 sm:p-8 flex flex-col animate-fadeIn">
-            {/* Welcome Heading */}
+        {/* Centered Interactive Welcome Card (Compact UI/UX Pro Max) */}
+        <div className="flex-1 flex items-center justify-center px-4 sm:px-6 py-5 sm:py-8">
+          <div className="w-full max-w-[412px] bg-white rounded-2xl border border-slate-200/80 shadow-[0_10px_30px_rgba(15,23,42,0.06)] p-5 sm:p-6 flex flex-col animate-fadeIn">
+            {/* Compact Heading */}
             <div>
-              <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
+              <h2 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight">
                 Xin chào
               </h2>
-              <p className="mt-1.5 text-xs sm:text-sm text-slate-600 leading-relaxed">
+              <p className="mt-0.5 text-xs text-slate-500">
                 Chọn vai trò để bắt đầu với SmartWard AI.
               </p>
             </div>
 
             {/* Session Expiry / Lockout Alert */}
             {sessionMessage && (
-              <div className="mt-4 rounded-xl bg-amber-50 border border-amber-200 p-3 flex items-start gap-2.5 text-xs text-amber-900 animate-fadeIn">
-                <Clock className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-                <div className="flex-1">
-                  <span className="font-semibold">{sessionMessage}</span>
-                </div>
+              <div className="mt-3 rounded-xl bg-amber-50/90 border border-amber-200/80 px-3 py-2 flex items-start gap-2 text-[11px] text-amber-900 animate-fadeIn">
+                <Clock className="w-3.5 h-3.5 text-amber-700 shrink-0 mt-0.5" />
+                <span className="flex-1 font-medium leading-snug">{sessionMessage}</span>
                 <button
                   type="button"
                   onClick={clearSessionMessage}
                   aria-label="Đóng thông báo phiên"
-                  className="text-amber-800 hover:text-amber-950 font-bold px-1 cursor-pointer"
+                  className="text-amber-700 hover:text-amber-950 font-bold px-0.5 cursor-pointer leading-none"
                 >
                   ×
                 </button>
               </div>
             )}
 
-            {/* 50:50 ROLE SELECTOR TABS (Người dân 50% : Cán bộ 50%) */}
+            {/* 50:50 Compact Segmented Role Switcher */}
             <div
               role="group"
               aria-label="Chọn vai trò truy cập 50:50"
-              className="mt-5 grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-slate-100 border border-slate-200/80"
+              className="mt-4 grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100/90 border border-slate-200/70"
             >
               <button
                 type="button"
@@ -329,13 +326,13 @@ export const RoleGateway: React.FC = () => {
                   setOfficerError(null);
                   setMode('citizen');
                 }}
-                className={`py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer gov-focus-ring ${
+                className={`py-2 px-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer gov-focus-ring ${
                   mode === 'citizen'
-                    ? 'bg-white text-[#9F0C1E] shadow-xs border border-slate-200/80'
-                    : 'text-slate-700 hover:text-slate-900'
+                    ? 'bg-white text-[#9F0C1E] shadow-2xs border border-slate-200/70'
+                    : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                <UserCheck className="w-4 h-4 shrink-0" />
+                <UserCheck className="w-3.5 h-3.5 shrink-0" />
                 <span>Người dân</span>
               </button>
 
@@ -348,103 +345,91 @@ export const RoleGateway: React.FC = () => {
                   setPin('');
                   setMode('officer');
                 }}
-                className={`py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer gov-focus-ring ${
+                className={`py-2 px-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer gov-focus-ring ${
                   mode === 'officer'
-                    ? 'bg-[#0F2942] text-white shadow-xs'
-                    : 'text-slate-700 hover:text-slate-900'
+                    ? 'bg-[#0F2942] text-white shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                <ShieldCheck className="w-4 h-4 shrink-0" />
+                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
                 <span>Đăng nhập Cán bộ</span>
               </button>
             </div>
 
             {/* ================================================================= */}
-            {/* TAB 1 (50% LEFT CHOICE): CITIZEN INSTANT ACCESS                   */}
+            {/* TAB 1: CITIZEN INSTANT ACCESS (COMPACT)                           */}
             {/* ================================================================= */}
             {mode === 'citizen' && (
-              <div className="mt-5 flex flex-col gap-4 animate-fadeIn">
-                {/* Active Ward Selection Box */}
-                <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/90 flex items-center justify-between gap-2.5">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-9 h-9 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-[#9F0C1E] flex items-center justify-center shrink-0">
-                      <MapPin className="w-4 h-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <span className="block text-[11px] font-semibold text-slate-600">
-                        Địa bàn đang chọn
-                      </span>
-                      <span className="block text-xs sm:text-sm font-bold text-slate-900 truncate">
-                        UBND {currentWard.name}
-                      </span>
-                    </div>
+              <div className="mt-4 flex flex-col gap-3 animate-fadeIn">
+                {/* Slim Inline Ward Selector Bar */}
+                <div className="px-3 py-2 rounded-xl bg-slate-50/90 border border-slate-200/70 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <MapPin className="w-3.5 h-3.5 text-[#9F0C1E] shrink-0" />
+                    <span className="text-xs font-bold text-slate-900 truncate">
+                      UBND {currentWard.name}
+                    </span>
                   </div>
                   <button
                     type="button"
                     onClick={() => navigate('/onboarding')}
-                    className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-xs font-semibold text-[#9F0C1E] transition cursor-pointer shrink-0 gov-focus-ring"
+                    className="text-[11px] font-bold text-[#9F0C1E] hover:underline transition cursor-pointer shrink-0 gov-focus-ring"
                   >
-                    Đổi xã ({totalWardsCount})
+                    Đổi ({totalWardsCount})
                   </button>
                 </div>
 
-                {/* Citizen 3 Entry Points Summary (TASK-061) */}
-                <div className="grid grid-cols-3 gap-2 text-[11px] text-slate-700">
-                  <div className="p-2.5 rounded-xl bg-[#FFF9F3] border border-[#F1DEC9] flex flex-col gap-1">
-                    <Bot className="w-4 h-4 text-[#C2410C] shrink-0" />
-                    <span className="font-bold text-slate-900">Làm giấy tờ</span>
-                    <span className="text-[10px] text-slate-600">TTPVHCC / Công an</span>
+                {/* Compact 2-Pill Capability Summary (TASK-061 — no duplicate emergency box) */}
+                <div className="grid grid-cols-2 gap-2 text-[11px]">
+                  <div className="px-2.5 py-2 rounded-xl bg-[#FFF9F3] border border-[#F1DEC9]/80 flex items-center gap-2 min-w-0">
+                    <Bot className="w-3.5 h-3.5 text-[#C2410C] shrink-0" />
+                    <div className="min-w-0">
+                      <span className="block font-bold text-slate-900 leading-tight truncate">Làm giấy tờ</span>
+                      <span className="block text-[10px] text-slate-500 truncate">TTPVHCC / Công an</span>
+                    </div>
                   </div>
-                  <div className="p-2.5 rounded-xl bg-[#FFF9F3] border border-[#F1DEC9] flex flex-col gap-1">
-                    <MapPin className="w-4 h-4 text-[#9F0C1E] shrink-0" />
-                    <span className="font-bold text-slate-900">Phản ánh</span>
-                    <span className="text-[10px] text-slate-600">Gửi bàn UBND</span>
+                  <div className="px-2.5 py-2 rounded-xl bg-[#FFF9F3] border border-[#F1DEC9]/80 flex items-center gap-2 min-w-0">
+                    <MapPin className="w-3.5 h-3.5 text-[#9F0C1E] shrink-0" />
+                    <div className="min-w-0">
+                      <span className="block font-bold text-slate-900 leading-tight truncate">Phản ánh</span>
+                      <span className="block text-[10px] text-slate-500 truncate">Gửi bàn UBND</span>
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => navigate('/emergency')}
-                    className="p-2.5 rounded-xl bg-[#FEF2F2] hover:bg-[#FEE2E2] border border-[#FCA5A5] flex flex-col gap-1 text-left transition cursor-pointer gov-focus-ring"
-                  >
-                    <AlertCircle className="w-4 h-4 text-[#DC2626] shrink-0" />
-                    <span className="font-bold text-[#991B1B]">Khẩn cấp</span>
-                    <span className="text-[10px] text-[#991B1B]">Gọi 113 · 115</span>
-                  </button>
                 </div>
 
-                {/* Primary Gradient Action Button (Maintains exact Playwright accessible name) */}
+                {/* Primary Gradient Action Button (Maintains exact accessible name) */}
                 <button
                   type="button"
                   onClick={() => enterAsCitizen()}
-                  className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-[#B90E23] via-[#C2410C] to-[#B45309] hover:from-[#9F0C1E] hover:to-[#9A3412] text-white font-bold text-sm shadow-sm flex items-center justify-center gap-2 transition-all active:scale-[0.99] cursor-pointer gov-focus-ring"
+                  className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-[#B90E23] via-[#C2410C] to-[#B45309] hover:from-[#9F0C1E] hover:to-[#9A3412] text-white font-bold text-xs sm:text-sm shadow-xs flex items-center justify-center gap-2 transition-all active:scale-[0.99] cursor-pointer gov-focus-ring"
                 >
                   <Sparkles className="w-4 h-4 text-amber-200 shrink-0" />
                   <span>Đăng nhập với tư cách Người dân</span>
                   <ArrowRight className="w-4 h-4 text-amber-100 shrink-0" />
                 </button>
 
-                {/* TASK-061: Direct pre-login Emergency Help CTA (no login, no camera, no GPS required) */}
+                {/* TASK-061: Single Slim Pre-login Emergency Help CTA */}
                 <button
                   type="button"
                   data-testid="gateway-emergency-btn"
                   onClick={() => navigate('/emergency')}
-                  className="w-full py-2.5 px-4 rounded-xl bg-[#FEF2F2] hover:bg-[#FEE2E2] border-2 border-[#FCA5A5] text-[#991B1B] font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 transition cursor-pointer gov-focus-ring"
+                  className="w-full py-2 px-3 rounded-xl bg-[#FEF2F2] hover:bg-[#FEE2E2] border border-[#FCA5A5] text-[#991B1B] font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer gov-focus-ring"
                 >
-                  <AlertCircle className="w-4 h-4 text-[#DC2626] shrink-0" />
-                  <span>Cần trợ giúp khẩn cấp (Gọi 113 · 115 · 114 ngay)</span>
+                  <AlertCircle className="w-3.5 h-3.5 text-[#DC2626] shrink-0" />
+                  <span>Cần trợ giúp khẩn cấp (Gọi 113 · 115 · 114)</span>
                 </button>
               </div>
             )}
 
             {/* ================================================================= */}
-            {/* TAB 2 (50% RIGHT CHOICE): OFFICER / ADMIN LOGIN FORM              */}
+            {/* TAB 2: OFFICER / ADMIN LOGIN FORM (COMPACT)                       */}
             {/* ================================================================= */}
             {mode === 'officer' && (
-              <div className="mt-5 animate-fadeIn">
-                <form onSubmit={handleOfficerLogin} className="space-y-3.5">
+              <div className="mt-4 animate-fadeIn">
+                <form onSubmit={handleOfficerLogin} className="space-y-3">
                   <div>
                     <label
                       htmlFor="gateway-ward-select"
-                      className="text-xs font-bold text-slate-700 mb-1.5 flex items-center gap-1.5"
+                      className="text-[11px] font-bold text-slate-700 mb-1 flex items-center gap-1.5"
                     >
                       <Building2 className="w-3.5 h-3.5 text-[#00796B]" />
                       <span>Đơn vị công tác ({totalWardsCount})</span>
@@ -461,7 +446,7 @@ export const RoleGateway: React.FC = () => {
                           setOfficerError(null);
                         }
                       }}
-                      className="w-full text-xs sm:text-sm px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900 text-slate-900"
+                      className="w-full text-xs px-3 py-2 rounded-xl border border-slate-300 bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900 text-slate-900"
                     >
                       {allWards.map((w) => (
                         <option key={w.code} value={w.code}>
@@ -474,12 +459,12 @@ export const RoleGateway: React.FC = () => {
                   <div>
                     <label
                       htmlFor="gateway-badge-input"
-                      className="block text-xs font-bold text-slate-700 mb-1.5"
+                      className="block text-[11px] font-bold text-slate-700 mb-1"
                     >
                       Mã thẻ công chức
                     </label>
                     <div className="relative">
-                      <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <KeyRound className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                       <input
                         id="gateway-badge-input"
                         type="text"
@@ -492,7 +477,7 @@ export const RoleGateway: React.FC = () => {
                         }}
                         aria-invalid={Boolean(fieldErrors.badgeId)}
                         placeholder="VD: CB-AG_P_LONGXUYEN"
-                        className={`w-full text-sm pl-10 pr-3.5 py-2.5 rounded-xl border bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 font-mono uppercase text-slate-900 ${
+                        className={`w-full text-xs sm:text-sm pl-9 pr-3 py-2 rounded-xl border bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 font-mono uppercase text-slate-900 ${
                           fieldErrors.badgeId
                             ? 'border-red-500 focus:ring-red-500/30'
                             : 'border-slate-300 focus:ring-[#C2410C]'
@@ -500,30 +485,30 @@ export const RoleGateway: React.FC = () => {
                       />
                     </div>
                     {fieldErrors.badgeId && (
-                      <p role="alert" className="mt-1 text-xs font-medium text-red-700">
+                      <p role="alert" className="mt-1 text-[11px] font-medium text-red-700">
                         {fieldErrors.badgeId}
                       </p>
                     )}
                   </div>
 
                   <div>
-                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <div className="flex items-center justify-between gap-2 mb-1">
                       <label
                         htmlFor="gateway-pin-input"
-                        className="block text-xs font-bold text-slate-700"
+                        className="block text-[11px] font-bold text-slate-700"
                       >
                         Mã PIN công vụ
                       </label>
                       <button
                         type="button"
                         onClick={() => setChangePinOpen(true)}
-                        className="text-xs font-bold text-[#C2410C] hover:underline cursor-pointer"
+                        className="text-[11px] font-bold text-[#C2410C] hover:underline cursor-pointer"
                       >
                         Đổi mã PIN?
                       </button>
                     </div>
                     <div className="relative">
-                      <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <Lock className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                       <input
                         id="gateway-pin-input"
                         type="password"
@@ -536,7 +521,7 @@ export const RoleGateway: React.FC = () => {
                         }}
                         aria-invalid={Boolean(fieldErrors.pin)}
                         placeholder="Nhập mã PIN"
-                        className={`w-full text-sm pl-10 pr-3.5 py-2.5 rounded-xl border bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 font-mono text-slate-900 ${
+                        className={`w-full text-xs sm:text-sm pl-9 pr-3 py-2 rounded-xl border bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 font-mono text-slate-900 ${
                           fieldErrors.pin
                             ? 'border-red-500 focus:ring-red-500/30'
                             : 'border-slate-300 focus:ring-[#C2410C]'
@@ -544,15 +529,15 @@ export const RoleGateway: React.FC = () => {
                       />
                     </div>
                     {fieldErrors.pin && (
-                      <p role="alert" className="mt-1 text-xs font-medium text-red-700">
+                      <p role="alert" className="mt-1 text-[11px] font-medium text-red-700">
                         {fieldErrors.pin}
                       </p>
                     )}
                   </div>
 
                   {officerError && (
-                    <div className="rounded-xl bg-red-50 border border-red-200 p-2.5 flex items-start gap-2 text-red-800 text-xs">
-                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-600" />
+                    <div className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 flex items-start gap-2 text-red-800 text-[11px]">
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-red-600" />
                       <span>{officerError}</span>
                     </div>
                   )}
@@ -560,7 +545,7 @@ export const RoleGateway: React.FC = () => {
                   <button
                     type="submit"
                     disabled={isLoggingIn}
-                    className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-[#B90E23] via-[#C2410C] to-[#B45309] hover:from-[#9F0C1E] hover:to-[#9A3412] text-white font-bold text-sm shadow-sm flex items-center justify-center gap-2 transition active:scale-[0.98] disabled:opacity-70 cursor-pointer gov-focus-ring"
+                    className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-[#B90E23] via-[#C2410C] to-[#B45309] hover:from-[#9F0C1E] hover:to-[#9A3412] text-white font-bold text-xs sm:text-sm shadow-xs flex items-center justify-center gap-2 transition active:scale-[0.98] disabled:opacity-70 cursor-pointer gov-focus-ring"
                   >
                     {isLoggingIn ? (
                       <>
@@ -578,34 +563,16 @@ export const RoleGateway: React.FC = () => {
               </div>
             )}
 
-            {/* Security & Account Info Box with QR Icon (Matching Wai Reference Card Footer) */}
-            <div className="mt-5 p-3.5 rounded-2xl bg-[#FFF9F3] border border-[#F1DEC9] flex items-center justify-between gap-3">
-              <div className="flex items-start gap-2.5 min-w-0">
-                <Clock className="w-4 h-4 text-[#C2410C] shrink-0 mt-0.5" />
-                <div className="text-[11px] text-slate-700 leading-snug">
-                  <span className="font-bold text-slate-900 block">
-                    Phiên làm việc an toàn
-                  </span>
-                  <span>
-                    Công dân: phiên 30 phút • Cán bộ: khóa sau 15 phút.
-                  </span>
-                </div>
+            {/* Minimal Hairline Security & Privacy Footer */}
+            <div className="mt-4 pt-3 border-t border-slate-100 text-center space-y-1">
+              <div className="inline-flex items-center justify-center gap-1.5 text-[11px] font-medium text-slate-600">
+                <Clock className="w-3.5 h-3.5 text-[#C2410C] shrink-0" />
+                <span>Phiên an toàn: Công dân 30 phút • Cán bộ 15 phút</span>
               </div>
-              <div
-                aria-hidden="true"
-                className="w-9 h-9 rounded-xl bg-white border border-[#EED7C1] flex items-center justify-center text-slate-800 shrink-0"
-              >
-                <QrCode className="w-5 h-5" />
-              </div>
+              <p className="text-[10.5px] leading-snug text-slate-400">
+                Bảo vệ dữ liệu cá nhân theo Luật 91/2025/QH15 &amp; NĐ 356/2025/NĐ-CP.
+              </p>
             </div>
-
-            <p className="mt-4 text-center text-[11px] leading-relaxed text-slate-600">
-              Dữ liệu cá nhân được xử lý minh bạch, có sự đồng ý rõ ràng và chỉ cho mục đích giải quyết TTHC theo{' '}
-              <span className="font-semibold text-slate-700">
-                Luật Bảo vệ dữ liệu cá nhân 91/2025/QH15 &amp; NĐ 356/2025/NĐ-CP
-              </span>
-              .
-            </p>
           </div>
         </div>
 
