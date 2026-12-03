@@ -4,18 +4,8 @@
  * used to ground the Gemini Mini RAG Engine.
  */
 
-export interface LegalProcedureItem {
-  code: string;
-  name: string;
-  category: 'Hộ tịch' | 'Cư trú' | 'Chứng thực' | 'Bảo trợ xã hội' | 'Đất đai';
-  legalBasis: string;
-  timeLimit: string;
-  fee: string;
-  authority: string;
-  dossier: string[];
-  keyRules: string[];
-  keywords: string[];
-}
+import type { LegalProcedureItem } from './legalTypes';
+export type { LegalProcedureItem };
 
 export const LEGAL_KNOWLEDGE_BASE: LegalProcedureItem[] = [
   // --- HỘ TỊCH ---

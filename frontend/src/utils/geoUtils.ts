@@ -4,7 +4,10 @@
  * Implements SEC/GEO point-in-polygon and territorial boundary validation.
  */
 
-import { AN_GIANG_WARDS, DEFAULT_WARD, type WardItem } from '../data/anGiangWards';
+import { AN_GIANG_WARDS, type WardItem } from '../data/wards/anGiangWardsCatalog';
+
+const DEFAULT_WARD: WardItem =
+  AN_GIANG_WARDS.find((w) => w.code === 'AG_P_LONGXUYEN') || AN_GIANG_WARDS[0];
 
 export type GeoValidationError = 'OUT_OF_BBOX' | 'OUT_OF_WARD' | 'ON_WATER' | 'SWAPPED_SUSPECT';
 

@@ -18,7 +18,7 @@
  *    Ngưỡng sàn tương đương θ_lower của Backend RagQueryService.
  */
 
-import type { LegalProcedureItem } from './legalKnowledgeBase';
+import type { LegalProcedureItem } from './legalTypes';
 import { removeVietnameseAccents } from './intentClassifier';
 
 export const FALLBACK_THRESHOLD = 0.60;

@@ -1,5 +1,5 @@
 import Tesseract from 'tesseract.js';
-import { normalizeDateToYMD, type ExtractedFormFieldsResult } from './geminiClient';
+import { normalizeDateToYMD, type ExtractedFormFieldsResult } from './ocrTypes';
 
 export interface TesseractOcrProgress {
   status: string;
