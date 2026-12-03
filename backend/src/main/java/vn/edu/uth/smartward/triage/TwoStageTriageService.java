@@ -167,107 +167,10 @@ public class TwoStageTriageService {
         };
     }
 
-    public static final String PUBLIC_REOPEN_MESSAGE = "UBND đã mở lại vụ việc để tiếp tục xử lý";
-
-    private static final Set<String> PUBLIC_HISTORY_ALLOWED_ACTIONS = Set.of(
-            "CITIZEN_FEEDBACK",
-            "RESOLVED",
-            "CLAIMED_IN_PROGRESS",
-            "REOPENED",
-            "STATUS_UPDATED"
-    );
+    public static final String PUBLIC_REOPEN_MESSAGE = IncidentClusterPublicSanitizer.PUBLIC_REOPEN_MESSAGE;
 
     public static IssueClusterDto sanitizeForPublic(IssueClusterDto dto) {
-        if (dto == null) {
-            return null;
-        }
-        BigDecimal roundedLat = dto.getCenterLatitude() != null
-                ? dto.getCenterLatitude().setScale(3, RoundingMode.HALF_UP)
-                : null;
-        BigDecimal roundedLon = dto.getCenterLongitude() != null
-                ? dto.getCenterLongitude().setScale(3, RoundingMode.HALF_UP)
-                : null;
-        List<IssueClusterDto.HandlingHistoryEntry> publicHistory = dto.getHandlingHistory() == null
-                ? null
-                : dto.getHandlingHistory().stream()
-                .filter(h -> h != null
-                        && !"INTERNAL".equalsIgnoreCase(h.getVisibility())
-                        && h.getAction() != null
-                        && PUBLIC_HISTORY_ALLOWED_ACTIONS.contains(h.getAction().trim().toUpperCase(Locale.ROOT)))
-                .map(h -> {
-                    boolean isReopened = "REOPENED".equalsIgnoreCase(h.getAction().trim());
-                    return IssueClusterDto.HandlingHistoryEntry.builder()
-                            .timestamp(h.getTimestamp())
-                            .actorBadge(isReopened ? null : h.getActorBadge())
-                            .action(h.getAction())
-                            .status(h.getStatus())
-                            .assignedUnit(h.getAssignedUnit())
-                            .assignedToOfficer(null)
-                            .visibility("PUBLIC")
-                            .note(isReopened ? PUBLIC_REOPEN_MESSAGE : h.getNote())
-                            .build();
-                })
-                .toList();
-
-        // Only expose "đã xác nhận liên hệ" to citizens when an external agency actually confirmed receipt (CONFIRMED_RECEIVED).
-        // Legacy clusters that have externalContactAgency saved WITHOUT any recorded CONFIRMED_RECEIVED outcome
-        // (empty/null externalContacts or missing outcome) MUST NOT claim confirmed external contact to citizens.
-        String publicExternalAgency = null;
-        OffsetDateTime publicExternalAt = null;
-        if (dto.getExternalContacts() != null && !dto.getExternalContacts().isEmpty()) {
-            IssueClusterDto.ExternalContactEntry latestConfirmed = null;
-            for (int i = dto.getExternalContacts().size() - 1; i >= 0; i--) {
-                IssueClusterDto.ExternalContactEntry entry = dto.getExternalContacts().get(i);
-                if (entry != null && "CONFIRMED_RECEIVED".equalsIgnoreCase(entry.getOutcome())) {
-                    latestConfirmed = entry;
-                    break;
-                }
-            }
-            if (latestConfirmed != null) {
-                publicExternalAgency = latestConfirmed.getAgency();
-                publicExternalAt = parseOffsetDateTimeSafe(latestConfirmed.getTimestamp(), dto.getExternalContactAt());
-            }
-        }
-
-        return IssueClusterDto.builder()
-                .id(dto.getId())
-                .clusterCode(dto.getClusterCode())
-                .category(dto.getCategory())
-                .title(dto.getTitle())
-                .centerLatitude(roundedLat)
-                .centerLongitude(roundedLon)
-                .reportCount(dto.getReportCount())
-                .status(dto.getStatus())
-                .version(dto.getVersion())
-                .addressText(null)
-                .locationSource(null)
-                .locationAccuracyM(null)
-                .wardCode(dto.getWardCode())
-                .firstReportedAt(dto.getFirstReportedAt())
-                .lastReportedAt(dto.getLastReportedAt())
-                .photoUrls(null)
-                .photoCount(0)
-                .assignedUnit(dto.getAssignedUnit())
-                .assignedAt(dto.getAssignedAt())
-                .resolutionNote(dto.getResolutionNote())
-                .externalContactAgency(publicExternalAgency)
-                .externalContactAt(publicExternalAt)
-                .externalContactNote(null)
-                .externalContacts(null)
-                .handlingHistory(publicHistory)
-                .reports(null)
-                .build();
-    }
-
-    private static OffsetDateTime parseOffsetDateTimeSafe(String raw, OffsetDateTime fallback) {
-        if (raw == null || raw.isBlank()) {
-            return fallback;
-        }
-        try {
-            return OffsetDateTime.parse(raw.trim());
-        } catch (Exception ignored) {
-            return fallback;
-        }
+        return IncidentClusterPublicSanitizer.sanitize(dto);
     }
 
     /**
