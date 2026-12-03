@@ -149,3 +149,146 @@ export function getIncidentSyncStatusMeta(status: IncidentSyncStatus): IncidentS
       };
   }
 }
+
+export interface LiveIncidentHistoryEntry {
+  timestamp?: string;
+  action?: string;
+  status?: string;
+  note?: string;
+}
+
+export interface LiveIncidentTrackingInfo {
+  clusterCode: string;
+  status: string;
+  assignedUnit?: string;
+  resolutionNote?: string;
+  externalContactAgency?: string;
+  externalContactAt?: string;
+  publicHistory: LiveIncidentHistoryEntry[];
+  fetchedAt: number;
+}
+
+export interface LiveIncidentStatusMeta {
+  label: string;
+  bgColor: string;
+  borderColor: string;
+  textColor: string;
+}
+
+export function getLiveIncidentStatusMeta(status?: string): LiveIncidentStatusMeta {
+  const normalized = (status || '').trim().toUpperCase();
+  if (normalized === 'RESOLVED') {
+    return {
+      label: 'UBND đã hoàn tất',
+      bgColor: '#DCFCE7',
+      borderColor: '#86EFAC',
+      textColor: '#166534',
+    };
+  }
+  if (normalized === 'IN_PROGRESS') {
+    return {
+      label: 'UBND đang xử lý',
+      bgColor: '#DBEAFE',
+      borderColor: '#93C5FD',
+      textColor: '#1E40AF',
+    };
+  }
+  return {
+    label: 'Chờ UBND xử lý',
+    bgColor: '#FEF3C7',
+    borderColor: '#FCD34D',
+    textColor: '#92400E',
+  };
+}
+
+export async function fetchLiveCitizenIncidentStatuses<
+  TItem extends {
+    local_id: string;
+    sync_status: IncidentSyncStatus;
+    report_code?: string | null;
+    cluster_code?: string | null;
+  },
+  TDto extends {
+    clusterCode?: string;
+    status?: string;
+    assignedUnit?: string;
+    resolutionNote?: string;
+    externalContactAgency?: string;
+    externalContactAt?: string;
+    handlingHistory?: Array<{
+      timestamp?: string;
+      action?: string;
+      status?: string;
+      visibility?: string;
+      note?: string;
+    }>;
+  }
+>(
+  items: TItem[],
+  trackFn: (code: string) => Promise<TDto | null>,
+  maxItems = 10
+): Promise<Record<string, LiveIncidentTrackingInfo>> {
+  const accepted = (items || [])
+    .filter(
+      (item) =>
+        item.sync_status === 'ACCEPTED' &&
+        Boolean((item.cluster_code || item.report_code || '').trim())
+    )
+    .slice(0, Math.max(1, maxItems));
+
+  if (accepted.length === 0) return {};
+
+  const lookupCodeToItems = new Map<string, TItem[]>();
+  for (const item of accepted) {
+    const code = String(item.cluster_code || item.report_code || '').trim();
+    const list = lookupCodeToItems.get(code) || [];
+    list.push(item);
+    lookupCodeToItems.set(code, list);
+  }
+
+  const result: Record<string, LiveIncidentTrackingInfo> = {};
+  const now = Date.now();
+
+  await Promise.all(
+    Array.from(lookupCodeToItems.entries()).map(async ([code, matchedItems]) => {
+      try {
+        const dto = await trackFn(code);
+        if (!dto) return;
+        const publicHistory: LiveIncidentHistoryEntry[] = Array.isArray(dto.handlingHistory)
+          ? dto.handlingHistory
+              .filter(
+                (h) =>
+                  (!h.visibility || h.visibility.toUpperCase() !== 'INTERNAL') &&
+                  Boolean((h.note || '').trim())
+              )
+              .slice(-3)
+              .reverse()
+              .map((h) => ({
+                timestamp: h.timestamp,
+                action: h.action,
+                status: h.status,
+                note: h.note,
+              }))
+          : [];
+
+        const info: LiveIncidentTrackingInfo = {
+          clusterCode: dto.clusterCode || code,
+          status: (dto.status || 'OPEN').toUpperCase(),
+          assignedUnit: dto.assignedUnit || undefined,
+          resolutionNote: dto.resolutionNote || undefined,
+          externalContactAgency: dto.externalContactAgency || undefined,
+          externalContactAt: dto.externalContactAt || undefined,
+          publicHistory,
+          fetchedAt: now,
+        };
+        for (const it of matchedItems) {
+          result[it.local_id] = info;
+        }
+      } catch {
+        // Offline or 404 -> keep local receipt cleanly without throwing
+      }
+    })
+  );
+
+  return result;
+}
