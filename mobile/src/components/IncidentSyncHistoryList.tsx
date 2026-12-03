@@ -7,13 +7,20 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Building2, CheckCircle2, Clock, Edit3, RefreshCw } from 'lucide-react-native';
-import { getIncidentSyncStatusMeta } from '../core/incidentSyncHistory';
+import {
+  getIncidentSyncStatusMeta,
+  getLiveIncidentStatusMeta,
+  type LiveIncidentTrackingInfo,
+} from '../core/incidentSyncHistory';
 import type { IncidentSyncHistoryRow } from '../storage/sqliteDb';
 import { COLORS, MIN_TOUCH_TARGET, RADIUS, SPACING } from '../theme/tokens';
 
 interface IncidentSyncHistoryListProps {
   items: IncidentSyncHistoryRow[];
   busyLocalId?: string | null;
+  liveStatusByLocalId?: Record<string, LiveIncidentTrackingInfo>;
+  refreshingStatuses?: boolean;
+  onRefreshStatuses?: () => void;
   onRetryItem: (localId: string) => void;
   onEditItem: (item: IncidentSyncHistoryRow) => void;
 }
@@ -21,6 +28,9 @@ interface IncidentSyncHistoryListProps {
 export const IncidentSyncHistoryList: React.FC<IncidentSyncHistoryListProps> = ({
   items,
   busyLocalId,
+  liveStatusByLocalId,
+  refreshingStatuses,
+  onRefreshStatuses,
   onRetryItem,
   onEditItem,
 }) => {
@@ -28,9 +38,26 @@ export const IncidentSyncHistoryList: React.FC<IncidentSyncHistoryListProps> = (
     return null;
   }
 
+  const hasAcceptedItems = items.some((i) => i.sync_status === 'ACCEPTED');
+
   return (
     <View style={styles.container}>
-      <Text style={styles.headerTitle}>Lịch sử gửi & đồng bộ từng phản ánh ({items.length})</Text>
+      <View style={styles.headerRow}>
+        <Text style={styles.headerTitle}>Lịch sử gửi & đồng bộ từng phản ánh ({items.length})</Text>
+        {hasAcceptedItems && onRefreshStatuses ? (
+          <Pressable
+            accessibilityRole="button"
+            disabled={Boolean(refreshingStatuses)}
+            onPress={onRefreshStatuses}
+            style={styles.refreshBtn}
+          >
+            <RefreshCw size={12} color={COLORS.primary} />
+            <Text style={styles.refreshBtnText}>
+              {refreshingStatuses ? 'Đang tải...' : 'Cập nhật tiến độ'}
+            </Text>
+          </Pressable>
+        ) : null}
+      </View>
       {items.map((item) => {
         const meta = getIncidentSyncStatusMeta(item.sync_status);
         const isBusy = busyLocalId === item.local_id || item.sync_status === 'SENDING';
@@ -71,6 +98,48 @@ export const IncidentSyncHistoryList: React.FC<IncidentSyncHistoryListProps> = (
                 </Text>
               </View>
             ) : null}
+
+            {item.sync_status === 'ACCEPTED' && liveStatusByLocalId?.[item.local_id] ? (() => {
+              const live = liveStatusByLocalId[item.local_id];
+              const liveMeta = getLiveIncidentStatusMeta(live.status);
+              return (
+                <View style={styles.liveBox}>
+                  <View style={styles.liveHeaderRow}>
+                    <Text style={styles.liveLabel}>Tiến độ UBND:</Text>
+                    <View
+                      style={[
+                        styles.liveBadge,
+                        { backgroundColor: liveMeta.bgColor, borderColor: liveMeta.borderColor },
+                      ]}
+                    >
+                      <Text style={[styles.liveBadgeText, { color: liveMeta.textColor }]}>
+                        {liveMeta.label}
+                      </Text>
+                    </View>
+                  </View>
+                  {live.assignedUnit ? (
+                    <Text style={styles.liveDetailText}>Đơn vị phụ trách: {live.assignedUnit}</Text>
+                  ) : null}
+                  {live.resolutionNote ? (
+                    <Text style={styles.liveDetailText}>Kết quả: {live.resolutionNote}</Text>
+                  ) : null}
+                  {live.externalContactAgency ? (
+                    <Text style={styles.liveDetailText}>
+                      Đã liên hệ phối hợp: {live.externalContactAgency}
+                    </Text>
+                  ) : null}
+                  {live.publicHistory.length > 0 ? (
+                    <View style={styles.liveHistoryList}>
+                      {live.publicHistory.map((h, idx) => (
+                        <Text key={`${item.local_id}_h_${idx}`} style={styles.liveHistoryItem}>
+                          • {h.note}
+                        </Text>
+                      ))}
+                    </View>
+                  ) : null}
+                </View>
+              );
+            })() : null}
 
             {item.last_error && item.sync_status !== 'ACCEPTED' ? (
               <Text style={styles.errorText}>
@@ -123,10 +192,76 @@ const styles = StyleSheet.create({
     gap: SPACING.sm,
     marginTop: SPACING.xs,
   },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
   headerTitle: {
+    flex: 1,
     fontSize: 13,
     fontWeight: '800',
     color: COLORS.primary,
+  },
+  refreshBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: RADIUS.full,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+  },
+  refreshBtnText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.primary,
+  },
+  liveBox: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 8,
+    gap: 4,
+  },
+  liveHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
+  },
+  liveLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.textSecondary,
+  },
+  liveBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  liveBadgeText: {
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  liveDetailText: {
+    fontSize: 11.5,
+    color: COLORS.textPrimary,
+    lineHeight: 16,
+  },
+  liveHistoryList: {
+    marginTop: 2,
+    gap: 2,
+  },
+  liveHistoryItem: {
+    fontSize: 11,
+    color: COLORS.textSecondary,
+    lineHeight: 15,
   },
   card: {
     backgroundColor: '#FFFFFF',
