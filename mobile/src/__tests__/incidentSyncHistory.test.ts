@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { flushOfflineIncidentQueue } from '../api/offlineSyncManager';
 import {
   classifyIncidentSyncError,
+  fetchLiveCitizenIncidentStatuses,
   getIncidentSyncStatusMeta,
+  getLiveIncidentStatusMeta,
 } from '../core/incidentSyncHistory';
 import { executeIncidentSubmission } from '../core/incidentSubmitter';
 import {
@@ -311,5 +313,55 @@ describe('TASK-055: Mobile Incident Sync History & Ordered Flush', () => {
       await removeOfflineIncident(persistedKey);
       await deleteIncidentSyncHistory(persistedKey);
     }
+  });
+
+  it('Option A: tải tiến độ xử lý UBND từ /issues/track, gộp gọi trùng cụm, ẩn ghi chú INTERNAL và không lỗi khi rớt mạng', async () => {
+    expect(getLiveIncidentStatusMeta('OPEN').label).toBe('Chờ UBND xử lý');
+    expect(getLiveIncidentStatusMeta('IN_PROGRESS').label).toBe('UBND đang xử lý');
+    expect(getLiveIncidentStatusMeta('RESOLVED').label).toBe('UBND đã hoàn tất');
+
+    const trackMock = vi.fn().mockImplementation(async (code: string) => {
+      if (code === 'CLUST_RG_01') {
+        return {
+          clusterCode: 'CLUST_RG_01',
+          status: 'RESOLVED',
+          assignedUnit: 'Tổ Duy tu Hạ tầng – Đô thị',
+          resolutionNote: 'Đã vá ổ gà và dọn sạch mặt đường.',
+          externalContactAgency: 'Điện lực Rạch Giá',
+          handlingHistory: [
+            { visibility: 'INTERNAL', note: 'Ghi chú nội bộ không được lộ' },
+            { visibility: 'PUBLIC', note: 'UBND đã tiếp nhận xử lý' },
+            { visibility: 'PUBLIC', note: 'Đã hoàn tất khắc phục tại hiện trường' },
+          ],
+        };
+      }
+      throw new Error('Network offline');
+    });
+
+    const map = await fetchLiveCitizenIncidentStatuses(
+      [
+        { local_id: 'loc_1', sync_status: 'ACCEPTED', report_code: 'RPT_1', cluster_code: 'CLUST_RG_01' },
+        { local_id: 'loc_2', sync_status: 'ACCEPTED', report_code: 'RPT_2', cluster_code: 'CLUST_RG_01' },
+        { local_id: 'loc_3', sync_status: 'ACCEPTED', report_code: 'RPT_3', cluster_code: 'CLUST_OFFLINE' },
+        { local_id: 'loc_4', sync_status: 'WAITING_NETWORK', report_code: null, cluster_code: null },
+      ],
+      trackMock
+    );
+
+    // Deduplicated CLUST_RG_01 (1 call) + CLUST_OFFLINE (1 call), skipped WAITING_NETWORK
+    expect(trackMock).toHaveBeenCalledTimes(2);
+    expect(map.loc_1.status).toBe('RESOLVED');
+    expect(map.loc_1.assignedUnit).toBe('Tổ Duy tu Hạ tầng – Đô thị');
+    expect(map.loc_1.resolutionNote).toContain('vá ổ gà');
+    expect(map.loc_1.externalContactAgency).toBe('Điện lực Rạch Giá');
+    expect(map.loc_1.publicHistory.map((h) => h.note)).toEqual([
+      'Đã hoàn tất khắc phục tại hiện trường',
+      'UBND đã tiếp nhận xử lý',
+    ]);
+    // Same cluster mapped to both local reports
+    expect(map.loc_2.status).toBe('RESOLVED');
+    // Offline item failed gracefully without throwing
+    expect(map.loc_3).toBeUndefined();
+    expect(map.loc_4).toBeUndefined();
   });
 });

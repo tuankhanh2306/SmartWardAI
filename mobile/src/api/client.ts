@@ -259,7 +259,8 @@ apiClient.interceptors.request.use(async (config) => {
   config.headers['X-Ward-Code'] = currentWardCode;
 
   const reqUrl = String(config.url || '');
-  const isPublicCitizenEndpoint = reqUrl.includes('/rag/ask') || reqUrl.includes('/procedures');
+  const isPublicCitizenEndpoint =
+    reqUrl.includes('/rag/ask') || reqUrl.includes('/procedures') || reqUrl.includes('/issues/track');
   if (!isPublicCitizenEndpoint) {
     const token = await getOfficerToken();
     if (token && !isJwtExpired(token)) {
@@ -562,6 +563,23 @@ export async function fetchIssueClusters(params?: {
   const resp = await apiClient.get<ApiResponse<IssueClusterDto[]>>('/issues/clusters', { params });
   const list = unwrapData(resp.data);
   return Array.isArray(list) ? list : [];
+}
+
+/**
+ * Option A: Public citizen incident tracking (GET /api/v1/issues/track?code=RPT_...|CLUST_...).
+ * Returns backend-sanitized public handling progress (status, assignedUnit, resolutionNote, public handlingHistory).
+ */
+export async function trackCitizenIncident(code: string): Promise<IssueClusterDto | null> {
+  const trimmed = (code || '').trim();
+  if (!trimmed) return null;
+  const resp = await apiClient.get<ApiResponse<IssueClusterDto>>('/issues/track', {
+    params: { code: trimmed },
+    timeout: 10000,
+  });
+  const raw = unwrapData(resp.data);
+  if (!raw || typeof raw !== 'object') return null;
+  const mapped = mapRawIssueClusters([raw]);
+  return mapped[0] ?? null;
 }
 
 export function getActiveApiBaseUrl(): string {

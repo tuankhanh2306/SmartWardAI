@@ -493,6 +493,45 @@ public class ZeroTrustVaultService {
         }
     }
 
+    /**
+     * Purges expired encrypted vault documents (MinIO ciphertext first, then PostgreSQL metadata).
+     * If MinIO deletion fails for an object, its DB record is preserved for retry on the next sweep.
+     */
+    public int purgeExpiredVaultDocuments(int maxBatchSize) {
+        int limit = Math.max(1, maxBatchSize);
+        java.util.List<VaultDocument> expired = documentRepository.findByExpiresAtBefore(OffsetDateTime.now());
+        if (expired == null || expired.isEmpty()) {
+            return 0;
+        }
+        int purged = 0;
+        for (VaultDocument doc : expired) {
+            if (purged >= limit) {
+                break;
+            }
+            String objectPath = doc.getMinioObjectPath();
+            if (minioClient != null && objectPath != null && !objectPath.isBlank()) {
+                try {
+                    minioClient.removeObject(
+                            RemoveObjectArgs.builder()
+                                    .bucket(bucketName)
+                                    .object(objectPath)
+                                    .build()
+                    );
+                } catch (Exception ex) {
+                    log.warn("Retention purge skipped VaultDocument [{}] because MinIO delete failed for {}/{}: {}",
+                            doc.getDocumentCode(), bucketName, objectPath, ex.getMessage());
+                    continue;
+                }
+            }
+            documentRepository.delete(doc);
+            purged++;
+        }
+        if (purged > 0) {
+            log.info("Retention purge removed {} expired VaultDocument(s) from MinIO & PostgreSQL", purged);
+        }
+        return purged;
+    }
+
     private void removeFromMinioBestEffort(String objectName) {
         if (minioClient == null || objectName == null || objectName.isBlank()) {
             return;

@@ -46,10 +46,15 @@ import {
 } from 'lucide-react-native';
 import { MobileIncidentMap } from '../components/MobileIncidentMap';
 import { IncidentSyncHistoryList } from '../components/IncidentSyncHistoryList';
+import { trackCitizenIncident } from '../api/client';
 import { flushOfflineIncidentQueue } from '../api/offlineSyncManager';
 import { useAccessibility } from '../context/AccessibilityContext';
 import { useWard } from '../context/WardContext';
 import { findNearestWardByGps, resolveWardFromLocationBox } from '../core/angiangWards';
+import {
+  fetchLiveCitizenIncidentStatuses,
+  type LiveIncidentTrackingInfo,
+} from '../core/incidentSyncHistory';
 import {
   executeIncidentSubmission,
   INCIDENT_CATEGORY_OPTIONS,
@@ -150,6 +155,8 @@ export const FieldIncidentReportScreen: React.FC = () => {
   const [outcome, setOutcome] = useState<IncidentSubmissionOutcome | null>(null);
   const [offlineQueue, setOfflineQueue] = useState<OfflineIncidentQueueRow[]>([]);
   const [syncHistory, setSyncHistory] = useState<IncidentSyncHistoryRow[]>([]);
+  const [liveStatusByLocalId, setLiveStatusByLocalId] = useState<Record<string, LiveIncidentTrackingInfo>>({});
+  const [refreshingLiveStatuses, setRefreshingLiveStatuses] = useState<boolean>(false);
   const [flushNotice, setFlushNotice] = useState<string | null>(null);
 
   const stopAllGpsWatchers = useCallback(() => {
@@ -171,6 +178,20 @@ export const FieldIncidentReportScreen: React.FC = () => {
     }
   }, []);
 
+  const refreshLiveStatuses = useCallback(async (historyRows: IncidentSyncHistoryRow[]) => {
+    const hasAccepted = historyRows.some((r) => r.sync_status === 'ACCEPTED');
+    if (!hasAccepted) return;
+    setRefreshingLiveStatuses(true);
+    try {
+      const updates = await fetchLiveCitizenIncidentStatuses(historyRows, trackCitizenIncident, 10);
+      if (Object.keys(updates).length > 0) {
+        setLiveStatusByLocalId((prev) => ({ ...prev, ...updates }));
+      }
+    } finally {
+      setRefreshingLiveStatuses(false);
+    }
+  }, []);
+
   const loadOfflineQueue = useCallback(async () => {
     const [rows, historyRows] = await Promise.all([
       getOfflineIncidentQueue(),
@@ -178,7 +199,8 @@ export const FieldIncidentReportScreen: React.FC = () => {
     ]);
     setOfflineQueue(rows);
     setSyncHistory(historyRows);
-  }, []);
+    void refreshLiveStatuses(historyRows);
+  }, [refreshLiveStatuses]);
 
   useEffect(() => {
     void loadOfflineQueue();
@@ -1094,10 +1116,15 @@ export const FieldIncidentReportScreen: React.FC = () => {
 
       {flushNotice ? <Text style={styles.flushNotice}>{flushNotice}</Text> : null}
 
-      {/* TASK-055: Durable Per-Incident Sync Status & Receipt History */}
+      {/* TASK-055 & Option A: Durable Per-Incident Sync Status & Live UBND Tracking */}
       <IncidentSyncHistoryList
         items={syncHistory}
         busyLocalId={busyHistoryLocalId}
+        liveStatusByLocalId={liveStatusByLocalId}
+        refreshingStatuses={refreshingLiveStatuses}
+        onRefreshStatuses={() => {
+          void refreshLiveStatuses(syncHistory);
+        }}
         onRetryItem={(localId) => {
           void handleFlushQueue(localId);
         }}

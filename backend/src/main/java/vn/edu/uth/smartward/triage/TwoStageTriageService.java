@@ -630,8 +630,36 @@ public class TwoStageTriageService {
                 .toList();
     }
 
+    private static final int OFFICER_CLUSTER_PAGE_LIMIT = 200;
+
     @Transactional(readOnly = true)
     public List<IssueClusterDto> getOfficerClusters(String status, String category, String officerWardCode) {
+        if (officerWardCode != null && !officerWardCode.isBlank()
+                && !"AG_PROVINCE".equalsIgnoreCase(officerWardCode.trim())) {
+            String cleanOfficerWard = officerWardCode.trim();
+            String effectiveStatus = (status != null && !status.isBlank())
+                    ? status.trim().toUpperCase(Locale.ROOT)
+                    : "OPEN";
+            List<String> targetStatuses = "ALL".equals(effectiveStatus)
+                    ? List.of("OPEN", "IN_PROGRESS", "RESOLVED")
+                    : List.of(effectiveStatus);
+            List<IssueCluster> wardScoped = clusterRepository
+                    .findByWardCodeIgnoreCaseAndStatusInOrderByLastReportedAtDesc(
+                            cleanOfficerWard,
+                            targetStatuses,
+                            org.springframework.data.domain.PageRequest.of(0, OFFICER_CLUSTER_PAGE_LIMIT)
+                    );
+            if (wardScoped != null && !wardScoped.isEmpty()) {
+                List<IssueCluster> filtered = (category != null && !category.isBlank())
+                        ? wardScoped.stream()
+                                .filter(c -> normalizeCategory(c.getCategory())
+                                        .equalsIgnoreCase(normalizeCategory(category)))
+                                .toList()
+                        : wardScoped;
+                return filtered.stream().map(this::toClusterDto).toList();
+            }
+        }
+
         List<IssueClusterDto> all = getActiveClusters(status, category);
         if (officerWardCode == null || officerWardCode.isBlank() || "AG_PROVINCE".equalsIgnoreCase(officerWardCode.trim())) {
             return all;

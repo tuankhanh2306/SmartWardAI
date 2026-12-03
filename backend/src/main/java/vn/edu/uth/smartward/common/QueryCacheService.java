@@ -141,18 +141,38 @@ public class QueryCacheService {
 
     /**
      * Evicts all cached RAG responses when procedure legal content is newly published.
+     * Uses non-blocking Redis SCAN in batches (never blocking O(N) KEYS *).
      */
     public void clearAllRagCache() {
         try {
             if (stringRedisTemplate != null) {
-                var keys = stringRedisTemplate.keys(CACHE_PREFIX + "*");
-                if (keys != null && !keys.isEmpty()) {
-                    stringRedisTemplate.delete(keys);
-                    log.info("Evicted {} cached RAG responses after procedure update", keys.size());
+                org.springframework.data.redis.core.ScanOptions scanOptions =
+                        org.springframework.data.redis.core.ScanOptions.scanOptions()
+                                .match(CACHE_PREFIX + "*")
+                                .count(200)
+                                .build();
+                long evicted = 0L;
+                java.util.List<String> batch = new java.util.ArrayList<>(200);
+                try (org.springframework.data.redis.core.Cursor<String> cursor = stringRedisTemplate.scan(scanOptions)) {
+                    while (cursor != null && cursor.hasNext()) {
+                        batch.add(cursor.next());
+                        if (batch.size() >= 200) {
+                            stringRedisTemplate.delete(batch);
+                            evicted += batch.size();
+                            batch.clear();
+                        }
+                    }
+                }
+                if (!batch.isEmpty()) {
+                    stringRedisTemplate.delete(batch);
+                    evicted += batch.size();
+                }
+                if (evicted > 0) {
+                    log.info("Evicted {} cached RAG responses via SCAN after procedure update", evicted);
                 }
             }
         } catch (Exception e) {
-            log.warn("Failed to evict RAG cache keys: {}", e.getMessage());
+            log.warn("Failed to evict RAG cache keys via SCAN: {}", e.getMessage());
         }
     }
 
