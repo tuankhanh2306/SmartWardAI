@@ -14,8 +14,10 @@ import {
   classifySmallTalk,
   buildProcedureCatalogResponse,
 } from './intentClassifier';
-import { type RagResponse, type LegalCitation } from '../api/client';
+import { type RagResponse, type LegalCitation } from '../api/modules/ragTypes';
 import { extractFormWithTesseract } from './tesseractOcr';
+import { normalizeDateToYMD, type ExtractedFormFieldsResult } from './ocrTypes';
+export { normalizeDateToYMD, type ExtractedFormFieldsResult };
 
 export const CHAT_MODELS = ['gemini-2.5-flash'];
 export const DEFAULT_MODEL = 'gemini-2.5-flash';
@@ -405,103 +407,7 @@ export async function askGeminiWithRAG(
   };
 }
 
-/**
- * Normalizes common Vietnamese and international date formats to strict HTML5 YYYY-MM-DD
- */
-export function normalizeDateToYMD(dateStr?: string | null): string {
-  if (!dateStr) return '';
-  const clean = dateStr.trim();
-  if (!clean) return '';
-
-  // Already YYYY-MM-DD
-  if (/^\d{4}-\d{2}-\d{2}$/.test(clean)) return clean;
-
-  // DD/MM/YYYY or DD-MM-YYYY or DD.MM.YYYY
-  const dmy = clean.match(/^(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{4})$/);
-  if (dmy) {
-    const day = dmy[1].padStart(2, '0');
-    const month = dmy[2].padStart(2, '0');
-    const year = dmy[3];
-    return `${year}-${month}-${day}`;
-  }
-
-  // YYYY/MM/DD or YYYY.MM.DD
-  const ymd = clean.match(/^(\d{4})[\/\.](\d{1,2})[\/\.](\d{1,2})$/);
-  if (ymd) {
-    const year = ymd[1];
-    const month = ymd[2].padStart(2, '0');
-    const day = ymd[3].padStart(2, '0');
-    return `${year}-${month}-${day}`;
-  }
-
-  // MM/DD/YYYY (if month <= 12 and day <= 31)
-  const mdy = clean.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
-  if (mdy && Number(mdy[1]) <= 12 && Number(mdy[2]) <= 31) {
-    const month = mdy[1].padStart(2, '0');
-    const day = mdy[2].padStart(2, '0');
-    const year = mdy[3];
-    return `${year}-${month}-${day}`;
-  }
-
-  // Year only YYYY
-  if (/^\d{4}$/.test(clean)) {
-    return `${clean}-01-01`;
-  }
-
-  return clean;
-}
-
-/**
- * Structured OCR Field Extraction Result from Vision AI
- */
-export interface ExtractedFormFieldsResult {
-  success: boolean;
-  fullName: string;
-  cccd: string;
-  dob: string;
-  gender?: string;
-  issueDate: string;
-  address: string;
-  phone?: string;
-  hostName?: string;
-  hostCccd?: string;
-  hostRelation?: string;
-  declarationScope?: string;
-  childName?: string;
-  motherName?: string;
-  fatherName?: string;
-  birthPlace?: string;
-  birthCertNumber?: string;
-  birthCertIssueDate?: string;
-  childEthnicity?: string;
-  childNationality?: string;
-  partnerName?: string;
-  partnerCccd?: string;
-  partnerDob?: string;
-  partnerGender?: string;
-  partnerAddress?: string;
-  applicantEthnicity?: string;
-  partnerEthnicity?: string;
-  maritalCertPurpose?: string;
-  disabilityLevel?: string;
-  poorHouseholdBookNumber?: string;
-  householdStatus?: string;
-  disabilityCertNumber?: string;
-  disabilityCertIssueDate?: string;
-  guardianName?: string;
-  guardianCccd?: string;
-  guardianRelation?: string;
-  guardianPhone?: string;
-  bankAccount?: string;
-  confidence: number;
-  detectedDocType: string;
-  rawText?: string;
-  readabilityStatus?: string;
-  detectedDocumentType?: string;
-  isBlankTemplate?: boolean;
-  message: string;
-  extractedFieldsCount: number;
-}
+// normalizeDateToYMD & ExtractedFormFieldsResult are defined in ./ocrTypes and re-exported above.
 
 /**
  * Converts a browser File or Blob into base64 string
