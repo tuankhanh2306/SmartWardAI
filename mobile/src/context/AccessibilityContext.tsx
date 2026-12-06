@@ -7,6 +7,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Speech from 'expo-speech';
+import { sanitizeTextForSpeech } from '../core/legalKnowledgeBase';
 import {
   FONT_SCALE_LABELS,
   getTypographyStyles,
@@ -30,14 +31,6 @@ export interface AccessibilityContextValue {
 }
 
 const AccessibilityContext = createContext<AccessibilityContextValue | undefined>(undefined);
-
-function sanitizeTextForSpeech(raw: string): string {
-  return raw
-    .replace(/[#*_`>~]/g, ' ')
-    .replace(/https?:\/\/\S+/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
 
 export const AccessibilityProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [fontScaleMode, setFontScaleModeState] = useState<FontScaleMode>('A');

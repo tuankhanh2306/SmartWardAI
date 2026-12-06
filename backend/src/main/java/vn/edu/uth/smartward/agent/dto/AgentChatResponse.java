@@ -31,6 +31,12 @@ public class AgentChatResponse {
     private String disclaimer;
     private String resolvedProcedureCode;
     private String supportedFormType;
+    private List<String> suggestions;
+    private boolean hitlQueued;
+    private boolean needsClarification;
+    private String abstentionReason;
+    private Double maxSimilarity;
+    private Double appliedThreshold;
 
     @Data
     @Builder

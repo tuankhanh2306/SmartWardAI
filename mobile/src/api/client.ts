@@ -44,6 +44,7 @@ import type {
 } from '../types/api.types';
 
 export const DEFAULT_EMULATOR_API_BASE_URL = 'http://10.0.2.2:8080/api/v1';
+export const RAG_AGENT_FIRST_TIMEOUT_MS = 6500;
 export const RAG_EXPLICIT_TIMEOUT_MS = 12000;
 export const RAG_AUTO_LAN_TIMEOUT_MS = 4500;
 export const PROCEDURES_SYNC_TIMEOUT_MS = 4000;
@@ -368,7 +369,7 @@ export async function askCivicAgent(
   }
   const timeout =
     options?.timeoutMs ??
-    (hasExplicitApiBaseUrl ? Math.max(RAG_EXPLICIT_TIMEOUT_MS, 6000) : RAG_AUTO_LAN_TIMEOUT_MS);
+    (hasExplicitApiBaseUrl ? RAG_AGENT_FIRST_TIMEOUT_MS : RAG_AUTO_LAN_TIMEOUT_MS);
   try {
     const historyPayload = (request.history || []).slice(-6).map((h) => ({
       role: h.sender === 'citizen' || h.sender === 'user' ? 'citizen' : 'assistant',
@@ -379,6 +380,8 @@ export async function askCivicAgent(
       '/agent/chat',
       {
         message: request.question,
+        wardCode: request.wardCode,
+        wardName: request.wardName,
         history: historyPayload.length > 0 ? historyPayload : undefined,
       },
       { timeout }
@@ -389,21 +392,35 @@ export async function askCivicAgent(
       return {
         answer: agent.answer,
         abstained: Boolean(agent.abstained),
-        maxSimilarity: agent.citations?.[0]?.relevanceScore ?? (agent.abstained ? 0.4 : 0.9),
-        appliedThreshold: 0.78,
+        abstentionReason: agent.abstentionReason,
+        maxSimilarity:
+          agent.maxSimilarity ??
+          agent.citations?.[0]?.relevanceScore ??
+          (agent.abstained ? 0.4 : 0.9),
+        appliedThreshold: agent.appliedThreshold ?? 0.78,
         citations: Array.isArray(agent.citations) ? agent.citations : [],
         cached: false,
         responseTimeMs: agent.totalLatencyMs ?? 0,
         disclaimer:
           agent.disclaimer ||
           'Trợ lý SmartWard AI hỗ trợ tra cứu và điền nháp tờ khai theo quy định hành chính.',
+        suggestions: Array.isArray(agent.suggestions) ? agent.suggestions : undefined,
+        hitlQueued: Boolean(agent.hitlQueued),
+        needsClarification: Boolean(agent.needsClarification),
         agentSteps: Array.isArray(agent.steps) ? agent.steps : [],
         agentActionCards: Array.isArray(agent.actionCards) ? agent.actionCards : [],
         traceId: agent.traceId,
+        resolvedProcedureCode: agent.resolvedProcedureCode,
+        supportedFormType: agent.supportedFormType,
       };
     }
-  } catch {
-    // Graceful fallback to legacy /api/v1/rag/ask
+  } catch (error) {
+    // Do NOT stack another 12s blocking wait on /rag/ask when /agent/chat already timed out or failed at network level
+    if (isNetworkOrTimeoutError(error)) {
+      markRagBackendNetworkFailure();
+      throw error;
+    }
+    // Fall through to /rag/ask only for non-timeout endpoint unavailability (e.g., 404/405)
   }
   return askLegalRag(request, options);
 }

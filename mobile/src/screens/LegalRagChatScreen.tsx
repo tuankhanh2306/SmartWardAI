@@ -34,7 +34,7 @@ import {
   Users,
   X,
 } from 'lucide-react-native';
-import { askCivicAgent, fetchProcedures, resetRagBackendCircuit } from '../api/client';
+import { askCivicAgent, fetchProcedures, isNetworkOrTimeoutError, resetRagBackendCircuit } from '../api/client';
 import { AgentActionCardsMobile } from '../components/AgentActionCardsMobile';
 import { TemplateDownloadBar } from '../components/TemplateDownloadBar';
 import { VoiceReaderToggle } from '../components/VoiceReaderToggle';
@@ -47,10 +47,13 @@ import {
   buildFivePartAnswer,
   evaluateOfflineLegalRag,
   evaluateRagGuardrailState,
+  formatCitizenCitationLabel,
   isGreetingOrSmallTalk,
+  isShortOrVagueQuery,
   matchesProcedureFilter,
   PROCEDURE_FILTER_CHIPS,
   resolveCoreFormTypeForProcedure,
+  sanitizeCitizenAnswerText,
   type FivePartLegalAnswer,
   type ProcedureFilterKey,
 } from '../core/legalKnowledgeBase';
@@ -85,6 +88,7 @@ interface RagTurn {
   response?: RagAskResponse;
   fiveParts?: FivePartLegalAnswer;
   responseSource?: 'online' | 'offline' | 'cache';
+  fallbackReason?: 'timeout' | 'offline';
   latencyMs?: number;
   createdAt: string;
 }
@@ -98,7 +102,8 @@ interface RagSessionCacheEntry {
 
 function formatLatencyBadge(
   source?: 'online' | 'offline' | 'cache',
-  latencyMs?: number
+  latencyMs?: number,
+  fallbackReason?: 'timeout' | 'offline'
 ): string {
   const safeMs = Math.max(1, latencyMs ?? 1);
   if (source === 'online') {
@@ -108,7 +113,10 @@ function formatLatencyBadge(
   if (source === 'cache') {
     return `Bộ nhớ đệm • ${safeMs}ms`;
   }
-  return `Trả lời nhanh ngoại tuyến • ${safeMs}ms`;
+  if (fallbackReason === 'timeout') {
+    return `Ngoại tuyến (máy chủ chậm) • ${safeMs}ms`;
+  }
+  return `Trả lời ngoại tuyến • ${safeMs}ms`;
 }
 
 function highlightedLabel(label: string, query: string) {
@@ -132,7 +140,19 @@ export const LegalRagChatScreen: React.FC = () => {
   const [catalogKeyword, setCatalogKeyword] = useState('');
   const [questionInput, setQuestionInput] = useState('');
   const [isAsking, setIsAsking] = useState(false);
+  const [waitingLong, setWaitingLong] = useState(false);
   const [turns, setTurns] = useState<RagTurn[]>([]);
+
+  useEffect(() => {
+    if (!isAsking) {
+      setWaitingLong(false);
+      return;
+    }
+    const timer = setTimeout(() => {
+      setWaitingLong(true);
+    }, 2800);
+    return () => clearTimeout(timer);
+  }, [isAsking]);
 
   // Stop TTS immediately when leaving Tab 1 or unmounting
   useEffect(() => {
@@ -274,8 +294,8 @@ export const LegalRagChatScreen: React.FC = () => {
       setSubTab('chat');
       setQuestionInput('');
 
-      // Fast Path A: Instant local response for greetings & small-talk
-      if (!options?.forceOnline && isGreetingOrSmallTalk(cleanQ)) {
+      // Fast Path A: Instant local response for greetings, small-talk, or overly vague queries
+      if (!options?.forceOnline && (isGreetingOrSmallTalk(cleanQ) || isShortOrVagueQuery(cleanQ))) {
         const offlineResp = evaluateOfflineLegalRag(
           cleanQ,
           currentWard.name,
@@ -290,7 +310,7 @@ export const LegalRagChatScreen: React.FC = () => {
             response: offlineResp,
             fiveParts: offlineResp.fiveParts,
             responseSource: 'offline',
-            latencyMs: Math.max(1, Date.now() - startedAt),
+            latencyMs: offlineResp.responseTimeMs ?? Math.max(1, Date.now() - startedAt),
             createdAt,
           },
         ]);
@@ -397,7 +417,8 @@ export const LegalRagChatScreen: React.FC = () => {
               : t
           )
         );
-      } catch {
+      } catch (err) {
+        const localStarted = Date.now();
         const offlineResp = evaluateOfflineLegalRag(
           cleanQ,
           currentWard.name,
@@ -409,7 +430,8 @@ export const LegalRagChatScreen: React.FC = () => {
           RAG_OFFLINE_CACHE_TTL_MS
         );
 
-        const latencyMs = Math.max(1, Date.now() - startedAt);
+        const localLatencyMs = offlineResp.responseTimeMs ?? Math.max(1, Date.now() - localStarted);
+        const fallbackReason: 'timeout' | 'offline' = isNetworkOrTimeoutError(err) ? 'timeout' : 'offline';
         setTurns((prev) =>
           prev.map((t) =>
             t.id === turnId
@@ -419,7 +441,8 @@ export const LegalRagChatScreen: React.FC = () => {
                   response: offlineResp,
                   fiveParts: offlineResp.fiveParts,
                   responseSource: 'offline',
-                  latencyMs,
+                  fallbackReason,
+                  latencyMs: localLatencyMs,
                 }
               : t
           )
@@ -612,7 +635,9 @@ export const LegalRagChatScreen: React.FC = () => {
                         <View style={styles.pendingWrap}>
                           <ActivityIndicator size="small" color={COLORS.citizenCrimson} />
                           <Text style={[styles.pendingText, typography.bodyMd]}>
-                            Đang tra cứu quy định pháp lý...
+                            {waitingLong
+                              ? 'Đang tìm trên máy chủ, vui lòng chờ giây lát...'
+                              : 'Đang tìm thủ tục phù hợp...'}
                           </Text>
                         </View>
                       </View>
@@ -621,8 +646,11 @@ export const LegalRagChatScreen: React.FC = () => {
                 }
 
                 const guardrail = evaluateRagGuardrailState(response);
+                const displayAnswer = sanitizeCitizenAnswerText(response.answer);
+                const isClarifying = guardrail.needsClarification;
                 const isGreeting =
                   !guardrail.isAbstained &&
+                  !isClarifying &&
                   (!response.citations || response.citations.length === 0);
                 const primaryCitation = response.citations?.[0];
                 const procedureCode =
@@ -632,6 +660,15 @@ export const LegalRagChatScreen: React.FC = () => {
                 const matchedFormType = resolveCoreFormTypeForProcedure(procedureCode);
                 const legalBasis =
                   primaryCitation?.legalReference || turn.fiveParts?.legalBasis;
+                const readableCitationLabel = primaryCitation
+                  ? formatCitizenCitationLabel(primaryCitation)
+                  : undefined;
+
+                const abstentionHeaderTitle = guardrail.isHitlGrayZone && turn.responseSource === 'online'
+                  ? 'Chưa đủ thông tin để trả lời ngay'
+                  : turn.responseSource === 'offline'
+                  ? 'Chưa tìm thấy trong dữ liệu ngoại tuyến'
+                  : 'Ngoài phạm vi 40 thủ tục cấp xã';
 
                 return (
                   <View key={turn.id} style={styles.turnBlock}>
@@ -646,7 +683,48 @@ export const LegalRagChatScreen: React.FC = () => {
 
                     {/* Clean Single-Surface Bot Card */}
                     <View style={[styles.botCard, { padding: responsive.cardPadding }]}>
-                      {guardrail.isAbstained ? (
+                      {isClarifying ? (
+                        <View style={styles.answerWrap}>
+                          <View style={styles.answerHeader}>
+                            <Text style={[styles.answerTitle, typography.headingMd]} numberOfLines={2}>
+                              Bạn đang cần làm thủ tục nào?
+                            </Text>
+                            <VoiceReaderToggle itemId={turn.id} textToRead={displayAnswer} />
+                          </View>
+                          <View style={styles.hairline} />
+                          <Text style={[styles.partText, typography.bodyMd]}>{displayAnswer}</Text>
+                          {response.suggestions && response.suggestions.length > 0 ? (
+                            <View style={styles.greetingSuggestionsContainer}>
+                              <Text style={[styles.greetingSuggestionsTitle, typography.captionSm]}>
+                                Chọn nhanh thủ tục phổ biến:
+                              </Text>
+                              <View style={styles.greetingSuggestionsRow}>
+                                {response.suggestions.slice(0, 6).map((suggestion, sIdx) => (
+                                  <Pressable
+                                    key={`clarify-sug-${sIdx}`}
+                                    accessibilityRole="button"
+                                    onPress={() => {
+                                      const cleanPrompt = suggestion.replace(/^[^\p{L}\p{N}]+\s*/u, '');
+                                      void handleAskQuestion(cleanPrompt);
+                                    }}
+                                    style={({ pressed }) => [
+                                      styles.greetingSuggestionChip,
+                                      pressed && styles.pressed,
+                                    ]}
+                                  >
+                                    <Text
+                                      style={[styles.greetingSuggestionText, typography.captionSm]}
+                                      numberOfLines={1}
+                                    >
+                                      {suggestion}
+                                    </Text>
+                                  </Pressable>
+                                ))}
+                              </View>
+                            </View>
+                          ) : null}
+                        </View>
+                      ) : guardrail.isAbstained ? (
                         <View style={styles.abstentionWrap}>
                           <View style={styles.abstentionHeader}>
                             <AlertTriangle
@@ -665,17 +743,45 @@ export const LegalRagChatScreen: React.FC = () => {
                                   : styles.errTitle,
                               ]}
                             >
-                              {guardrail.isHitlGrayZone
-                                ? 'Đã chuyển cán bộ xác minh'
-                                : 'Ngoài phạm vi 40 TTHC cấp xã'}
+                              {abstentionHeaderTitle}
                             </Text>
                           </View>
                           <Text style={[styles.partText, typography.bodyMd]}>
-                            {response.answer}
+                            {displayAnswer}
                           </Text>
+                          {response.suggestions && response.suggestions.length > 0 ? (
+                            <View style={styles.greetingSuggestionsContainer}>
+                              <Text style={[styles.greetingSuggestionsTitle, typography.captionSm]}>
+                                Thủ tục gợi ý:
+                              </Text>
+                              <View style={styles.greetingSuggestionsRow}>
+                                {response.suggestions.slice(0, 6).map((suggestion, sIdx) => (
+                                  <Pressable
+                                    key={`abs-sug-${sIdx}`}
+                                    accessibilityRole="button"
+                                    onPress={() => {
+                                      const cleanPrompt = suggestion.replace(/^[^\p{L}\p{N}]+\s*/u, '');
+                                      void handleAskQuestion(cleanPrompt);
+                                    }}
+                                    style={({ pressed }) => [
+                                      styles.greetingSuggestionChip,
+                                      pressed && styles.pressed,
+                                    ]}
+                                  >
+                                    <Text
+                                      style={[styles.greetingSuggestionText, typography.captionSm]}
+                                      numberOfLines={1}
+                                    >
+                                      {suggestion}
+                                    </Text>
+                                  </Pressable>
+                                ))}
+                              </View>
+                            </View>
+                          ) : null}
                           <VoiceReaderToggle
                             itemId={turn.id}
-                            textToRead={response.answer}
+                            textToRead={displayAnswer}
                           />
                         </View>
                       ) : (
@@ -693,8 +799,8 @@ export const LegalRagChatScreen: React.FC = () => {
                               itemId={turn.id}
                               textToRead={
                                 isGreeting
-                                  ? response.answer
-                                  : `${procedureName}. ${response.answer}`
+                                  ? displayAnswer
+                                  : `${procedureName}. ${displayAnswer}`
                               }
                             />
                           </View>
@@ -737,9 +843,16 @@ export const LegalRagChatScreen: React.FC = () => {
                               </View>
                             </View>
                           ) : (
-                            <Text style={[styles.partText, typography.bodyMd]}>
-                              {response.answer}
-                            </Text>
+                            <>
+                              <Text style={[styles.partText, typography.bodyMd]}>
+                                {displayAnswer}
+                              </Text>
+                              {readableCitationLabel ? (
+                                <Text style={[styles.latencyMetaText, typography.captionSm]}>
+                                  Căn cứ: {readableCitationLabel}
+                                </Text>
+                              ) : null}
+                            </>
                           )}
 
                           <AgentActionCardsMobile
@@ -820,9 +933,9 @@ export const LegalRagChatScreen: React.FC = () => {
 
                       <View style={styles.cardFooterMeta}>
                         <Text style={[styles.latencyMetaText, typography.captionSm]}>
-                          {formatLatencyBadge(turn.responseSource, turn.latencyMs)}
+                          {formatLatencyBadge(turn.responseSource, turn.latencyMs, turn.fallbackReason)}
                         </Text>
-                        {turn.responseSource === 'offline' && !isGreeting ? (
+                        {turn.responseSource === 'offline' && !isGreeting && !isClarifying ? (
                           <Pressable
                             accessibilityRole="button"
                             accessibilityLabel="Thử máy chủ"

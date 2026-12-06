@@ -63,6 +63,8 @@ public class CivicAgentController {
             role = "ADMIN".equals(rawRole) ? AgentRole.ADMIN : AgentRole.OFFICER;
             officerBadgeId = principal.badgeId();
             wardCode = principal.wardCode();
+        } else if (request.getWardCode() != null && !request.getWardCode().isBlank()) {
+            wardCode = request.getWardCode().trim();
         }
 
         String effectiveSessionId = (request.getSessionId() != null && !request.getSessionId().isBlank())

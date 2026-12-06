@@ -60,8 +60,13 @@ public class LegalKnowledgeTool implements CivicAgentTool {
             return AgentToolResult.error(TOOL_NAME, "Không có nội dung câu hỏi pháp lý để tra cứu.", Map.of());
         }
 
+        String wardNameArg = args != null && args.get("wardName") != null
+                ? String.valueOf(args.get("wardName")).trim()
+                : null;
         RagAskRequest ragReq = RagAskRequest.builder()
                 .question(question)
+                .wardCode(context.wardCode())
+                .wardName(wardNameArg)
                 .sessionId(context.sessionId())
                 .history(context.history())
                 .build();
@@ -73,11 +78,19 @@ public class LegalKnowledgeTool implements CivicAgentTool {
 
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("abstained", ragResp.isAbstained());
+        data.put("hitlQueued", ragResp.isHitlQueued());
+        data.put("needsClarification", ragResp.isNeedsClarification());
         data.put("maxSimilarity", ragResp.getMaxSimilarity());
         data.put("appliedThreshold", ragResp.getAppliedThreshold());
         data.put("cached", ragResp.isCached());
+        if (ragResp.getSuggestions() != null) {
+            data.put("suggestions", ragResp.getSuggestions());
+        }
         if (ragResp.getAbstentionReason() != null) {
             data.put("abstentionReason", ragResp.getAbstentionReason());
+        }
+        if (ragResp.getResolvedProcedureCode() != null) {
+            data.put("resolvedProcedureCode", ragResp.getResolvedProcedureCode());
         }
 
         return AgentToolResult.ok(

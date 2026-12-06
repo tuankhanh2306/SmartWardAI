@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react'
 import { askCivicAgent, submitRagFeedback, synthesizeSpeech, type RagResponse, type LegalCitation } from '../api/client';
 import { AgentActionCards } from '../components/AgentActionCards';
 import { ProcedureSummaryCard } from '../components/ProcedureSummaryCard';
+import { formatCitizenCitationLabel, sanitizeCitizenText } from '../utils/citizenCitationFormat';
 import { normalizeTextForTts } from '../utils/ttsTextNormalizer';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useWard } from '../context/WardContext';
@@ -29,7 +30,6 @@ import {
   Volume2,
   VolumeX,
   ExternalLink,
-  PhoneCall,
   Phone,
   ThumbsUp,
   ThumbsDown,
@@ -114,7 +114,7 @@ const StructuredBotMessage: React.FC<StructuredBotMessageProps> = ({
   const accordionTriggerRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const { parsedSections, preambleLines, primaryTitle } = useMemo(() => {
-    const rawLines = msg.text.split('\n');
+    const rawLines = sanitizeCitizenText(msg.text).split('\n');
     const sections: ParsedSection[] = [];
     const preamble: string[] = [];
 
@@ -188,25 +188,26 @@ const StructuredBotMessage: React.FC<StructuredBotMessageProps> = ({
         if (isSimpleMode) {
           return null;
         }
+        const found = msg.ragData?.citations.find(
+          (c) => c.chunkCode.toUpperCase() === code.toUpperCase() || c.procedureCode.toUpperCase() === code.toUpperCase()
+        ) || msg.ragData?.citations?.[0];
+        const readableLabel = found
+          ? formatCitizenCitationLabel(found)
+          : `Căn cứ thủ tục`;
         return (
           <button
             key={pIdx}
             type="button"
             onClick={() => {
-              const found = msg.ragData?.citations.find(
-                (c) => c.chunkCode.toUpperCase() === code.toUpperCase() || c.procedureCode.toUpperCase() === code.toUpperCase()
-              );
               if (found) {
                 onOpenCitation(found);
-              } else if (msg.ragData?.citations && msg.ragData.citations.length > 0) {
-                onOpenCitation(msg.ragData.citations[0]);
               }
             }}
-            className="inline-flex items-center gap-1 px-2 py-0.5 mx-1 rounded-md font-mono text-[11px] font-bold bg-[#FEF2F2] text-[#9F0C1E] hover:bg-[#FEE2E2] border border-[#FECACA] transition-all cursor-pointer active:scale-95 shadow-2xs"
-            title={`Xem căn cứ pháp lý ${code}`}
+            className="inline-flex items-center gap-1 px-2 py-0.5 mx-1 rounded-md text-[11px] font-semibold bg-[#FEF2F2] text-[#9F0C1E] hover:bg-[#FEE2E2] border border-[#FECACA] transition-all cursor-pointer active:scale-95 shadow-2xs"
+            title={`Xem chi tiết căn cứ pháp lý: ${readableLabel}`}
           >
-            <BookOpen className="w-3 h-3 text-[#B90E23]" />
-            <span>{part}</span>
+            <BookOpen className="w-3 h-3 text-[#B90E23] shrink-0" />
+            <span className="truncate max-w-[220px]">{readableLabel}</span>
           </button>
         );
       }
@@ -1369,24 +1370,6 @@ export const CitizenPortal: React.FC = () => {
                       </p>
                     )}
 
-                    {/* POLITE CIVIC CONTACT NOTE WHEN QUERY NEEDS DIRECT SUPPORT */}
-                    {msg.ragData?.abstained && (
-                      <div className="mt-2 p-3 rounded-xl bg-teal-50/50 border border-teal-200 text-[#334155] flex flex-wrap items-center justify-between gap-2 text-xs">
-                        <span>
-                          Câu hỏi đã được chuyển vào Hàng đợi Cán bộ Một cửa{' '}
-                          <strong>UBND {currentWard.name}</strong> để kiểm duyệt và phản hồi chính
-                          xác.
-                        </span>
-                        <a
-                          href={`tel:${currentWard.phoneNumber.replace(/\s+/g, '')}`}
-                          className="shrink-0 px-2.5 py-1.5 rounded-lg bg-[#00796B] text-white font-bold hover:bg-[#00695C] transition inline-flex items-center gap-1 shadow-xs"
-                        >
-                          <PhoneCall className="w-3.5 h-3.5 text-teal-200" />
-                          <span>{currentWard.phoneNumber}</span>
-                        </a>
-                      </div>
-                    )}
-
                     {/* RESIDENCE / POLICE ROUTING BUTTON */}
                     {(msg.text.includes('Công an cấp xã') || msg.text.includes('VNeID')) && (
                       <div className="mt-2 pt-2 border-t border-[#E2E8F0] flex flex-wrap items-center justify-between gap-2">
@@ -1425,9 +1408,9 @@ export const CitizenPortal: React.FC = () => {
                       </div>
                     )}
 
-                    {/* Clarifying suggestion buttons */}
+                    {/* Clarifying suggestion buttons (up to 4-6 items for vague or multi-candidate queries) */}
                     {msg.sender === 'bot' &&
-                      msg.ragData?.abstained &&
+                      (msg.ragData?.abstained || msg.ragData?.needsClarification) &&
                       msg.suggestions &&
                       msg.suggestions.length > 0 && (
                         <div className="mt-2 pt-2 border-t border-slate-200 text-xs flex flex-wrap items-center gap-1.5 text-slate-700">
@@ -1435,8 +1418,8 @@ export const CitizenPortal: React.FC = () => {
                             <HelpCircle className="w-3.5 h-3.5 text-[#00796B]" />
                             <span>Chọn thủ tục cần hỏi:</span>
                           </span>
-                          {msg.suggestions.slice(0, isSimpleMode ? 2 : 3).map((sug, sIdx) => {
-                            const clean = sug.replace(/^[👉👶💍🏠📋\s]+/, '').trim();
+                          {msg.suggestions.slice(0, 6).map((sug, sIdx) => {
+                            const clean = sug.replace(/^[^\p{L}\p{N}]+\s*/u, '').trim();
                             return (
                               <button
                                 key={sIdx}
@@ -1455,13 +1438,14 @@ export const CitizenPortal: React.FC = () => {
                     {/* Bot Interactive Action Dock */}
                     {msg.sender === 'bot' && (
                       <>
-                        {msg.ragData?.abstained && (
+                        {msg.ragData?.abstained && !msg.ragData?.needsClarification && (
                           <div className="mt-2.5 p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                             <div className="flex items-center gap-2">
                               <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
                               <span>
-                                Hệ thống chưa đủ căn cứ pháp lý để trả lời. Bà con vui lòng liên hệ
-                                Bộ phận Một cửa:
+                                {msg.ragData?.hitlQueued
+                                  ? `Câu hỏi đã được ghi nhận để cán bộ bổ sung vào kho kiến thức. Để được hỗ trợ ngay, bà con vui lòng liên hệ Bộ phận Một cửa UBND ${currentWard.name}:`
+                                  : `Hệ thống chưa tìm thấy thông tin phù hợp trong bộ 40 thủ tục cấp xã. Bà con vui lòng liên hệ Bộ phận Một cửa UBND ${currentWard.name}:`}
                               </span>
                             </div>
                             <div className="flex items-center gap-2 shrink-0">
@@ -1498,8 +1482,7 @@ export const CitizenPortal: React.FC = () => {
                               >
                                 <BookOpen className="w-3.5 h-3.5 shrink-0 text-[#B90E23]" />
                                 <span className="truncate max-w-[190px] sm:max-w-[280px]">
-                                  {msg.ragData.citations[0].legalReference ||
-                                    msg.ragData.citations[0].procedureCode}
+                                  {formatCitizenCitationLabel(msg.ragData.citations[0])}
                                 </span>
                                 {msg.ragData.citations.length > 1 && (
                                   <span className="text-[10px] font-semibold text-slate-600 shrink-0">
@@ -1518,7 +1501,7 @@ export const CitizenPortal: React.FC = () => {
                           <div className="flex items-center gap-1 shrink-0">
                             <button
                               type="button"
-                              onClick={() => toggleSpeech(msg.text, msg.id)}
+                              onClick={() => toggleSpeech(sanitizeCitizenText(msg.text), msg.id)}
                               className={`inline-flex items-center gap-1 font-medium text-xs px-2 py-1 rounded-lg transition cursor-pointer select-none gov-focus-ring ${
                                 speakingId === msg.id
                                   ? 'bg-red-50 text-[#991B1B] border border-red-200 font-semibold'
@@ -1633,7 +1616,7 @@ export const CitizenPortal: React.FC = () => {
                 </div>
                 <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 shadow-xs flex items-center gap-2">
                   <span className="text-xs sm:text-sm text-slate-700 font-medium">
-                    Cán bộ AI đang tra cứu văn bản pháp lý...
+                    Đang tìm thủ tục phù hợp...
                   </span>
                   <div className="flex items-center gap-1">
                     <div className="w-2 h-2 rounded-full bg-[#B90E23] animate-bounce [animation-delay:-0.3s]" />

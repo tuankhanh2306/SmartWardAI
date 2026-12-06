@@ -29,6 +29,12 @@ public class AgentChatRequest {
     @Schema(description = "Mã biểu mẫu ưu tiên nếu đang thao tác tờ khai (CT01, TK-KS, TK-KH, TK-BTXH)")
     private String formType;
 
+    @Schema(description = "Mã xã/phường đang chọn (tùy chọn)")
+    private String wardCode;
+
+    @Schema(description = "Tên xã/phường đang chọn (tùy chọn)")
+    private String wardName;
+
     @Schema(description = "Lịch sử hội thoại gần nhất (tối đa 6 lượt)")
     private List<ConversationTurnDto> history;
 }
