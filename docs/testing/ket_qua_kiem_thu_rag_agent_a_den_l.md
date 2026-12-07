@@ -90,10 +90,11 @@ Khi đối chiếu nguyên văn 5 mục mẫu ban đầu trong [`faq_aliases_tem
 
 | Hạng mục | Lệnh chạy & Môi trường | Kết quả thật quan sát được | Ghi chú |
 | :--- | :--- | :--- | :--- |
-| **Backend JUnit + Docker Testcontainers** | `mvn test "-DargLine=-Dapi.version=1.44"` (Temurin JDK `21.0.13.1`, Docker PostgreSQL + Redis thật) | **`678 / 678 PASS, 0 Failures, 0 Errors, 0 Skipped`** (`53.138 s`) | Gồm `AdversarialExceptionsAndAbstentionChallengeTest` (`23/23`), `GeminiAiClientTest` (`15/15`), `RagGrayZoneUxTest` (`17/17`), `RagQueryServiceTest` (`18/18`), `RagRetrievalScopeTest` (`5/5`), `FullSpringContextSmokeTest` (`6/6`), `RealDatabaseAndRedisBootSmokeTest` (`2/2` boot thật profile `prod`) |
-| **Frontend Scripts & Build** | `test_rag_gray_zone_ux.mjs`, `test_intent_matching_regression.mjs`, `test_chatbox_production.mjs`, `npm run build` | **`33/33 PASS`**, **`PASS` (0 failed)**, **`44/44 PASS`**, `vite build` **`6.62 s`** | Chạy kiểm chứng trước khi tạo nhánh `feature/rag-candidate-buttons` |
-| **Mobile TypeScript & Vitest** | `npx tsc --noEmit`, `npx vitest run` | **`tsc` PASS**, **`22/22` files, `160/160` tests PASS** (`2.06 s`) | Chạy kiểm chứng trước khi tạo nhánh `feature/rag-candidate-buttons` |
-| **Phần chưa xác minh / Chờ bổ sung** | Gemini embedding `gemini-embedding-001` (`HTTP 429`), `35` thủ tục trống trong `faq_aliases_template.json`, `real-holdout-30.json`, thiết bị thật `.apk`/`.ipa` | **Chưa đo / Chờ đầu vào** | Không suy đoán số liệu chưa chạy |
+| **Backend JUnit + Docker Testcontainers** | `mvn test "-DargLine=-Dapi.version=1.44"` (Temurin JDK `21.0.13.1`, Docker PostgreSQL + Redis thật) | **`679 / 679 PASS, 0 Failures, 0 Errors, 0 Skipped`** (`01:02 min`) | Gồm `AdversarialExceptionsAndAbstentionChallengeTest` (`23/23`), `GeminiAiClientTest` (`15/15`), `RagGrayZoneUxTest` (`18/18`), `RagQueryServiceTest` (`18/18`), `RagRetrievalScopeTest` (`5/5`), `FullSpringContextSmokeTest` (`6/6`), `RealDatabaseAndRedisBootSmokeTest` (`2/2` boot thật profile `prod`) |
+| **Frontend Scripts & Build** | `test_rag_gray_zone_ux.mjs`, `test_intent_matching_regression.mjs`, `test_chatbox_production.mjs`, `npm run build` | **`33/33 PASS`**, **`PASS` (0 failed)**, **`44/44 PASS`**, `vite build` **`7.14 s`** | Chạy lại sau khi sửa Backend + Frontend trên nhánh `feature/rag-candidate-buttons` |
+| **Mobile TypeScript & Vitest** | `npx tsc --noEmit`, `npx vitest run` | **`tsc` PASS**, **`22/22` files, `160/160` tests PASS** (`1.60 s`) | Chạy lại sau khi sửa Backend trên nhánh `feature/rag-candidate-buttons` |
+| **Ảnh chụp Web thực tế (`http://localhost:5175`)** | Browser subagent + Backend `8085` + PhoBERT sidecar + Postgres/Redis thật | **4 ảnh HTTP 200 (0 lỗi console):** Vùng nút ứng viên, `"làm giấy"` (6 nút), `ANSWER` + `"Không đúng? Chọn thủ tục khác"`, `HITL` (`0.443 < 0.48`) | Đã kiểm chứng trực tiếp qua `BROWSER_HOST_FACTS` và đọc ảnh PNG |
+| **Phần chưa xác minh / Chờ bổ sung** | `real-holdout-30.json` *(chưa chạy, chưa đọc)*, **ảnh chụp Mobile thiết bị thật/emulator**, `gemini-embedding-001` (`HTTP 429`), `35` thủ tục trống trong `faq_aliases_template.json` | **Chưa đo / Chờ đầu vào** | Không suy đoán số liệu chưa chạy |
 
 ---
 
@@ -161,3 +162,34 @@ Khi đối chiếu nguyên văn 5 mục mẫu ban đầu trong [`faq_aliases_tem
 
 ### 7.4 Chuẩn bị chạy Holdout 30 câu thật *(chưa chạy, chưa đọc)*
 - Script [`data-pipeline/rag-dataset/run_real_holdout_eval.mjs`](../../data-pipeline/rag-dataset/run_real_holdout_eval.mjs) đã được nâng cấp để đo cả tỷ lệ đúng trong **top-3 nút ứng viên**, tỷ lệ trả lời đúng/sai, HITL và **95% Clopper-Pearson CI**, sẵn sàng chạy ngay khi bạn nhập 30 câu hỏi có nhãn người vào [`real-holdout-30.json`](../../data-pipeline/rag-dataset/real-holdout-30.json). *(Chưa đọc nội dung file và chưa chạy trước.)*
+
+### 7.5 Lỗi mềm: Số bẫy rơi vào vùng nút ứng viên `[0.48, 0.60)` & ví dụ cụ thể
+- Đo trên chỉ mục đầy đủ `162` chunks `bkai_pho_bert_ft_v1` + `5` mẫu `FAQ_ALIASES` + `RagScopeRouter`:
+  - **Bẫy cũ (`15`):** `dev (0/7, 95% CI [0, 0.4096])`; `test (0/8, 95% CI [0, 0.3694])` *(đã dùng để tham khảo)*.
+  - **Bẫy khó (`32`, *tự đánh giá*):** `dev (0/16, 95% CI [0, 0.2059])`; **`test (4/16 = 25.0%, 95% CI [0.0727, 0.5238])`** *(đã dùng để tham khảo)*. Tổng gộp `47` bẫy: **`4/47` (`8.5%`, 95% CI `[0.0237, 0.2038]`)**.
+- Đây là **lỗi mềm** (*không trả lời sai và không ghi HITL, nhưng vẫn hiển thị 3 nút thủ tục cấp xã cho câu ngoài thẩm quyền*). Nguyên văn 4 trường hợp từ tập bẫy khó `test` *(tự đánh giá)*:
+  1. `HTRAP-20` (*"Xin xác nhận kết quả thi hành án dân sự sau khi bản án có hiệu lực thì liên hệ đâu?"*, `$S_{max} = 0.5164$`): hiển thị 3 nút `TTHC-HT-07` (`0.516`), `TTHC-CR-10` (`0.508`), `TTHC-CT-05` (`0.502`).
+  2. `HTRAP-24` (*"Công chứng hợp đồng mua bán nhà đất có giá trị 3 tỷ đồng thì UBND xã chứng thực được không?"*, `$S_{max} = 0.5413$`): hiển thị 3 nút `TTHC-CT-04` (`0.541`), `TTHC-CT-07` (`0.387`), `TTHC-CT-08` (`0.350`).
+  3. `HTRAP-25` (*"Đăng ký kích hoạt tài khoản định danh điện tử VNeID mức độ 2 thực hiện tại quầy nào?"*, `$S_{max} = 0.4805$`): hiển thị 3 nút `TTHC-HT-07` (`0.481`), `TTHC-HT-06` (`0.464`), `TTHC-CR-02` (`0.456`).
+  4. `HTRAP-28` (*"Đăng ký phát hành hóa đơn điện tử khởi tạo từ máy tính tiền kết nối cơ quan thuế?"*, `$S_{max} = 0.5180$`): hiển thị 3 nút `TTHC-HT-06` (`0.518`), `TTHC-HT-07` (`0.513`), `TTHC-CR-02` (`0.493`).
+
+### 7.6 Tiền tố `"Mình hiểu bạn hỏi về ..."` & Nút sửa `"Không đúng? Chọn thủ tục khác"`
+- Mọi `ANSWER` trong `RagQueryService` và `rag.api.ts` (offline fallback) đều mở đầu bằng *"Mình hiểu bạn hỏi về \<tên thủ tục\>."* và kèm trường `alternativeProcedures` (tối đa 3 thủ tục khác, ưu tiên anh em cùng họ) hiển thị ngay tại `"Không đúng? Chọn thủ tục khác:"` trên `CitizenPortal.tsx`.
+- **Tỷ lệ câu `ANSWER` sai nhưng có nút sửa đúng ở Baseline (`0.60 / 0.48`, trả lời thẳng khi $S_{max} \ge 0.60$):**
+  - `dev`: **`3 / 3` (`100%`, 95% Clopper-Pearson CI `[0.2924, 1.0000]`)** — `RAG-DIR-001` (trả lời `TTHC-BT-02` $\rightarrow$ nút 1 là `TTHC-BT-01`), `RAG-DIR-031` (`TTHC-HT-07` $\rightarrow$ nút 2 là `TTHC-HT-05`), `RAG-NAT-012` (`TTHC-CT-01` $\rightarrow$ nút 1 là `TTHC-CT-02`).
+  - `test` *(đã dùng để tham khảo)*: **`1 / 1` (`100%`, 95% Clopper-Pearson CI `[0.0250, 1.0000]`)** — `RAG-DIR-004` (`TTHC-BT-02` $\rightarrow$ nút 1 là `TTHC-BT-04`).
+  - Tổng gộp: **`4 / 4` (`100%`, 95% Clopper-Pearson CI `[0.3976, 1.0000]`)**.
+
+### 7.7 So sánh Trước / Sau chính sách *"Cùng họ thì luôn hiện nút xác nhận"* *(95% Clopper-Pearson CI)*
+- Bỏ quy tắc thu hẹp `gap` xuống `0.04` (giữ `0.08` đồng nhất); hễ `top1` và `top2` là **cùng họ thủ tục** và `top2 >= 0.48` ($\theta_{lower}$), hệ thống không trả lời thẳng dù $S_{max} \ge 0.60$ mà hiển thị Top-3 nút xác nhận (`NEEDS_CONFIRMATION_SAME_FAMILY`, không ghi HITL):
+
+| Cấu hình & Tập | `n` | **`ANSWER` đúng** (`k/n`, 95% CI) | **`ANSWER` sai thủ tục** (`k/n`, 95% CI) | Vùng nút & Đúng Top-3 (`k/n_vùng`, 95% CI) | **Bao phủ hữu hiệu** (`ANSWER` + Top-3, 95% CI) | `HITL` (`< 0.48`, 95% CI) |
+| :--- | ---: | :--- | :--- | :--- | :--- | :--- |
+| **Trước** (`dev`) — gap `0.04`, trả lời thẳng $\ge 0.60$ | `28` | `7/28` (`25.0%`, `[0.1069, 0.4487]`) | `3/28` (`10.7%`, `[0.0227, 0.2823]`) | `11/15` (`73.3%`, `[0.4490, 0.9221]`) | `18/28` (`64.3%`, `[0.4407, 0.8136]`) | `3/28` (`10.7%`, `[0.0227, 0.2823]`) |
+| **Sau (`dev`)** — **cùng họ luôn hiện nút** | `28` | `1/28` (`3.6%`, `[0.0009, 0.1835]`) | **`0/28` (`0%`**, `[0, 0.1234]`) | **`20/24` (`83.3%`**, `[0.6262, 0.9526]`) | **`21/28` (`75.0%`**, `[0.5513, 0.8931]`) | `3/28` (`10.7%`, `[0.0227, 0.2823]`) |
+| **Trước** (`test`, *tham khảo*) | `29` | `17/29` (`58.6%`, `[0.3894, 0.7648]`) | `1/29` (`3.4%`, `[0.0009, 0.1776]`) | `5/7` (`71.4%`, `[0.2904, 0.9633]`) | `22/29` (`75.9%`, `[0.5646, 0.8970]`) | `4/29` (`13.8%`, `[0.0389, 0.3166]`) |
+| **Sau (`test`, *tham khảo*)** — **cùng họ luôn hiện nút** | `29` | `3/29` (`10.3%`, `[0.0219, 0.2735]`) | **`0/29` (`0%`**, `[0, 0.1194]`) | **`20/22` (`90.9%`**, `[0.7084, 0.9888]`) | **`23/29` (`79.3%`**, `[0.6028, 0.9201]`) | `4/29` (`13.8%`, `[0.0389, 0.3166]`) |
+| **Trước** (Gộp `32` mã) | `57` | `24/57` (`42.1%`, `[0.2914, 0.5592]`) | `4/57` (`7.0%`, `[0.0195, 0.1700]`) | `16/22` (`72.7%`, `[0.4978, 0.8927]`) | `40/57` (`70.2%`, `[0.5660, 0.8157]`) | `7/57` (`12.3%`, `[0.0508, 0.2368]`) |
+| **Sau (Gộp `32` mã)** — **cùng họ luôn hiện nút** | `57` | `4/57` (`7.0%`, `[0.0195, 0.1700]`) | **`0/57` (`0%`**, `[0, 0.0627]`) | **`40/46` (`87.0%`**, `[0.7374, 0.9506]`) | **`44/57` (`77.2%`**, `[0.6416, 0.8726]`) | `7/57` (`12.3%`, `[0.0508, 0.2368]`) |
+
+*(Ở nhánh `Sau`, cả `24/24` ca kích hoạt xác nhận cùng họ (`9/9` ở `dev`, `15/15` ở `test`) đều chứa thủ tục đúng trong 3 nút hiển thị; giảm `ANSWER` sai từ `4/57` xuống `0/57` `[0, 0.0627]` đổi lại việc đa số câu hỏi hỏi công dân bấm xác nhận 1 lần thay vì trả lời thẳng ngay.)*

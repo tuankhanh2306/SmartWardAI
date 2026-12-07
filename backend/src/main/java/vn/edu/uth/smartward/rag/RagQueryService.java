@@ -213,6 +213,43 @@ public class RagQueryService {
             return abstentionResp;
         }
 
+        List<LegalChunkMatch> distinctForAnswer = deduplicateByNormalizedContent(extractDistinctProcedures(candidateChunks));
+        if (distinctForAnswer.size() >= 2) {
+            LegalChunkMatch p1 = distinctForAnswer.get(0);
+            LegalChunkMatch p2 = distinctForAnswer.get(1);
+            String fam1 = extractProcedureFamily(p1.getProcedureCode());
+            String fam2 = extractProcedureFamily(p2.getProcedureCode());
+            double p2Score = p2.getSimilarityScore() != null ? p2.getSimilarityScore() : 0.0;
+            if (!fam1.isEmpty() && fam1.equals(fam2) && p2Score >= thetaLower) {
+                List<LegalChunkMatch> top3Procs = distinctForAnswer.size() > 3 ? distinctForAnswer.subList(0, 3) : distinctForAnswer;
+                List<String> top3Suggestions = buildTop3CandidateSuggestions(top3Procs);
+                String candidateAnswer = RagPromptAndCitationHelper.resolveGrayZoneCandidateMessage(
+                        top3Procs, resolvedWard.wardName(), resolvedWard.officeAddress());
+                log.info("[RAG_CONFIRM_SAME_FAMILY] ({}) (top1={}={}, top2={}={}) — showing top-{} confirmation buttons instead of direct ANSWER.",
+                        RagPromptAndCitationHelper.summarizeQueryForTimingLog(rawQuery),
+                        p1.getProcedureCode(), String.format(Locale.US, "%.3f", p1.getSimilarityScore() != null ? p1.getSimilarityScore() : 0.0),
+                        p2.getProcedureCode(), String.format(Locale.US, "%.3f", p2Score),
+                        top3Procs.size());
+                RagAskResponse confirmResp = RagAskResponse.builder()
+                        .answer(candidateAnswer)
+                        .abstained(true)
+                        .needsClarification(true)
+                        .hitlQueued(false)
+                        .abstentionReason("NEEDS_CONFIRMATION_SAME_FAMILY")
+                        .maxSimilarity(maxSimilarity)
+                        .appliedThreshold(threshold)
+                        .citations(Collections.emptyList())
+                        .cached(false)
+                        .suggestions(top3Suggestions)
+                        .responseTimeMs(System.currentTimeMillis() - startTime)
+                        .disclaimer(LEGAL_DISCLAIMER)
+                        .build();
+                queryCacheService.putResponse(cacheKey, confirmResp, 30);
+                logRagTiming(rawQuery, rewriteMs, embedMs, retrievalMs, hybridMs, 0, startTime, "CONFIRM_SAME_FAMILY");
+                return confirmResp;
+            }
+        }
+
         long llmStart = System.currentTimeMillis();
         List<LegalChunkMatch> llmChunks = candidateChunks.size() > k ? candidateChunks.subList(0, k) : candidateChunks;
         String generatedAnswer = generateGroundedAnswer(rawQuery, effectiveQuery, llmChunks, resolvedWard);
@@ -228,6 +265,12 @@ public class RagQueryService {
         }
 
         String resolvedProcCode = resolvePrimaryProcedureCode(llmChunks, verifiedCitations);
+        String primaryProcName = resolvePrimaryProcedureName(llmChunks, resolvedProcCode, verifiedCitations);
+        if (primaryProcName != null && !primaryProcName.isBlank()
+                && generatedAnswer != null && !generatedAnswer.startsWith("Mình hiểu bạn hỏi về")) {
+            generatedAnswer = "Mình hiểu bạn hỏi về " + primaryProcName.trim() + ".\n\n" + generatedAnswer;
+        }
+        List<String> alternativeProcedures = buildAlternativeProcedureNames(distinctForAnswer, resolvedProcCode, 3);
         String supportedFormType = mapProcedureToSupportedFormType(resolvedProcCode);
 
         RagAskResponse response = RagAskResponse.builder()
@@ -241,6 +284,7 @@ public class RagQueryService {
                 .citations(verifiedCitations)
                 .cached(false)
                 .suggestions(generateProcedureSuggestions(llmChunks))
+                .alternativeProcedures(alternativeProcedures)
                 .resolvedProcedureCode(resolvedProcCode)
                 .supportedFormType(supportedFormType)
                 .responseTimeMs(System.currentTimeMillis() - startTime)
@@ -454,10 +498,7 @@ public class RagQueryService {
                 double top1Score = distinctProcs.get(0).getSimilarityScore() != null ? distinctProcs.get(0).getSimilarityScore() : 0.0;
                 double top2Score = distinctProcs.get(1).getSimilarityScore() != null ? distinctProcs.get(1).getSimilarityScore() : 0.0;
                 double nearTieMinTop2 = thetaLower + 0.04;
-                String fam1 = extractProcedureFamily(distinctProcs.get(0).getProcedureCode());
-                String fam2 = extractProcedureFamily(distinctProcs.get(1).getProcedureCode());
-                boolean sameFamily = !fam1.isEmpty() && fam1.equals(fam2);
-                double allowedGap = sameFamily ? 0.04 : 0.08;
+                double allowedGap = 0.08;
                 isNearTie = top1Score >= thetaLower && top2Score >= nearTieMinTop2 && (top1Score - top2Score) < allowedGap;
             }
 
@@ -545,6 +586,61 @@ public class RagQueryService {
             }
         }
         return new ArrayList<>(set);
+    }
+
+    private static String resolvePrimaryProcedureName(List<LegalChunkMatch> chunks, String resolvedProcCode, List<LegalCitationDto> citations) {
+        if (chunks != null) {
+            for (LegalChunkMatch c : chunks) {
+                if (c != null && c.getProcedureName() != null && !c.getProcedureName().isBlank()) {
+                    if (resolvedProcCode == null || resolvedProcCode.equalsIgnoreCase(c.getProcedureCode())) {
+                        return c.getProcedureName().trim();
+                    }
+                }
+            }
+            for (LegalChunkMatch c : chunks) {
+                if (c != null && c.getProcedureName() != null && !c.getProcedureName().isBlank()) {
+                    return c.getProcedureName().trim();
+                }
+            }
+        }
+        if (citations != null) {
+            for (LegalCitationDto cit : citations) {
+                if (cit != null && cit.getProcedureName() != null && !cit.getProcedureName().isBlank()) {
+                    return cit.getProcedureName().trim();
+                }
+            }
+        }
+        return null;
+    }
+
+    private static List<String> buildAlternativeProcedureNames(List<LegalChunkMatch> distinctProcs, String primaryProcCode, int maxCount) {
+        if (distinctProcs == null || distinctProcs.isEmpty()) {
+            return Collections.emptyList();
+        }
+        String primaryUpper = primaryProcCode != null ? primaryProcCode.trim().toUpperCase(Locale.ROOT) : "";
+        String primaryFam = extractProcedureFamily(primaryUpper);
+        List<LegalChunkMatch> ordered = new ArrayList<>();
+        for (LegalChunkMatch c : distinctProcs) {
+            if (c == null || c.getProcedureName() == null || c.getProcedureName().isBlank()) continue;
+            String code = c.getProcedureCode() != null ? c.getProcedureCode().trim().toUpperCase(Locale.ROOT) : "";
+            if (!primaryUpper.isEmpty() && code.equals(primaryUpper)) continue;
+            ordered.add(c);
+        }
+        ordered.sort((a, b) -> {
+            boolean aSibling = !primaryFam.isEmpty() && primaryFam.equals(extractProcedureFamily(a.getProcedureCode()));
+            boolean bSibling = !primaryFam.isEmpty() && primaryFam.equals(extractProcedureFamily(b.getProcedureCode()));
+            if (aSibling != bSibling) return aSibling ? -1 : 1;
+            return Double.compare(
+                    b.getSimilarityScore() != null ? b.getSimilarityScore() : 0.0,
+                    a.getSimilarityScore() != null ? a.getSimilarityScore() : 0.0
+            );
+        });
+        LinkedHashSet<String> names = new LinkedHashSet<>();
+        for (LegalChunkMatch c : ordered) {
+            names.add(c.getProcedureName().trim());
+            if (names.size() >= maxCount) break;
+        }
+        return new ArrayList<>(names);
     }
 
     private static List<LegalChunkMatch> extractDistinctProcedures(List<LegalChunkMatch> candidateChunks) {

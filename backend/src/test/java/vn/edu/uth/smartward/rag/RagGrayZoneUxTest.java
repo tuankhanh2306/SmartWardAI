@@ -561,16 +561,16 @@ class RagGrayZoneUxTest {
     }
 
     @Test
-    @DisplayName("Tightened near-tie requires top2 >= thetaLower + 0.04 and stricter gap (0.04) within same procedure family")
-    void tightenedNearTie_requiresHigherFloorAndTighterSameFamilyGap() {
+    @DisplayName("Same-family top1 and top2 above thetaLower trigger confirmation buttons instead of direct ANSWER")
+    void sameFamilyTopCandidates_shouldShowConfirmationButtonsInsteadOfDirectAnswer() {
         when(redisRateLimiter.isAllowed(anyString())).thenReturn(true);
         when(queryCacheService.getCachedResponse(anyString(), eq(RagAskResponse.class))).thenReturn(Optional.empty());
         when(aiModelClient.generateEmbedding(anyString())).thenReturn(new float[768]);
         when(aiModelClient.toPgVectorString(any())).thenReturn("[0.1]");
 
-        // Same family TTHC-HT with gap 0.06 >= 0.04 must NOT trigger clarify
-        LegalChunkMatch ht1 = mockChunk("TTHC-HT-01_V27_OVERVIEW", "TTHC-HT-01", "Đăng ký khai sinh", "Nội dung khai sinh", "Luật Hộ tịch", 0.60);
-        LegalChunkMatch ht4 = mockChunk("TTHC-HT-04_V27_OVERVIEW", "TTHC-HT-04", "Cấp bản sao trích lục", "Nội dung trích lục", "Luật Hộ tịch", 0.54);
+        // Even with gap = 0.25 (top1 = 0.80 >= theta, top2 = 0.55 >= thetaLower), same family TTHC-HT shows confirmation buttons
+        LegalChunkMatch ht1 = mockChunk("TTHC-HT-01_V27_OVERVIEW", "TTHC-HT-01", "Đăng ký khai sinh", "Nội dung khai sinh", "Luật Hộ tịch", 0.80);
+        LegalChunkMatch ht4 = mockChunk("TTHC-HT-04_V27_OVERVIEW", "TTHC-HT-04", "Cấp bản sao trích lục", "Nội dung trích lục", "Luật Hộ tịch", 0.55);
         when(chunkRepository.findTopKSimilarChunksWithAcl(anyString(), any(), anyBoolean(), any(), anyInt()))
                 .thenReturn(List.of(ht1, ht4));
 
@@ -579,9 +579,39 @@ class RagGrayZoneUxTest {
                 "127.0.0.1"
         );
         assertTrue(resp.isAbstained());
-        assertFalse("NEEDS_CLARIFICATION_MULTI_CANDIDATE".equals(resp.getAbstentionReason()),
-                "Same-family gap 0.06 >= 0.04 must NOT trigger multi-candidate near-tie");
-        assertFalse(resp.isHitlQueued(), "Candidate zone [thetaLower, theta) must NOT write HITL");
+        assertTrue(resp.isNeedsClarification(), "Same-family top1+top2 >= thetaLower must show confirmation buttons");
+        assertEquals("NEEDS_CONFIRMATION_SAME_FAMILY", resp.getAbstentionReason());
+        assertFalse(resp.isHitlQueued(), "Confirmation buttons must NOT write HITL");
+        assertTrue(resp.getAnswer().contains("Mình chưa chắc"));
+        verify(aiModelClient, never()).generateChatResponse(anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("Grounded ANSWER starts with 'Mình hiểu bạn hỏi về <proc>' and lists up to 3 alternativeProcedures")
+    void groundedAnswer_shouldPrefixUnderstoodProcedureAndIncludeAlternatives() {
+        when(redisRateLimiter.isAllowed(anyString())).thenReturn(true);
+        when(queryCacheService.getCachedResponse(anyString(), eq(RagAskResponse.class))).thenReturn(Optional.empty());
+        when(aiModelClient.generateEmbedding(anyString())).thenReturn(new float[768]);
+        when(aiModelClient.toPgVectorString(any())).thenReturn("[0.1]");
+        when(aiModelClient.generateChatResponse(anyString(), anyString()))
+                .thenReturn("1. TÓM TẮT THỦ TỤC:\nHồ sơ cần Giấy chứng sinh [TTHC-HT-01_V1].");
+
+        LegalChunkMatch top1 = mockChunk("TTHC-HT-01_V1", "TTHC-HT-01", "Đăng ký khai sinh", "Giấy chứng sinh", "Luật Hộ tịch", 0.89);
+        LegalChunkMatch alt1 = mockChunk("TTHC-CR-01_V1", "TTHC-CR-01", "Đăng ký thường trú", "Mẫu CT01", "Luật Cư trú", 0.40);
+        LegalChunkMatch alt2 = mockChunk("TTHC-BT-01_V1", "TTHC-BT-01", "Trợ cấp xã hội", "Bảo trợ", "NĐ 20", 0.35);
+        when(chunkRepository.findTopKSimilarChunksWithAcl(anyString(), any(), anyBoolean(), any(), anyInt()))
+                .thenReturn(List.of(top1, alt1, alt2));
+
+        RagAskResponse resp = ragQueryService.askQuestion(
+                RagAskRequest.builder().question("Đăng ký khai sinh cho bé mới sinh cần gì?").build(),
+                "127.0.0.1"
+        );
+        assertFalse(resp.isAbstained());
+        assertTrue(resp.getAnswer().startsWith("Mình hiểu bạn hỏi về Đăng ký khai sinh."), "Got: " + resp.getAnswer());
+        assertNotNull(resp.getAlternativeProcedures());
+        assertEquals(2, resp.getAlternativeProcedures().size());
+        assertFalse(resp.getAlternativeProcedures().contains("Đăng ký khai sinh"));
+        assertTrue(resp.getAlternativeProcedures().contains("Đăng ký thường trú"));
     }
 
     private static LegalChunkMatch mockChunk(String chunkCode, String procCode, String procName, String content, String legalRef, double score) {

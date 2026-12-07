@@ -330,6 +330,7 @@ public class CivicSupervisorAgent {
         String traceId = recordTraceSafe(role, ctx.wardCode(), message, synthesized, executedSteps, totalLatency, false, null);
 
         List<String> propagatedSuggestions = null;
+        List<String> propagatedAlternatives = null;
         boolean propagatedHitlQueued = false;
         boolean propagatedNeedsClarification = false;
         String propagatedAbstentionReason = null;
@@ -351,6 +352,13 @@ public class CivicSupervisorAgent {
                     if (item != null) list.add(String.valueOf(item));
                 }
                 if (!list.isEmpty()) propagatedSuggestions = list;
+            }
+            if (propagatedAlternatives == null && tr.data().get("alternativeProcedures") instanceof List<?> rawAlt) {
+                List<String> altList = new ArrayList<>();
+                for (Object item : rawAlt) {
+                    if (item != null) altList.add(String.valueOf(item));
+                }
+                if (!altList.isEmpty()) propagatedAlternatives = altList;
             }
             if (propagatedAbstentionReason == null && tr.data().get("abstentionReason") instanceof String s) {
                 propagatedAbstentionReason = s;
@@ -398,6 +406,7 @@ public class CivicSupervisorAgent {
                 .resolvedProcedureCode(primaryProcCode)
                 .supportedFormType(RagQueryService.mapProcedureToSupportedFormType(primaryProcCode))
                 .suggestions(propagatedSuggestions)
+                .alternativeProcedures(propagatedAlternatives)
                 .hitlQueued(propagatedHitlQueued)
                 .needsClarification(propagatedNeedsClarification)
                 .abstentionReason(propagatedAbstentionReason)
@@ -571,6 +580,7 @@ public class CivicSupervisorAgent {
                     .resolvedProcedureCode(ragResp.getResolvedProcedureCode())
                     .supportedFormType(ragResp.getSupportedFormType())
                     .suggestions(ragResp.getSuggestions())
+                    .alternativeProcedures(ragResp.getAlternativeProcedures())
                     .hitlQueued(ragResp.isHitlQueued())
                     .needsClarification(ragResp.isNeedsClarification())
                     .abstentionReason(ragResp.getAbstentionReason())

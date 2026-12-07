@@ -46,6 +46,9 @@ public class RagAskResponse {
     @Schema(description = "Danh sách nút gợi ý nhanh liên quan (quick suggestion chips)")
     private List<String> suggestions;
 
+    @Schema(description = "Danh sách tối đa 3 thủ tục ứng viên thay thế cho nút 'Không đúng? Chọn thủ tục khác'")
+    private List<String> alternativeProcedures;
+
     @Schema(description = "Mã thủ tục hành chính xác định được từ dữ liệu (VD: TTHC-HT-01)")
     private String resolvedProcedureCode;
 

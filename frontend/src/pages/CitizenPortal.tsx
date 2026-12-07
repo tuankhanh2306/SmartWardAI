@@ -1438,6 +1438,31 @@ export const CitizenPortal: React.FC = () => {
                         </div>
                       )}
 
+                    {/* "Không đúng? Chọn thủ tục khác" buttons on every grounded ANSWER */}
+                    {msg.sender === 'bot' &&
+                      !msg.ragData?.abstained &&
+                      !msg.ragData?.needsClarification &&
+                      msg.ragData?.alternativeProcedures &&
+                      msg.ragData.alternativeProcedures.length > 0 && (
+                        <div className="mt-2 pt-2 border-t border-slate-200 text-xs flex flex-wrap items-center gap-1.5 text-slate-700">
+                          <span className="font-semibold text-slate-600 flex items-center gap-1">
+                            <HelpCircle className="w-3.5 h-3.5 text-slate-500" />
+                            <span>Không đúng? Chọn thủ tục khác:</span>
+                          </span>
+                          {msg.ragData.alternativeProcedures.slice(0, 3).map((altName, aIdx) => (
+                            <button
+                              key={aIdx}
+                              type="button"
+                              onClick={() => handleAsk(altName)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-50 hover:bg-teal-50 text-slate-700 hover:text-[#00695C] border border-slate-200 hover:border-teal-200 font-medium transition cursor-pointer gov-focus-ring"
+                            >
+                              <span>{altName}</span>
+                              <ArrowRight className="w-3 h-3" />
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
                     {/* Bot Interactive Action Dock */}
                     {msg.sender === 'bot' && (
                       <>

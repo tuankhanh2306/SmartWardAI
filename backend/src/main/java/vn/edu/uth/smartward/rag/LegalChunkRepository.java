@@ -20,7 +20,8 @@ public interface LegalChunkRepository extends JpaRepository<LegalChunk, Long> {
 
     List<LegalChunk> findByEmbeddingIsNull();
 
-    List<LegalChunk> findByEmbeddingIsNullOrEmbeddingModelNot(String embeddingModel);
+    @Query("SELECT c FROM LegalChunk c LEFT JOIN FETCH c.procedure WHERE c.embedding IS NULL OR c.embeddingModel <> :embeddingModel")
+    List<LegalChunk> findByEmbeddingIsNullOrEmbeddingModelNot(@Param("embeddingModel") String embeddingModel);
 
     long countByStatus(String status);
 
