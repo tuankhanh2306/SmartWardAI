@@ -104,3 +104,8 @@ smartward:
     watermark-text: "CHỈ DÙNG ĐỂ SƠ DUYỆT HỒ SƠ TẠI UBND"
   rate-limit:
     requests-per-minute: ${RATE_LIMIT_RPM:30}
+  support:
+    hotline: ${SMARTWARD_SUPPORT_HOTLINE:18001096}
+    hotline-label: ${SMARTWARD_SUPPORT_HOTLINE_LABEL:Tổng đài 18001096}
+    hotline-source: "Cổng Dịch vụ công Quốc gia (dichvucong.gov.vn, Văn phòng Chính phủ)"
+    one-stop-office-label: ${SMARTWARD_SUPPORT_OFFICE_LABEL:Bộ phận Tiếp nhận và Trả kết quả (Một cửa)}

@@ -17,6 +17,7 @@ import {
 import { type RagResponse, type LegalCitation } from '../api/modules/ragTypes';
 import { extractFormWithTesseract } from './tesseractOcr';
 import { normalizeDateToYMD, type ExtractedFormFieldsResult } from './ocrTypes';
+import { SUPPORT_HOTLINE } from '../config/supportContact';
 export { normalizeDateToYMD, type ExtractedFormFieldsResult };
 
 export const CHAT_MODELS = ['gemini-2.5-flash'];
@@ -185,7 +186,7 @@ export async function askGeminiWithRAG(
   const startTime = performance.now();
   const wardName = wardContext.wardName || 'UBND Xã/Phường';
   const officeAddress = wardContext.officeAddress || 'Trụ sở Bộ phận Tiếp nhận và Trả kết quả (Một cửa)';
-  const phoneNumber = wardContext.phoneNumber || '18001096';
+  const phoneNumber = wardContext.phoneNumber || SUPPORT_HOTLINE;
   const workingHours = wardContext.workingHours || 'Sáng: 07:30 – 11:30 | Chiều: 13:30 – 17:00 (Thứ 2 – Thứ 6)';
   const mandatoryDisclaimer =
     '*Lưu ý: Thông tin hướng dẫn trên chỉ mang tính chất tham khảo, không thay thế quyết định chính thức của công chức tiếp nhận hồ sơ tại Bộ phận Một cửa.*';

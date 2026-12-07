@@ -467,6 +467,13 @@ public class RagQueryService {
                     ? chunkRepository.findTopKFullTextChunksWithAclIncludingLegalBasis(
                             effectiveQuery, includeOfficerScope, wardCode, true, retrievalPoolSize)
                     : Collections.emptyList();
+            if (includeLegalBasis && (ftsRaw == null || ftsRaw.isEmpty())) {
+                String coreQuery = RagIntentAndContextResolver.extractCoreKeywordsForLegalBasisFts(effectiveQuery);
+                if (!coreQuery.isBlank()) {
+                    ftsRaw = chunkRepository.findTopKLegalBasisByFullTextWithAcl(
+                            coreQuery, includeOfficerScope, wardCode, retrievalPoolSize);
+                }
+            }
             if (ftsRaw == null || ftsRaw.isEmpty()) {
                 ftsRaw = chunkRepository.findTopKFullTextChunksWithAcl(
                         effectiveQuery, includeOfficerScope, wardCode, retrievalPoolSize);

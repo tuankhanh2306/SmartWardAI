@@ -1,4 +1,5 @@
 import { api } from './http';
+import { SUPPORT_HOTLINE } from '../../config/supportContact';
 import { isGeminiConfigured, askGeminiWithRAG, buildStructuredProcedureResponse } from '../../services/geminiClient';
 import { searchLegalKnowledge, normalizeVietnameseQuery } from '../../services/legalKnowledgeBase';
 import { preprocessQuery } from '../../services/diacriticsRestorer';
@@ -199,7 +200,7 @@ export const askLegalRag = async (
 ): Promise<RagResponse> => {
   const currentWardName = wardContext.wardName || 'UBND cấp Xã/Phường';
   const currentAddress = wardContext.officeAddress || 'Bộ phận Một cửa';
-  const currentPhone = wardContext.phoneNumber || '18001096';
+  const currentPhone = wardContext.phoneNumber || SUPPORT_HOTLINE;
   const currentWorkingHours = wardContext.workingHours || 'Sáng: 07:30 – 11:30 | Chiều: 13:30 – 17:00 (Thứ 2 – Thứ 6)';
   const mandatoryDisclaimer =
     '*Lưu ý: Thông tin hướng dẫn trên chỉ mang tính chất tham khảo, không thay thế quyết định chính thức của công chức tiếp nhận hồ sơ tại Bộ phận Một cửa.*';
@@ -360,7 +361,7 @@ export const askLegalRag = async (
     const authority = outOfScopeCheck.authority;
     const answer = authority
       ? `Yêu cầu này nằm ngoài thẩm quyền của UBND cấp xã và thuộc thẩm quyền giải quyết của ${authority}. Quý công dân vui lòng liên hệ cơ quan trên hoặc tham khảo các thủ tục hành chính cấp xã dưới đây để được hỗ trợ.`
-      : `Hệ thống SmartWard AI hiện chưa tìm thấy thông tin thủ tục tương ứng với câu hỏi của bà con trong thẩm quyền cấp xã. Bà con vui lòng liên hệ trực tiếp Bộ phận Một cửa ${currentWardName} hoặc Tổng đài 18001096 để được hỗ trợ.`;
+      : `Hệ thống SmartWard AI hiện chưa tìm thấy thông tin thủ tục tương ứng với câu hỏi của bà con trong thẩm quyền cấp xã. Bà con vui lòng liên hệ trực tiếp Bộ phận Một cửa ${currentWardName} hoặc Tổng đài ${SUPPORT_HOTLINE} để được hỗ trợ.`;
 
     return {
       answer,

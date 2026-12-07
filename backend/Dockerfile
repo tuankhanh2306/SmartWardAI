@@ -10,7 +10,7 @@ WORKDIR /workspace
 # Cache Maven dependencies
 COPY .mvn/ .mvn/
 COPY mvnw pom.xml ./
-RUN chmod +x ./mvnw
+RUN sed -i 's/\r$//' ./mvnw && chmod +x ./mvnw
 RUN ./mvnw dependency:go-offline -B || true
 
 # Copy source code and build executable jar

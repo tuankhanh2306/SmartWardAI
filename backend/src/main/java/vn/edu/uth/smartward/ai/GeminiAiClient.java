@@ -16,6 +16,7 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 import vn.edu.uth.smartward.common.BusinessException;
 import vn.edu.uth.smartward.common.ErrorCode;
+import vn.edu.uth.smartward.common.SupportContactConfig;
 
 import java.time.Duration;
 import java.util.*;
@@ -35,7 +36,16 @@ public class GeminiAiClient implements AiModelClient {
 
     public static final String TRUNCATION_FALLBACK_NOTICE =
             "Nội dung thủ tục hành chính này rất chi tiết và vượt quá giới hạn hiển thị tự động. " +
-            "Để nhận toàn bộ biểu mẫu và hướng dẫn đầy đủ, quý công dân vui lòng liên hệ trực tiếp Bộ phận Tiếp nhận và Trả kết quả (Một cửa) tại UBND cấp xã hoặc tổng đài 18001096.";
+            "Để nhận toàn bộ biểu mẫu và hướng dẫn đầy đủ, quý công dân vui lòng liên hệ trực tiếp " +
+            SupportContactConfig.DEFAULT_ONE_STOP_OFFICE_LABEL + " tại UBND cấp xã hoặc tổng đài " +
+            SupportContactConfig.DEFAULT_HOTLINE + ".";
+
+    public static String buildTruncationFallbackNotice() {
+        return "Nội dung thủ tục hành chính này rất chi tiết và vượt quá giới hạn hiển thị tự động. " +
+                "Để nhận toàn bộ biểu mẫu và hướng dẫn đầy đủ, quý công dân vui lòng liên hệ trực tiếp " +
+                SupportContactConfig.getActiveOfficeLabel() + " tại UBND cấp xã hoặc tổng đài " +
+                SupportContactConfig.getActiveHotline() + ".";
+    }
 
     public static final String SAFETY_BLOCKED_NOTICE =
             "Phản hồi bị giới hạn vì lý do an toàn thông tin theo quy định. Quý công dân vui lòng liên hệ trực tiếp Bộ phận Một cửa.";
@@ -269,7 +279,7 @@ public class GeminiAiClient implements AiModelClient {
                 return retryResult.getText();
             }
             log.warn("Gemini response still truncated after retry with MAX_TOKENS. Returning fallback notice.");
-            return TRUNCATION_FALLBACK_NOTICE;
+            return buildTruncationFallbackNotice();
         }
 
         return result.getText();
