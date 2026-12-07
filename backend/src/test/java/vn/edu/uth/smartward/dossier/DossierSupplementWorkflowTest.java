@@ -200,13 +200,15 @@ class DossierSupplementWorkflowTest {
                         .last4Cccd("2345")
                         .citizenNote("Đã bổ sung số Giấy chứng sinh và bản chụp mới")
                         .updatedFields(Map.of("birthCertNumber", "GCS-2026-9911", "formType", "TAMPERED"))
-                        .additionalVaultDocIds(List.of("DOC-SUPP-2"))
+                        .additionalVaultDocIds(List.of("DOC-INITIAL-1", "DOC-SUPP-2", "DOC-SUPP-2"))
                         .build(),
                 "127.0.0.1", null, null
         );
 
         assertEquals("SUPPLEMENTED", resp.status());
         assertEquals(1, resp.supplementCount());
+        assertEquals(1, resp.lastSupplementFileCount());
+        assertEquals(1, service.trackDossier(dossier.getDossierCode(), "2345").lastSupplementFileCount());
         assertNotNull(resp.supplementedAt());
         assertEquals(2, resp.timeline().size());
 

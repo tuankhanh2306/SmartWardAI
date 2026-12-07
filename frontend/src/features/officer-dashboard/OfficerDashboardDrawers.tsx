@@ -74,6 +74,7 @@ export interface OfficerDashboardDrawersProps {
   handleOpenVaultDocument: (tokenOverride?: string) => void;
   consumedVaultTokens?: Record<string, boolean>;
   vaultImageBlobUrl: string | null;
+  vaultDocumentIsPdf: boolean;
   vaultError: string | null;
   officerCustomNote: string;
   setOfficerCustomNote: (v: string) => void;
@@ -132,7 +133,7 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
     selectedHitlItem, setSelectedHitlItem, draftAnswers, setDraftAnswers,
     resolvingId, handleApproveHitl, selectedDossier, setSelectedDossier,
     vaultStatus, vaultTokenConsumed, showVaultScan, vaultLoading,
-    handleCloseVaultDocument, handleOpenVaultDocument, consumedVaultTokens = {}, vaultImageBlobUrl,
+    handleCloseVaultDocument, handleOpenVaultDocument, consumedVaultTokens = {}, vaultImageBlobUrl, vaultDocumentIsPdf,
     vaultError, officerCustomNote, setOfficerCustomNote,
     handleApproveDossier, handleRequestSupplement, handleTransitionDossierStatus,
     dossierReviewSaving, dossierReviewError,
@@ -1445,25 +1446,35 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                     <div className="w-full text-center text-xs text-white py-1.5 font-bold flex items-center justify-between px-2 bg-slate-800/80 rounded-t-xl mb-2">
                       <span className="flex items-center gap-1.5 text-[#57DFFE]">
                         <ShieldCheck className="w-4 h-4 text-[#10B981]" />
-                        Bản chụp giải mã từ MinIO (AES-256-GCM)
+                        {vaultDocumentIsPdf ? 'Tài liệu PDF' : 'Bản chụp giấy tờ'}
                       </span>
                       <span className="text-[10px] bg-red-600 text-white px-2 py-0.5 rounded-full font-mono font-bold tracking-wider animate-pulse">
                         XEM 1 LẦN DUY NHẤT
                       </span>
                     </div>
 
-                    {/* THẺ IMG HIỂN THỊ ẢNH THẬT TỪ BLOB URL */}
-                    <div className="relative w-full max-h-[60dvh] flex items-center justify-center bg-black/40 rounded-lg overflow-hidden border border-slate-700">
-                      <img
-                        src={vaultImageBlobUrl}
-                        alt="Bản chụp tài liệu công dân có đóng dấu watermark Java2D"
-                        className="max-h-[60dvh] w-auto object-contain rounded select-none pointer-events-none"
-                      />
-                    </div>
+                    {vaultDocumentIsPdf ? (
+                      <a
+                        href={vaultImageBlobUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="my-4 inline-flex min-h-11 items-center gap-2 rounded-lg bg-white px-4 py-2 text-sm font-semibold text-slate-900 gov-focus-ring"
+                      >
+                        Mở PDF trong tab mới <ExternalLink aria-hidden="true" className="size-4" />
+                      </a>
+                    ) : (
+                      <div className="relative w-full max-h-[60dvh] flex items-center justify-center bg-black/40 rounded-lg overflow-hidden border border-slate-700">
+                        <img
+                          src={vaultImageBlobUrl}
+                          alt="Bản chụp tài liệu công dân có đóng dấu watermark Java2D"
+                          className="max-h-[60dvh] w-auto object-contain rounded select-none pointer-events-none"
+                        />
+                      </div>
+                    )}
 
                     <div className="w-full text-center text-[11px] text-slate-300 py-2 mt-2 border-t border-slate-700/80 flex items-center justify-between px-2">
                       <span className="text-left text-slate-400">
-                        Dấu mờ bảo mật: <strong>CHỈ DÙNG ĐỂ SƠ DUYỆT HỒ SƠ TẠI UBND</strong>
+                        {vaultDocumentIsPdf ? 'Mã xem đã được sử dụng.' : 'Chỉ dùng để kiểm tra hồ sơ.'}
                       </span>
                       <button
                         type="button"

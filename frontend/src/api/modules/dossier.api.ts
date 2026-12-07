@@ -71,6 +71,7 @@ export interface DossierTrackingResponse {
   requestedSupplementItems?: string[];
   supplementedAt?: string | null;
   supplementCount?: number;
+  lastSupplementFileCount?: number | null;
   routingChannel?: string;
   receivingAgency?: string | null;
   officialReceiptNo?: string | null;

@@ -227,6 +227,7 @@ export const PerWardDashboard: React.FC = () => {
   const [expandedClusterId, setExpandedClusterId] = useState<string | null>(null);
   const [selectedHitlItem, setSelectedHitlItem] = useState<HitlGrayZoneItem | null>(null);
   const [selectedDossier, setSelectedDossier] = useState<QuickDossierItem | null>(null);
+  const [vaultDocumentIsPdf, setVaultDocumentIsPdf] = useState(false);
   const [showVaultScan, setShowVaultScan] = useState<boolean>(false);
   const [vaultTokenConsumed, setVaultTokenConsumed] = useState<boolean>(false);
   const [vaultImageBlobUrl, setVaultImageBlobUrl] = useState<string | null>(null);
@@ -318,6 +319,7 @@ export const PerWardDashboard: React.FC = () => {
 
       // Create object URL displaying decrypted image with Java2D watermark
       const objectUrl = URL.createObjectURL(imageBlob);
+      setVaultDocumentIsPdf(imageBlob.type === 'application/pdf');
       setVaultImageBlobUrl(objectUrl);
       setShowVaultScan(true);
       setVaultStatus('VIEWING');
@@ -2342,6 +2344,7 @@ export const PerWardDashboard: React.FC = () => {
         handleOpenVaultDocument={handleOpenVaultDocument}
         consumedVaultTokens={consumedVaultTokens}
         vaultImageBlobUrl={vaultImageBlobUrl}
+        vaultDocumentIsPdf={vaultDocumentIsPdf}
         vaultError={vaultError}
         officerCustomNote={officerCustomNote}
         setOfficerCustomNote={setOfficerCustomNote}

@@ -62,7 +62,6 @@ export const DossierNextActionCard: React.FC<DossierNextActionCardProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [fileSelectionError, setFileSelectionError] = useState<string | null>(null);
-  const [sentFiles, setSentFiles] = useState<{ count: number; round?: number | null }>();
   const nextAttachmentId = useRef(0);
   const submissionInFlight = useRef(false);
 
@@ -163,7 +162,6 @@ export const DossierNextActionCard: React.FC<DossierNextActionCardProps> = ({
         updatedFields: cleanBirthCertNumber ? { birthCertNumber: cleanBirthCertNumber } : undefined,
         additionalVaultDocIds: additionalVaultDocIds.length ? additionalVaultDocIds : undefined,
       });
-      setSentFiles({ count: attachments.length, round: updated.supplementCount });
       setCitizenNote('');
       setBirthCertNumber('');
       setAttachments([]);
@@ -381,8 +379,8 @@ export const DossierNextActionCard: React.FC<DossierNextActionCardProps> = ({
         </div>
         <p className="break-words text-sm">
           Mã hồ sơ <strong className="font-mono">{trackingResult.dossierCode}</strong>
-          {sentFiles && sentFiles.round === trackingResult.supplementCount && (
-            <span> · {sentFiles.count} tệp đã gửi</span>
+          {typeof trackingResult.lastSupplementFileCount === 'number' && (
+            <span> · {trackingResult.lastSupplementFileCount} tệp đã gửi ở lượt gần nhất</span>
           )}
         </p>
         <p className="text-xs leading-relaxed text-[#1E3A8A]">
