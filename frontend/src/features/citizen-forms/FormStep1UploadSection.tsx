@@ -1,6 +1,5 @@
 import React from 'react';
 import {
-  ArrowRight,
   Camera,
   FileCheck2,
   FileDown,
@@ -13,7 +12,7 @@ import {
   Upload,
 } from 'lucide-react';
 import type { ExtractedFormFieldsResult } from '../../services/geminiClient';
-import { isWebVisionGateBlocked, type VisionQualityGateResult } from '../../services/tesseractOcr';
+import { type VisionQualityGateResult } from '../../services/tesseractOcr';
 import type { CitizenFormType, VaultDocInfo } from './useFormOcrUpload';
 import { FormStep1VisionStatusBanners } from './FormStep1VisionStatusBanners';
 
@@ -47,20 +46,17 @@ interface FormStep1UploadSectionProps {
   handleDrop: (e: React.DragEvent) => void;
   onOpenQrModal: () => void;
   onOpenPrintModal: () => void;
-  onNextStep: () => void;
 }
 
 export const FormStep1UploadSection: React.FC<FormStep1UploadSectionProps> = (props) => {
   const {
-    inputMode, setInputMode, selectedFile, previewUrl, isDragging, visionGateResult,
+    inputMode, setInputMode, selectedFile, previewUrl, isDragging,
     canvasCheckedLocally, fileInputRef, handleFileChange, handleRemoveFile,
-    handleDragOver, handleDragLeave, handleDrop, onOpenQrModal, onOpenPrintModal, onNextStep,
+    handleDragOver, handleDragLeave, handleDrop, onOpenQrModal, onOpenPrintModal,
   } = props;
 
-  const visionBlocked = isWebVisionGateBlocked(visionGateResult);
-
   return (
-    <div className="p-5 sm:p-6 rounded-2xl bg-white border border-[#CBD5E1] shadow-xs flex flex-col gap-5">
+    <div className="px-4 pb-4 flex flex-col gap-4">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-[#E2E8F0] gap-3">
         <div className="flex items-center gap-2">
           <FileCheck2 className="w-5 h-5 text-[#B90E23]" />
@@ -76,7 +72,7 @@ export const FormStep1UploadSection: React.FC<FormStep1UploadSectionProps> = (pr
             }`}
           >
             <Laptop className="w-3.5 h-3.5 shrink-0" />
-            <span>Tải ảnh PC</span>
+            <span>Chọn ảnh</span>
           </button>
 
           <button
@@ -87,7 +83,7 @@ export const FormStep1UploadSection: React.FC<FormStep1UploadSectionProps> = (pr
             }`}
           >
             <Camera className="w-3.5 h-3.5 shrink-0" />
-            <span>Camera</span>
+            <span>Chụp ảnh</span>
           </button>
 
           <button
@@ -258,7 +254,7 @@ export const FormStep1UploadSection: React.FC<FormStep1UploadSectionProps> = (pr
       {inputMode === 'manual' && (
         <div className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#CBD5E1] text-xs text-[#334155] flex items-center gap-2">
           <PenTool className="w-4 h-4 text-[#B90E23] shrink-0" />
-          <span>Chuyển sang Bước 2 để nhập trực tiếp thông tin tờ khai.</span>
+          <span>Bạn có thể nhập thông tin trực tiếp khi điền tờ khai.</span>
         </div>
       )}
 
@@ -282,15 +278,7 @@ export const FormStep1UploadSection: React.FC<FormStep1UploadSectionProps> = (pr
           </button>
         </div>
 
-        <button
-          type="button"
-          onClick={onNextStep}
-          disabled={visionBlocked}
-          className="px-5 py-2.5 rounded-xl bg-[#B90E23] hover:bg-[#8F0A1B] disabled:bg-[#94A3B8] text-white font-bold text-xs flex items-center gap-2 shadow-xs transition cursor-pointer disabled:cursor-not-allowed gov-focus-ring"
-        >
-          <span>Tiếp tục Bước 2</span>
-          <ArrowRight className="w-4 h-4" />
-        </button>
+
       </div>
     </div>
   );

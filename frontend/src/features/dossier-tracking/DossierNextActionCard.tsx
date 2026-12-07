@@ -128,10 +128,10 @@ export const DossierNextActionCard: React.FC<DossierNextActionCardProps> = ({
     return (
       <div
         data-testid="dossier-next-action-card"
-        className="p-4 rounded-2xl bg-[#FEF2F2] border-2 border-[#FCA5A5] text-[#7F1D1D] flex flex-col gap-3 shadow-2xs"
+        className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 flex flex-col gap-3"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 font-extrabold text-xs sm:text-sm uppercase tracking-wide text-[#991B1B]">
+          <span className="inline-flex items-center gap-2 text-base font-semibold text-amber-950">
             <AlertTriangle className="w-4 h-4 text-[#DC2626] shrink-0" />
             <span>Cần bổ sung hồ sơ</span>
           </span>
@@ -141,7 +141,7 @@ export const DossierNextActionCard: React.FC<DossierNextActionCardProps> = ({
         </div>
 
         <div className="p-3 rounded-xl bg-white border border-[#FECACA] text-xs text-[#0F172A]">
-          <span className="font-bold text-[#991B1B] block mb-1">Yêu cầu nguyên văn từ cán bộ thụ lý:</span>
+          <span className="font-bold text-[#991B1B] block mb-1">Cán bộ yêu cầu</span>
           <p className="leading-relaxed font-medium">
             {trackingResult.officerFeedback || 'Vui lòng bổ sung giấy tờ còn thiếu theo hướng dẫn tại quầy Một cửa.'}
           </p>
@@ -149,7 +149,7 @@ export const DossierNextActionCard: React.FC<DossierNextActionCardProps> = ({
           {requestedItems.length > 0 && (
             <div className="mt-2 pt-2 border-t border-[#FEE2E2]">
               <span className="text-[11px] font-bold text-[#991B1B] block mb-1">
-                Danh mục giấy tờ / trường cần bổ sung:
+                Giấy tờ hoặc thông tin cần bổ sung
               </span>
               <ul className="list-disc pl-4 space-y-0.5 text-[11px] text-[#334155]">
                 {requestedItems.map((item, idx) => (

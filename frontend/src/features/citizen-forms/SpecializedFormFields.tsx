@@ -345,10 +345,11 @@ export const SpecializedFormFields: React.FC<SpecializedFormFieldsProps> = (prop
 
                     <div className="flex flex-col gap-1">
                       <label htmlFor="p3-ks-hospital-dob" className="text-xs font-bold text-[#334155]">
-                        Ngày sinh ghi trên Giấy chứng sinh (Bệnh viện cấp):
+                        Ngày sinh trên Giấy chứng sinh <span className="font-normal text-slate-600">(bắt buộc)</span>
                       </label>
                       <input
                         id="p3-ks-hospital-dob"
+                        aria-required="true"
                         type="date"
                         value={hospitalBirthDate}
                         onChange={(e) => setHospitalBirthDate(e.target.value)}
@@ -412,10 +413,11 @@ export const SpecializedFormFields: React.FC<SpecializedFormFieldsProps> = (prop
 
                     <div className="flex flex-col gap-1">
                       <label htmlFor="p3-ks-cert-num" className="text-xs font-bold text-[#334155]">
-                        Số Giấy chứng sinh:
+                        Số Giấy chứng sinh <span className="font-normal text-slate-600">(bắt buộc)</span>
                       </label>
                       <input
                         id="p3-ks-cert-num"
+                        aria-required="true"
                         type="text"
                         value={birthCertNumber}
                         onChange={(e) => setBirthCertNumber(e.target.value)}
@@ -425,10 +427,11 @@ export const SpecializedFormFields: React.FC<SpecializedFormFieldsProps> = (prop
 
                     <div className="flex flex-col gap-1">
                       <label htmlFor="p3-ks-cert-date" className="text-xs font-bold text-[#334155]">
-                        Ngày cấp Giấy chứng sinh:
+                        Ngày cấp Giấy chứng sinh <span className="font-normal text-slate-600">(bắt buộc)</span>
                       </label>
                       <input
                         id="p3-ks-cert-date"
+                        aria-required="true"
                         type="date"
                         value={birthCertIssueDate}
                         onChange={(e) => setBirthCertIssueDate(e.target.value)}
@@ -451,10 +454,11 @@ export const SpecializedFormFields: React.FC<SpecializedFormFieldsProps> = (prop
 
                     <div className="flex flex-col gap-1">
                       <label htmlFor="p3-ks-hospital-mother" className="text-xs font-bold text-[#334155]">
-                        Họ tên Sản phụ ghi trên Giấy chứng sinh:
+                        Họ tên mẹ trên Giấy chứng sinh <span className="font-normal text-slate-600">(bắt buộc)</span>
                       </label>
                       <input
                         id="p3-ks-hospital-mother"
+                        aria-required="true"
                         type="text"
                         value={hospitalMotherName}
                         onChange={(e) => setHospitalMotherName(e.target.value)}
@@ -464,10 +468,11 @@ export const SpecializedFormFields: React.FC<SpecializedFormFieldsProps> = (prop
 
                     <div className="flex flex-col gap-1 sm:col-span-2">
                       <label htmlFor="p3-ks-mother-res" className="text-xs font-bold text-[#334155]">
-                        Nơi cư trú của người mẹ:
+                        Nơi cư trú của mẹ <span className="font-normal text-slate-600">(bắt buộc)</span>
                       </label>
                       <input
                         id="p3-ks-mother-res"
+                        aria-required="true"
                         type="text"
                         value={motherResidence}
                         onChange={(e) => setMotherResidence(e.target.value)}

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { AlertTriangle, ChevronLeft, Clock, FileCheck2, ShieldCheck } from 'lucide-react';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { ArrowRight, ChevronDown, ChevronLeft } from 'lucide-react';
+import { PROCEDURES_CATALOG } from '../data/proceduresCatalog';
 import {
   getCitizenEmailNotifications,
   getLiveSubmittedDossiers,
@@ -19,6 +20,7 @@ import { useIncidentReportingHook } from '../features/citizen-forms/useIncidentR
 import { useFormPrecheckWizard } from '../features/citizen-forms/useFormPrecheckWizard';
 import { FormWizardStepper } from '../features/citizen-forms/FormWizardStepper';
 import { FormStep1TemplateAndRules } from '../features/citizen-forms/FormStep1TemplateAndRules';
+import { isWebVisionGateBlocked } from '../services/tesseractOcr';
 import { FormStep1UploadSection } from '../features/citizen-forms/FormStep1UploadSection';
 import { FormStep2FillSection } from '../features/citizen-forms/FormStep2FillSection';
 import { FormStep3PrecheckReport } from '../features/citizen-forms/FormStep3PrecheckReport';
@@ -99,6 +101,7 @@ export const FormAndIssueReporting: React.FC = () => {
     currentWard,
     initialType,
     searchTypeParam: mappedFromProc || searchParams.get('type'),
+    procedureCodeParam: urlProc,
     agentDraftState: (location.state as any)?.agentDraft,
     setActiveTab,
     setReporterPhone: incident.setReporterPhone,
@@ -151,74 +154,33 @@ export const FormAndIssueReporting: React.FC = () => {
 
   const switchTab = (tab: 'form' | 'incident' | 'tracking') => {
     setActiveTab(tab);
-    navigate(`/citizen/form#${tab}`, { replace: true });
+    navigate({ pathname: location.pathname, search: location.search, hash: tab }, { replace: true });
   };
 
+  const procedure = PROCEDURES_CATALOG.find((item) => item.code === wizard.canonicalProcedureCode);
+  const title = activeTab === 'incident' ? 'Gửi phản ánh'
+    : activeTab === 'tracking' ? 'Hồ sơ của tôi'
+    : procedure?.name.replace(/^Thủ tục /i, '') || 'Chuẩn bị tờ khai';
+
   return (
-    <main className="bg-[#F5F6F8] min-h-[calc(100vh-4rem)] p-3 sm:p-6 lg:p-8 flex flex-col justify-start relative">
-      <div className="flex flex-col w-full max-w-7xl mx-auto gap-5 relative z-10">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pb-3 border-b border-slate-200">
-          <div>
-            <h1 className="text-base sm:text-xl font-extrabold text-[#881320] uppercase tracking-wide">
-              {activeTab === 'form'
-                ? `Kiểm Tra 4 Mẫu Tờ Khai • ${currentWard.name}`
-                : activeTab === 'incident'
-                ? `Báo Sự Cố Hiện Trường • ${currentWard.name}`
-                : `Tra Cứu Tiến Độ Hồ Sơ • ${currentWard.name}`}
-            </h1>
-            <span className="block w-14 h-[3px] bg-[#B90E23] mt-1.5 mb-1.5" />
-            <p className="text-xs text-slate-600">
-              {activeTab === 'form'
-                ? 'Kiểm tra nhanh CCCD, ngày sinh và lỗi tờ khai trước khi nộp.'
-                : activeTab === 'incident'
-                ? 'Chạm bản đồ hoặc bật GPS để gửi đúng UBND.'
-                : 'Tra cứu tiến độ hồ sơ bằng Mã hồ sơ và 4 số cuối CCCD.'}
-            </p>
-          </div>
-
-          <div className="w-full sm:w-auto max-w-full p-1 bg-[#F7EEDF] rounded-xl border border-[#E5D4B3] flex flex-wrap sm:flex-nowrap items-center gap-1 self-start sm:self-auto shrink-0">
-            <button
-              type="button"
-              onClick={() => switchTab('form')}
-              className={`flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-lg text-xs font-bold whitespace-nowrap transition-all cursor-pointer gov-focus-ring ${
-                activeTab === 'form' ? 'bg-[#B90E23] text-white shadow-xs' : 'text-[#2B1B17] hover:text-[#9F0C1E] hover:bg-white/60'
-              }`}
-            >
-              <FileCheck2 className={`w-3.5 h-3.5 shrink-0 ${activeTab === 'form' ? 'text-amber-100' : 'text-[#5C4033]'}`} />
-              <span>Tờ Khai (4 Mẫu)</span>
-            </button>
-
-            <button
-              id="tab-incident"
-              type="button"
-              onClick={() => switchTab('incident')}
-              className={`flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-lg text-xs font-bold whitespace-nowrap transition-all cursor-pointer gov-focus-ring ${
-                activeTab === 'incident' ? 'bg-[#B90E23] text-white shadow-xs' : 'text-[#2B1B17] hover:text-[#9F0C1E] hover:bg-white/60'
-              }`}
-            >
-              <AlertTriangle className={`w-3.5 h-3.5 shrink-0 ${activeTab === 'incident' ? 'text-amber-100' : 'text-[#5C4033]'}`} />
-              <span>Báo Sự Cố</span>
-            </button>
-
-            <button
-              id="tab-tracking"
-              type="button"
-              onClick={() => switchTab('tracking')}
-              className={`flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-lg text-xs font-bold whitespace-nowrap transition-all cursor-pointer gov-focus-ring ${
-                activeTab === 'tracking' ? 'bg-[#B90E23] text-white shadow-xs' : 'text-[#2B1B17] hover:text-[#9F0C1E] hover:bg-white/60'
-              }`}
-            >
-              <Clock className={`w-3.5 h-3.5 shrink-0 ${activeTab === 'tracking' ? 'text-amber-100' : 'text-[#5C4033]'}`} />
-              <span>Hồ sơ của tôi</span>
-            </button>
-          </div>
-        </div>
+    <main className="bg-slate-50 min-h-[calc(100vh-4rem)] px-4 py-5 sm:px-6 sm:py-8">
+      <div className="flex flex-col w-full max-w-5xl mx-auto gap-5">
+        <header className="border-b border-slate-200 pb-4">
+          {activeTab === 'form' && (
+            <Link to="/citizen/procedures" className="inline-flex min-h-9 items-center gap-1 rounded text-sm font-medium text-[#9F0C1E] hover:underline gov-focus-ring">
+              <ChevronLeft aria-hidden="true" className="size-4" />
+              Tất cả thủ tục
+            </Link>
+          )}
+          <h1 className="text-2xl font-semibold text-slate-900 first-letter:uppercase sm:text-3xl">{title}</h1>
+          {activeTab !== 'tracking' && <p className="mt-1 text-sm text-slate-600">{currentWard.name}</p>}
+        </header>
 
         {activeTab === 'form' && (
           <section className="flex flex-col gap-5 animate-fadeIn">
             <FormWizardStepper
               formWizardStep={wizard.formWizardStep}
-              hasPrecheckResult={Boolean(wizard.precheckResult)}
+              hasPrecheckResult={Boolean(wizard.precheckResult?.overallValid && !wizard.isPrecheckDirty)}
               onStepClick={wizard.handleWizardStepClick}
             />
 
@@ -238,102 +200,109 @@ export const FormAndIssueReporting: React.FC = () => {
 
             {wizard.formWizardStep === 1 && (
               <div className="flex flex-col gap-5">
-                <FormStep1TemplateAndRules
-                  selectedFormType={wizard.selectedFormType}
-                  onSelectFormType={wizard.handleSelectFormType}
-                  showReferenceTable={wizard.showReferenceTable}
-                  onToggleReferenceTable={() => wizard.setShowReferenceTable((prev) => !prev)}
-                  speakingId={speakingId}
-                  toggleSpeech={toggleSpeech}
-                />
-                <FormStep1UploadSection
-                  selectedFormType={wizard.selectedFormType}
-                  inputMode={wizard.ocr.inputMode}
-                  setInputMode={wizard.ocr.setInputMode}
-                  selectedFile={wizard.ocr.selectedFile}
-                  previewUrl={wizard.ocr.previewUrl}
-                  isDragging={wizard.ocr.isDragging}
-                  isOcrProcessing={wizard.ocr.isOcrProcessing}
-                  ocrSuccess={wizard.ocr.ocrSuccess}
-                  ocrError={wizard.ocr.ocrError}
-                  ocrDetails={wizard.ocr.ocrDetails}
-                  visionGateResult={wizard.ocr.visionGateResult}
-                  canvasCheckedLocally={wizard.ocr.canvasCheckedLocally}
-                  vaultDocInfo={wizard.ocr.vaultDocInfo}
-                  isVaultUploading={wizard.ocr.isVaultUploading}
-                  vaultUploadError={wizard.ocr.vaultUploadError}
-                  vaultOfflineNote={wizard.ocr.vaultOfflineNote}
-                  fileInputRef={wizard.ocr.fileInputRef}
-                  fullName={wizard.fullName}
-                  cccd={wizard.cccd}
-                  dob={wizard.dob}
-                  gender={wizard.gender}
-                  address={wizard.address}
-                  handleFileChange={wizard.ocr.handleFileChange}
-                  handleRemoveFile={wizard.ocr.handleRemoveFile}
-                  handleDragOver={wizard.ocr.handleDragOver}
-                  handleDragLeave={wizard.ocr.handleDragLeave}
-                  handleDrop={wizard.ocr.handleDrop}
-                  onOpenQrModal={() => wizard.setShowCccdQrModal(true)}
-                  onOpenPrintModal={() => wizard.setShowPrintModal(true)}
-                  onNextStep={() => wizard.setFormWizardStep(2)}
-                />
+                {!mappedFromProc && (
+                  <FormStep1TemplateAndRules
+                    selectedFormType={wizard.selectedFormType}
+                    onSelectFormType={wizard.handleSelectFormType}
+                    showReferenceTable={wizard.showReferenceTable}
+                    onToggleReferenceTable={() => wizard.setShowReferenceTable((prev) => !prev)}
+                    speakingId={speakingId}
+                    toggleSpeech={toggleSpeech}
+                  />
+                )}
+                <div className="flex justify-start">
+                  <button
+                    type="button"
+                    onClick={() => wizard.handleWizardStepClick(2)}
+                    disabled={isWebVisionGateBlocked(wizard.ocr.visionGateResult)}
+                    className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#B90E23] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#8F0A1B] disabled:bg-slate-500 sm:w-auto gov-focus-ring"
+                  >
+                    Bắt đầu điền tờ khai <ArrowRight aria-hidden="true" className="size-4" />
+                  </button>
+                </div>
+                <details open={wizard.ocr.selectedFile ? true : undefined} className="group rounded-xl border border-slate-200 bg-white">
+                  <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-4 py-2 text-sm font-medium text-slate-800 gov-focus-ring">
+                    Quét CCCD, tải ảnh hoặc xem mẫu in
+                    <ChevronDown aria-hidden="true" className="size-4 shrink-0 group-open:rotate-180" />
+                  </summary>
+                  <FormStep1UploadSection
+                    selectedFormType={wizard.selectedFormType}
+                    inputMode={wizard.ocr.inputMode}
+                    setInputMode={wizard.ocr.setInputMode}
+                    selectedFile={wizard.ocr.selectedFile}
+                    previewUrl={wizard.ocr.previewUrl}
+                    isDragging={wizard.ocr.isDragging}
+                    isOcrProcessing={wizard.ocr.isOcrProcessing}
+                    ocrSuccess={wizard.ocr.ocrSuccess}
+                    ocrError={wizard.ocr.ocrError}
+                    ocrDetails={wizard.ocr.ocrDetails}
+                    visionGateResult={wizard.ocr.visionGateResult}
+                    canvasCheckedLocally={wizard.ocr.canvasCheckedLocally}
+                    vaultDocInfo={wizard.ocr.vaultDocInfo}
+                    isVaultUploading={wizard.ocr.isVaultUploading}
+                    vaultUploadError={wizard.ocr.vaultUploadError}
+                    vaultOfflineNote={wizard.ocr.vaultOfflineNote}
+                    fileInputRef={wizard.ocr.fileInputRef}
+                    fullName={wizard.fullName}
+                    cccd={wizard.cccd}
+                    dob={wizard.dob}
+                    gender={wizard.gender}
+                    address={wizard.address}
+                    handleFileChange={wizard.ocr.handleFileChange}
+                    handleRemoveFile={wizard.ocr.handleRemoveFile}
+                    handleDragOver={wizard.ocr.handleDragOver}
+                    handleDragLeave={wizard.ocr.handleDragLeave}
+                    handleDrop={wizard.ocr.handleDrop}
+                    onOpenQrModal={() => wizard.setShowCccdQrModal(true)}
+                    onOpenPrintModal={() => wizard.setShowPrintModal(true)}
+                  />
+                </details>
               </div>
             )}
 
             {wizard.formWizardStep === 2 && <FormStep2FillSection wizard={wizard} />}
 
             {wizard.formWizardStep === 3 && (
-              <div className="flex flex-col gap-5">
-                <div className="flex flex-wrap items-center justify-between gap-2 bg-white px-4 py-3 rounded-2xl border border-[#CBD5E1] shadow-xs">
-                  <div className="flex items-center gap-2">
-                    <ShieldCheck className="w-5 h-5 text-[#B90E23]" />
-                    <span className="text-xs sm:text-sm font-extrabold text-[#0F172A]">
-                      Bước 3: Kết Quả Đối Chiếu Pháp Luật, Phiếu Hẹn QR & Xuất Mẫu A4
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => wizard.setFormWizardStep(2)}
-                    className="px-3 py-1.5 rounded-lg bg-[#F8FAFC] hover:bg-[#F1F5F9] border border-[#CBD5E1] text-xs font-bold text-[#334155] flex items-center gap-1 cursor-pointer gov-focus-ring"
-                  >
-                    <ChevronLeft className="w-3.5 h-3.5" />
-                    <span>Chỉnh sửa lại tờ khai (Bước 2)</span>
-                  </button>
-                </div>
-
-                <div className="flex flex-col gap-4">
-                  <FormStep3PrecheckReport
-                    currentWard={currentWard}
-                    canonicalProcedureCode={wizard.canonicalProcedureCode}
-                    precheckResult={wizard.precheckResult}
-                    submittedDossier={wizard.submittedDossier}
-                    isPrecheckDirty={wizard.isPrecheckDirty}
-                    submitLoading={wizard.submitLoading}
-                    submitError={wizard.submitError}
-                    speakingId={speakingId}
-                    toggleSpeech={toggleSpeech}
-                    onEditStep2={() => wizard.setFormWizardStep(2)}
-                    onSubmitDossier={() => void wizard.handleSubmitDossier()}
-                    onOpenPrintModal={() => wizard.setShowPrintModal(true)}
-                    onOpenTrackingTab={() => {
-                      switchTab('tracking');
-                      void tracking.handleTrackDossier();
-                    }}
-                  />
-                  <FormStep3QrPassAndInbox
-                    currentWard={currentWard}
-                    myDossiers={myDossiers}
-                    setMyDossiers={setMyDossiers}
-                    submittedDossier={wizard.submittedDossier}
-                    trackingDossierCode={tracking.trackingDossierCode}
-                    trackingLast4Cccd={tracking.trackingLast4Cccd}
-                    qrPassRef={wizard.qrPassRef}
-                    isExportingQrPass={wizard.isExportingQrPass}
-                    onDownloadQrPassPdf={() => void wizard.handleDownloadQrPassPdf()}
-                    emailNotifications={emailNotifications}
-                  />
-                </div>
+              <div className="flex flex-col gap-4">
+                <FormStep3PrecheckReport
+                  currentWard={currentWard}
+                  canonicalProcedureCode={wizard.canonicalProcedureCode}
+                  precheckResult={wizard.precheckResult}
+                  submittedDossier={wizard.submittedDossier}
+                  isPrecheckDirty={wizard.isPrecheckDirty}
+                  submitLoading={wizard.submitLoading}
+                  submitError={wizard.submitError}
+                  speakingId={speakingId}
+                  toggleSpeech={toggleSpeech}
+                  onEditStep2={() => wizard.setFormWizardStep(2)}
+                  onSubmitDossier={() => void wizard.handleSubmitDossier()}
+                  onOpenPrintModal={() => wizard.setShowPrintModal(true)}
+                  onOpenTrackingTab={() => {
+                    switchTab('tracking');
+                    void tracking.handleTrackDossier();
+                  }}
+                />
+                {(wizard.submittedDossier || emailNotifications.length > 0) && (
+                  <details className="rounded-xl border border-slate-200 bg-white p-4">
+                    <summary className="cursor-pointer rounded text-sm font-medium text-slate-800 gov-focus-ring">
+                      Mã QR và thông báo hồ sơ
+                    </summary>
+                    <div className="mt-4">
+                      <FormStep3QrPassAndInbox
+                        currentWard={currentWard}
+                        myDossiers={myDossiers}
+                        setMyDossiers={setMyDossiers}
+                        submittedDossier={wizard.submittedDossier}
+                        trackingDossierCode={tracking.trackingDossierCode}
+                        trackingLast4Cccd={tracking.trackingLast4Cccd}
+                        qrPassRef={wizard.qrPassRef}
+                        isExportingQrPass={wizard.isExportingQrPass}
+                        onDownloadQrPassPdf={() => void wizard.handleDownloadQrPassPdf()}
+                        emailNotifications={emailNotifications}
+                      />
+                    </div>
+                  </details>
+                )}
               </div>
             )}
           </section>
@@ -417,7 +386,9 @@ export const FormAndIssueReporting: React.FC = () => {
             trackingLoading={tracking.trackingLoading}
             myDossiers={myDossiers}
             trackingResult={tracking.trackingResult}
-            onSupplementSubmitted={(updated) => tracking.setTrackingResult(updated)}
+            verifiedLast4Cccd={tracking.verifiedLast4Cccd}
+            onOpenRecentDossier={tracking.openRecentDossier}
+            onSupplementSubmitted={tracking.acceptSupplementResult}
             trackingFieldErrors={tracking.trackingFieldErrors}
             onClearTrackingError={(field) => tracking.setTrackingFieldErrors((prev) => ({ ...prev, [field]: '' }))}
           />
