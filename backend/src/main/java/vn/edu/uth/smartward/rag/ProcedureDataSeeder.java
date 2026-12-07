@@ -53,6 +53,11 @@ public class ProcedureDataSeeder implements CommandLineRunner {
     private final AtomicBoolean syncRunning = new AtomicBoolean(false);
     private volatile String activeQueryEmbeddingModel;
     private volatile boolean embeddingSyncComplete = false;
+    private volatile String indexStatus = "PENDING";
+    private volatile String lastSyncError;
+    private volatile int failedChunkCount = 0;
+    private volatile int lastSyncedCount = 0;
+    private volatile int lastPendingCount = 0;
     private volatile ExecutorService backgroundExecutor;
 
     @Autowired
@@ -72,6 +77,30 @@ public class ProcedureDataSeeder implements CommandLineRunner {
 
     public boolean isEmbeddingSyncComplete() {
         return embeddingSyncComplete;
+    }
+
+    public String getIndexStatus() {
+        return indexStatus;
+    }
+
+    public String getLastSyncError() {
+        return lastSyncError;
+    }
+
+    public int getFailedChunkCount() {
+        return failedChunkCount;
+    }
+
+    public java.util.Map<String, Object> getSyncStatusSnapshot() {
+        java.util.Map<String, Object> map = new java.util.LinkedHashMap<>();
+        map.put("status", indexStatus);
+        map.put("activeModel", activeQueryEmbeddingModel != null ? activeQueryEmbeddingModel : resolveTargetModelId());
+        map.put("syncComplete", embeddingSyncComplete);
+        map.put("syncedChunks", lastSyncedCount);
+        map.put("pendingChunks", lastPendingCount);
+        map.put("failedChunks", failedChunkCount);
+        map.put("hasError", lastSyncError != null && !lastSyncError.isBlank());
+        return map;
     }
 
     /**
@@ -207,7 +236,7 @@ public class ProcedureDataSeeder implements CommandLineRunner {
                                 if (skipVectorForChunk) {
                                     // LEGAL_BASIS stored as metadata only & reference-only placeholders stay out of vector index
                                     chunk.setEmbedding(null);
-                                    chunk.setEmbeddingModel(null);
+                                    chunk.setEmbeddingModel("metadata_only");
                                 } else if (cNode.has("embedding") && !cNode.path("embedding").asText().isBlank()) {
                                     chunk.setEmbedding(cNode.path("embedding").asText());
                                     chunk.setEmbeddingModel("bkai_pho_bert_ft_v1");
@@ -218,20 +247,26 @@ public class ProcedureDataSeeder implements CommandLineRunner {
                                     } catch (Exception embedEx) {
                                         log.warn("Embedding generation skipped for chunk {}: {}. Deferred to background sync.", chunkCode, embedEx.getMessage());
                                         chunk.setEmbedding(null);
-                                        chunk.setEmbeddingModel(null);
+                                        chunk.setEmbeddingModel("pending_sync");
                                     }
                                 }
 
                                 chunkRepository.save(chunk);
                             } catch (Exception chunkEx) {
-                                log.warn("Failed to insert chunk {} for procedure {}: {}", chunkCode, procCode, chunkEx.getMessage());
+                                failedChunkCount++;
+                                indexStatus = "DEGRADED";
+                                lastSyncError = String.format("Seed chunk %s (%s) failed: %s", chunkCode, procCode, chunkEx.getMessage());
+                                log.error("SEED_CHUNK_ERROR chunkCode={} procedureCode={}: {}", chunkCode, procCode, chunkEx.getMessage(), chunkEx);
                             }
                         }
                     }
 
                     seededCount++;
                 } catch (Exception e) {
-                    log.error("Failed to seed procedure from {}: {}", res.getFilename(), e.getMessage());
+                    failedChunkCount++;
+                    indexStatus = "ERROR";
+                    lastSyncError = String.format("Seed procedure %s failed: %s", res.getFilename(), e.getMessage());
+                    log.error("SEED_PROCEDURE_ERROR file={}: {}", res.getFilename(), e.getMessage(), e);
                 }
             }
 
@@ -240,7 +275,10 @@ public class ProcedureDataSeeder implements CommandLineRunner {
             startBackgroundEmbeddingSync();
 
         } catch (Exception e) {
-            log.warn("Could not load seed resources (normal during offline test environments): {}", e.getMessage());
+            this.indexStatus = "ERROR";
+            this.embeddingSyncComplete = false;
+            this.lastSyncError = "ProcedureDataSeeder startup error: " + e.getMessage();
+            log.error("SEED_STARTUP_FATAL_ERROR: Failed during procedure seeding or sync kickoff: {}", e.getMessage(), e);
         }
     }
 
@@ -255,9 +293,15 @@ public class ProcedureDataSeeder implements CommandLineRunner {
         if (pending.isEmpty()) {
             this.activeQueryEmbeddingModel = targetModelId;
             this.embeddingSyncComplete = true;
+            if (!"ERROR".equals(this.indexStatus) && failedChunkCount == 0) {
+                this.indexStatus = "READY";
+                this.lastSyncError = null;
+            }
             return;
         }
         this.embeddingSyncComplete = false;
+        this.indexStatus = "IN_PROGRESS";
+        this.lastPendingCount = pending.size();
         if (!asyncEnabled) {
             synchronizeEmbeddingModelOnStartup();
             return;
@@ -287,13 +331,20 @@ public class ProcedureDataSeeder implements CommandLineRunner {
             String targetModelId = resolveTargetModelId();
             List<LegalChunk> rawMismatched = chunkRepository.findByEmbeddingIsNullOrEmbeddingModelNot(targetModelId);
             List<LegalChunk> pendingActive = filterActivePendingChunks(rawMismatched);
+            this.lastPendingCount = pendingActive.size();
             if (pendingActive.isEmpty()) {
                 this.activeQueryEmbeddingModel = targetModelId;
                 this.embeddingSyncComplete = true;
+                if (!"ERROR".equals(this.indexStatus) && !"DEGRADED".equals(this.indexStatus) && this.failedChunkCount == 0) {
+                    this.indexStatus = "READY";
+                    this.lastSyncError = null;
+                }
                 return 0;
             }
 
             this.embeddingSyncComplete = false;
+            this.indexStatus = "IN_PROGRESS";
+            this.failedChunkCount = 0;
             log.info("TASK-034: Synchronizing vector embeddings for {} active chunks to target model '{}' (current query model='{}')...",
                     pendingActive.size(), targetModelId, activeQueryEmbeddingModel);
 
@@ -326,26 +377,40 @@ public class ProcedureDataSeeder implements CommandLineRunner {
                     synced++;
                 } catch (Exception exhaustedEx) {
                     int remaining = pendingActive.size() - synced;
-                    log.warn("Embedding sync paused at chunk {} after retries ({}). Synced {}/{} chunks; {} remaining will resume next run. Keeping query model '{}'.",
-                            c.getChunkCode(), exhaustedEx.getMessage(), synced, pendingActive.size(),
-                            remaining, activeQueryEmbeddingModel);
+                    this.failedChunkCount = Math.max(1, remaining);
+                    this.indexStatus = "DEGRADED";
+                    String procCode = safeProcedureCode(c);
+                    this.lastSyncError = String.format("Chunk %s (procedure=%s) failed: %s",
+                            c.getChunkCode(), procCode, exhaustedEx.getMessage());
+                    log.error("EMBEDDING_SYNC_CHUNK_ERROR chunkCode={} procedureCode={} ({}). Synced {}/{} chunks; {} remaining. Keeping query model '{}'.",
+                            c.getChunkCode(), procCode, exhaustedEx.getMessage(), synced, pendingActive.size(),
+                            remaining, activeQueryEmbeddingModel, exhaustedEx);
                     abortedEarly = true;
                     break;
                 }
             }
 
+            this.lastSyncedCount = synced;
             if (!abortedEarly && synced == pendingActive.size()) {
                 this.activeQueryEmbeddingModel = targetModelId;
                 this.embeddingSyncComplete = true;
+                this.indexStatus = "READY";
+                this.failedChunkCount = 0;
+                this.lastSyncError = null;
                 log.info("TASK-034: Synchronized {}/{} active chunk embeddings; atomically switched query model to '{}'.",
                         synced, pendingActive.size(), targetModelId);
             } else {
                 this.embeddingSyncComplete = false;
+                if (!"ERROR".equals(this.indexStatus)) {
+                    this.indexStatus = "DEGRADED";
+                }
             }
             return synced;
         } catch (Exception e) {
-            log.warn("Could not synchronize embeddings on startup: {}", e.getMessage());
+            this.indexStatus = "ERROR";
             this.embeddingSyncComplete = false;
+            this.lastSyncError = "Embedding sync fatal error: " + e.getMessage();
+            log.error("EMBEDDING_SYNC_FATAL_ERROR: Could not synchronize embeddings on startup: {}", e.getMessage(), e);
             return 0;
         } finally {
             syncRunning.set(false);
@@ -487,8 +552,24 @@ public class ProcedureDataSeeder implements CommandLineRunner {
                 }
             }
         } catch (Exception ex) {
-            log.warn("Skipped FAQ_ALIASES template seeding: {}", ex.getMessage());
+            this.indexStatus = "ERROR";
+            this.lastSyncError = "FAQ_ALIASES seeding error: " + ex.getMessage();
+            log.error("SEED_FAQ_ALIASES_ERROR: Failed reading or seeding faq_aliases_template.json: {}", ex.getMessage(), ex);
         }
+    }
+
+    private static String safeProcedureCode(LegalChunk c) {
+        if (c == null) return "UNKNOWN";
+        try {
+            if (c.getProcedure() != null && c.getProcedure().getProcedureCode() != null) {
+                return c.getProcedure().getProcedureCode();
+            }
+        } catch (Exception ignored) {
+            // Fallback to chunkCode prefix if lazy proxy cannot initialize
+        }
+        return c.getChunkCode() != null && c.getChunkCode().contains("_")
+                ? c.getChunkCode().substring(0, c.getChunkCode().indexOf('_'))
+                : "UNKNOWN";
     }
 
     private static List<LegalChunk> filterActivePendingChunks(List<LegalChunk> raw) {

@@ -823,6 +823,19 @@ export const CitizenPortal: React.FC = () => {
     }
   };
 
+  const handleNoSuitableProcedure = () => {
+    const botMsg: ChatMessage = {
+      id: `msg-${Date.now()}-none`,
+      sender: 'bot',
+      text:
+        `Nếu chưa thấy thủ tục phù hợp trong danh sách gợi ý, bà con vui lòng liên hệ trực tiếp Bộ phận Một cửa ${currentWard.name}` +
+        (currentWard.officeAddress ? ` (${currentWard.officeAddress})` : '') +
+        ` qua số điện thoại ${currentWard.phoneNumber} hoặc Tổng đài 18001096 để được cán bộ tiếp nhận và hướng dẫn đúng nhu cầu nhé.`,
+      timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+    };
+    setMessages((prev) => [...prev, botMsg]);
+  };
+
   // One-shot URL ?query= trigger (e.g., from 40 Procedures Catalog "Hỏi AI" button)
   useEffect(() => {
     if (initialQueryHandledRef.current) return;
@@ -1435,6 +1448,13 @@ export const CitizenPortal: React.FC = () => {
                               </button>
                             );
                           })}
+                          <button
+                            type="button"
+                            onClick={handleNoSuitableProcedure}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 font-medium transition cursor-pointer gov-focus-ring"
+                          >
+                            <span>Không có thủ tục nào phù hợp</span>
+                          </button>
                         </div>
                       )}
 
@@ -1460,6 +1480,13 @@ export const CitizenPortal: React.FC = () => {
                               <ArrowRight className="w-3 h-3" />
                             </button>
                           ))}
+                          <button
+                            type="button"
+                            onClick={handleNoSuitableProcedure}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 font-medium transition cursor-pointer gov-focus-ring"
+                          >
+                            <span>Không có thủ tục nào phù hợp</span>
+                          </button>
                         </div>
                       )}
 

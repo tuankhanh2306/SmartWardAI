@@ -217,17 +217,19 @@ public class RagQueryService {
         if (distinctForAnswer.size() >= 2) {
             LegalChunkMatch p1 = distinctForAnswer.get(0);
             LegalChunkMatch p2 = distinctForAnswer.get(1);
-            String fam1 = extractProcedureFamily(p1.getProcedureCode());
-            String fam2 = extractProcedureFamily(p2.getProcedureCode());
+            double p1Score = p1.getSimilarityScore() != null ? p1.getSimilarityScore() : 0.0;
             double p2Score = p2.getSimilarityScore() != null ? p2.getSimilarityScore() : 0.0;
-            if (!fam1.isEmpty() && fam1.equals(fam2) && p2Score >= thetaLower) {
+            boolean isConfusable = thresholdConfig != null
+                    ? thresholdConfig.isConfusablePair(p1.getProcedureCode(), p2.getProcedureCode())
+                    : RagThresholdConfig.isConfiguredConfusablePair(null, p1.getProcedureCode(), p2.getProcedureCode());
+            if (isConfusable && p2Score >= thetaLower && (p1Score - p2Score) < 0.08) {
                 List<LegalChunkMatch> top3Procs = distinctForAnswer.size() > 3 ? distinctForAnswer.subList(0, 3) : distinctForAnswer;
                 List<String> top3Suggestions = buildTop3CandidateSuggestions(top3Procs);
                 String candidateAnswer = RagPromptAndCitationHelper.resolveGrayZoneCandidateMessage(
                         top3Procs, resolvedWard.wardName(), resolvedWard.officeAddress());
-                log.info("[RAG_CONFIRM_SAME_FAMILY] ({}) (top1={}={}, top2={}={}) — showing top-{} confirmation buttons instead of direct ANSWER.",
+                log.info("[RAG_CONFIRM_CONFUSABLE_PAIR] ({}) (top1={}={}, top2={}={}) — showing top-{} confirmation buttons instead of direct ANSWER.",
                         RagPromptAndCitationHelper.summarizeQueryForTimingLog(rawQuery),
-                        p1.getProcedureCode(), String.format(Locale.US, "%.3f", p1.getSimilarityScore() != null ? p1.getSimilarityScore() : 0.0),
+                        p1.getProcedureCode(), String.format(Locale.US, "%.3f", p1Score),
                         p2.getProcedureCode(), String.format(Locale.US, "%.3f", p2Score),
                         top3Procs.size());
                 RagAskResponse confirmResp = RagAskResponse.builder()
@@ -235,7 +237,7 @@ public class RagQueryService {
                         .abstained(true)
                         .needsClarification(true)
                         .hitlQueued(false)
-                        .abstentionReason("NEEDS_CONFIRMATION_SAME_FAMILY")
+                        .abstentionReason("NEEDS_CONFIRMATION_CONFUSABLE_PAIR")
                         .maxSimilarity(maxSimilarity)
                         .appliedThreshold(threshold)
                         .citations(Collections.emptyList())
@@ -245,7 +247,7 @@ public class RagQueryService {
                         .disclaimer(LEGAL_DISCLAIMER)
                         .build();
                 queryCacheService.putResponse(cacheKey, confirmResp, 30);
-                logRagTiming(rawQuery, rewriteMs, embedMs, retrievalMs, hybridMs, 0, startTime, "CONFIRM_SAME_FAMILY");
+                logRagTiming(rawQuery, rewriteMs, embedMs, retrievalMs, hybridMs, 0, startTime, "CONFIRM_CONFUSABLE_PAIR");
                 return confirmResp;
             }
         }

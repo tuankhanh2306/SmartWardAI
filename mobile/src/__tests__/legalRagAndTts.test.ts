@@ -31,6 +31,7 @@ import {
 } from '../storage/secureAuthStorage';
 import {
   AN_GIANG_40_PROCEDURES,
+  buildNoSuitableProcedureGuidance,
   evaluateOfflineLegalRag,
   evaluateRagGuardrailState,
   isGreetingOrSmallTalk,
@@ -481,5 +482,12 @@ describe('legalRagAndTts — Chặng M2 (40 TTHC, Guardrail θ=0.78, Template Ex
     expect(cccdRes.abstained).toBe(true);
     expect(cccdRes.hitlQueued).toBe(false);
     expect(cccdRes.answer).toContain('Công an');
+  });
+
+  it('hướng dẫn liên hệ Bộ phận Một cửa khi công dân chọn "Không có thủ tục nào phù hợp"', () => {
+    const msg = buildNoSuitableProcedureGuidance('Phường Rạch Giá', 'Số 10 Nguyễn Trung Trực');
+    expect(msg).toContain('Bộ phận Một cửa');
+    expect(msg).toContain('Phường Rạch Giá');
+    expect(msg).toContain('18001096');
   });
 });

@@ -4,21 +4,36 @@ import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
 /**
- * Per-embedding-model RAG abstention/gray-zone threshold configuration.
- * Defaults to (fallbackTheta=0.78, fallbackThetaLower=0.42) unless an explicit entry
- * is approved and configured for a specific embedding_model under smartward.rag.model-thresholds.
+ * Per-embedding-model RAG abstention/gray-zone threshold configuration and configurable confusable-pair list.
  */
 @Data
 @Component
 @ConfigurationProperties(prefix = "smartward.rag")
 public class RagThresholdConfig {
 
+    public static final List<String> DEFAULT_CONFUSABLE_PAIRS = List.of(
+            "TTHC-BT-01:TTHC-BT-02",
+            "TTHC-BT-02:TTHC-BT-04",
+            "TTHC-BT-01:TTHC-BT-04",
+            "TTHC-CT-01:TTHC-CT-02",
+            "TTHC-CT-01:TTHC-HT-04",
+            "TTHC-HT-03:TTHC-HT-13",
+            "TTHC-HT-05:TTHC-HT-07",
+            "TTHC-CR-03:TTHC-CR-06",
+            "TTHC-CR-01:TTHC-CR-06",
+            "TTHC-HT-11:TTHC-HT-13",
+            "TTHC-HT-11:TTHC-HT-03"
+    );
+
     private Map<String, ModelThreshold> modelThresholds = new HashMap<>();
+    private List<String> confusablePairs = new ArrayList<>(DEFAULT_CONFUSABLE_PAIRS);
 
     @Data
     public static class ModelThreshold {
@@ -27,6 +42,32 @@ public class RagThresholdConfig {
     }
 
     public record ResolvedThresholds(double theta, double thetaLower, String sourceModel) {}
+
+    public boolean isConfusablePair(String codeA, String codeB) {
+        return isConfiguredConfusablePair(this.confusablePairs, codeA, codeB);
+    }
+
+    public static boolean isConfiguredConfusablePair(List<String> pairs, String codeA, String codeB) {
+        if (codeA == null || codeB == null || codeA.isBlank() || codeB.isBlank()) {
+            return false;
+        }
+        String a = codeA.trim().toUpperCase(Locale.ROOT);
+        String b = codeB.trim().toUpperCase(Locale.ROOT);
+        if (a.equals(b)) {
+            return false;
+        }
+        List<String> effective = (pairs != null && !pairs.isEmpty()) ? pairs : DEFAULT_CONFUSABLE_PAIRS;
+        for (String pair : effective) {
+            if (pair == null || pair.isBlank()) continue;
+            String[] parts = pair.trim().toUpperCase(Locale.ROOT).split("[:|,\\s]+");
+            if (parts.length == 2) {
+                if ((parts[0].equals(a) && parts[1].equals(b)) || (parts[0].equals(b) && parts[1].equals(a))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
 
     public ResolvedThresholds resolve(String embeddingModelId, double fallbackTheta, double fallbackThetaLower) {
         if (embeddingModelId == null || embeddingModelId.isBlank() || modelThresholds == null || modelThresholds.isEmpty()) {

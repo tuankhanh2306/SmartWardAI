@@ -53,6 +53,19 @@ smartward:
       bkai_pho_bert_ft_v1:
         theta: 0.60
         theta-lower: 0.48
+    # Danh sách cặp thủ tục dễ nhầm (rút từ tập phát triển 57 câu; chỉ kích hoạt nút xác nhận khi gap < 0.08).
+    confusable-pairs:
+      - "TTHC-BT-01:TTHC-BT-02"
+      - "TTHC-BT-02:TTHC-BT-04"
+      - "TTHC-BT-01:TTHC-BT-04"
+      - "TTHC-CT-01:TTHC-CT-02"
+      - "TTHC-CT-01:TTHC-HT-04"
+      - "TTHC-HT-03:TTHC-HT-13"
+      - "TTHC-HT-05:TTHC-HT-07"
+      - "TTHC-CR-03:TTHC-CR-06"
+      - "TTHC-CR-01:TTHC-CR-06"
+      - "TTHC-HT-11:TTHC-HT-13"
+      - "TTHC-HT-11:TTHC-HT-03"
   triage:
     default-radius-meters: ${TRIAGE_DEFAULT_RADIUS_METERS:25.0}
     default-similarity-threshold: ${TRIAGE_DEFAULT_SIMILARITY_THRESHOLD:0.82}

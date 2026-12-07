@@ -92,16 +92,19 @@ public final class RagScopeRouter {
                     "Thủ tục cấp, đổi Giấy phép lái xe (bằng lái) thuộc thẩm quyền của Sở Giao thông vận tải.");
         }
 
-        // 6. Cơ quan Thuế (mã số thuế, thuế TNCN, hoàn thuế, thuế khoán, tiền sử dụng đất)
+        // 6. Cơ quan Thuế (mã số thuế, thuế TNCN, hoàn thuế, thuế khoán, tiền sử dụng đất, hóa đơn điện tử)
         if (unaccent.contains("ma so thue")
                 || unaccent.contains("thue thu nhap")
                 || unaccent.contains("hoan thue")
                 || unaccent.contains("thue khoan")
                 || unaccent.contains("tien su dung dat")
+                || unaccent.contains("hoa don dien tu")
+                || unaccent.contains("co quan thue")
+                || unaccent.contains("ke khai thue")
                 || (unaccent.contains("thue") && unaccent.contains("phan tram"))) {
             return build("TAX",
                     "Chi cục Thuế khu vực hoặc Cục Thuế tỉnh/thành phố",
-                    "Nghiệp vụ kê khai, tính thuế, hoàn thuế và cấp mã số thuế thuộc thẩm quyền của Cơ quan Thuế.");
+                    "Nghiệp vụ kê khai, tính thuế, hoàn thuế, hóa đơn điện tử và cấp mã số thuế thuộc thẩm quyền của Cơ quan Thuế.");
         }
 
         // 7. Cơ quan Bảo hiểm xã hội (BHXH một lần, bảo hiểm thất nghiệp, sổ BHXH)
@@ -140,6 +143,46 @@ public final class RagScopeRouter {
             return build("PROVINCIAL_LAND",
                     "Chi nhánh Văn phòng Đăng ký đất đai hoặc Bộ phận Một cửa cấp huyện/tỉnh",
                     "Thủ tục tách thửa, chuyển mục đích lên đất thổ cư và sang tên Giấy chứng nhận quyền sử dụng đất (sổ đỏ) do Văn phòng Đăng ký đất đai thụ lý.");
+        }
+
+        // 11. Định danh điện tử / VNeID (Công an — bảo toàn câu hỏi thủ tục xã chỉ nhắc VNeID là kênh nộp/giấy tờ)
+        boolean hasResidenceOrCivilCue = unaccent.contains("khai sinh")
+                || unaccent.contains("ket hon")
+                || unaccent.contains("khai tu")
+                || unaccent.contains("thuong tru")
+                || unaccent.contains("tam tru")
+                || unaccent.contains("cu tru")
+                || unaccent.contains("ho tich")
+                || unaccent.contains("chung thuc")
+                || unaccent.contains("tro cap");
+        if (!hasResidenceOrCivilCue && (unaccent.contains("dinh danh dien tu")
+                || unaccent.contains("tai khoan dinh danh")
+                || unaccent.contains("vneid"))) {
+            return build("EID_VNEID",
+                    "Công an cấp xã/phường hoặc Công an cấp huyện (Bộ phận Định danh điện tử)",
+                    "Thủ tục đăng ký, kích hoạt và xử lý tài khoản định danh điện tử VNeID thuộc thẩm quyền quản lý của lực lượng Công an, không xử lý trong quy trình UBND xã.");
+        }
+
+        // 12. Cơ quan Thi hành án dân sự
+        if (unaccent.contains("thi hanh an") || unaccent.contains("chap hanh vien")) {
+            return build("CIVIL_ENFORCEMENT",
+                    "Chi cục Thi hành án dân sự cấp huyện hoặc Cục Thi hành án dân sự cấp tỉnh",
+                    "Yêu cầu xác minh, tổ chức thi hành bản án và quyết định dân sự thuộc thẩm quyền của Cơ quan Thi hành án dân sự.");
+        }
+
+        // 13. Tổ chức hành nghề công chứng (giao dịch bất động sản — giữ ngoại lệ di sản, di chúc, sao y của xã)
+        boolean isInheritanceOrWill = unaccent.contains("di san") || unaccent.contains("di chuc");
+        boolean hasNotaryVerb = unaccent.contains("cong chung") || unaccent.contains("chung thuc");
+        boolean hasRealEstateDeal = unaccent.contains("mua ban nha")
+                || unaccent.contains("chuyen nhuong dat")
+                || unaccent.contains("chuyen nhuong nha")
+                || unaccent.contains("hop dong dat dai")
+                || unaccent.contains("hop dong nha dat")
+                || unaccent.contains("the chap");
+        if (!isInheritanceOrWill && !isCertificationException && hasNotaryVerb && hasRealEstateDeal) {
+            return build("NOTARY_REAL_ESTATE",
+                    "Phòng Công chứng hoặc Văn phòng Công chứng hành nghề công chứng",
+                    "Hợp đồng chuyển nhượng, mua bán, thế chấp quyền sử dụng đất và nhà ở thuộc thẩm quyền công chứng của Tổ chức hành nghề công chứng, tách biệt với chứng thực di sản/di chúc tại UBND xã.");
         }
 
         return Optional.empty();
