@@ -1291,8 +1291,19 @@ export function evaluateOfflineLegalRag(
     };
   }
 
-  // Guardrail 2A: Multi-candidate near-tie in [0.42, 0.78) -> Clarify without claiming HITL
-  if (top1 && top2 && roundedScore >= hitlLower && top2.score >= hitlLower && top1.score - top2.score < 0.08) {
+  // Guardrail 2A: Multi-candidate near-tie in [0.42, 0.78) across truly distinct procedures -> Clarify without claiming HITL
+  const top1DocsNorm = (top1?.entry.requiredDocs || []).join(' ').toLowerCase().replace(/\s+/g, ' ').trim();
+  const top2DocsNorm = (top2?.entry.requiredDocs || []).join(' ').toLowerCase().replace(/\s+/g, ' ').trim();
+  const hasDistinctMobileContent = !top1DocsNorm || !top2DocsNorm || top1DocsNorm !== top2DocsNorm;
+  if (
+    top1 &&
+    top2 &&
+    top1.entry.procedureCode !== top2.entry.procedureCode &&
+    hasDistinctMobileContent &&
+    roundedScore >= hitlLower &&
+    top2.score >= hitlLower &&
+    top1.score - top2.score < 0.08
+  ) {
     const candidateNames = [top1.entry.procedureName, top2.entry.procedureName];
     const suggestions: string[] = candidateNames.map((n) => `👉 ${n}`);
     for (const pop of POPULAR_PROCEDURE_SUGGESTIONS) {

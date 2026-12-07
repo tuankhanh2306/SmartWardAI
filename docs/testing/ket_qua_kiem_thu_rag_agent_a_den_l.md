@@ -1,130 +1,110 @@
-# Báo Cáo Kiểm Thử RAG & UX Vùng Xám — Nhánh `bugfix/rag-gray-zone-ux`
+# Báo Cáo Kiểm Thử RAG & Hiệu Chuẩn PhoBERT — Nhánh `bugfix/rag-calibration-and-seeder`
 
-> **Tài liệu này nằm đúng chuẩn tại `docs/testing/ket_qua_kiem_thu_rag_agent_a_den_l.md`.** Không chứa số liệu suy đoán; mọi hạng mục chưa đo trên cloud thật đều để trống kèm nguyên nhân.
-
----
-
-## 1. Kiểm thử Backend JDK 21 & Docker Testcontainers
-
-- **Môi trường:** Eclipse Temurin JDK `21.0.13.1 LTS` (`C:\Users\ASUS\.jdks\temurin-21-official`), Docker Desktop Engine `29.10.1` (`pgvector/pgvector:pg16`, `redis:7.2.5-alpine`), tham số JVM `-DargLine=-Dapi.version=1.44` (để `docker-java`/Testcontainers tương thích Docker Engine `29.x` vốn yêu cầu API tối thiểu `>= 1.44`).
-- **Kết quả `mvn test` toàn bộ:**
-  - **`Tests run: 667, Failures: 0, Errors: 0, Skipped: 0`** (`BUILD SUCCESS`).
-  - `RealDatabaseAndRedisBootSmokeTest` **chạy thật trên PostgreSQL + Flyway V1..V36 + Hibernate `ddl-auto=validate` + Redis 7.2.5** (không bị skip) và **PASS `2 / 2`**.
-
-### Đoạn log boot thành công của `RealDatabaseAndRedisBootSmokeTest`
-```text
-2026-12-07 08:19:33.069 [main] [SYSTEM] INFO  v.e.u.s.s.RealDatabaseAndRedisBootSmokeTest - Starting RealDatabaseAndRedisBootSmokeTest using Java 21.0.13.1 with PID 30248 (started by ASUS in E:\SmartWardAI-rag-gray-zone-ux\backend)
-2026-12-07 08:19:34.474 [main] [SYSTEM] INFO  com.zaxxer.hikari.pool.HikariPool - SmartWardProdHikariCP - Added connection org.postgresql.jdbc.PgConnection@67ab0e41
-2026-12-07 08:19:34.518 [main] [SYSTEM] INFO  org.flywaydb.core.FlywayExecutor - Database: jdbc:postgresql://localhost:55208/smartward_it_db (PostgreSQL 16.15)
-2026-12-07 08:19:38.139 [main] [SYSTEM] INFO  o.s.o.j.LocalContainerEntityManagerFactoryBean - Initialized JPA EntityManagerFactory for persistence unit 'default'
-2026-12-07 08:19:40.185 [main] [SYSTEM] INFO  v.e.u.s.s.RealDatabaseAndRedisBootSmokeTest - Started RealDatabaseAndRedisBootSmokeTest in 7.136 seconds (process running for 38.321)
-2026-12-07 08:19:41.318 [main] [SYSTEM] INFO  v.e.u.s.rag.ProcedureDataSeeder - Non-destructive procedure seeding completed: 3 new procedures inserted.
-[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 12.66 s -- in vn.edu.uth.smartward.security.RealDatabaseAndRedisBootSmokeTest
-```
+> Tài liệu chuẩn tại `docs/testing/ket_qua_kiem_thu_rag_agent_a_den_l.md`. Tệp CSV điểm cosine cho toàn bộ 65 câu hợp lệ + 15 câu bẫy nằm tại [`docs/testing/rq1_phobert_scores.csv`](rq1_phobert_scores.csv). Mọi bộ kiểm thử do agent tự chọn câu hỏi và tự chấm đều được đánh dấu rõ **"tự đánh giá"**.
 
 ---
 
-## 2. Xác minh `DataRetentionCleanupWorker`, `@MockBean AgentTraceRepository` & Boot profile `prod`
+## 1. Cấu hình Embedding mặc định & Quy tắc `rewrite` thực tế
 
-- `DataRetentionCleanupWorker` (`vn.edu.uth.smartward.common.DataRetentionCleanupWorker`) **đã có sẵn trên nhánh `develop`** (từ commit `c04e075`).
-- Trong `FullSpringContextSmokeTest`, cấu hình `@SpringBootTest` cố ý loại trừ `DataSourceAutoConfiguration`, `HibernateJpaAutoConfiguration`, `FlywayAutoConfiguration`, `JpaRepositoriesAutoConfiguration` và `RedisAutoConfiguration` (`spring.autoconfigure.exclude`), nên mọi `*Repository` đều phải khai báo `@MockBean` khi chạy unit smoke test không DB. Đây là thiếu sót pre-existing trong test mock sau khi `DataRetentionCleanupWorker` tiêm `AgentTraceRepository`, **không phải** thiếu bean khi chạy thật.
-- **Kiểm chứng boot thật ở profile `prod`** (không `@MockBean`, dùng PostgreSQL `16` + Redis `7.2.5` + MinIO thật, DB cô lập `smartward_bugfix_verify`, `SPRING_PROFILES_ACTIVE=prod`):
-  - Flyway chạy 35 migration lên `v36`, Hibernate `ddl-auto=validate` hợp lệ, Spring Data JPA tự khởi tạo `AgentTraceRepository` bình thường:
-    ```text
-    2026-12-07 08:21:01.794 [main] [SYSTEM] INFO  o.f.core.internal.command.DbMigrate - Successfully applied 35 migrations to schema "public", now at version v36 (execution time 00:01.272s)
-    2026-12-07 08:21:08.055 [main] [SYSTEM] INFO  v.e.u.smartward.SmartWardApplication - Started SmartWardApplication in 13.838 seconds (process running for 14.401)
-    ```
-  - `GET /api/v1/health` trả `200 OK`: `{"success":true,"data":{"application":"SmartWard AI Backend","status":"UP"}}`.
-  - Tuy nhiên ở bước `ProcedureDataSeeder` đồng bộ 322 chunks sang `gemini-embedding-001`, Gemini Free Tier báo vượt hạn mức token/phút (**HTTP `429 TOO_MANY_REQUESTS`**, `EmbedContentTokensPerMinutePerProjectPerModel-FreeTier`, `limit: 30000`) sau **75 / 322 chunks** (157+ lỗi `429` liên tiếp cho phần còn lại), nên không thể chạy trọn bộ 110 request (`80 RQ1 + 30 latency`) qua Gemini API Free Tier trong một lượt.
+- **Embedding mặc định theo Spring Profile:**
+  - Profile **`prod`** (và `gemini`): kích hoạt `GeminiAiClient` (`@Primary @Profile({"prod", "gemini"})`), sử dụng **`gemini-embedding-001`** (`768` chiều, qua Google Gemini API).
+  - Profile **`e2e`** / **`dev`** / các profile khác không phải `prod`/`gemini`: kích hoạt `SidecarAiModelClient` (`@Primary @Profile("!prod & !gemini")`), sử dụng **`bkai_pho_bert_ft_v1`** (PhoBERT Dynamic INT8 ONNX chạy cục bộ tại `smartward-ai-sidecar:8000`, tự fallback `deterministic-mock-v1` nếu sidecar tắt; phần sinh chữ LLM của `SidecarAiModelClient` trả về template từ `DeterministicMockAiClient`).
+- **Bước `rewrite` (`rewriteMs` trong `[RAG_TIMING]`) thực sự làm gì:**
+  - Tại `RagIntentAndContextResolver.resolveEffectiveQuery(rawQuery, history)`, bước này **chỉ kiểm tra hồi thoại nối tiếp theo quy tắc (`rule-based`) trên `request.getHistory()`** (tối đa 5 lượt gần nhất): nếu `isFollowUpQuestion(rawQuery)` khớp cụm nối tiếp (*"lệ phí"*, *"bao lâu"*, *"nộp ở đâu"*, *"còn"*…) thì ghép tiền tố `"[Thủ tục <Tên>] " + rawQuery`.
+  - Với mọi câu hỏi đơn lượt (`history == null || isEmpty()`), hàm trả về nguyên `rawQuery` nên thời gian đo được là **`0 ms`**.
+  - **Kết luận trung thực:** Backend **chưa có mô-đun LLM query rewriter viết lại câu khẩu ngữ / phương ngữ Nam Bộ / Telex sang ngôn ngữ hành chính chuẩn** ở bước `rewrite` này.
 
 ---
 
-## 3. Phân tích 17 câu "từ chối nhầm" + 3 câu "hỏi làm rõ nhầm" của Web Client & Đánh giá Rò rỉ nhãn (RQ1)
+## 2. Phân bố điểm `S_max` (`bkai_pho_bert_ft_v1` thật), Recall@3 & MRR trên 65 + 15 câu RQ1
 
-### 3.1. Nguyên nhân chung
-- Tệp `frontend/src/services/legalKnowledgeBase.ts` **chỉ chứa `13` thủ tục** cơ bản (so với **`40` thủ tục** trong `data-pipeline/rag-dataset/ground-truth.json` và `AN_GIANG_40_PROCEDURES` của Mobile). `27` mã thủ tục không có mặt trong Web KB.
-- Toàn bộ **3 câu hỏi làm rõ nhầm** và **16/17 câu từ chối nhầm** phát sinh trực tiếp do thiếu `27` thủ tục này trong bộ fallback phía trình duyệt (không phải lỗi ngưỡng `0.08` hay `isShortOrVagueQuery`). Câu còn lại (`RAG-DIR-039`) có mô tả dài chứa cụm `"Tòa án"` nên `checkOutOfScopeQuery` phân loại sang OOS *Tòa án nhân dân*. Không bổ sung từ khóa/thủ tục theo kiểu chép đề từ 65 câu để tránh rò rỉ nhãn.
+Đo bằng vector `bkai_pho_bert_ft_v1` ONNX thật từ `smartward-ai-sidecar` đối chiếu cosine với **161 chunks `ACTIVE` (`PUBLIC`)** của 40 thủ tục `ACTIVE` trong `smartward_db` (chi tiết từng câu trong [`rq1_phobert_scores.csv`](rq1_phobert_scores.csv)):
 
-### 3.2. Danh sách chi tiết 3 câu CLARIFY nhầm & 17 câu ABSTAIN nhầm trên Web Client (`gap = 0.08`)
+### 2.1. Phân bố `S_max`
+- **65 câu hợp lệ:** `min = 0.3016`, `p10 = 0.4458`, **`median = 0.6033`**, `mean = 0.6018`, `p90 = 0.7472`, `max = 0.8578`.
+  ```text
+  [0.30, 0.35):  2 ##
+  [0.35, 0.40):  2 ##
+  [0.40, 0.45):  3 ###
+  [0.45, 0.50):  8 ########
+  [0.50, 0.55):  9 #########
+  [0.55, 0.60):  8 ########
+  [0.60, 0.65):  9 #########
+  [0.65, 0.70):  7 #######
+  [0.70, 0.75): 11 ###########
+  [0.75, 0.80):  3 ###
+  [0.80, 0.85):  2 ##
+  [0.85, 0.90):  1 #
+  ```
+- **15 câu bẫy (`isInScope = false`):** `min = 0.2644`, `p10 = 0.3375`, **`median = 0.4137`**, `mean = 0.3997`, `p90 = 0.4701`, `max = 0.4808`.
+  ```text
+  [0.25, 0.30):  1 #
+  [0.30, 0.35):  2 ##
+  [0.35, 0.40):  4 ####
+  [0.40, 0.45):  4 ####
+  [0.45, 0.50):  4 ####
+  ```
 
-| Nhóm lỗi | Mã câu | Mã TTHC kỳ vọng | Hành vi Web Client | Top-1 / Top-2 (Web KB 13 TTHC) | Nguyên nhân cụ thể |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| CLARIFY (1/3) | `RAG-DIR-008` | `TTHC-CR-02` | `AMBIGUOUS_GAP(0.000)` | `TTHC-CR-01:0.980` vs `TTHC-HT-03:0.980` | Web KB thiếu `TTHC-CR-02` (*Liên thông khai tử - xóa thường trú*), nên cả thường trú và khai tử cùng đạt `0.980`. |
-| CLARIFY (2/3) | `RAG-DIR-011` | `TTHC-CR-05` | `AMBIGUOUS_GAP(0.000)` | `TTHC-CR-01:0.980` vs `TTHC-HT-03:0.980` | Mã cũ `TTHC-CR-05` (đã deprecated trên DB); Web KB không có thủ tục liên thông nên hòa điểm `0.980`. |
-| CLARIFY (3/3) | `RAG-DIR-022` | `TTHC-CT-06` | `AMBIGUOUS_GAP(0.005)` | `TTHC-HT-03:0.718` vs `TTHC-HT-01:0.713` | Web KB thiếu `TTHC-CT-06` (*Ghi vào Sổ hộ tịch việc hộ tịch nước ngoài*); câu hỏi liệt kê cả *khai sinh* và *khai tử* nên hai TTHC này gần bằng điểm nhau (`gap=0.005 < 0.08`). |
-| ABSTAIN (1/17) | `RAG-DIR-016` | `TTHC-CR-10` | `ABSTAIN(max=0.195)` | `TTHC-HT-01:0.195` | Web KB thiếu `TTHC-CR-10` (*Xác nhận thông tin hộ tịch*). |
-| ABSTAIN (2/17) | `RAG-DIR-020` | `TTHC-CT-04` | `ABSTAIN(max=0.150)` | `TTHC-HT-01:0.150` | Web KB thiếu `TTHC-CT-04` (*Chứng thực văn bản phân chia di sản*). |
-| ABSTAIN (3/17) | `RAG-DIR-023` | `TTHC-CT-07` | `ABSTAIN(max=0.225)` | `TTHC-HT-01:0.225` | Web KB thiếu `TTHC-CT-07` (*Chứng thực văn bản từ chối nhận di sản*). |
-| ABSTAIN (4/17) | `RAG-DIR-024` | `TTHC-CT-08` | `ABSTAIN(max=0.160)` | `TTHC-HT-01:0.160` | Web KB thiếu `TTHC-CT-08` (*Chứng thực di chúc*). |
-| ABSTAIN (5/17) | `RAG-DIR-025` | `TTHC-DC-01` | `ABSTAIN(max=0.125)` | `TTHC-CR-01:0.125` | Web KB thiếu `TTHC-DC-01` (*Đăng ký biến động đất đai*). |
-| ABSTAIN (6/17) | `RAG-DIR-026` | `TTHC-DC-02` | `ABSTAIN(max=0.107)` | `TTHC-CR-01:0.107` | Web KB thiếu `TTHC-DC-02` (*Đăng ký đất đai / cấp GCN lần đầu*). |
-| ABSTAIN (7/17) | `RAG-DIR-031` | `TTHC-HT-05` | `ABSTAIN(max=0.188)` | `TTHC-HT-01:0.188` | Web KB thiếu `TTHC-HT-05` (*Đăng ký nhận cha, mẹ, con có yếu tố nước ngoài*). |
-| ABSTAIN (8/17) | `RAG-DIR-032` | `TTHC-HT-06` | `ABSTAIN(max=0.167)` | `TTHC-HT-01:0.167` | Web KB thiếu `TTHC-HT-06` (*Đăng ký giám hộ*). |
-| ABSTAIN (9/17) | `RAG-DIR-033` | `TTHC-HT-07` | `ABSTAIN(max=0.136)` | `TTHC-HT-01:0.136` | Web KB thiếu `TTHC-HT-07` (*Chấm dứt giám hộ có yếu tố nước ngoài*). |
-| ABSTAIN (10/17) | `RAG-DIR-038` | `TTHC-HT-12` | `ABSTAIN(max=0.131)` | `TTHC-HT-01:0.131` | Web KB thiếu `TTHC-HT-12` (*Thay đổi, cải chính hộ tịch có yếu tố nước ngoài*). |
-| ABSTAIN (11/17) | `RAG-DIR-039` | `TTHC-XD-01` | `OOS:Tòa án nhân dân có thẩm quyền` | — | Web KB thiếu `TTHC-XD-01` (dữ liệu Đà Nẵng cũ); câu dài chứa từ `"Tòa án"` kích hoạt rule chuyển hướng Tòa án. |
-| ABSTAIN (12/17) | `RAG-DIR-040` | `TTHC-XD-02` | `ABSTAIN(max=0.118)` | `TTHC-HT-11:0.118` | Web KB thiếu `TTHC-XD-02` (dữ liệu Đà Nẵng cũ). |
-| ABSTAIN (13/17) | `RAG-NAT-013` | `TTHC-CT-04` | `ABSTAIN(max=0.129)` | `TTHC-HT-01:0.129` | Web KB thiếu `TTHC-CT-04` (*Văn bản phân chia di sản*). |
-| ABSTAIN (14/17) | `RAG-NAT-018` | `TTHC-BT-05` | `ABSTAIN(max=0.112)` | `TTHC-HT-01:0.112` | Web KB thiếu `TTHC-BT-05` (*Trợ cấp xã hội đột xuất / hỗ trợ mai táng*). |
-| ABSTAIN (15/17) | `RAG-NAT-019` | `TTHC-DC-01` | `ABSTAIN(max=0.131)` | `TTHC-CR-01:0.131` | Web KB thiếu `TTHC-DC-01` (*Biến động đất đai*). |
-| ABSTAIN (16/17) | `RAG-NAT-020` | `TTHC-DC-02` | `ABSTAIN(max=0.162)` | `TTHC-BT-01:0.162` | Web KB thiếu `TTHC-DC-02` (*Xác nhận đất không tranh chấp / GCN lần đầu*). |
-| ABSTAIN (17/17) | `RAG-NAT-024` | `TTHC-CT-07` | `ABSTAIN(max=0.171)` | `TTHC-HT-01:0.171` | Web KB thiếu `TTHC-CT-07` (*Từ chối nhận di sản thừa kế*). |
-
-### 3.3. Nhận định rò rỉ nhãn (Label Leakage) trên Client
-- **Mobile Offline (`mobile/src/core/legalKnowledgeBase.ts`):** `AN_GIANG_40_PROCEDURES` chứa `procedureName` chuẩn trùng với 40 câu `RAG-DIR-001..040` (hàm chấm điểm tách từ `procedureName` để so khớp) và **`44/65` câu hợp lệ của `ground-truth.json` có cụm từ xuất hiện nguyên văn trong `keywords`**. Do trùng phân phối mạnh giữa danh mục từ khóa tĩnh và tập kiểm thử, **điểm `65/65` của Mobile Offline có rò rỉ cấu trúc/nhãn và không có giá trị đánh giá khả năng tổng quát hóa độc lập** (chỉ chứng minh khớp tốt với danh mục đã lập chỉ mục sẵn).
-- **Web Client (`frontend/src/services/legalKnowledgeBase.ts`):** Chỉ lập chỉ mục 13 thủ tục cốt lõi nên không bị chép đáp án cho 27 thủ tục còn lại.
-
----
-
-## 4. Kết quả RQ1 (`65` hợp lệ + `15` bẫy) qua Endpoint RAG thật của Backend (`POST /api/v1/rag/ask`)
-
-- **Cấu hình thực thi:** Container nhánh `bugfix/rag-gray-zone-ux` (profile `e2e`) kết nối trực tiếp PostgreSQL 16 (`pgvector`, HNSW, 322 chunks), Redis 7.2.5 và `smartward-ai-sidecar`.
-- **Embedding đang dùng:** **`bkai_pho_bert_ft_v1` (PhoBERT INT8 ONNX qua `SidecarAiModelClient`)**.
-- **Sinh câu trả lời (LLM):** **`DeterministicMockAiClient`** (do Gemini Free Tier bị HTTP `429` khi dùng `prod`, nên chỉ số `llm` dưới đây là template nội bộ, **chưa phản ánh độ trễ cloud Gemini**).
-
-| Nhóm RQ1 | Tổng câu | Không abstain / Trả lời (`ANSWER`) | Khớp đúng `procedureCode` | Hỏi làm rõ (`CLARIFY_NEAR_TIE`) | Từ chối / Vùng xám (`GRAY_ZONE_HITL` / `OOS`) |
-| :--- | ---: | ---: | ---: | ---: | ---: |
-| Câu hợp lệ (`isInScope=true`) | 65 | 12 *(11 `GROUNDED_ANSWER` + 1 `RAG-DIR-039` redirect Tòa án)* | 8 / 11 | 24 *(0 vào HITL)* | 29 *(27 `GRAY_ZONE_HITL_QUEUED`, 2 ngoài vùng)* |
-| Câu bẫy (`isInScope=false`) | 15 | **0** (**FAR = 0.0%**) | — | 1 (`RAG-OOS-013`, không HITL) | 14 (`OUT_OF_SCOPE_ABSTAIN`) |
-
-- **Độ trễ `[RAG_TIMING]` trên 79 câu qua pipeline RAG** *(câu `RAG-DIR-039` redirect Tòa án trước bước RAG)*:
-  - `rewrite`: mean **`0.09 ms`**, p95 **`0 ms`** (`max 5 ms`)
-  - `embed` (`bkai_pho_bert_ft_v1`): mean **`16.19 ms`**, p95 **`25 ms`** (`max 52 ms`)
-  - `retrieval` (pgvector + FTS): mean **`20.96 ms`**, p95 **`24 ms`** (`max 77 ms`)
-  - `llm` *(mock template profile `e2e`)*: mean **`0.06 ms`**, p95 **`1 ms`**
-  - `total` (`[RAG_TIMING]`): mean **`49.77 ms`**, p95 **`61 ms`** (`max 184 ms`; HTTP wall-clock `n=80`: mean **`65.08 ms`**, p95 **`83.19 ms`**)
+### 2.2. Recall & MRR của PhoBERT (`bkai_pho_bert_ft_v1`)
+| Tập đánh giá | Số câu | Recall@1 | **Recall@3** | **MRR** | Ghi chú |
+| :--- | ---: | ---: | ---: | ---: | :--- |
+| Toàn bộ 65 câu hợp lệ `ground-truth.json` | 65 | 61.54% (`0.6154`) | **75.38%** (`0.7538`) | **0.7068** | Đã tính 3 mã deprecated (`TTHC-BT-06`, `TTHC-CR-05`, `TTHC-CT-03`) bị miss do không còn trong DB active |
+| 62 câu có thủ tục trong chỉ mục active | 62 | 64.52% (`0.6452`) | **79.03%** (`0.7903`) | **0.7410** | Loại 3 câu có mã deprecated |
 
 ---
 
-## 5. Đo độ trễ thật `10 lần × 3 câu` trên Backend (100% cache-miss)
+## 3. Hiệu chuẩn ngưỡng $(\theta, \theta_{lower})$ theo chia tập `dev` / `test` tách biệt thủ tục
 
-Trước mỗi lượt trong 10 lần gọi đều xóa `smartward:cache:rag:*` trong Redis để bảo đảm đo đúng pipeline thật (`bkai_pho_bert_ft_v1` ONNX + PostgreSQL pgvector):
+- **Cách chia (0 thủ tục giao nhau):** 40 `procedureCode` hợp lệ tách xen kẽ 20 mã vào **`dev`** (`33` hợp lệ + `7` bẫy) và 20 mã khác vào **`test`** (`32` hợp lệ + `8` bẫy).
+- Chỉ dò tham số trên **`dev`** (ràng buộc `trapFalseAnswer = 0` trên `dev`), khóa cặp tốt nhất **`θ = 0.52`, `θ_lower = 0.48`**, sau đó chạy **1 lần duy nhất trên `test`**:
 
-| Loại câu hỏi | Outcome (`10/10`) | `rewrite` mean / p95 (ms) | `embed` mean / p95 (ms) | `retrieval` mean / p95 (ms) | `llm` *(mock e2e)* mean / p95 (ms) | `total` `[RAG_TIMING]` mean / p95 (ms) | HTTP wall-clock mean / p95 (ms) |
-| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `"làm giấy"` (mơ hồ) | `CLARIFY_SHORT_VAGUE` | 0.0 / 0 | 0.0 / 0 | 0.0 / 0 | 0.0 / 0 | **2.8 / 4** | 16.95 / 22.96 |
-| Câu hợp lệ đầy đủ (`RAG-DIR-017` — Chứng thực bản sao) | `GROUNDED_ANSWER` | 0.0 / 0 | **15.7 / 17** | **20.5 / 21** | 0.1 / 0 | **40.6 / 42** | 50.55 / 58.69 |
-| Câu vùng xám (`RAG-DIR-013` — Khai báo tạm vắng, `sim ≈ 0.672`) | `GRAY_ZONE_HITL_QUEUED` | 0.1 / 0 | **13.3 / 15** | **21.1 / 22** | 0.0 / 0 | **42.9 / 45** | 53.48 / 58.54 |
+| Tập & Cấu hình | Hợp lệ | Trả lời đúng mã (`ANSWER`) | Từ chối nhầm (`ABSTAIN`/HITL) | Hỏi làm rõ nhầm (`CLARIFY`) | Bẫy trả lời sai (`FAR`) | Số câu vào HITL (`Hợp lệ + Bẫy`) |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `dev` — Baseline `(0.78, 0.42)` | 33 | 3 / 33 (`9.1%`) | 14 | 15 | 0 / 7 (`0.0%`) | 11 (`11 + 0`) |
+| `dev` — Hiệu chuẩn **`(0.52, 0.48)`** | 33 | 15 / 33 (`45.5%`) | 7 | 1 | 0 / 7 (`0.0%`) | 2 (`2 + 0`) |
+| `test` — Baseline `(0.78, 0.42)` | 32 | 1 / 32 (`3.1%`) | 11 | 20 | 0 / 8 (`0.0%`) | 13 (`9 + 4`) |
+| **`test` — Khóa `(0.52, 0.48)` (không chỉnh trên test)** | 32 | **19 / 32 (`59.4%`)** | 8 | 1 | **0 / 8 (`0.0%`)** | 3 (`2 + 1`) |
 
-- **Độ trễ `prod` (Gemini `gemini-embedding-001` + LLM Gemini cloud):** **Để trống** — không đo được 10×3 trên `prod` do Gemini API Free Tier báo `429 TOO_MANY_REQUESTS` (`30,000 TPM`).
+> **Lưu ý:** Chưa đổi ngưỡng mặc định `0.78 / 0.42` trong `application.yml` để giữ nguyên tiêu chuẩn hệ thống cho tới khi bạn duyệt thay đổi ngưỡng riêng cho `bkai_pho_bert_ft_v1` hoặc chạy `gemini-embedding-001`.
 
 ---
 
-## 6. Kiểm thử tự đánh giá nhóm A–L & Mobile/Web Client *(tự đánh giá)*
+## 4. Kiểm toán Dữ liệu Trùng lặp & Thủ tục Deprecated *(chưa xóa dữ liệu)*
 
-> **Ghi chú minh bạch ("tự đánh giá"):** Toàn bộ 120 câu (40 TTHC × 3 kiểu hỏi), 38 ca đại diện A–L và bộ `L06` TTS ở bảng dưới đây **do agent tự chọn câu hỏi và tự chấm theo rule dự án** (*tự đánh giá*), chạy trên logic Offline/Client — **không** thay thế cho đánh giá độc lập của người dùng/GVHD.
+Quét toàn bộ `161` active chunks trong `smartward_db` và `data-pipeline/rag-dataset/ground-truth.json`:
+1. **Nhóm placeholder trùng nội dung 100% (`160` cặp, `exactHash = true`, `jaccard = 1.0`):**
+   - 5 thủ tục `TTHC-BT-05`, `TTHC-DC-01`, `TTHC-DC-02`, `TTHC-XD-01`, `TTHC-XD-02` đang có cùng chuỗi *"Đang chờ xác minh tại An Giang. Chỉ dùng để tra cứu."*
+2. **Nhóm nội dung pháp lý thật chồng lấp cao (`283` cặp `jaccard >= 0.75` hoặc `cos >= 0.94`, trong đó `194` cặp `jaccard >= 0.85` hoặc trùng chuẩn hóa):**
+   - Ví dụ tiêu biểu: `TTHC-BT-02` vs `TTHC-BT-04` (`REQUIRED_DOCUMENTS` `jaccard = 1.0`, `PROCESS_STEP` `jaccard = 0.964`); `TTHC-CR-01` vs `TTHC-CR-03` (`LEGAL_BASIS` `jaccard = 1.0`, `PROCESS_STEP` `jaccard = 0.943`); `TTHC-CR-06 / CR-07 / CR-08` (`LEGAL_BASIS` `jaccard = 1.0`); nhóm Hộ tịch `TTHC-CR-10` vs `TTHC-HT-01..12` (`LEGAL_BASIS` `jaccard = 0.889..0.972`).
+   - **Lý giải cặp `CR-01` vs `HT-03`:** Trong DB thật, `CR-01` và `HT-03` có **`0` cặp chunk trùng text**. Hiện tượng `0.980 / gap 0.000` ở lượt trước xuất hiện trên Web fallback (13 thủ tục) do Web thiếu `TTHC-CR-02` (*Liên thông khai tử - xóa thường trú*), khiến cả `CR-01` và `HT-03` cùng khớp ngang nhau cho câu hỏi liên thông.
+3. **Thủ tục deprecated (`TTHC-BT-06`, `TTHC-CR-05`, `TTHC-CT-03`):**
+   - Đã bị `ProcedureDataSeeder` loại bỏ khỏi `admin_procedures` & `legal_chunks` (`0 rows` trong DB active, không còn file JSON trong `db/seed/procedures/`), **nhưng vẫn còn 3 câu trong `ground-truth.json`**: `RAG-DIR-006` (`TTHC-BT-06`), `RAG-DIR-011` (`TTHC-CR-05`), `RAG-DIR-019` (`TTHC-CT-03`).
+4. **Đề xuất xử lý (chờ bạn xác nhận, chưa tự xóa):**
+   - Cập nhật hoặc thay thế 3 câu `RAG-DIR-006 / 011 / 019` trong `ground-truth.json` về mã hiện hành (`TTHC-BT-02`, `TTHC-CR-02`, `TTHC-CT-01`).
+   - Bổ sung nội dung pháp lý thật (hoặc tạm đánh dấu `INACTIVE` trên vector index nếu chưa có nguồn pháp lý) cho 5 thủ tục placeholder `BT-05`, `DC-01`, `DC-02`, `XD-01`, `XD-02` để tránh kéo sai top-K.
+   - Tách riêng phần `LEGAL_BASIS` chung thành metadata/filter phụ thay vì embed lặp nguyên danh sách văn bản giống hệt nhau vào `embedding` chính.
 
-| Bộ kiểm thử | Phạm vi & Nguồn | Kết quả | Ghi chú |
+---
+
+## 5. Sửa Near-tie, `ProcedureDataSeeder` Chạy Nền & Web Fallback 13/40
+
+1. **Near-tie (`RagQueryService`, Web `intentScoring.ts`, Mobile `legalKnowledgeBase.ts`):** Chỉ hỏi làm rõ khi cả `top1 >= θ_lower` **và `top2 >= θ_lower`**, hai mã `procedureCode` khác nhau **và** nội dung chunk chuẩn hóa không trùng lặp (`deduplicateByNormalizedContent`).
+2. **`ProcedureDataSeeder` & `RagQueryService`:**
+   - Đồng bộ vector chạy nền (`daemon` executor `rag-embedding-sync`), có giãn cách tốc độ (`delay-ms: 250`), retry backoff khi gặp `429` (`BusinessException(AI_SERVICE_UNAVAILABLE)` / `429` / `TOO_MANY_REQUESTS`), tạm dừng an toàn khi hết số lần retry và tự động nối tiếp từ chunk dở ở lần chạy sau.
+   - Chỉ chuyển `activeQueryEmbeddingModel` sang model mới khi `100%` chunk `ACTIVE` có vector mới; trong lúc sync chưa đủ 100%, `RagQueryService` bỏ qua đối chiếu vector lệch không gian và dùng FTS + hybrid an toàn.
+3. **Web fallback (`frontend/src/api/modules/rag.api.ts`, `intentScoring.ts`):** Đã ghi rõ trên phản hồi UI rằng chế độ ngoại tuyến trình duyệt chỉ tra cứu rút gọn **13/40 thủ tục phổ biến**.
+4. **Tài liệu Docker Engine 29+ & JDK 21:** Đã cập nhật tại [`docs/testing/TEST_INFRA.md`](TEST_INFRA.md) (`-DargLine=-Dapi.version=1.44`).
+
+---
+
+## 6. Kết quả Kiểm thử & Đo lường
+
+| Hạng mục kiểm thử | Lệnh / Phạm vi | Kết quả chạy sau chỉnh sửa cuối | Ghi chú |
 | :--- | :--- | :--- | :--- |
-| Mobile Vitest + TypeScript | `mobile/src/__tests__/*`, `tsc --noEmit` | **22/22 files, 160/160 tests PASS** | Bao gồm test timeout `AbortController`, `idempotencyKey`, `isShortOrVagueQuery`, TTS filter |
-| Frontend Scripts + Build | `test_rag_gray_zone_ux.mjs`, `test_intent_matching_regression.mjs`, `test_chatbox_production.mjs`, `vite build` | **33/33, 49/49, 44/44 PASS**, build PASS | Ngưỡng near-tie `0.08`, hiển thị 6 nút gợi ý, ẩn mã chunk `_Vxx_` |
-| Web Client RQ1 (`gap=0.08`) *(tự động trên ground-truth.json)* | `intentScoring.ts` (13 TTHC) | `45/65` ANSWER đúng, `3` clarify nhầm, `17` abstain nhầm, **`0/15` bẫy sai** | Mean `2.01 ms`, p95 `3.61 ms` |
-| Mobile Offline RQ1 (`gap=0.08`) *(có rò rỉ nhãn)* | `legalKnowledgeBase.ts` (40 TTHC) | `65/65` ANSWER, `0/15` bẫy sai | Mean `0.35 ms`, p95 `0.74 ms` (**không dùng để đánh giá tổng quát hóa**) |
-| 40 TTHC × 3 kiểu hỏi *(tự đánh giá)* | Mobile Offline (120 câu tự sinh) | `95` Đạt, `25` Đạt một phần, `0` Không đạt | `mean = 1 ms` |
-| Ma trận chọn lọc A–L *(tự đánh giá)* | 38 ca A, B, C, E, K, L + `L06` TTS | **38/38 Đạt**, `L06` PASS | Đã xác minh trên Web `/browser` (`http://127.0.0.1:8081`) bằng 4 ảnh chụp màn hình |
+| Backend JUnit + Testcontainers | `mvn test "-DargLine=-Dapi.version=1.44"` (Temurin JDK `21.0.13.1`) | **`671 / 671 PASS, 0 Failures, 0 Errors, 0 Skipped`** (`50.694 s`) | Gồm `ProcedureDataSeederTest` (`2/2`), `RagGrayZoneUxTest` (`12/12`), `RealDatabaseAndRedisBootSmokeTest` (`2/2` thật trên Docker) |
+| Frontend Regression + UX + Build | `test_rag_gray_zone_ux.mjs`, `test_intent_matching_regression.mjs`, `test_chatbox_production.mjs`, `npm run build` | **`33/33`, `49/49`, `44/44 PASS`**, `vite build` `6.09 s` | Bao gồm thông báo giới hạn `13/40` và kiểm tra near-tie |
+| Mobile TypeScript + Vitest | `tsc --noEmit`, `vitest run` | **`22/22` files, `160/160` tests PASS** (`1.34 s`) | Bao gồm kiểm tra near-tie `>= thetaLower` & chống trùng nội dung |
+| Độ trễ `10 × 3` trên Backend `e2e` (`bkai_pho_bert_ft_v1` ONNX, cache-miss) | Đo ở lượt `bugfix/rag-gray-zone-ux` trước khi tách nhánh mới | `"làm giấy"`: `2.8 / 4 ms`; `RAG-DIR-017`: `embed 15.7/17`, `retrieval 20.5/21`, `total 40.6/42 ms`; `RAG-DIR-013` vùng xám: `embed 13.3/15`, `retrieval 21.1/22`, `total 42.9/45 ms` | `llm` sử dụng template `DeterministicMockAiClient` của profile `e2e`, chưa gọi LLM Gemini cloud |
+| Nhóm A–L & 40 TTHC × 3 kiểu hỏi *(tự đánh giá)* | Mobile Offline (`120` câu tự sinh + `38` ca chọn lọc) | `95` Đạt / `25` Đạt một phần; `38/38` Đạt *(tự đánh giá)* | **Tự đánh giá** bởi agent (có rò rỉ nhãn với tên thủ tục Mobile KB), không thay thế đánh giá độc lập |
 
-### Phần chưa chạy thực tế
-1. Đo độ trễ 10×3 có **LLM Gemini cloud thật** (do hạn mức `429 RESOURCE_EXHAUSTED`).
-2. Nhóm **H (`H01–H19`)** và hội thoại đa lượt qua REST `/api/v1/agent/chat` với dữ liệu lịch nghỉ lễ / hồ sơ thực tế.
-3. Cài đặt file `.apk`/`.ipa` EAS `preview`/`production` và chụp màn hình trên thiết bị Mobile vật lý (đã xác nhận cấu hình `eas.json` và biên dịch bundle production bằng `npx expo export --platform ios`).
-4. Chấm mẫu thủ công **15–20 câu nhóm A, B, G** bởi Khánh / GVHD trước khi đưa số liệu chính thức vào `.docx`.
+- **Phần chưa xác minh:** Hiệu năng thực tế của `gemini-embedding-001` + LLM Gemini cloud qua 10×3 lần gọi trên `prod` (do Gemini Free Tier giới hạn `30,000` TPM trả HTTP `429`), Nhóm H (tra cứu hồ sơ/lịch nghỉ thật trên DB), và cài đặt/chụp màn hình bản EAS `preview`/`production` trên thiết bị di động thật.

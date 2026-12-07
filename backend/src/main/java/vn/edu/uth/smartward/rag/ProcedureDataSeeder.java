@@ -2,12 +2,16 @@ package vn.edu.uth.smartward.rag;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import lombok.RequiredArgsConstructor;
+import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.stereotype.Component;
+import vn.edu.uth.smartward.common.BusinessException;
+import vn.edu.uth.smartward.common.ErrorCode;
 
 import java.io.InputStream;
 import java.time.LocalDate;
@@ -15,10 +19,12 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 @Slf4j
 @Component
-@RequiredArgsConstructor
 public class ProcedureDataSeeder implements CommandLineRunner {
 
     private final AdminProcedureRepository procedureRepository;
@@ -27,6 +33,66 @@ public class ProcedureDataSeeder implements CommandLineRunner {
     private final vn.edu.uth.smartward.ai.AiModelClient aiModelClient;
 
     public static final List<String> SKIPPED_DEPRECATED_CODES = List.of("TTHC-BT-06", "TTHC-CR-05", "TTHC-CT-03");
+
+    @Value("${smartward.rag.seeder.delay-ms:250}")
+    private long syncDelayMs = 0L;
+
+    @Value("${smartward.rag.seeder.max-retries:3}")
+    private int maxRetries = 3;
+
+    @Value("${smartward.rag.seeder.retry-backoff-ms:1000}")
+    private long retryBaseBackoffMs = 5L;
+
+    @Value("${smartward.rag.seeder.async:true}")
+    private boolean asyncEnabled = false;
+
+    private final AtomicBoolean syncRunning = new AtomicBoolean(false);
+    private volatile String activeQueryEmbeddingModel;
+    private volatile boolean embeddingSyncComplete = false;
+    private volatile ExecutorService backgroundExecutor;
+
+    @Autowired
+    public ProcedureDataSeeder(AdminProcedureRepository procedureRepository,
+                               LegalChunkRepository chunkRepository,
+                               ObjectMapper objectMapper,
+                               vn.edu.uth.smartward.ai.AiModelClient aiModelClient) {
+        this.procedureRepository = procedureRepository;
+        this.chunkRepository = chunkRepository;
+        this.objectMapper = objectMapper;
+        this.aiModelClient = aiModelClient;
+    }
+
+    public String getActiveQueryEmbeddingModel() {
+        return activeQueryEmbeddingModel;
+    }
+
+    public boolean isEmbeddingSyncComplete() {
+        return embeddingSyncComplete;
+    }
+
+    /**
+     * Checks whether vector retrieval using clientModelId is safe.
+     * Returns true only when activeQueryEmbeddingModel is unassigned (unit/mocked context without sync tracking)
+     * or already switched atomically to clientModelId after 100% chunk completion.
+     */
+    public boolean isQueryModelAlignedWithClient(String clientModelId) {
+        if (clientModelId == null || clientModelId.isBlank()) {
+            return true;
+        }
+        String current = activeQueryEmbeddingModel;
+        if (current == null || current.isBlank()) {
+            return embeddingSyncComplete;
+        }
+        return current.equals(clientModelId);
+    }
+
+    @PreDestroy
+    public void shutdownBackgroundSync() {
+        ExecutorService exec = backgroundExecutor;
+        if (exec != null) {
+            exec.shutdownNow();
+        }
+    }
 
     @Override
     public void run(String... args) {
@@ -131,9 +197,7 @@ public class ProcedureDataSeeder implements CommandLineRunner {
                                     chunk.setPipelineVersion(cNode.path("pipelineVersion").asText());
                                 }
 
-                                String activeModelId = aiModelClient.getEmbeddingModelId() != null
-                                        ? aiModelClient.getEmbeddingModelId()
-                                        : "bkai_pho_bert_ft_v1";
+                                String activeModelId = resolveTargetModelId();
 
                                 if (cNode.has("embedding") && !cNode.path("embedding").asText().isBlank()) {
                                     chunk.setEmbedding(cNode.path("embedding").asText());
@@ -143,9 +207,9 @@ public class ProcedureDataSeeder implements CommandLineRunner {
                                         chunk.setEmbedding(aiModelClient.toPgVectorString(aiModelClient.generateEmbedding(title + " " + content)));
                                         chunk.setEmbeddingModel(activeModelId);
                                     } catch (Exception embedEx) {
-                                        log.warn("Embedding generation skipped for chunk {}: {}. Using fallback zero vector.", chunkCode, embedEx.getMessage());
-                                        chunk.setEmbedding("[" + String.join(",", Collections.nCopies(768, "0.0")) + "]");
-                                        chunk.setEmbeddingModel("fallback_zero_v1");
+                                        log.warn("Embedding generation skipped for chunk {}: {}. Deferred to background sync.", chunkCode, embedEx.getMessage());
+                                        chunk.setEmbedding(null);
+                                        chunk.setEmbeddingModel(null);
                                     }
                                 }
 
@@ -163,7 +227,7 @@ public class ProcedureDataSeeder implements CommandLineRunner {
             }
 
             log.info("Non-destructive procedure seeding completed: {} new procedures inserted.", seededCount);
-            backfillMissingEmbeddings();
+            startBackgroundEmbeddingSync();
 
         } catch (Exception e) {
             log.warn("Could not load seed resources (normal during offline test environments): {}", e.getMessage());
@@ -171,45 +235,194 @@ public class ProcedureDataSeeder implements CommandLineRunner {
     }
 
     /**
-     * TASK-034: Detects legal chunks missing vectors or embedded under a different embedding_model_id
-     * and synchronizes them safely per chunk so a new deployment never returns empty RAG results.
+     * Initializes the active query embedding model from the dominant model currently stored in DB
+     * and dispatches chunk embedding backfill on a daemon thread so startup never blocks or switches early.
+     */
+    public void startBackgroundEmbeddingSync() {
+        initializeDominantQueryModelFromDb();
+        String targetModelId = resolveTargetModelId();
+        List<LegalChunk> pending = filterActivePendingChunks(chunkRepository.findByEmbeddingIsNullOrEmbeddingModelNot(targetModelId));
+        if (pending.isEmpty()) {
+            this.activeQueryEmbeddingModel = targetModelId;
+            this.embeddingSyncComplete = true;
+            return;
+        }
+        this.embeddingSyncComplete = false;
+        if (!asyncEnabled) {
+            synchronizeEmbeddingModelOnStartup();
+            return;
+        }
+        if (backgroundExecutor == null) {
+            backgroundExecutor = Executors.newSingleThreadExecutor(r -> {
+                Thread t = new Thread(r, "rag-embedding-sync");
+                t.setDaemon(true);
+                return t;
+            });
+        }
+        backgroundExecutor.submit(this::synchronizeEmbeddingModelOnStartup);
+    }
+
+    /**
+     * Synchronizes active legal chunks missing vectors or embedded under another model,
+     * with rate-limiting, exponential backoff retries on 429/transient errors, safe batch interruption
+     * for resumable continuation, and atomic switch of activeQueryEmbeddingModel only at 100% completion.
      */
     public int synchronizeEmbeddingModelOnStartup() {
+        if (!syncRunning.compareAndSet(false, true)) {
+            log.info("Background embedding synchronization is already running; skipping duplicate trigger.");
+            return 0;
+        }
         try {
-            String activeModelId = (aiModelClient != null && aiModelClient.getEmbeddingModelId() != null && !aiModelClient.getEmbeddingModelId().isBlank())
-                    ? aiModelClient.getEmbeddingModelId()
-                    : "bkai_pho_bert_ft_v1";
-            List<LegalChunk> mismatchedOrMissing = chunkRepository.findByEmbeddingIsNullOrEmbeddingModelNot(activeModelId);
-            if (mismatchedOrMissing == null || mismatchedOrMissing.isEmpty()) {
+            initializeDominantQueryModelFromDb();
+            String targetModelId = resolveTargetModelId();
+            List<LegalChunk> rawMismatched = chunkRepository.findByEmbeddingIsNullOrEmbeddingModelNot(targetModelId);
+            List<LegalChunk> pendingActive = filterActivePendingChunks(rawMismatched);
+            if (pendingActive.isEmpty()) {
+                this.activeQueryEmbeddingModel = targetModelId;
+                this.embeddingSyncComplete = true;
                 return 0;
             }
-            log.info("TASK-034: Synchronizing vector embeddings for {} chunks to active model '{}'...",
-                    mismatchedOrMissing.size(), activeModelId);
+
+            this.embeddingSyncComplete = false;
+            log.info("TASK-034: Synchronizing vector embeddings for {} active chunks to target model '{}' (current query model='{}')...",
+                    pendingActive.size(), targetModelId, activeQueryEmbeddingModel);
+
             int synced = 0;
-            for (LegalChunk c : mismatchedOrMissing) {
-                if ("INACTIVE".equalsIgnoreCase(c.getStatus())) continue;
+            int attempted = 0;
+            boolean abortedEarly = false;
+
+            for (LegalChunk c : pendingActive) {
+                if (Thread.currentThread().isInterrupted()) {
+                    abortedEarly = true;
+                    break;
+                }
+                if (attempted > 0 && syncDelayMs > 0) {
+                    if (!sleepQuietly(syncDelayMs)) {
+                        abortedEarly = true;
+                        break;
+                    }
+                }
+                attempted++;
                 try {
-                    float[] emb = aiModelClient.generateEmbedding(c.getTitle() + " " + c.getContent());
-                    if (emb == null || emb.length == 0) continue;
+                    float[] emb = embedChunkWithRetry(c);
+                    if (emb == null || emb.length == 0) {
+                        log.warn("Received empty embedding vector for chunk {}; keeping active query model unchanged.", c.getChunkCode());
+                        abortedEarly = true;
+                        break;
+                    }
                     c.setEmbedding(aiModelClient.toPgVectorString(emb));
-                    c.setEmbeddingModel(activeModelId);
+                    c.setEmbeddingModel(targetModelId);
                     chunkRepository.save(c);
                     synced++;
-                } catch (Exception perChunkEx) {
-                    log.warn("Embedding sync failed for chunk {}: {} (continuing remaining chunks)",
-                            c.getChunkCode(), perChunkEx.getMessage());
+                } catch (Exception exhaustedEx) {
+                    int remaining = pendingActive.size() - synced;
+                    log.warn("Embedding sync paused at chunk {} after retries ({}). Synced {}/{} chunks; {} remaining will resume next run. Keeping query model '{}'.",
+                            c.getChunkCode(), exhaustedEx.getMessage(), synced, pendingActive.size(),
+                            remaining, activeQueryEmbeddingModel);
+                    abortedEarly = true;
+                    break;
                 }
             }
-            log.info("TASK-034: Synchronized {}/{} chunk embeddings under active model '{}'.",
-                    synced, mismatchedOrMissing.size(), activeModelId);
+
+            if (!abortedEarly && synced == pendingActive.size()) {
+                this.activeQueryEmbeddingModel = targetModelId;
+                this.embeddingSyncComplete = true;
+                log.info("TASK-034: Synchronized {}/{} active chunk embeddings; atomically switched query model to '{}'.",
+                        synced, pendingActive.size(), targetModelId);
+            } else {
+                this.embeddingSyncComplete = false;
+            }
             return synced;
         } catch (Exception e) {
             log.warn("Could not synchronize embeddings on startup: {}", e.getMessage());
+            this.embeddingSyncComplete = false;
             return 0;
+        } finally {
+            syncRunning.set(false);
         }
     }
 
-    private void backfillMissingEmbeddings() {
-        synchronizeEmbeddingModelOnStartup();
+    private float[] embedChunkWithRetry(LegalChunk chunk) {
+        int attemptsAllowed = Math.max(1, maxRetries + 1);
+        RuntimeException lastError = null;
+        String inputText = (chunk.getTitle() != null ? chunk.getTitle() : "") + " " + (chunk.getContent() != null ? chunk.getContent() : "");
+
+        for (int attempt = 1; attempt <= attemptsAllowed; attempt++) {
+            try {
+                return aiModelClient.generateEmbedding(inputText);
+            } catch (RuntimeException ex) {
+                lastError = ex;
+                if (!isRetryableEmbeddingError(ex) || attempt == attemptsAllowed) {
+                    throw ex;
+                }
+                long backoffMs = retryBaseBackoffMs > 0 ? retryBaseBackoffMs * (1L << Math.min(attempt - 1, 5)) : 0L;
+                log.warn("Retryable embedding error on chunk {} (attempt {}/{}): {}. Waiting {}ms before retry.",
+                        chunk.getChunkCode(), attempt, attemptsAllowed, ex.getMessage(), backoffMs);
+                if (backoffMs > 0 && !sleepQuietly(backoffMs)) {
+                    throw ex;
+                }
+            }
+        }
+        throw lastError != null ? lastError : new IllegalStateException("Embedding failed without exception");
+    }
+
+    private static boolean isRetryableEmbeddingError(Throwable ex) {
+        if (ex instanceof BusinessException be && be.getErrorCode() == ErrorCode.AI_SERVICE_UNAVAILABLE) {
+            return true;
+        }
+        String msg = ex.getMessage() != null ? ex.getMessage().toLowerCase() : "";
+        return msg.contains("429")
+                || msg.contains("too_many_requests")
+                || msg.contains("too many requests")
+                || msg.contains("resource_exhausted")
+                || msg.contains("rate limit")
+                || msg.contains("timed out")
+                || msg.contains("timeout");
+    }
+
+    private void initializeDominantQueryModelFromDb() {
+        if (this.activeQueryEmbeddingModel != null) {
+            return;
+        }
+        try {
+            Optional<String> dominant = chunkRepository.findDominantActiveEmbeddingModel();
+            if (dominant != null && dominant.isPresent() && !dominant.get().isBlank()) {
+                this.activeQueryEmbeddingModel = dominant.get().trim();
+            }
+        } catch (Exception ex) {
+            log.debug("Could not inspect dominant active embedding model from DB: {}", ex.getMessage());
+        }
+    }
+
+    private String resolveTargetModelId() {
+        return (aiModelClient != null && aiModelClient.getEmbeddingModelId() != null && !aiModelClient.getEmbeddingModelId().isBlank())
+                ? aiModelClient.getEmbeddingModelId()
+                : "bkai_pho_bert_ft_v1";
+    }
+
+    private static List<LegalChunk> filterActivePendingChunks(List<LegalChunk> raw) {
+        if (raw == null || raw.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<LegalChunk> active = new ArrayList<>();
+        for (LegalChunk c : raw) {
+            if (c != null && !"INACTIVE".equalsIgnoreCase(c.getStatus())) {
+                active.add(c);
+            }
+        }
+        return active;
+    }
+
+    private static boolean sleepQuietly(long millis) {
+        if (millis <= 0) {
+            return true;
+        }
+        try {
+            Thread.sleep(millis);
+            return true;
+        } catch (InterruptedException ie) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
     }
 }

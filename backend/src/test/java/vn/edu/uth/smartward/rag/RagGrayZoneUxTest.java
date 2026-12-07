@@ -366,6 +366,52 @@ class RagGrayZoneUxTest {
         }
     }
 
+    @Test
+    @DisplayName("Near-tie with top2 below thetaLower (0.42) must NOT trigger clarify")
+    void nearTieWithSecondCandidateBelowThetaLower_shouldNotClarify() {
+        when(redisRateLimiter.isAllowed(anyString())).thenReturn(true);
+        when(queryCacheService.getCachedResponse(anyString(), eq(RagAskResponse.class))).thenReturn(Optional.empty());
+        when(aiModelClient.generateEmbedding(anyString())).thenReturn(new float[768]);
+        when(aiModelClient.toPgVectorString(any())).thenReturn("[0.1]");
+
+        LegalChunkMatch c1 = mockChunk("TTHC-CT-01_V27_OVERVIEW", "TTHC-CT-01", "Chứng thực bản sao", "Hướng dẫn chứng thực bản sao", "NĐ 23/2015/NĐ-CP", 0.45);
+        LegalChunkMatch c2 = mockChunk("TTHC-HT-04_V27_OVERVIEW", "TTHC-HT-04", "Cấp bản sao Trích lục hộ tịch", "Hướng dẫn trích lục hộ tịch", "Luật Hộ tịch 2014", 0.39);
+        when(chunkRepository.findTopKSimilarChunksWithAcl(anyString(), any(), anyBoolean(), any(), anyInt()))
+                .thenReturn(List.of(c1, c2));
+
+        RagAskResponse resp = ragQueryService.askQuestion(
+                RagAskRequest.builder().question("Thủ tục sao y giấy tờ cũ từ năm 1990").build(),
+                "127.0.0.1"
+        );
+
+        assertTrue(resp.isAbstained());
+        assertFalse(resp.isNeedsClarification(), "Must NOT clarify when top2 < thetaLower (0.42)");
+        assertTrue(resp.isHitlQueued(), "top1 in [0.42, 0.78) without valid near-tie should enter HITL queue");
+    }
+
+    @Test
+    @DisplayName("Near-tie caused by identical chunk content across two procedure codes must NOT trigger clarify")
+    void nearTieWithDuplicateContentAcrossProcedures_shouldNotClarify() {
+        when(redisRateLimiter.isAllowed(anyString())).thenReturn(true);
+        when(queryCacheService.getCachedResponse(anyString(), eq(RagAskResponse.class))).thenReturn(Optional.empty());
+        when(aiModelClient.generateEmbedding(anyString())).thenReturn(new float[768]);
+        when(aiModelClient.toPgVectorString(any())).thenReturn("[0.1]");
+
+        String duplicateText = "Đang chờ xác minh tại An Giang. Chỉ dùng để tra cứu.";
+        LegalChunkMatch c1 = mockChunk("TTHC-DC-01_V27_OVERVIEW", "TTHC-DC-01", "Đăng ký biến động đất đai", duplicateText, "Luật Đất đai", 0.65);
+        LegalChunkMatch c2 = mockChunk("TTHC-XD-01_V27_OVERVIEW", "TTHC-XD-01", "Cấp phép xây dựng", duplicateText, "Luật Xây dựng", 0.64);
+        when(chunkRepository.findTopKSimilarChunksWithAcl(anyString(), any(), anyBoolean(), any(), anyInt()))
+                .thenReturn(List.of(c1, c2));
+
+        RagAskResponse resp = ragQueryService.askQuestion(
+                RagAskRequest.builder().question("Xin hỏi quy định hồ sơ chờ xác minh tại địa phương").build(),
+                "127.0.0.1"
+        );
+
+        assertTrue(resp.isAbstained());
+        assertFalse(resp.isNeedsClarification(), "Identical chunk content across different procedures must NOT trigger fake near-tie clarify");
+    }
+
     private static LegalChunkMatch mockChunk(String chunkCode, String procCode, String procName, String content, String legalRef, double score) {
         return new LegalChunkMatch() {
             @Override public Long getId() { return 1L; }

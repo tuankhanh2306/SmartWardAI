@@ -1,0 +1,120 @@
+package vn.edu.uth.smartward.rag;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
+import vn.edu.uth.smartward.ai.AiModelClient;
+import vn.edu.uth.smartward.common.BusinessException;
+import vn.edu.uth.smartward.common.ErrorCode;
+import vn.edu.uth.smartward.common.QueryCacheService;
+import vn.edu.uth.smartward.common.RedisRateLimiter;
+import vn.edu.uth.smartward.rag.dto.RagAskRequest;
+import vn.edu.uth.smartward.rag.dto.RagAskResponse;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+class ProcedureDataSeederTest {
+
+    @Test
+    @DisplayName("429 mid-sync retries with backoff, pauses batch, keeps activeQueryEmbeddingModel unchanged, and resumes from remaining chunks")
+    void sync429MidRun_retriesPausesKeepsOldQueryModelAndResumesCleanly() {
+        AdminProcedureRepository procRepo = mock(AdminProcedureRepository.class);
+        LegalChunkRepository chunkRepo = mock(LegalChunkRepository.class);
+        AiModelClient aiClient = mock(AiModelClient.class);
+
+        LegalChunk c1 = LegalChunk.builder().id(1L).chunkCode("C1").title("T1").content("Khai sinh").status("ACTIVE").embeddingModel("bkai_pho_bert_ft_v1").build();
+        LegalChunk c2 = LegalChunk.builder().id(2L).chunkCode("C2").title("T2").content("Ket hon").status("ACTIVE").embeddingModel("bkai_pho_bert_ft_v1").build();
+        LegalChunk c3 = LegalChunk.builder().id(3L).chunkCode("C3").title("T3").content("Khai tu").status("ACTIVE").embeddingModel("bkai_pho_bert_ft_v1").build();
+        LegalChunk c4 = LegalChunk.builder().id(4L).chunkCode("C4").title("T4").content("Cu tru").status("ACTIVE").embeddingModel("bkai_pho_bert_ft_v1").build();
+
+        when(aiClient.getEmbeddingModelId()).thenReturn("gemini-embedding-001");
+        when(aiClient.toPgVectorString(any())).thenReturn("[0.5,0.5]");
+        when(chunkRepo.findDominantActiveEmbeddingModel()).thenReturn(Optional.of("bkai_pho_bert_ft_v1"));
+
+        // Run 1: all 4 chunks need sync to gemini-embedding-001; chunk 3 always hits 429/AI_SERVICE_UNAVAILABLE
+        when(chunkRepo.findByEmbeddingIsNullOrEmbeddingModelNot("gemini-embedding-001"))
+                .thenReturn(List.of(c1, c2, c3, c4))
+                .thenReturn(List.of(c3, c4));
+
+        AtomicInteger c3AttemptsRun1 = new AtomicInteger(0);
+        when(aiClient.generateEmbedding(anyString())).thenAnswer(inv -> {
+            String text = inv.getArgument(0);
+            if (text.contains("Khai tu") && c3AttemptsRun1.get() < 3) {
+                c3AttemptsRun1.incrementAndGet();
+                throw new BusinessException(ErrorCode.AI_SERVICE_UNAVAILABLE, "429 TOO_MANY_REQUESTS");
+            }
+            return new float[]{0.5f, 0.5f};
+        });
+
+        ProcedureDataSeeder seeder = new ProcedureDataSeeder(procRepo, chunkRepo, new ObjectMapper(), aiClient);
+        ReflectionTestUtils.setField(seeder, "maxRetries", 2);
+        ReflectionTestUtils.setField(seeder, "retryBaseBackoffMs", 1L);
+        ReflectionTestUtils.setField(seeder, "syncDelayMs", 0L);
+
+        int syncedRun1 = seeder.synchronizeEmbeddingModelOnStartup();
+
+        assertEquals(2, syncedRun1, "Only chunks C1 and C2 should succeed before 429 pause at C3");
+        assertEquals(3, c3AttemptsRun1.get(), "Chunk C3 should be attempted 1 initial + 2 retries");
+        assertEquals("gemini-embedding-001", c1.getEmbeddingModel());
+        assertEquals("gemini-embedding-001", c2.getEmbeddingModel());
+        assertEquals("bkai_pho_bert_ft_v1", c3.getEmbeddingModel());
+        assertEquals("bkai_pho_bert_ft_v1", c4.getEmbeddingModel());
+
+        // Atomic switch guard: active query model MUST stay on old dominant model until 100% synced
+        assertEquals("bkai_pho_bert_ft_v1", seeder.getActiveQueryEmbeddingModel());
+        assertFalse(seeder.isEmbeddingSyncComplete());
+        assertFalse(seeder.isQueryModelAlignedWithClient("gemini-embedding-001"));
+
+        // Run 2: quota recovers -> resume ONLY remaining C3 and C4 (C1 and C2 must NOT be re-embedded)
+        reset(aiClient);
+        when(aiClient.getEmbeddingModelId()).thenReturn("gemini-embedding-001");
+        when(aiClient.toPgVectorString(any())).thenReturn("[0.9,0.1]");
+        when(aiClient.generateEmbedding(anyString())).thenReturn(new float[]{0.9f, 0.1f});
+
+        int syncedRun2 = seeder.synchronizeEmbeddingModelOnStartup();
+
+        assertEquals(2, syncedRun2, "Resume run must process only remaining C3 and C4");
+        assertEquals("gemini-embedding-001", c3.getEmbeddingModel());
+        assertEquals("gemini-embedding-001", c4.getEmbeddingModel());
+        assertEquals("gemini-embedding-001", seeder.getActiveQueryEmbeddingModel(),
+                "Active query embedding model switches atomically only after 100% chunks sync");
+        assertTrue(seeder.isEmbeddingSyncComplete());
+        assertTrue(seeder.isQueryModelAlignedWithClient("gemini-embedding-001"));
+        verify(aiClient, never()).generateEmbedding(contains("Khai sinh"));
+        verify(aiClient, never()).generateEmbedding(contains("Ket hon"));
+    }
+
+    @Test
+    @DisplayName("RagQueryService skips incompatible vector queries while ProcedureDataSeeder background sync is incomplete")
+    void ragQueryService_skipsVectorSearchUntilSeederCompletesTargetModelSync() {
+        LegalChunkRepository chunkRepo = mock(LegalChunkRepository.class);
+        AiModelClient aiClient = mock(AiModelClient.class);
+        QueryCacheService cacheService = mock(QueryCacheService.class);
+        RedisRateLimiter rateLimiter = mock(RedisRateLimiter.class);
+        ProcedureDataSeeder seeder = mock(ProcedureDataSeeder.class);
+
+        when(rateLimiter.isAllowed(anyString())).thenReturn(true);
+        when(cacheService.getCachedResponse(anyString(), eq(RagAskResponse.class))).thenReturn(Optional.empty());
+        when(aiClient.getEmbeddingModelId()).thenReturn("gemini-embedding-001");
+        when(seeder.isQueryModelAlignedWithClient("gemini-embedding-001")).thenReturn(false);
+        when(seeder.getActiveQueryEmbeddingModel()).thenReturn("bkai_pho_bert_ft_v1");
+
+        RagQueryService service = new RagQueryService(chunkRepo, aiClient, cacheService, rateLimiter);
+        ReflectionTestUtils.setField(service, "procedureDataSeeder", seeder);
+        ReflectionTestUtils.setField(service, "defaultThreshold", 0.78);
+        ReflectionTestUtils.setField(service, "defaultThetaLower", 0.42);
+        ReflectionTestUtils.setField(service, "defaultTopK", 3);
+
+        service.askQuestion(RagAskRequest.builder().question("Đăng ký khai sinh cho con cần những giấy tờ gì?").build(), "127.0.0.1");
+
+        verify(aiClient, never()).generateEmbedding(anyString());
+        verify(chunkRepo, never()).findTopKSimilarChunksWithAcl(anyString(), any(), anyBoolean(), any(), anyInt());
+    }
+}
