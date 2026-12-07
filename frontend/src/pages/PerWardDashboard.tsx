@@ -539,7 +539,7 @@ export const PerWardDashboard: React.FC = () => {
               ...fd,
               dob: fd.dob || fd.ngaySinh || 'Chưa cung cấp',
               gender: fd.gender || fd.gioiTinh || 'Chưa xác định',
-              address: fd.address || fd.diaChi || `${ward.name}, An Giang`,
+              address: fd.address || fd.diaChi || undefined,
               sharpnessScore: typeof fd.sharpnessScore === 'number' ? fd.sharpnessScore : undefined,
               templateMatched: typeof fd.templateMatched === 'boolean' ? fd.templateMatched : undefined,
               vaultToken,
