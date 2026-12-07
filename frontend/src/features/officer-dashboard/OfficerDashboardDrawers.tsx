@@ -1402,12 +1402,14 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                         >
                           <div className="min-w-0">
                             <span className="font-bold text-[#0F2942] block break-words">
-                              {att.docLabel || `Ảnh giấy tờ #${idx + 1}`} · Trang {att.pageIndex || idx + 1}
+                              {att.docLabel || `Ảnh giấy tờ #${idx + 1}`} {att.pageIndex > 0 && <>· Trang {att.pageIndex}</>}
                               {att.verified === false ? ' (Tham khảo)' : ''}
                             </span>
-                            <span className="text-[11px] text-[#64748B] font-mono block break-words">
-                              Mã liên kết bền: {att.documentCode || `LEGACY_${idx + 1}`}
-                            </span>
+                            {att.documentCode && (
+                              <span className="text-[11px] text-slate-600 font-mono block break-words">
+                                Mã tài liệu: {att.documentCode}
+                              </span>
+                            )}
                           </div>
                           <button
                             type="button"

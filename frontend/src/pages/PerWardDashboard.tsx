@@ -141,7 +141,7 @@ interface QuickDossierItem {
     oneTimeToken: string;
     docRole?: string;
     docLabel: string;
-    pageIndex: number;
+    pageIndex?: number;
     verified?: boolean;
   }>;
   details?: {
@@ -491,11 +491,11 @@ export const PerWardDashboard: React.FC = () => {
           const rawAttachments = Array.isArray(fd.attachedDocuments) ? fd.attachedDocuments : [];
           const labeledAttachments: NonNullable<QuickDossierItem['attachments']> =
             rawAttachments.map((item: any, idx: number) => ({
-              documentCode: String(item.documentCode || 'LEGACY_' + (idx + 1)),
+              documentCode: String(item.documentCode || ''),
               oneTimeToken: String(item.oneTimeToken || vaultDocIdsList[idx] || ''),
               docRole: item.docRole ? String(item.docRole) : undefined,
               docLabel: String(item.docLabel || 'Tài liệu đính kèm ' + (idx + 1)),
-              pageIndex: Number(item.pageIndex || idx + 1),
+              pageIndex: Number(item.pageIndex) > 0 ? Number(item.pageIndex) : undefined,
               verified: typeof item.verified === 'boolean' ? item.verified : undefined,
             }));
           const listedReferences = new Set(labeledAttachments.flatMap((item) => [item.documentCode, item.oneTimeToken]));
@@ -503,10 +503,9 @@ export const PerWardDashboard: React.FC = () => {
             ...labeledAttachments,
             ...vaultDocIdsList.flatMap((reference: string, index: number) =>
               listedReferences.has(reference) ? [] : [{
-                documentCode: 'LEGACY_DOC_' + (index + 1),
+                documentCode: reference.startsWith('DOC_') ? reference : '',
                 oneTimeToken: reference,
                 docLabel: 'Tài liệu đính kèm ' + (index + 1),
-                pageIndex: index + 1,
               }]
             ),
           ];
