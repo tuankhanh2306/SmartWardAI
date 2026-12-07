@@ -61,4 +61,8 @@ public class RagAskRequest {
     @Size(max = 128, message = "Mã phiên không được vượt quá 128 ký tự")
     @Schema(description = "Mã phiên người dùng (tùy chọn) giúp phân tách hạn mức gọi API trên cùng đường truyền Wi-Fi tại UBND", example = "sess-kiosk-01")
     private String sessionId;
+
+    @Size(max = 128, message = "Khóa idempotency không được vượt quá 128 ký tự")
+    @Schema(description = "Khóa chống gửi trùng lặp khi retry yêu cầu từ Mobile/Web", example = "rag-1733500000-ab12")
+    private String idempotencyKey;
 }

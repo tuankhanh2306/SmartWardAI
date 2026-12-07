@@ -34,7 +34,13 @@ import {
   Users,
   X,
 } from 'lucide-react-native';
-import { askCivicAgent, fetchProcedures, isNetworkOrTimeoutError, resetRagBackendCircuit } from '../api/client';
+import {
+  askCivicAgent,
+  createRagIdempotencyKey,
+  fetchProcedures,
+  isTimeoutError,
+  resetRagBackendCircuit,
+} from '../api/client';
 import { AgentActionCardsMobile } from '../components/AgentActionCardsMobile';
 import { TemplateDownloadBar } from '../components/TemplateDownloadBar';
 import { VoiceReaderToggle } from '../components/VoiceReaderToggle';
@@ -83,6 +89,7 @@ const RAG_SESSION_CACHE_MAX_ENTRIES = 40;
 
 interface RagTurn {
   id: string;
+  idempotencyKey?: string;
   question: string;
   pending?: boolean;
   response?: RagAskResponse;
@@ -114,7 +121,7 @@ function formatLatencyBadge(
     return `Bộ nhớ đệm • ${safeMs}ms`;
   }
   if (fallbackReason === 'timeout') {
-    return `Ngoại tuyến (máy chủ chậm) • ${safeMs}ms`;
+    return `Ngoại tuyến (quá giờ chờ — chưa chắc đã ghi nhận) • ${safeMs}ms`;
   }
   return `Trả lời ngoại tuyến • ${safeMs}ms`;
 }
@@ -278,11 +285,12 @@ export const LegalRagChatScreen: React.FC = () => {
   );
 
   const handleAskQuestion = useCallback(
-    async (rawQuestion: string, options?: { forceOnline?: boolean }) => {
+    async (rawQuestion: string, options?: { forceOnline?: boolean; idempotencyKey?: string }) => {
       const cleanQ = rawQuestion.trim();
       if (!cleanQ || isAsking) return;
 
       const startedAt = Date.now();
+      const idempotencyKey = options?.idempotencyKey || createRagIdempotencyKey(cleanQ);
       const turnId = `rag-${startedAt}-${Math.random().toString(36).slice(2, 6)}`;
       const createdAt = new Date().toLocaleTimeString('vi-VN', {
         hour: '2-digit',
@@ -360,6 +368,7 @@ export const LegalRagChatScreen: React.FC = () => {
         ...prev,
         {
           id: turnId,
+          idempotencyKey,
           question: cleanQ,
           pending: true,
           createdAt,
@@ -379,6 +388,7 @@ export const LegalRagChatScreen: React.FC = () => {
             wardName: currentWard.name,
             wardCode: currentWard.code,
             threshold: DOMAIN_THRESHOLDS.ragDirectAnswerSimilarity,
+            idempotencyKey,
             history: history.length > 0 ? history : undefined,
           },
           { bypassCircuit: options?.forceOnline }
@@ -431,15 +441,30 @@ export const LegalRagChatScreen: React.FC = () => {
         );
 
         const localLatencyMs = offlineResp.responseTimeMs ?? Math.max(1, Date.now() - localStarted);
-        const fallbackReason: 'timeout' | 'offline' = isNetworkOrTimeoutError(err) ? 'timeout' : 'offline';
+        const timedOut = isTimeoutError(err);
+        const fallbackReason: 'timeout' | 'offline' = timedOut ? 'timeout' : 'offline';
+        const honestOfflineResponse: RagAskResponse & { fiveParts?: FivePartLegalAnswer } =
+          timedOut && offlineResp.abstained && !offlineResp.needsClarification
+            ? {
+                ...offlineResp,
+                answer:
+                  'Máy chủ phản hồi chậm (hết thời gian chờ) nên ứng dụng tạm tra cứu ngoại tuyến trên thiết bị; ' +
+                  'chưa chắc máy chủ đã ghi nhận câu hỏi này. ' +
+                  offlineResp.answer.replace(
+                    /^Hiện đang tra cứu ngoại tuyến trên thiết bị nên chưa đủ thông tin để trả lời chắc chắn và chưa thể gửi câu hỏi về hệ thống UBND [^.]+\./,
+                    'Chưa có phản hồi xác nhận từ máy chủ.'
+                  ),
+              }
+            : offlineResp;
         setTurns((prev) =>
           prev.map((t) =>
             t.id === turnId
               ? {
                   ...t,
+                  idempotencyKey,
                   pending: false,
-                  response: offlineResp,
-                  fiveParts: offlineResp.fiveParts,
+                  response: honestOfflineResponse,
+                  fiveParts: honestOfflineResponse.fiveParts,
                   responseSource: 'offline',
                   fallbackReason,
                   latencyMs: localLatencyMs,
@@ -941,7 +966,10 @@ export const LegalRagChatScreen: React.FC = () => {
                             accessibilityLabel="Thử máy chủ"
                             disabled={isAsking}
                             onPress={() => {
-                              void handleAskQuestion(turn.question, { forceOnline: true });
+                              void handleAskQuestion(turn.question, {
+                                forceOnline: true,
+                                idempotencyKey: turn.idempotencyKey,
+                              });
                             }}
                             style={({ pressed }) => [
                               styles.retryServerBtn,

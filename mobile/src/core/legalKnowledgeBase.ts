@@ -622,7 +622,7 @@ export const AN_GIANG_40_PROCEDURES: OfflineProcedureEntry[] = [
     chunksCount: 4,
     legalBasis: 'Điều 32, 33, 34 Luật Hộ tịch 2014',
     requiredDocs: ['Tờ khai đăng ký khai tử', 'Bản chính Giấy báo tử hoặc giấy tờ thay thế', 'CCCD người đi khai tử'],
-    keywords: ['khai tu', 'giay bao tu', 'giay chung tu', 'tthc-ht-13'],
+    keywords: ['khai tu', 'giay bao tu', 'giay chung tu', 'mat roi', 'qua doi roi', 'tthc-ht-13'],
   },
   {
     procedureCode: 'TTHC-MT-01',
@@ -777,12 +777,55 @@ const OUT_OF_SCOPE_PATTERNS = [
   'cong thuc mon an',
   'du lich nuoc ngoai',
   'visa my',
+  'visa du lich',
+  'nhap canh',
   'ho chieu',
   'bang lai xe',
+  'giay phep lai xe',
   'dang kiem o to',
   'thue thu nhap ca nhan',
   'khoi to hinh su',
+  'thanh lap cong ty',
+  'cong ty co phan',
+  'nhan hieu doc quyen',
+  'ban quyen tac gia',
+  'van phong dai dien',
+  'chung chi hanh nghe',
+  'kham benh chua benh',
+  'giay phep kinh doanh ban le ruou',
+  'ban le ruou',
+  'thuoc la',
+  'giai the hop tac xa',
+  'doi cccd',
+  'cap cccd',
+  'lam cccd',
+  'sua cccd',
+  'sai ngay sinh',
+  'can cuoc cong dan',
+  'the can cuoc',
 ];
+
+function resolveOfflineExternalAuthority(normQ: string): string | null {
+  if (
+    normQ.includes('cccd') ||
+    normQ.includes('can cuoc')
+  ) {
+    return 'Công an cấp huyện hoặc Công an cấp xã (bộ phận tiếp nhận Căn cước)';
+  }
+  if (normQ.includes('ho chieu') || normQ.includes('passport')) {
+    return 'Phòng Quản lý xuất nhập cảnh Công an tỉnh/thành phố hoặc Cục Quản lý xuất nhập cảnh';
+  }
+  if (normQ.includes('bang lai') || normQ.includes('gplx')) {
+    return 'Sở Giao thông vận tải hoặc Trung tâm sát hạch cấp giấy phép lái xe';
+  }
+  if (normQ.includes('dang kiem') || normQ.includes('bien so xe')) {
+    return 'Công an cấp huyện hoặc Phòng CSGT Công an tỉnh';
+  }
+  if (normQ.includes('thue thu nhap')) {
+    return 'Chi cục Thuế khu vực hoặc Cục Thuế tỉnh/thành phố';
+  }
+  return null;
+}
 
 const EXACT_GREETINGS = new Set([
   'hi',
@@ -995,7 +1038,7 @@ const GENERIC_VAGUE_FILLER_WORDS_MOBILE = new Set([
   'oi', 'giup', 'tu', 'van', 'huong', 'dan', 'xem', 'biet', 'co', 'khong', 'duoc',
   'voi', 'mot', 'hai', 'cac', 'nhung', 'di', 'de', 'la', 'va', 'hay', 'thi', 'ma',
   'bi', 'tu', 'ra', 'vao', 'len', 'xuong', 'ngoai', 'trong', 'tai', 'chut', 'vai',
-  'nhanh', 'ngay', 'tim', 'kiem', 'tra', 'cuu',
+  'nhanh', 'ngay', 'tim', 'kiem', 'tra', 'cuu', 'bao', 'nhieu', 'tien', 'phi', 'het',
 ]);
 
 /**
@@ -1162,9 +1205,12 @@ export function evaluateOfflineLegalRag(
   }
 
   if (!normQ || OUT_OF_SCOPE_PATTERNS.some((p) => normQ.includes(p))) {
+    const externalAgency = resolveOfflineExternalAuthority(normQ);
+    const oosAnswer = externalAgency
+      ? `Yêu cầu này nằm ngoài thẩm quyền giải quyết của UBND xã/phường và thuộc thẩm quyền của ${externalAgency}. Bà con vui lòng liên hệ trực tiếp cơ quan trên hoặc chọn một thủ tục cấp xã bên dưới nếu cần hỗ trợ thêm.`
+      : 'Câu hỏi này hiện nằm ngoài phạm vi 40 thủ tục hành chính cấp xã thuộc thẩm quyền giải quyết của UBND xã/phường tỉnh An Giang. Bà con vui lòng liên hệ cơ quan chuyên ngành phù hợp hoặc chọn một thủ tục cấp xã bên dưới.';
     return {
-      answer:
-        'Câu hỏi này hiện nằm ngoài phạm vi 40 thủ tục hành chính cấp xã thuộc thẩm quyền giải quyết của UBND xã/phường tỉnh An Giang. Bà con vui lòng liên hệ cơ quan chuyên ngành phù hợp hoặc chọn một thủ tục cấp xã bên dưới.',
+      answer: oosAnswer,
       abstained: true,
       needsClarification: false,
       abstentionReason: 'OUT_OF_SCOPE_COMMUNE_PROCEDURES',
@@ -1192,7 +1238,7 @@ export function evaluateOfflineLegalRag(
     } else {
       for (const kw of entry.keywords) {
         if (normQ.includes(kw)) {
-          score = Math.max(score, kw.length >= 8 ? 0.94 : 0.86);
+          score = Math.max(score, kw.length >= 14 ? 0.96 : kw.length >= 8 ? 0.92 : 0.85);
         }
       }
 

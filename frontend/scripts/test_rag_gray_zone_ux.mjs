@@ -107,5 +107,22 @@ assert(
   badgeLabel
 );
 
+// Valid 1-2 word civic queries -> ANSWER (never CLARIFY)
+for (const q of ['khai sinh', 'kết hôn', 'khai tử', 'độc thân', 'lệ phí khai sinh']) {
+  assert(isShortOrVagueQuery(q) === false, `Valid short query "${q}" is NOT flagged vague`);
+  const s = scoreProcedureCatalog(q, LEGAL_KNOWLEDGE_BASE);
+  const d = evaluateIntentDecision(q, s, 'Phường Rạch Giá');
+  assert(d.status === 'CONFIDENT' && !d.needsClarification, `Valid short query "${q}" returns CONFIDENT ANSWER`, d.status);
+}
+
+// "đổi CCCD" -> NOT vague clarify, redirects to Police (Công an)
+assert(isShortOrVagueQuery('đổi CCCD') === false, '"đổi CCCD" is NOT flagged vague');
+const cccdS = scoreProcedureCatalog('đổi CCCD', LEGAL_KNOWLEDGE_BASE);
+const cccdD = evaluateIntentDecision('đổi CCCD', cccdS, 'Phường Rạch Giá');
+assert(
+  cccdD.status === 'ABSTAIN' && !cccdD.needsClarification && (cccdD.abstentionMessage || '').includes('Công an'),
+  '"đổi CCCD" abstains & directs citizen to Công an'
+);
+
 console.log(`\nSummary: ${passed} passed, ${failed} failed.`);
 if (failed > 0) process.exit(1);

@@ -13,6 +13,7 @@ import vn.edu.uth.smartward.agent.dto.AgentChatResponse.AgentStepDto;
 import vn.edu.uth.smartward.ai.AiModelClient;
 import vn.edu.uth.smartward.ai.DeterministicMockAiClient;
 import vn.edu.uth.smartward.rag.RagIntentAndContextResolver;
+import vn.edu.uth.smartward.rag.RagPromptAndCitationHelper;
 import vn.edu.uth.smartward.rag.RagQueryService;
 import vn.edu.uth.smartward.rag.dto.ConversationTurnDto;
 import vn.edu.uth.smartward.rag.dto.LegalCitationDto;
@@ -371,8 +372,10 @@ public class CivicSupervisorAgent {
                 .findFirst()
                 .orElse(toolResolvedProcCode);
 
-        log.info("[AGENT_TIMING] role={} | planner={}ms (llmCalled={}) | steps={} | total={}ms | hitlQueued={} | needsClarification={}",
-                role.name(), plannerMs, plannerLlmCalled[0], executedSteps.size(), totalLatency,
+        log.info("[AGENT_TIMING] role={} | {} | planner={}ms (llmCalled={}) | steps={} | total={}ms | hitlQueued={} | needsClarification={}",
+                role.name(),
+                RagPromptAndCitationHelper.summarizeQueryForTimingLog(message),
+                plannerMs, plannerLlmCalled[0], executedSteps.size(), totalLatency,
                 propagatedHitlQueued, propagatedNeedsClarification);
 
         if (sessionMemoryService != null && ctx.sessionId() != null && !ctx.sessionId().isBlank()) {
@@ -538,7 +541,9 @@ public class CivicSupervisorAgent {
         try {
             RagAskRequest ragReq = RagAskRequest.builder()
                     .question(ctx.originalMessage())
+                    .wardCode(ctx.wardCode())
                     .sessionId(ctx.sessionId())
+                    .idempotencyKey(ctx.idempotencyKey())
                     .history(ctx.history())
                     .build();
             String clientIp = ctx.clientIp() != null ? ctx.clientIp() : "127.0.0.1";

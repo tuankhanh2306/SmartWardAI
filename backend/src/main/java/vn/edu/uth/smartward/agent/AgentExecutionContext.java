@@ -18,8 +18,23 @@ public record AgentExecutionContext(
         String originalMessage,
         String preferredFormType,
         List<ConversationTurnDto> history,
-        long deadlineEpochMs
+        long deadlineEpochMs,
+        String idempotencyKey
 ) {
+    public AgentExecutionContext(
+            AgentRole role,
+            String officerBadgeId,
+            String wardCode,
+            String clientIp,
+            String sessionId,
+            String originalMessage,
+            String preferredFormType,
+            List<ConversationTurnDto> history,
+            long deadlineEpochMs
+    ) {
+        this(role, officerBadgeId, wardCode, clientIp, sessionId, originalMessage, preferredFormType, history, deadlineEpochMs, null);
+    }
+
     public long remainingBudgetMs() {
         return Math.max(0L, deadlineEpochMs - System.currentTimeMillis());
     }

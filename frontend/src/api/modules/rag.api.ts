@@ -662,8 +662,8 @@ export const askCivicAgent = async (
   formType?: string
 ): Promise<RagResponse> => {
   const cleanQuery = query.trim();
-  const isGreeting = classifySmallTalk(cleanQuery);
-  if (isGreeting) {
+  const smallTalkAgent = classifySmallTalk(cleanQuery);
+  if (smallTalkAgent.matched) {
     return askLegalRag(cleanQuery, topK, wardContext, conversationHistory);
   }
 

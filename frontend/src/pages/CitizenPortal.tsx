@@ -794,7 +794,10 @@ export const CitizenPortal: React.FC = () => {
         userQuestion: q,
         ragData: resp,
         measuredLatencyMs: resp?.answer && elapsedMs > 0 ? elapsedMs : undefined,
-        suggestions: (resp?.suggestions || ['Hồ sơ cần những gì?', 'Lệ phí bao nhiêu?', 'Thời hạn giải quyết?']).slice(0, 3),
+        suggestions: (resp?.suggestions || ['Hồ sơ cần những gì?', 'Lệ phí bao nhiêu?', 'Thời hạn giải quyết?']).slice(
+          0,
+          resp?.needsClarification || resp?.abstained ? 6 : 3
+        ),
         timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
       };
       setMessages((prev) => [...prev, botMsg]);

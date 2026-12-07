@@ -88,7 +88,9 @@ public class RagQueryService {
         String effectiveQuery = resolveEffectiveQuery(rawQuery, request.getHistory());
         long rewriteMs = System.currentTimeMillis() - rewriteStart;
         if (!effectiveQuery.equals(rawQuery)) {
-            log.info("Contextual follow-up resolved: '{}' -> '{}'", rawQuery, effectiveQuery);
+            log.info("Contextual follow-up resolved: {} -> {}",
+                    RagPromptAndCitationHelper.summarizeQueryForTimingLog(rawQuery),
+                    RagPromptAndCitationHelper.summarizeQueryForTimingLog(effectiveQuery));
         }
 
         WardOfficeInfo resolvedWard = resolveWardOffice(request);
@@ -148,9 +150,8 @@ public class RagQueryService {
         long retrievalMs = retrievalTimings[1];
         double maxSimilarity = computeMaxSimilarity(candidateChunks);
 
-        log.info("RAG retrieval for query '{}' (effective '{}'): found {} candidates, maxSimilarity={}",
-                RagPromptAndCitationHelper.truncate(rawQuery, 40),
-                RagPromptAndCitationHelper.truncate(effectiveQuery, 40),
+        log.info("RAG retrieval ({}) -> found {} candidates, maxSimilarity={}",
+                RagPromptAndCitationHelper.summarizeQueryForTimingLog(rawQuery),
                 candidateChunks.size(),
                 String.format(Locale.US, "%.4f", maxSimilarity));
 
@@ -170,7 +171,8 @@ public class RagQueryService {
 
         if (candidateChunks.isEmpty() || maxSimilarity < threshold) {
             RagAskResponse abstentionResp = buildAndCacheAbstention(
-                    rawQuery, candidateChunks, maxSimilarity, threshold, resolvedWard, cacheKey, startTime);
+                    rawQuery, candidateChunks, maxSimilarity, threshold, resolvedWard, cacheKey,
+                    request.getIdempotencyKey(), startTime);
             String outcome = abstentionResp.isNeedsClarification()
                     ? "CLARIFY_NEAR_TIE"
                     : (abstentionResp.isHitlQueued() ? "GRAY_ZONE_HITL_QUEUED" : "OUT_OF_SCOPE_ABSTAIN");
@@ -217,8 +219,8 @@ public class RagQueryService {
         if (!isTruncated) {
             queryCacheService.putResponse(cacheKey, response);
         } else {
-            log.warn("Response truncated, skipping caching in Redis for query: '{}'",
-                    RagPromptAndCitationHelper.truncate(rawQuery, 40));
+            log.warn("Response truncated, skipping caching in Redis ({})",
+                    RagPromptAndCitationHelper.summarizeQueryForTimingLog(rawQuery));
         }
         logRagTiming(rawQuery, rewriteMs, embedMs, retrievalMs, hybridMs, llmMs, startTime, "GROUNDED_ANSWER");
         return response;
@@ -227,8 +229,8 @@ public class RagQueryService {
     private void logRagTiming(String rawQuery, long rewriteMs, long embedMs, long retrievalMs,
                               long hybridMs, long llmMs, long startTime, String outcome) {
         long totalMs = System.currentTimeMillis() - startTime;
-        log.info("[RAG_TIMING] query='{}' | rewrite={}ms | embed={}ms | retrieval={}ms | hybrid={}ms | llm={}ms | total={}ms | outcome={}",
-                RagPromptAndCitationHelper.sanitizeForLog(rawQuery),
+        log.info("[RAG_TIMING] {} | rewrite={}ms | embed={}ms | retrieval={}ms | hybrid={}ms | llm={}ms | total={}ms | outcome={}",
+                RagPromptAndCitationHelper.summarizeQueryForTimingLog(rawQuery),
                 rewriteMs, embedMs, retrievalMs, hybridMs, llmMs, totalMs, outcome);
     }
 
@@ -381,7 +383,7 @@ public class RagQueryService {
 
     private RagAskResponse buildAndCacheAbstention(String rawQuery, List<LegalChunkMatch> candidateChunks,
                                                    double maxSimilarity, double threshold, WardOfficeInfo ward,
-                                                   String cacheKey, long startTime) {
+                                                   String cacheKey, String idempotencyKey, long startTime) {
         boolean hasExternalAuth = RagIntentAndContextResolver.hasExternalAuthorityKeyword(rawQuery);
         boolean isGrayZone = !candidateChunks.isEmpty() && maxSimilarity >= defaultThetaLower && !hasExternalAuth;
 
@@ -391,8 +393,8 @@ public class RagQueryService {
                 double top1Score = distinctProcs.get(0).getSimilarityScore() != null ? distinctProcs.get(0).getSimilarityScore() : 0.0;
                 double top2Score = distinctProcs.get(1).getSimilarityScore() != null ? distinctProcs.get(1).getSimilarityScore() : 0.0;
                 if ((top1Score - top2Score) < 0.08) {
-                    log.info("[RAG_CLARIFY] Multi-candidate near-tie for query '{}' (top1={}={}, top2={}={}) — returning clarifying choices without queuing HITL.",
-                            RagPromptAndCitationHelper.sanitizeForLog(rawQuery),
+                    log.info("[RAG_CLARIFY] Multi-candidate near-tie ({}) (top1={}={}, top2={}={}) — returning clarifying choices without queuing HITL.",
+                            RagPromptAndCitationHelper.summarizeQueryForTimingLog(rawQuery),
                             distinctProcs.get(0).getProcedureCode(), String.format(Locale.US, "%.3f", top1Score),
                             distinctProcs.get(1).getProcedureCode(), String.format(Locale.US, "%.3f", top2Score));
                     return RagConversationalResponseBuilder.buildNearTieClarificationResponse(
@@ -406,15 +408,15 @@ public class RagQueryService {
         boolean hitlQueued = false;
 
         if (isGrayZone) {
-            log.warn("[HITL_QUEUE] Clear low-confidence query queued: '{}' (S_max={} in [theta_lower={}, theta={})).",
-                    RagPromptAndCitationHelper.sanitizeForLog(rawQuery),
+            log.warn("[HITL_QUEUE] Clear low-confidence query queued ({}) (S_max={} in [theta_lower={}, theta={})).",
+                    RagPromptAndCitationHelper.summarizeQueryForTimingLog(rawQuery),
                     String.format(Locale.US, "%.4f", maxSimilarity), defaultThetaLower, threshold);
             LegalChunkMatch topCandidate = candidateChunks.get(0);
             reason = String.format(Locale.US,
                     "Vùng xám nghi vấn (%.3f trong khoảng [%.2f, %.2f)): Cần công dân làm rõ thêm hoặc cán bộ Một cửa bổ sung kiến thức.",
                     maxSimilarity, defaultThetaLower, threshold);
             abstentionAnswer = resolveGrayZoneMessage(rawQuery, topCandidate, ward.wardName(), ward.officeAddress());
-            hitlQueueManager.enqueueGrayZoneItem(hitlRepository, rawQuery, ward.wardName(), maxSimilarity, topCandidate, abstentionAnswer);
+            hitlQueueManager.enqueueGrayZoneItem(hitlRepository, rawQuery, ward.wardName(), maxSimilarity, topCandidate, abstentionAnswer, idempotencyKey);
             hitlQueued = true;
         } else {
             reason = String.format(Locale.US,
@@ -473,8 +475,8 @@ public class RagQueryService {
             String guardedQuery = "<<<CITIZEN_INPUT_START>>>\n" + effectiveQuery + "\n<<<CITIZEN_INPUT_END>>>";
             generatedAnswer = aiModelClient.generateChatResponse(systemPrompt, guardedQuery);
             if (generatedAnswer == null || RagPromptAndCitationHelper.isAiFailureNotice(generatedAnswer)) {
-                log.warn("AI Model returned empty or failure notice for query: '{}'. Activating structured database fallback.",
-                        RagPromptAndCitationHelper.truncate(rawQuery, 40));
+                log.warn("AI Model returned empty or failure notice ({}). Activating structured database fallback.",
+                        RagPromptAndCitationHelper.summarizeQueryForTimingLog(rawQuery));
                 if (generatedAnswer == null
                         || (!generatedAnswer.contains(GeminiAiClient.TRUNCATION_FALLBACK_NOTICE)
                         && !generatedAnswer.contains("vượt quá giới hạn hiển thị tự động"))) {

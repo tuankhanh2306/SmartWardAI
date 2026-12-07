@@ -30,6 +30,7 @@ export interface RagAskRequest {
   wardName?: string;
   wardCode?: string;
   threshold?: number; // Default 0.78
+  idempotencyKey?: string;
   history?: Array<{
     sender: 'citizen' | 'bot' | 'user' | 'assistant';
     text: string;

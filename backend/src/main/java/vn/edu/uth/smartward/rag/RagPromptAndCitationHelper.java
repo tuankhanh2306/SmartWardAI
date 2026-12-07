@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
  * messaging, structured DB fallback formatting, and post-verification of legal citations.
  */
 @Slf4j
-final class RagPromptAndCitationHelper {
+public final class RagPromptAndCitationHelper {
 
     private static final Pattern CITATION_PATTERN = Pattern.compile("\\[([A-Za-z0-9_\\-]+)\\]");
     private static final Pattern RAW_CHUNK_CODE_TOKEN =
@@ -23,11 +23,32 @@ final class RagPromptAndCitationHelper {
 
     private RagPromptAndCitationHelper() {}
 
-    static String sanitizeForLog(String text) {
+    public static String sanitizeForLog(String text) {
         if (text == null || text.isBlank()) return "";
-        String redacted = text.replaceAll("\\b\\d{9,12}\\b", "***REDACTED_CCCD***")
-                .replaceAll("(?:\\+84|0)(?:3|5|7|8|9)\\d{8}\\b", "***REDACTED_PHONE***");
+        String redacted = text
+                .replaceAll("(?:\\+84|0)(?:3|5|7|8|9)[\\d.\\-\\s]{7,11}\\d\\b", "***REDACTED_PHONE***")
+                .replaceAll("\\b(?:\\+84|0)(?:3|5|7|8|9)\\d{8}\\b", "***REDACTED_PHONE***")
+                .replaceAll("\\b\\d{9,12}\\b", "***REDACTED_ID***");
         return redacted.length() > 40 ? redacted.substring(0, 40) + "..." : redacted;
+    }
+
+    public static String summarizeQueryForTimingLog(String text) {
+        if (text == null || text.isEmpty()) {
+            return "queryLen=0 | queryHash=empty";
+        }
+        String hashPrefix;
+        try {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+            byte[] digest = md.digest(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder(12);
+            for (int i = 0; i < 6 && i < digest.length; i++) {
+                hex.append(String.format("%02x", digest[i]));
+            }
+            hashPrefix = hex.toString();
+        } catch (Exception ex) {
+            hashPrefix = Integer.toHexString(text.hashCode());
+        }
+        return "queryLen=" + text.length() + " | queryHash=" + hashPrefix;
     }
 
     static String truncate(String text, int maxLen) {
@@ -86,8 +107,11 @@ final class RagPromptAndCitationHelper {
             specificAuthority = "Sở Tư pháp cấp tỉnh hoặc Trung tâm Lý lịch tư pháp quốc gia";
         } else if (lower.contains("biển số xe") || lower.contains("đăng ký xe máy") || lower.contains("đăng ký ô tô") || lower.contains("đăng ký xe") || lower.contains("cà vẹt xe") || lower.contains("sang tên xe")) {
             specificAuthority = "Công an cấp huyện hoặc Phòng CSGT Công an tỉnh";
-        } else if (lower.contains("căn cước công dân") || lower.contains("thẻ căn cước") || lower.contains("cấp căn cước") || lower.contains("làm căn cước") || lower.contains("làm cccd") || lower.contains("căn cước")) {
-            specificAuthority = "Công an cấp huyện";
+        } else if (lower.contains("căn cước công dân") || lower.contains("thẻ căn cước") || lower.contains("cấp căn cước")
+                || lower.contains("đổi căn cước") || lower.contains("làm căn cước") || lower.contains("căn cước")
+                || lower.contains("làm cccd") || lower.contains("đổi cccd") || lower.contains("cấp cccd")
+                || (lower.contains("cccd") && (lower.contains("sai") || lower.contains("sửa") || lower.contains("mất") || lower.contains("lỗi")))) {
+            specificAuthority = "Công an cấp huyện / Công an cấp xã (bộ phận Căn cước)";
         } else if (lower.contains("tạm trú") || lower.contains("thường trú") || lower.contains("tách hộ")
                 || lower.contains("nhập khẩu") || lower.contains("hộ khẩu") || lower.contains("cư trú")
                 || lower.contains("ct01") || lower.contains("ct07") || lower.contains("lưu trú")) {

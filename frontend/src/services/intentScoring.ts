@@ -9,10 +9,9 @@
  *    Điểm tự tin tối thiểu để trả lời trực tiếp. Nếu S_max < 0.60, hệ thống từ chối trả lời (Abstain)
  *    và hướng dẫn công dân mô tả rõ hơn hoặc chọn từ 40 TTHC, tuyệt đối không đoán mò.
  *
- * 2. FALLBACK_AMBIGUOUS_GAP = 0.12:
- *    Khoảng cách an toàn tối thiểu giữa Hạng 1 và Hạng 2. Nếu (S_top1 - S_top2) < 0.12,
- *    câu hỏi thuộc "Vùng xám nghi vấn" (Ambiguous). Hệ thống sẽ trả về câu hỏi làm rõ:
- *    "Bạn đang hỏi về [Thủ tục 1] hay [Thủ tục 2]?" kèm 2 nút chọn nhanh.
+ * 2. FALLBACK_AMBIGUOUS_GAP = 0.08:
+ *    Khoảng cách an toàn tối thiểu giữa Hạng 1 và Hạng 2 (đồng bộ Backend 0.08 và Mobile 0.08).
+ *    Nếu (S_top1 - S_top2) < 0.08, câu hỏi cần làm rõ kèm nút chọn thủ tục.
  *
  * 3. FALLBACK_LOWER_BOUND = 0.42:
  *    Ngưỡng sàn tương đương θ_lower của Backend RagQueryService.
@@ -22,7 +21,7 @@ import type { LegalProcedureItem } from './legalTypes';
 import { removeVietnameseAccents } from './intentClassifier';
 
 export const FALLBACK_THRESHOLD = 0.60;
-export const FALLBACK_AMBIGUOUS_GAP = 0.12;
+export const FALLBACK_AMBIGUOUS_GAP = 0.08;
 export const FALLBACK_LOWER_BOUND = 0.42;
 
 export const POPULAR_PROCEDURE_SUGGESTIONS: string[] = [
@@ -36,6 +35,7 @@ export const POPULAR_PROCEDURE_SUGGESTIONS: string[] = [
 
 const VAGUE_CIVIC_TRIGGER_WORDS = new Set([
   'giay', 'lam', 'hoi', 'thu', 'tuc', 'ho', 'so', 'tu', 'van', 'giup', 'can', 'muon', 'xin', 'cai', 'nay',
+  'bao', 'nhieu', 'tien', 'dau', 'duoc', 'khong',
 ]);
 
 const SPECIFIC_TOPIC_KEYWORDS_WEB = [
@@ -224,10 +224,14 @@ export function evaluateIntentDecision(
 
   // 1. Trường hợp không tìm thấy hoặc điểm quá thấp < FALLBACK_THRESHOLD (0.60)
   if (!top1 || maxScore < FALLBACK_THRESHOLD) {
+    const noAccentQ = removeVietnameseAccents(query.toLowerCase());
     const reason = `Điểm tương đồng cao nhất (${maxScore}) thấp hơn ngưỡng tin cậy an toàn (${FALLBACK_THRESHOLD}).`;
-    const abstentionMessage =
-      `Hệ thống chưa tìm thấy hướng dẫn phù hợp trong bộ 40 thủ tục hành chính cấp xã tại ${wardName}. ` +
-      `Bà con vui lòng mô tả rõ hơn nhu cầu hoặc chọn đúng thủ tục bên dưới để được hướng dẫn chính xác.`;
+    const isCccdQuery =
+      noAccentQ.includes('cccd') || noAccentQ.includes('can cuoc');
+    const abstentionMessage = isCccdQuery
+      ? `Thủ tục cấp/đổi Thẻ căn cước (CCCD) thuộc thẩm quyền của Công an cấp huyện / Công an cấp xã (bộ phận Căn cước), không thuộc nhóm 40 thủ tục của UBND cấp xã tại ${wardName}. Bà con vui lòng liên hệ trực tiếp cơ quan Công an gần nhất.`
+      : `Hệ thống chưa tìm thấy hướng dẫn phù hợp trong bộ 40 thủ tục hành chính cấp xã tại ${wardName}. ` +
+        `Bà con vui lòng mô tả rõ hơn nhu cầu hoặc chọn đúng thủ tục bên dưới để được hướng dẫn chính xác.`;
 
     // Log phục vụ vòng lặp cải thiện liên tục (Bước 5)
     console.warn(`[INTENT_ABSTAIN] Query: "${query}" | S_max: ${maxScore} < ${FALLBACK_THRESHOLD}`);

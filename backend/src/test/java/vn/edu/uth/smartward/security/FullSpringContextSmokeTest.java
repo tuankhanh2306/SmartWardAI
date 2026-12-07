@@ -20,6 +20,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
+import vn.edu.uth.smartward.agent.AgentTraceRepository;
 import vn.edu.uth.smartward.ai.AiModelClient;
 import vn.edu.uth.smartward.audit.AuditLogRepository;
 import vn.edu.uth.smartward.audit.AuditService;
@@ -104,6 +105,7 @@ class FullSpringContextSmokeTest {
     @MockBean private NotificationDeviceTokenRepository notificationDeviceTokenRepository;
     @MockBean private NotificationDeliveryLogRepository notificationDeliveryLogRepository;
     @MockBean private SigningDelegationRepository signingDelegationRepository;
+    @MockBean private AgentTraceRepository agentTraceRepository;
     @MockBean private StringRedisTemplate stringRedisTemplate;
     @MockBean private RedisConnectionFactory redisConnectionFactory;
 

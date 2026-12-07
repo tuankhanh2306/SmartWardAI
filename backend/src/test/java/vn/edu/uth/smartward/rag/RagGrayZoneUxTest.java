@@ -1,5 +1,8 @@
 package vn.edu.uth.smartward.rag;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -7,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.slf4j.LoggerFactory;
 import org.springframework.test.util.ReflectionTestUtils;
 import vn.edu.uth.smartward.agent.AgentExecutionContext;
 import vn.edu.uth.smartward.agent.AgentRole;
@@ -224,6 +228,142 @@ class RagGrayZoneUxTest {
         assertNoTechnicalJargonForCitizen(resp.getAnswer());
         verifyNoInteractions(aiModelClient);
         verify(hitlRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Valid 1-2 word civic queries ('khai sinh', 'kết hôn', 'khai tử', 'độc thân', 'lệ phí khai sinh') are NOT misclassified as vague and return ANSWER")
+    void validShortProcedureQueries_shouldNotClarifyAndShouldReturnAnswer() {
+        when(redisRateLimiter.isAllowed(anyString())).thenReturn(true);
+        when(queryCacheService.getCachedResponse(anyString(), eq(RagAskResponse.class))).thenReturn(Optional.empty());
+        when(aiModelClient.generateEmbedding(anyString())).thenReturn(new float[768]);
+        when(aiModelClient.toPgVectorString(any())).thenReturn("[0.1]");
+        when(aiModelClient.generateChatResponse(anyString(), anyString()))
+                .thenReturn("1. TÓM TẮT THỦ TỤC:\nHướng dẫn thủ tục theo quy định.\n5. CĂN CỨ PHÁP LÝ & LƯU Ý:\nLuật Hộ tịch 2014.");
+
+        for (String q : List.of("khai sinh", "kết hôn", "khai tử", "độc thân", "lệ phí khai sinh")) {
+            assertFalse(RagIntentAndContextResolver.isShortOrVagueQuery(q), "Must NOT treat valid short query as vague: " + q);
+            LegalChunkMatch match = mockChunk("TTHC-HT-01_V1_OVERVIEW", "TTHC-HT-01", "Thủ tục " + q, "Thành phần hồ sơ", "Luật Hộ tịch 2014", 0.88);
+            when(chunkRepository.findTopKSimilarChunksWithAcl(anyString(), any(), anyBoolean(), any(), anyInt()))
+                    .thenReturn(List.of(match));
+
+            RagAskResponse resp = ragQueryService.askQuestion(
+                    RagAskRequest.builder().question(q).wardName("Phường Rạch Giá").build(),
+                    "127.0.0.1"
+            );
+            assertFalse(resp.isNeedsClarification(), "Valid short query must NOT return CLARIFY: " + q);
+            assertFalse(resp.isAbstained(), "Valid short query must return ANSWER: " + q);
+            assertFalse(resp.isHitlQueued());
+        }
+    }
+
+    @Test
+    @DisplayName("'đổi CCCD' is recognized as external police authority (NOT vague CLARIFY, redirects to Công an, NEVER queues HITL)")
+    void doiCccd_shouldNotClarifyAndShouldRedirectPoliceWithoutHitl() {
+        when(redisRateLimiter.isAllowed(anyString())).thenReturn(true);
+        when(queryCacheService.getCachedResponse(anyString(), eq(RagAskResponse.class))).thenReturn(Optional.empty());
+        when(aiModelClient.generateEmbedding(anyString())).thenReturn(new float[768]);
+        when(aiModelClient.toPgVectorString(any())).thenReturn("[0.1]");
+        when(chunkRepository.findTopKSimilarChunksWithAcl(anyString(), any(), anyBoolean(), any(), anyInt()))
+                .thenReturn(Collections.emptyList());
+
+        assertFalse(RagIntentAndContextResolver.isShortOrVagueQuery("đổi CCCD"));
+        RagAskResponse resp = ragQueryService.askQuestion(
+                RagAskRequest.builder().question("đổi CCCD").wardName("Phường Rạch Giá").build(),
+                "127.0.0.1"
+        );
+        assertFalse(resp.isNeedsClarification());
+        assertTrue(resp.isAbstained());
+        assertFalse(resp.isHitlQueued());
+        assertTrue(resp.getAnswer().contains("Công an"), "Must redirect CCCD renewal to Police");
+        verify(hitlRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Retrying same gray-zone request with identical idempotencyKey does NOT create duplicate HITL queue entries")
+    void duplicateRetryWithSameIdempotencyKey_shouldNotDuplicateHitl() {
+        when(redisRateLimiter.isAllowed(anyString())).thenReturn(true);
+        when(queryCacheService.getCachedResponse(anyString(), eq(RagAskResponse.class))).thenReturn(Optional.empty());
+        when(aiModelClient.generateEmbedding(anyString())).thenReturn(new float[768]);
+        when(aiModelClient.toPgVectorString(any())).thenReturn("[0.1]");
+
+        LegalChunkMatch match = mockChunk("TTHC-HT-12_V27_LEGAL_BASIS", "TTHC-HT-12", "Cải chính hộ tịch", "Chi tiết", "Luật Hộ tịch 2014", 0.57);
+        when(chunkRepository.findTopKSimilarChunksWithAcl(anyString(), any(), anyBoolean(), any(), anyInt()))
+                .thenReturn(List.of(match));
+
+        RagAskRequest retryReq = RagAskRequest.builder()
+                .question("Cải chính năm sinh sổ hộ tịch cũ 1978 bị rách")
+                .wardName("Phường Rạch Giá")
+                .idempotencyKey("retry-key-001")
+                .build();
+
+        ragQueryService.askQuestion(retryReq, "127.0.0.1");
+        ragQueryService.askQuestion(retryReq, "127.0.0.1");
+
+        verify(hitlRepository, times(1)).save(any(HitlGrayZoneItem.class));
+    }
+
+    @Test
+    @DisplayName("Logs [RAG_TIMING] and [AGENT_TIMING] omit raw query text and never leak CCCD/phone PII")
+    void timingLogs_shouldOnlyEmitLengthAndHashAndNeverLeakPii() {
+        Logger ragLogger = (Logger) LoggerFactory.getLogger(RagQueryService.class);
+        Logger agentLogger = (Logger) LoggerFactory.getLogger(CivicSupervisorAgent.class);
+        ListAppender<ILoggingEvent> ragAppender = new ListAppender<>();
+        ListAppender<ILoggingEvent> agentAppender = new ListAppender<>();
+        ragAppender.start();
+        agentAppender.start();
+        ragLogger.addAppender(ragAppender);
+        agentLogger.addAppender(agentAppender);
+
+        try {
+            when(redisRateLimiter.isAllowed(anyString())).thenReturn(true);
+            when(queryCacheService.getCachedResponse(anyString(), eq(RagAskResponse.class))).thenReturn(Optional.empty());
+            when(aiModelClient.generateEmbedding(anyString())).thenReturn(new float[768]);
+            when(aiModelClient.toPgVectorString(any())).thenReturn("[0.1]");
+            LegalChunkMatch match = mockChunk("TTHC-HT-01_V1_OVERVIEW", "TTHC-HT-01", "Đăng ký khai sinh", "Hồ sơ", "Luật Hộ tịch", 0.90);
+            when(chunkRepository.findTopKSimilarChunksWithAcl(anyString(), any(), anyBoolean(), any(), anyInt()))
+                    .thenReturn(List.of(match));
+            when(aiModelClient.generateChatResponse(anyString(), anyString()))
+                    .thenReturn("1. TÓM TẮT THỦ TỤC:\nThủ tục đăng ký khai sinh.\n5. CĂN CỨ PHÁP LÝ & LƯU Ý:\nLuật Hộ tịch.");
+
+            String secretCccd = "079123456789";
+            String secretPhone = "0901234567";
+            String rawQueryWithPii = "CCCD của tôi " + secretCccd + " SĐT " + secretPhone + " hỏi thủ tục khai sinh";
+
+            ToolRegistry registry = new ToolRegistry(List.of(new LegalKnowledgeTool(ragQueryService)));
+            CivicSupervisorAgent agent = new CivicSupervisorAgent(registry, ragQueryService, aiModelClient, new ObjectMapper(), null, null, null);
+            AgentChatRequest req = AgentChatRequest.builder().message(rawQueryWithPii).wardName("Phường Rạch Giá").build();
+            AgentExecutionContext ctx = new AgentExecutionContext(
+                    AgentRole.CITIZEN, null, null, "127.0.0.1", null, req.getMessage(), null, null,
+                    System.currentTimeMillis() + 15000L
+            );
+            agent.chat(req, ctx);
+
+            List<String> allLogs = new java.util.ArrayList<>();
+            ragAppender.list.forEach(e -> allLogs.add(e.getFormattedMessage()));
+            agentAppender.list.forEach(e -> allLogs.add(e.getFormattedMessage()));
+
+            String ragTimingLog = ragAppender.list.stream()
+                    .map(ILoggingEvent::getFormattedMessage)
+                    .filter(m -> m.contains("[RAG_TIMING]"))
+                    .findFirst().orElse("");
+            String agentTimingLog = agentAppender.list.stream()
+                    .map(ILoggingEvent::getFormattedMessage)
+                    .filter(m -> m.contains("[AGENT_TIMING]"))
+                    .findFirst().orElse("");
+
+            assertTrue(ragTimingLog.contains("queryLen=") && ragTimingLog.contains("queryHash="),
+                    "[RAG_TIMING] must log length + hash, got: " + ragTimingLog);
+            assertTrue(agentTimingLog.contains("queryLen=") && agentTimingLog.contains("queryHash="),
+                    "[AGENT_TIMING] must log length + hash, got: " + agentTimingLog);
+            for (String line : allLogs) {
+                assertFalse(line.contains(secretCccd), "Log leaked CCCD: " + line);
+                assertFalse(line.contains(secretPhone), "Log leaked phone: " + line);
+                assertFalse(line.contains("CCCD của tôi"), "Log leaked raw query text: " + line);
+            }
+        } finally {
+            ragLogger.detachAppender(ragAppender);
+            agentLogger.detachAppender(agentAppender);
+        }
     }
 
     private static LegalChunkMatch mockChunk(String chunkCode, String procCode, String procName, String content, String legalRef, double score) {

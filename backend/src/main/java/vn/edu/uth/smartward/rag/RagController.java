@@ -45,6 +45,13 @@ public class RagController {
         this(ragQueryService, new ClientIpResolver(), null);
     }
 
+    public ResponseEntity<ApiResponse<RagAskResponse>> askQuestion(
+            RagAskRequest request,
+            String headerSessionId,
+            HttpServletRequest httpRequest) {
+        return askQuestion(request, headerSessionId, null, httpRequest);
+    }
+
     @PostMapping("/ask")
     @Operation(
             summary = "Giải đáp thủ tục hành chính với căn cứ pháp lý và chốt chặn chống ảo giác",
@@ -59,6 +66,7 @@ public class RagController {
     public ResponseEntity<ApiResponse<RagAskResponse>> askQuestion(
             @Valid @RequestBody RagAskRequest request,
             @RequestHeader(value = "X-Session-Id", required = false) String headerSessionId,
+            @RequestHeader(value = "X-Idempotency-Key", required = false) String headerIdempotencyKey,
             HttpServletRequest httpRequest) {
 
         String clientIp = extractClientIp(httpRequest);
@@ -66,10 +74,14 @@ public class RagController {
         String effectiveSessionId = (request.getSessionId() != null && !request.getSessionId().isBlank())
                 ? request.getSessionId().trim()
                 : (headerSessionId != null && !headerSessionId.isBlank() ? headerSessionId.trim() : null);
+        if ((request.getIdempotencyKey() == null || request.getIdempotencyKey().isBlank())
+                && headerIdempotencyKey != null && !headerIdempotencyKey.isBlank()) {
+            request.setIdempotencyKey(headerIdempotencyKey.trim());
+        }
 
-        log.info("Received RAG ask request from IP: '{}', officer: '{}', hasSession: {}, query: '{}'",
+        log.info("Received RAG ask request from IP: '{}', officer: '{}', hasSession: {}, {}",
                 clientIp, officerBadgeId != null ? officerBadgeId : "-", effectiveSessionId != null,
-                sanitizeForLog(request.getQuestion()));
+                RagPromptAndCitationHelper.summarizeQueryForTimingLog(request.getQuestion()));
 
         RagAskResponse response = (officerBadgeId != null || effectiveSessionId != null)
                 ? ragQueryService.askQuestion(request, clientIp, officerBadgeId, effectiveSessionId)
@@ -151,7 +163,8 @@ public class RagController {
         if (text == null || text.isBlank()) {
             return "";
         }
-        String redacted = text.replaceAll("\\d{9,12}", "***REDACTED_ID***");
+        String redacted = text.replaceAll("\\d{9,12}", "***REDACTED_ID***")
+                .replaceAll("(?:\\+84|0)(?:3|5|7|8|9)[.\\-\\s]\\d{3,4}[.\\-\\s]\\d{3,4}", "***REDACTED_PHONE***");
         return redacted.length() > 60 ? redacted.substring(0, 60) : redacted;
     }
 }

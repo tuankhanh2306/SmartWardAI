@@ -44,6 +44,7 @@ import type {
 } from '../types/api.types';
 
 export const DEFAULT_EMULATOR_API_BASE_URL = 'http://10.0.2.2:8080/api/v1';
+export const RAG_COLD_START_TIMEOUT_MS = 12000;
 export const RAG_AGENT_FIRST_TIMEOUT_MS = 6500;
 export const RAG_EXPLICIT_TIMEOUT_MS = 12000;
 export const RAG_AUTO_LAN_TIMEOUT_MS = 4500;
@@ -139,6 +140,7 @@ let unauthorizedHandler: (() => void) | null = null;
 let runtimePlatformOs = 'unknown';
 let hasExplicitApiBaseUrl = Boolean(process.env.EXPO_PUBLIC_API_BASE_URL);
 let ragBackendCircuitOpenUntil = 0;
+let ragServerWarmedUp = false;
 
 export const apiClient: AxiosInstance = axios.create({
   baseURL: DEFAULT_API_BASE_URL,
@@ -201,10 +203,55 @@ export function markRagBackendNetworkFailure(now = Date.now()): void {
 
 export function markRagBackendSuccess(): void {
   ragBackendCircuitOpenUntil = 0;
+  ragServerWarmedUp = true;
 }
 
 export function resetRagBackendCircuit(): void {
   ragBackendCircuitOpenUntil = 0;
+}
+
+export function isRagServerWarmedUp(): boolean {
+  return ragServerWarmedUp;
+}
+
+export function resolveRagRequestTimeoutMs(overrideMs?: number): number {
+  if (typeof overrideMs === 'number' && overrideMs > 0) {
+    return overrideMs;
+  }
+  if (!hasExplicitApiBaseUrl) {
+    return RAG_AUTO_LAN_TIMEOUT_MS;
+  }
+  return ragServerWarmedUp ? RAG_AGENT_FIRST_TIMEOUT_MS : RAG_COLD_START_TIMEOUT_MS;
+}
+
+export function createRagIdempotencyKey(question?: string): string {
+  const cleanLen = (question || '').trim().length;
+  const rand = Math.random().toString(36).slice(2, 8);
+  return `rag-${Date.now()}-${cleanLen}-${rand}`;
+}
+
+export function isTimeoutError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const errObj = error as {
+    response?: unknown;
+    code?: unknown;
+    name?: unknown;
+    message?: unknown;
+  };
+  if (errObj.response) return false;
+  const code = typeof errObj.code === 'string' ? errObj.code.toUpperCase() : '';
+  const name = typeof errObj.name === 'string' ? errObj.name : '';
+  if (
+    code === 'ECONNABORTED' ||
+    code === 'ERR_CANCELED' ||
+    code === 'ETIMEDOUT' ||
+    name === 'AbortError' ||
+    name === 'CanceledError'
+  ) {
+    return true;
+  }
+  const message = typeof errObj.message === 'string' ? errObj.message : '';
+  return /timeout|aborted|canceled|exceeded/i.test(message);
 }
 
 export function isNetworkOrTimeoutError(error: unknown): boolean {
@@ -215,16 +262,16 @@ export function isNetworkOrTimeoutError(error: unknown): boolean {
     message?: unknown;
     isAxiosError?: boolean;
     request?: unknown;
+    name?: unknown;
   };
   if (errObj.response) return false;
+  if (isTimeoutError(error)) return true;
   if (errObj.isAxiosError) return true;
 
   const code = typeof errObj.code === 'string' ? errObj.code.toUpperCase() : '';
   if (
-    code === 'ECONNABORTED' ||
     code === 'ERR_NETWORK' ||
     code === 'ECONNREFUSED' ||
-    code === 'ETIMEDOUT' ||
     code === 'ENOTFOUND' ||
     code === 'EAI_AGAIN' ||
     code === 'EHOSTUNREACH'
@@ -234,13 +281,14 @@ export function isNetworkOrTimeoutError(error: unknown): boolean {
 
   if (errObj.request) return true;
   const message = typeof errObj.message === 'string' ? errObj.message : '';
-  return /network|timeout|exceeded|aborted|econn|etimedout/i.test(message);
+  return /network|econn|etimedout/i.test(message);
 }
 
 export function resetRuntimeApiConfigForTests(): void {
   runtimePlatformOs = 'unknown';
   hasExplicitApiBaseUrl = Boolean(process.env.EXPO_PUBLIC_API_BASE_URL);
   ragBackendCircuitOpenUntil = 0;
+  ragServerWarmedUp = false;
   apiClient.defaults.baseURL = resolveDefaultApiBaseUrl();
 }
 
@@ -335,17 +383,26 @@ export async function askLegalRag(
   if (!options?.bypassCircuit && shouldSkipRagOnlineCall()) {
     throw new Error('RAG_BACKEND_CIRCUIT_OPEN');
   }
-  const timeout =
-    options?.timeoutMs ??
-    (hasExplicitApiBaseUrl ? RAG_EXPLICIT_TIMEOUT_MS : RAG_AUTO_LAN_TIMEOUT_MS);
+  const timeout = resolveRagRequestTimeoutMs(options?.timeoutMs);
+  const idempotencyKey = request.idempotencyKey || createRagIdempotencyKey(request.question);
+  const controller = new AbortController();
+  const abortTimer = setTimeout(() => {
+    controller.abort();
+  }, timeout);
+
   try {
     const resp = await apiClient.post<ApiResponse<RagAskResponse>>(
       '/rag/ask',
       {
         ...request,
+        idempotencyKey,
         threshold: request.threshold ?? 0.78,
       },
-      { timeout }
+      {
+        timeout,
+        signal: controller.signal,
+        headers: { 'X-Idempotency-Key': idempotencyKey },
+      }
     );
     markRagBackendSuccess();
     return unwrapData(resp.data);
@@ -354,6 +411,8 @@ export async function askLegalRag(
       markRagBackendNetworkFailure();
     }
     throw error;
+  } finally {
+    clearTimeout(abortTimer);
   }
 }
 
@@ -367,9 +426,13 @@ export async function askCivicAgent(
   if (!options?.bypassCircuit && shouldSkipRagOnlineCall()) {
     throw new Error('RAG_BACKEND_CIRCUIT_OPEN');
   }
-  const timeout =
-    options?.timeoutMs ??
-    (hasExplicitApiBaseUrl ? RAG_AGENT_FIRST_TIMEOUT_MS : RAG_AUTO_LAN_TIMEOUT_MS);
+  const timeout = resolveRagRequestTimeoutMs(options?.timeoutMs);
+  const idempotencyKey = request.idempotencyKey || createRagIdempotencyKey(request.question);
+  const controller = new AbortController();
+  const abortTimer = setTimeout(() => {
+    controller.abort();
+  }, timeout);
+
   try {
     const historyPayload = (request.history || []).slice(-6).map((h) => ({
       role: h.sender === 'citizen' || h.sender === 'user' ? 'citizen' : 'assistant',
@@ -382,9 +445,14 @@ export async function askCivicAgent(
         message: request.question,
         wardCode: request.wardCode,
         wardName: request.wardName,
+        idempotencyKey,
         history: historyPayload.length > 0 ? historyPayload : undefined,
       },
-      { timeout }
+      {
+        timeout,
+        signal: controller.signal,
+        headers: { 'X-Idempotency-Key': idempotencyKey },
+      }
     );
     const agent = unwrapData(resp.data);
     if (agent && agent.answer) {
@@ -415,14 +483,16 @@ export async function askCivicAgent(
       };
     }
   } catch (error) {
-    // Do NOT stack another 12s blocking wait on /rag/ask when /agent/chat already timed out or failed at network level
+    // Do NOT stack another blocking wait on /rag/ask when /agent/chat already timed out or failed at network level
     if (isNetworkOrTimeoutError(error)) {
       markRagBackendNetworkFailure();
       throw error;
     }
     // Fall through to /rag/ask only for non-timeout endpoint unavailability (e.g., 404/405)
+  } finally {
+    clearTimeout(abortTimer);
   }
-  return askLegalRag(request, options);
+  return askLegalRag({ ...request, idempotencyKey }, options);
 }
 
 // ============================================================================

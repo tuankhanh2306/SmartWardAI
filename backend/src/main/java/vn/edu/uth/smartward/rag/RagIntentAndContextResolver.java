@@ -100,7 +100,8 @@ public final class RagIntentAndContextResolver {
             "oi", "giup", "tu", "van", "huong", "dan", "xem", "biet", "co", "khong", "duoc",
             "voi", "mot", "hai", "cac", "nhung", "di", "de", "la", "va", "hay", "thi", "ma",
             "bi", "ra", "vao", "len", "xuong", "ngoai", "trong", "tai", "chut", "vai",
-            "nhanh", "ngay", "giupdo", "hotro", "tim", "kiem", "tra", "cuu"
+            "nhanh", "ngay", "giupdo", "hotro", "tim", "kiem", "tra", "cuu",
+            "bao", "nhieu", "tien", "phi", "het"
     );
 
     private RagIntentAndContextResolver() {}
@@ -210,7 +211,13 @@ public final class RagIntentAndContextResolver {
                 || lower.contains("bảo hiểm xã hội") || lower.contains("bhxh")
                 || lower.contains("lý lịch tư pháp") || lower.contains("lltp")
                 || lower.contains("biển số xe") || lower.contains("đăng ký xe") || lower.contains("sang tên xe")
-                || lower.contains("căn cước") || lower.contains("cccd")
+                || lower.contains("căn cước")
+                || unaccent.matches(".*\\b(?:doi|cap|lam|mat|sua|sai)\\s+cccd\\b.*")
+                || unaccent.equals("cccd")
+                || lower.contains("tòa án") || unaccent.contains("toa an")
+                || lower.contains("khởi kiện") || unaccent.contains("khoi kien")
+                || lower.contains("kiện tụng") || unaccent.contains("kien tung")
+                || (lower.contains("tranh chấp") && (lower.contains("tài sản") || lower.contains("thừa kế") || lower.contains("đất")))
                 || lower.contains("visa") || lower.contains("thời tiết");
     }
 

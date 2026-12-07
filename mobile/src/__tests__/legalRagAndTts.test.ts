@@ -1,18 +1,25 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   RAG_AGENT_FIRST_TIMEOUT_MS,
+  RAG_COLD_START_TIMEOUT_MS,
+  apiClient,
+  askCivicAgent,
   configureRuntimeApiBaseUrl,
+  createRagIdempotencyKey,
   extractLanHostFromExpoUri,
   getApiBaseUrl,
   isNetworkOrTimeoutError,
+  isTimeoutError,
   isUnreachableIosDefaultUrl,
   markRagBackendNetworkFailure,
   markRagBackendSuccess,
   resetRagBackendCircuit,
   resetRuntimeApiConfigForTests,
   resolveDefaultApiBaseUrl,
+  resolveRagRequestTimeoutMs,
+  setApiBaseUrl,
   shouldSkipRagOnlineCall,
   syncStaleLanHostInApiUrl,
 } from '../api/client';
@@ -414,8 +421,65 @@ describe('legalRagAndTts — Chặng M2 (40 TTHC, Guardrail θ=0.78, Template Ex
     expect(cleanTts).not.toContain('HITL');
   });
 
-  it('timeout vòng đầu askCivicAgent giữ ở mức hợp lý (<= 7000ms) để không treo 12s+', () => {
+  it('timeout vòng đầu askCivicAgent dùng cold-start 12s, sau khi ấm dùng <= 7s và hủy request bằng AbortController', async () => {
+    resetRuntimeApiConfigForTests();
+    setApiBaseUrl('https://smartward-backend-production.up.railway.app/api/v1');
+    expect(RAG_COLD_START_TIMEOUT_MS).toBeGreaterThanOrEqual(10000);
     expect(RAG_AGENT_FIRST_TIMEOUT_MS).toBeGreaterThanOrEqual(4000);
     expect(RAG_AGENT_FIRST_TIMEOUT_MS).toBeLessThanOrEqual(7000);
+    expect(resolveRagRequestTimeoutMs()).toBe(RAG_COLD_START_TIMEOUT_MS);
+    markRagBackendSuccess();
+    expect(resolveRagRequestTimeoutMs()).toBe(RAG_AGENT_FIRST_TIMEOUT_MS);
+
+    let capturedSignal: AbortSignal | undefined;
+    let capturedIdempotencyHeader: string | undefined;
+    const postSpy = vi.spyOn(apiClient, 'post').mockImplementation((_url, _data, config) => {
+      capturedSignal = config?.signal as AbortSignal | undefined;
+      capturedIdempotencyHeader = (config?.headers as Record<string, string> | undefined)?.['X-Idempotency-Key'];
+      return new Promise((_resolve, reject) => {
+        capturedSignal?.addEventListener('abort', () => {
+          const err = new Error('canceled') as Error & { code?: string; name?: string };
+          err.code = 'ERR_CANCELED';
+          err.name = 'CanceledError';
+          reject(err);
+        });
+      });
+    });
+
+    try {
+      const idemKey = createRagIdempotencyKey('Cải chính hộ tịch năm 1978');
+      await expect(
+        askCivicAgent(
+          { question: 'Cải chính hộ tịch năm 1978', idempotencyKey: idemKey },
+          { bypassCircuit: true, timeoutMs: 25 }
+        )
+      ).rejects.toThrow();
+
+      expect(capturedSignal?.aborted).toBe(true);
+      expect(capturedIdempotencyHeader).toBe(idemKey);
+      expect(isTimeoutError({ code: 'ERR_CANCELED', name: 'CanceledError' })).toBe(true);
+      expect(isTimeoutError({ code: 'ERR_NETWORK', message: 'Network Error' })).toBe(false);
+    } finally {
+      postSpy.mockRestore();
+      resetRuntimeApiConfigForTests();
+    }
+  });
+
+  it('các câu 1-2 từ hợp lệ ("khai sinh", "kết hôn", "khai tử", "độc thân", "lệ phí khai sinh") ra ANSWER và "đổi CCCD" redirect Công an (không CLARIFY)', () => {
+    for (const q of ['khai sinh', 'kết hôn', 'khai tử', 'độc thân', 'lệ phí khai sinh']) {
+      expect(isShortOrVagueQuery(q)).toBe(false);
+      const res = evaluateOfflineLegalRag(q, 'Phường Rạch Giá');
+      expect(res.needsClarification).toBe(false);
+      expect(res.abstained).toBe(false);
+      expect(res.hitlQueued).toBe(false);
+      expect(res.citations.length).toBeGreaterThan(0);
+    }
+
+    expect(isShortOrVagueQuery('đổi CCCD')).toBe(false);
+    const cccdRes = evaluateOfflineLegalRag('đổi CCCD', 'Phường Rạch Giá');
+    expect(cccdRes.needsClarification).toBe(false);
+    expect(cccdRes.abstained).toBe(true);
+    expect(cccdRes.hitlQueued).toBe(false);
+    expect(cccdRes.answer).toContain('Công an');
   });
 });

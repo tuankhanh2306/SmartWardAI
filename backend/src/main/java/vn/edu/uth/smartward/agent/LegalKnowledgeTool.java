@@ -68,6 +68,7 @@ public class LegalKnowledgeTool implements CivicAgentTool {
                 .wardCode(context.wardCode())
                 .wardName(wardNameArg)
                 .sessionId(context.sessionId())
+                .idempotencyKey(context.idempotencyKey())
                 .history(context.history())
                 .build();
 
