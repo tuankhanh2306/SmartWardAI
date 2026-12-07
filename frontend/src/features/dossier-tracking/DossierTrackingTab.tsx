@@ -152,7 +152,7 @@ export const DossierTrackingTab: React.FC<DossierTrackingTabProps> = (props) => 
               {/* Quick links to recently submitted dossiers */}
               {myDossiers.length > 0 && (
                 <div className="pt-2 border-t border-[#E2E8F0] flex flex-col gap-2">
-                  <span className="text-xs font-bold text-[#64748B]">Hồ sơ đã nộp trong phiên làm việc:</span>
+                  <span className="text-xs font-bold text-[#64748B]">Hồ sơ đã gửi để kiểm tra trước trong phiên này</span>
                   <div className="flex flex-wrap gap-2">
                     {myDossiers.slice(0, 3).map((d) => (
                       <button
@@ -209,6 +209,7 @@ export const DossierTrackingTab: React.FC<DossierTrackingTabProps> = (props) => 
                   <div className="flex flex-col gap-3 text-xs">
                     {/* TASK-053 & TASK-054: Top-priority Next-Action & Inline Supplement Card placed ABOVE metadata & history */}
                     <DossierNextActionCard
+                      key={trackingResult.dossierCode}
                       trackingResult={trackingResult}
                       handlingWard={handlingWard}
                       trackingLast4Cccd={trackingLast4Cccd}

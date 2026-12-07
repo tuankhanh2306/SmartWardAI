@@ -209,7 +209,7 @@ export const FormAndIssueReporting: React.FC = () => {
               }`}
             >
               <Clock className={`w-3.5 h-3.5 shrink-0 ${activeTab === 'tracking' ? 'text-amber-100' : 'text-[#5C4033]'}`} />
-              <span>Tra Cứu Hồ Sơ</span>
+              <span>Hồ sơ của tôi</span>
             </button>
           </div>
         </div>
@@ -316,7 +316,10 @@ export const FormAndIssueReporting: React.FC = () => {
                     onEditStep2={() => wizard.setFormWizardStep(2)}
                     onSubmitDossier={() => void wizard.handleSubmitDossier()}
                     onOpenPrintModal={() => wizard.setShowPrintModal(true)}
-                    onOpenTrackingTab={() => switchTab('tracking')}
+                    onOpenTrackingTab={() => {
+                      switchTab('tracking');
+                      void tracking.handleTrackDossier();
+                    }}
                   />
                   <FormStep3QrPassAndInbox
                     currentWard={currentWard}

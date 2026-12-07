@@ -8,11 +8,13 @@ import {
   isUrgentUnclaimedIncident,
 } from '../features/officer-dashboard/officerIncidentUtils';
 import { useRole } from '../context/RoleContext';
+import { getOfficerDeskAccess } from '../utils/officerDeskAccess';
 import { AN_GIANG_WARDS, type WardItem } from '../data/anGiangWards';
 import { calculateHaversineMeters, toLeafletLatLng } from '../utils/geoUtils';
 import Pagination from '../components/Pagination';
 import { OfficerAgentPanel } from '../components/OfficerAgentPanel';
 import {
+  getDossierStatusLabelVi,
   getHitlQueue,
   resolveHitlItem,
   rebuildSpatialIndex,
@@ -20,7 +22,6 @@ import {
   getOfficerIssueClusterDetail,
   getOfficerUrgentAlerts,
   updateClusterStatus,
-  getLiveSubmittedDossiers,
   updateLiveDossierStatus,
   updateLiveIncidentStatus,
   sendCitizenEmailNotification,
@@ -36,7 +37,6 @@ import 'leaflet/dist/leaflet.css';
 import {
   MapPin,
   AlertTriangle,
-  TrendingUp,
   Radio,
   BrainCircuit,
   CheckCircle2,
@@ -133,7 +133,6 @@ interface QuickDossierItem {
   contactPhone?: string;
   appointmentCode?: string;
   officerFeedback?: string;
-  errorCount: number;
   vaultToken?: string;
   vaultDocId?: string;
   vaultViewUsed?: boolean;
@@ -149,10 +148,8 @@ interface QuickDossierItem {
     dob?: string;
     gender?: string;
     address?: string;
-    confidence?: number;
     sharpnessScore?: number;
     templateMatched?: boolean;
-    issues?: string[];
     vaultToken?: string;
     motherName?: string;
     fatherName?: string;
@@ -191,43 +188,30 @@ export const PerWardDashboard: React.FC = () => {
     }
   }, [lockedOfficerWardCode, wardCode, ward, currentWard.code, setWard, navigate]);
 
-  // TASK-062: Enforce desk-level tab visibility (TTPVHCC_DOSSIER vs UBND_INCIDENT vs ALL_DESKS)
-  const officerDeskScope = officerProfile.deskScope || 'ALL_DESKS';
-  const canUseDossierDesk = officerDeskScope === 'TTPVHCC_DOSSIER' || officerDeskScope === 'ALL_DESKS';
-  const canUseIncidentDesk = officerDeskScope === 'UBND_INCIDENT' || officerDeskScope === 'ALL_DESKS';
-
-  // Tab sync with URL search params (Enforce 1 unified Dashboard workspace)
+  const { canUseDossierDesk, canUseIncidentDesk } = getOfficerDeskAccess(officerProfile.deskScope);
   const [searchParams, setSearchParams] = useSearchParams();
-  const urlTab = searchParams.get('tab')?.toUpperCase();
-  const defaultDeskTab: 'INCIDENTS' | 'HITL' | 'FORMS' | 'MAP' = canUseDossierDesk ? 'FORMS' : 'INCIDENTS';
-  const isTabAllowedForDesk = (tab: 'INCIDENTS' | 'HITL' | 'FORMS' | 'MAP'): boolean => {
-    if (tab === 'FORMS' || tab === 'HITL') return canUseDossierDesk;
-    return canUseIncidentDesk;
-  };
-  const initialTab: 'INCIDENTS' | 'HITL' | 'FORMS' | 'MAP' =
-    urlTab && (urlTab === 'FORMS' || urlTab === 'MAP' || urlTab === 'HITL' || urlTab === 'INCIDENTS') && isTabAllowedForDesk(urlTab)
-      ? (urlTab as 'INCIDENTS' | 'HITL' | 'FORMS' | 'MAP')
-      : defaultDeskTab;
+  const urlTab = searchParams.get('tab');
+  const tab = urlTab?.toUpperCase();
+  const defaultDeskTab = canUseDossierDesk ? 'FORMS' : 'INCIDENTS';
+  const allowedTabs = [
+    ...(canUseDossierDesk ? ['FORMS', 'HITL'] as const : []),
+    ...(canUseIncidentDesk ? ['INCIDENTS', 'MAP'] as const : []),
+  ];
+  const activeTab = allowedTabs.find((allowedTab) => allowedTab === tab) ?? defaultDeskTab;
+  const isDossierWorkspace = canUseDossierDesk && (activeTab === 'FORMS' || activeTab === 'HITL');
+  const isIncidentWorkspace = canUseIncidentDesk && (activeTab === 'INCIDENTS' || activeTab === 'MAP');
 
-  const [activeTab, setActiveTab] = useState<'INCIDENTS' | 'HITL' | 'FORMS' | 'MAP'>(initialTab);
-
-  const handleTabChange = (tab: 'INCIDENTS' | 'HITL' | 'FORMS' | 'MAP') => {
-    if (!isTabAllowedForDesk(tab)) return;
-    setActiveTab(tab);
-    setSearchParams({ tab });
+  const handleTabChange = (nextTab: 'INCIDENTS' | 'HITL' | 'FORMS' | 'MAP') => {
+    if (allowedTabs.includes(nextTab)) {
+      setSearchParams({ tab: nextTab });
+    }
   };
 
   useEffect(() => {
-    if (!isTabAllowedForDesk(activeTab)) {
-      setActiveTab(defaultDeskTab);
-      return;
+    if (urlTab && urlTab !== activeTab && (canUseDossierDesk || canUseIncidentDesk)) {
+      setSearchParams({ tab: activeTab }, { replace: true });
     }
-    if (urlTab && (urlTab === 'FORMS' || urlTab === 'MAP' || urlTab === 'HITL' || urlTab === 'INCIDENTS')) {
-      if (isTabAllowedForDesk(urlTab) && urlTab !== activeTab) {
-        setActiveTab(urlTab as 'INCIDENTS' | 'HITL' | 'FORMS' | 'MAP');
-      }
-    }
-  }, [urlTab, officerDeskScope]);
+  }, [activeTab, canUseDossierDesk, canUseIncidentDesk, setSearchParams, urlTab]);
 
   // Search & Filter States
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'PENDING' | 'IN_PROGRESS' | 'RESOLVED'>('ALL');
@@ -387,8 +371,8 @@ export const PerWardDashboard: React.FC = () => {
 
   // Dossier Tab Filter & Search
   const [dossierFilter, setDossierFilter] = useState<
-    'ALL' | 'SUPPLEMENTED' | 'NEAR_DEADLINE' | 'VALID' | 'HAS_ERRORS' | 'PENDING'
-  >('ALL');
+    'ALL' | 'SUPPLEMENTED' | 'PENDING'
+  >('PENDING');
   const [dossierSearch, setDossierSearch] = useState<string>('');
 
   // HITL Gray-Zone Queue State & Spatial Warm-up State
@@ -399,6 +383,7 @@ export const PerWardDashboard: React.FC = () => {
   const [toastBanner, setToastBanner] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!isDossierWorkspace) return;
     let mounted = true;
     getHitlQueue()
       .then((items) => {
@@ -416,9 +401,10 @@ export const PerWardDashboard: React.FC = () => {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [isDossierWorkspace, officerProfile.badgeId]);
 
   const handleApproveHitl = async (item: HitlGrayZoneItem) => {
+    if (!isDossierWorkspace) return;
     const editedAnswer = (draftAnswers[item.id] ?? item.suggestedAnswer).trim();
     if (!editedAnswer) return;
     setResolvingId(item.id);
@@ -463,100 +449,21 @@ export const PerWardDashboard: React.FC = () => {
   const [incidentSyncError, setIncidentSyncError] = useState(false);
   const [incidents, setIncidents] = useState<LocalIncident[]>([]);
 
-  // Dossiers Dataset with Rich Context for In-Place Audit
-  const [dossiers, setDossiers] = useState<QuickDossierItem[]>([
-    {
-      id: 'CT01-2026-0894',
-      citizenName: 'NGUYỄN VĂN AN',
-      procedure: 'Đăng ký tạm trú cá nhân',
-      formType: 'CT01',
-      submittedAt: '08:50 Hôm nay',
-      status: 'VALID',
-      cccd: '079095012345',
-      errorCount: 0,
-      details: {
-        dob: '15/08/1995',
-        gender: 'Nam',
-        address: `Số 12, Đường Thoại Ngọc Hầu, ${ward.name}, Tỉnh An Giang`,
-        confidence: 98.6,
-        issues: [],
-      },
-    },
-    {
-      id: 'CT01-2026-0895',
-      citizenName: 'TRẦN THỊ BÍCH NGỌC',
-      procedure: 'Đăng ký thường trú về nhà mới',
-      formType: 'CT01',
-      submittedAt: '09:12 Hôm nay',
-      status: 'HAS_ERRORS',
-      cccd: '089198004562',
-      errorCount: 1,
-      details: {
-        dob: '22/11/1998',
-        gender: 'Nữ',
-        address: `Ấp An Thạnh, ${ward.name}, Tỉnh An Giang`,
-        confidence: 97.4,
-        issues: ['Mục 11: Chưa có xác nhận chữ ký của chủ hộ hợp pháp'],
-      },
-    },
-    {
-      id: 'KS-2026-0112',
-      citizenName: 'LÊ HOÀNG LONG',
-      procedure: 'Liên thông Đăng ký khai sinh & cấp thẻ BHYT',
-      formType: 'Khai sinh',
-      submittedAt: '09:35 Hôm nay',
-      status: 'PENDING',
-      cccd: '089026001239',
-      errorCount: 0,
-      details: {
-        dob: '01/11/2026',
-        gender: 'Nam',
-        address: `Khóm 2, ${ward.name}, Tỉnh An Giang`,
-        confidence: 99.0,
-        issues: [],
-      },
-    },
-    {
-      id: 'KH-2026-0043',
-      citizenName: 'PHẠM QUỐC DŨNG & VŨ MAI ANH',
-      procedure: 'Đăng ký kết hôn Một cửa điện tử',
-      formType: 'Kết hôn',
-      submittedAt: '10:05 Hôm nay',
-      status: 'HAS_ERRORS',
-      cccd: '079092014589',
-      errorCount: 2,
-      details: {
-        dob: '10/04/1992',
-        gender: 'Nam',
-        address: `Tổ 5, Ấp Phú Hưng, ${ward.name}, An Giang`,
-        confidence: 91.2,
-        issues: [
-          'Đối tác nữ chưa đủ 18 tuổi tròn tính theo ngày sinh CCCD',
-          'Thiếu Giấy xác nhận tình trạng hôn nhân của bên cư trú ngoài xã',
-        ],
-      },
-    },
-  ]);
+  const [dossiers, setDossiers] = useState<QuickDossierItem[]>([]);
+  const [dossierLoadError, setDossierLoadError] = useState(false);
+  const [dossierLoading, setDossierLoading] = useState(false);
+  const [dossierReload, setDossierReload] = useState(0);
+  const [officerCustomNote, setOfficerCustomNote] = useState('');
+  const [dossierReviewSaving, setDossierReviewSaving] = useState(false);
+  const [dossierReviewError, setDossierReviewError] = useState<string | null>(null);
 
-  const [officerCustomNote, setOfficerCustomNote] = useState<string>('');
-
-  // Sync citizen dossiers directly from PostgreSQL database API (F11) + local live precheck submissions
   useEffect(() => {
+    if (!isDossierWorkspace) return;
     let mounted = true;
-
-    const localDossiers = getLiveSubmittedDossiers();
-    if (localDossiers.length > 0) {
-      setDossiers((prev) => {
-        const localIds = new Set(localDossiers.map((l) => l.id));
-        const remaining = prev.filter((p) => !localIds.has(p.id));
-        return [...localDossiers, ...remaining];
-      });
-    }
-
-    // Load from PostgreSQL database
-    getOfficerDossiers(ward.code)
+    const loadDossiers = () => getOfficerDossiers(ward.code)
       .then((dbDossiers) => {
-        if (!mounted || !dbDossiers || dbDossiers.length === 0) return;
+        if (!mounted) return;
+        setDossierLoadError(false);
         const mapped: QuickDossierItem[] = dbDossiers.map((s) => {
           const rawFt = String((s.formData as any)?.formType || '').trim().toUpperCase();
           const formType: QuickDossierItem['formType'] =
@@ -625,7 +532,6 @@ export const PerWardDashboard: React.FC = () => {
             contactPhone: fd.phone || fd.phoneNumber || '',
             appointmentCode: s.appointmentCode,
             officerFeedback: s.officerFeedback,
-            errorCount: s.status === 'SUPPLEMENT_REQUIRED' ? 1 : 0,
             vaultToken,
             vaultDocId: vaultToken,
             attachments,
@@ -634,10 +540,8 @@ export const PerWardDashboard: React.FC = () => {
               dob: fd.dob || fd.ngaySinh || 'Chưa cung cấp',
               gender: fd.gender || fd.gioiTinh || 'Chưa xác định',
               address: fd.address || fd.diaChi || `${ward.name}, An Giang`,
-              confidence: 99.0,
               sharpnessScore: typeof fd.sharpnessScore === 'number' ? fd.sharpnessScore : undefined,
               templateMatched: typeof fd.templateMatched === 'boolean' ? fd.templateMatched : undefined,
-              issues: s.officerFeedback ? [s.officerFeedback] : [],
               vaultToken,
               motherName: fd.motherName || undefined,
               fatherName: fd.fatherName || undefined,
@@ -649,31 +553,24 @@ export const PerWardDashboard: React.FC = () => {
             },
           };
         });
-        if (mapped.length > 0) {
-          setDossiers((prev) => {
-            const dbIds = new Set(mapped.map((m) => m.id));
-            const remaining = prev.filter((p) => !dbIds.has(p.id));
-            return [...mapped, ...remaining];
-          });
-        }
+        setDossiers(mapped);
       })
-      .catch((err) => {
-        console.warn('Lỗi tải danh sách hồ sơ từ API PostgreSQL:', err);
+      .catch(() => {
+        if (mounted) setDossierLoadError(true);
       });
 
+    setDossiers([]);
+    setDossierLoadError(false);
+    setDossierLoading(true);
+    void loadDossiers().finally(() => {
+      if (mounted) setDossierLoading(false);
+    });
+    const interval = window.setInterval(loadDossiers, 15000);
     return () => {
       mounted = false;
+      window.clearInterval(interval);
     };
-  }, [ward.code, ward.name]);
-
-  const isDossierNearDeadline = (d: QuickDossierItem): boolean => {
-    const raw = (d.rawStatus || '').toUpperCase();
-    if (raw === 'APPROVED' || raw === 'REJECTED' || d.status === 'VALID') return false;
-    if (!d.slaDeadline) return false;
-    const ms = new Date(d.slaDeadline).getTime();
-    if (Number.isNaN(ms)) return false;
-    return ms - Date.now() <= 24 * 60 * 60 * 1000;
-  };
+  }, [dossierReload, isDossierWorkspace, officerProfile.badgeId, ward.code, ward.name]);
 
   // Filtered dossiers based on status & search (TASK-054: SUPPLEMENTED surfaced prominently + NEAR_DEADLINE)
   const filteredDossiers = useMemo(() => {
@@ -683,9 +580,7 @@ export const PerWardDashboard: React.FC = () => {
           ? true
           : dossierFilter === 'SUPPLEMENTED'
           ? (d.rawStatus || '').toUpperCase() === 'SUPPLEMENTED'
-          : dossierFilter === 'NEAR_DEADLINE'
-          ? isDossierNearDeadline(d)
-          : d.status === dossierFilter;
+          : d.rawStatus === 'PENDING' || d.rawStatus === 'SUPPLEMENTED';
       const matchSearch =
         !dossierSearch.trim() ||
         d.citizenName.toLowerCase().includes(dossierSearch.toLowerCase()) ||
@@ -717,7 +612,8 @@ export const PerWardDashboard: React.FC = () => {
         appointmentCode,
       });
     } catch (err) {
-      console.warn('Review API update failed, keeping optimistic state:', err);
+      setDossierReviewError('Máy chủ chưa xác nhận kết quả kiểm tra sơ bộ. Vui lòng thử lại.');
+      return;
     }
 
     updateLiveDossierStatus(dossierId, 'VALID', feedback, reviewer, appointmentCode);
@@ -736,7 +632,7 @@ export const PerWardDashboard: React.FC = () => {
     setDossiers((prev) =>
       prev.map((d) =>
         d.id === dossierId
-          ? { ...d, status: 'VALID', rawStatus: 'APPROVED', errorCount: 0, officerFeedback: feedback, appointmentCode }
+          ? { ...d, status: 'VALID', rawStatus: 'APPROVED', officerFeedback: feedback, appointmentCode }
           : d
       )
     );
@@ -751,24 +647,30 @@ export const PerWardDashboard: React.FC = () => {
   };
 
   const handleRequestSupplement = async (dossierId: string, requestedItems?: string[]) => {
+    if (!isDossierWorkspace || dossierReviewSaving) return;
     const target = dossiers.find((d) => d.id === dossierId);
-    const reviewer = `${officerProfile.name} (${officerProfile.badgeId} • UBND ${ward.name})`;
-    const cleanItems = Array.isArray(requestedItems) ? requestedItems.filter(Boolean) : [];
-    const feedback =
-      officerCustomNote.trim() ||
-      (cleanItems.length > 0
-        ? `Đề nghị công dân bổ sung: ${cleanItems.join(', ')}.`
-        : `Đề nghị công dân kiểm tra, bổ sung lại thông tin chưa khớp trên tờ khai và gửi lại ảnh chụp rõ nét để cán bộ TTPVHCC ${ward.name} kiểm tra lại trên cùng mã bản nháp.`);
+    const reviewer = `${officerProfile.name} (${officerProfile.badgeId} • TTPVHCC ${ward.name})`;
+    const cleanItems = requestedItems?.map((item) => item.trim()).filter(Boolean) ?? [];
+    const note = officerCustomNote.trim();
+    if (cleanItems.length === 0 && !note) {
+      setDossierReviewError('Chọn giấy tờ cần bổ sung hoặc nhập nội dung cần bổ sung.');
+      return;
+    }
+    const feedback = note || `Đề nghị công dân bổ sung: ${cleanItems.join(', ')}.`;
     const recipientEmail = target?.citizenEmail || '';
-
+    setDossierReviewError(null);
+    setDossierReviewSaving(true);
     try {
       await reviewOfficerDossier(dossierId, {
         status: 'SUPPLEMENT_REQUIRED',
         officerFeedback: feedback,
         requestedItems: cleanItems.length > 0 ? cleanItems : undefined,
       });
-    } catch (err) {
-      console.warn('Review API update failed, keeping optimistic state:', err);
+    } catch {
+      setDossierReviewError('Máy chủ chưa xác nhận yêu cầu bổ sung. Nội dung đã nhập vẫn được giữ để bạn thử lại.');
+      return;
+    } finally {
+      setDossierReviewSaving(false);
     }
 
     updateLiveDossierStatus(dossierId, 'HAS_ERRORS', feedback, reviewer);
@@ -791,20 +693,16 @@ export const PerWardDashboard: React.FC = () => {
               status: 'HAS_ERRORS',
               rawStatus: 'SUPPLEMENT_REQUIRED',
               requestedSupplementItems: cleanItems,
-              errorCount: Math.max(1, d.errorCount),
               officerFeedback: feedback,
             }
           : d
       )
     );
     setOfficerCustomNote('');
-    setToastBanner(
-      recipientEmail
-        ? `Đã gửi Email hướng dẫn chỉnh sửa hồ sơ ${dossierId} tới ${recipientEmail}!`
-        : `Đã cập nhật yêu cầu bổ sung cho hồ sơ ${dossierId}!`
-    );
+    setToastBanner(`Đã lưu yêu cầu bổ sung cho hồ sơ ${dossierId}. Người dân có thể xem trong Hồ sơ của tôi.`);
     setTimeout(() => setToastBanner(null), 5000);
     setSelectedDossier(null);
+    setDossierReload((revision) => revision + 1);
   };
 
   const handleTransitionDossierStatus = async (
@@ -1225,7 +1123,7 @@ export const PerWardDashboard: React.FC = () => {
     setUrgentAlerts([]);
     setSelectedIncident(null);
     setIncidentSyncError(false);
-    if (!isOfficer || !canUseIncidentDesk) return;
+    if (!isOfficer || !isIncidentWorkspace) return;
 
     const syncServerClusters = async () => {
       if (loading) return;
@@ -1332,7 +1230,7 @@ export const PerWardDashboard: React.FC = () => {
       window.clearInterval(pollTimer);
       window.removeEventListener('focus', onFocusSync);
     };
-  }, [ward.code, ward.name, ward.province, isOfficer, canUseIncidentDesk, officerProfile.badgeId]);
+  }, [ward.code, ward.name, ward.province, isOfficer, isIncidentWorkspace, officerProfile.badgeId]);
 
   const refreshIncidentDetail = async (incidentId: string) => {
     if (!incidentId) return;
@@ -1579,26 +1477,10 @@ export const PerWardDashboard: React.FC = () => {
         <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="flex flex-col">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <span className="px-2.5 py-1 rounded-md text-xs font-bold bg-[#D4A017] text-[#750715] uppercase tracking-wider shadow-2xs">
-                  {officerDeskScope === 'UBND_INCIDENT'
-                    ? `BÀN SỰ CỐ UBND • ${officerProfile.badgeId}`
-                    : officerDeskScope === 'TTPVHCC_DOSSIER'
-                    ? `BÀN HỒ SƠ TTPVHCC • ${officerProfile.badgeId}`
-                    : `BÀN TRỰC (GỘP CŨ ALL_DESKS) • ${officerProfile.badgeId}`}
-                </span>
-                <span className="bg-white/15 text-white text-sm sm:text-base font-extrabold px-3.5 py-1 rounded-xl border border-white/25 inline-flex items-center gap-2">
-                  <span>
-                    {officerDeskScope === 'TTPVHCC_DOSSIER'
-                      ? `TTPVHCC ${ward.name}`
-                      : `UBND ${ward.name}`}
-                  </span>
-                  <span className="text-[11px] px-2 py-0.5 rounded bg-emerald-500/30 text-emerald-200 font-bold border border-emerald-400/30">
-                    ĐANG TRỰC
-                  </span>
-                </span>
-              </div>
-
+              <h1 className="text-xl font-bold sm:text-2xl">
+                {isDossierWorkspace ? 'Bàn Hồ sơ TTHC' : isIncidentWorkspace ? 'Bàn Sự cố địa bàn' : 'Bàn cán bộ'}
+                <span className="ml-2 text-base font-normal text-white/90">{ward.name}</span>
+              </h1>
               <div className="text-sm text-white/90 mt-2 flex flex-wrap items-center gap-3">
                 <span className="flex items-center gap-1.5 font-bold">
                   <UserCheck className="w-4 h-4 text-[#FDE047]" />
@@ -1624,14 +1506,6 @@ export const PerWardDashboard: React.FC = () => {
             >
               <BrainCircuit className="w-4 h-4 text-[#B90E23]" />
               <span>Trợ lý AI</span>
-            </button>
-            <button
-              onClick={() => navigate('/officer/procedures')}
-              className="px-4 py-2.5 bg-[#750715] hover:bg-[#5E0510] text-white rounded-xl text-xs sm:text-sm font-bold border border-[#D4A017]/40 transition active:scale-95 cursor-pointer flex items-center gap-2 shadow-sm"
-              title="Tra cứu 40 thủ tục hành chính"
-            >
-              <BookOpen className="w-4 h-4 text-[#FDE047]" />
-              <span>40 TTHC</span>
             </button>
             <button
               onClick={() => setConfirmCitizenSwitchOpen(true)}
@@ -1696,100 +1570,6 @@ export const PerWardDashboard: React.FC = () => {
           onClose={() => setOfficerAgentOpen(false)}
         />
       )}
-      <div className="max-w-7xl mx-auto px-4 md:px-8 mt-6 w-full grid grid-cols-2 lg:grid-cols-4 gap-4 z-10">
-        {/* KPI 1: Phản ánh sự cố */}
-        <div
-          onClick={() => handleTabChange('INCIDENTS')}
-          className={`p-5 rounded-2xl bg-white border-2 transition-all cursor-pointer shadow-sm hover:shadow-md flex flex-col justify-between ${
-            activeTab === 'INCIDENTS' ? 'border-[#B90E23] ring-2 ring-[#B90E23]/20' : 'border-slate-200 hover:border-slate-300'
-          }`}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs sm:text-sm font-bold text-slate-600 uppercase tracking-wide">UBND • Phản ánh sự cố</span>
-            <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0 border border-amber-200">
-              <AlertTriangle className="w-5 h-5" />
-            </div>
-          </div>
-          <div className="mt-3">
-            <div className="text-3xl sm:text-4xl font-extrabold text-[#750715]">
-              {pendingIncidentsCount + inProgressCount}
-            </div>
-            <div className="text-xs sm:text-sm font-bold text-amber-700 mt-1 flex items-center gap-1">
-              <span>{pendingIncidentsCount} ca mới cần xử lý</span>
-            </div>
-          </div>
-        </div>
-
-        {/* KPI 2: Duyệt câu hỏi */}
-        <div
-          onClick={() => handleTabChange('HITL')}
-          className={`p-5 rounded-2xl bg-white border-2 transition-all cursor-pointer shadow-sm hover:shadow-md flex flex-col justify-between ${
-            activeTab === 'HITL' ? 'border-[#B90E23] ring-2 ring-[#B90E23]/20' : 'border-slate-200 hover:border-slate-300'
-          }`}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs sm:text-sm font-bold text-slate-600 uppercase tracking-wide">Giải đáp câu hỏi</span>
-            <div className="w-10 h-10 rounded-xl bg-rose-50 text-[#B90E23] flex items-center justify-center shrink-0 border border-rose-200">
-              <BrainCircuit className="w-5 h-5" />
-            </div>
-          </div>
-          <div className="mt-3">
-            <div className="text-3xl sm:text-4xl font-extrabold text-[#750715]">
-              {pendingHitlCount}
-            </div>
-            <div className="text-xs sm:text-sm font-bold text-slate-500 mt-1 flex items-center gap-1">
-              <span>{hitlItems.length - pendingHitlCount} câu đã trả lời</span>
-            </div>
-          </div>
-        </div>
-
-        {/* KPI 3: Hồ sơ chờ duyệt */}
-        <div
-          onClick={() => handleTabChange('FORMS')}
-          className={`p-5 rounded-2xl bg-white border-2 transition-all cursor-pointer shadow-sm hover:shadow-md flex flex-col justify-between ${
-            activeTab === 'FORMS' ? 'border-[#B90E23] ring-2 ring-[#B90E23]/20' : 'border-slate-200 hover:border-slate-300'
-          }`}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs sm:text-sm font-bold text-slate-600 uppercase tracking-wide">TTPVHCC • Tiếp nhận &amp; Kiểm tra hồ sơ</span>
-            <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0 border border-emerald-200">
-              <FileCheck2 className="w-5 h-5" />
-            </div>
-          </div>
-          <div className="mt-3">
-            <div className="text-3xl sm:text-4xl font-extrabold text-emerald-800">
-              {dossiers.length}
-            </div>
-            <div className="text-xs sm:text-sm font-bold text-emerald-700 mt-1 flex items-center gap-1">
-              <span>Khai sinh, Kết hôn, CT01</span>
-            </div>
-          </div>
-        </div>
-
-        {/* KPI 4: Tỷ lệ đúng hạn */}
-        <div
-          onClick={() => handleTabChange('MAP')}
-          className={`p-5 rounded-2xl bg-white border-2 transition-all cursor-pointer shadow-sm hover:shadow-md flex flex-col justify-between ${
-            activeTab === 'MAP' ? 'border-[#B90E23] ring-2 ring-[#B90E23]/20' : 'border-slate-200 hover:border-slate-300'
-          }`}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs sm:text-sm font-bold text-slate-600 uppercase tracking-wide">Đúng hạn Một cửa</span>
-            <div className="w-10 h-10 rounded-xl bg-sky-50 text-[#0284C7] flex items-center justify-center shrink-0 border border-sky-200">
-              <TrendingUp className="w-5 h-5" />
-            </div>
-          </div>
-          <div className="mt-3">
-            <div className="text-3xl sm:text-4xl font-extrabold text-[#0284C7]">
-              {ward.solvedRate}%
-            </div>
-            <div className="text-xs sm:text-sm font-bold text-slate-500 mt-1 flex items-center gap-1">
-              <span>Đạt tiêu chuẩn xã/phường</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
       {/* ========================================================================= */}
       {/* 3. TOAST NOTIFICATION BANNER                                              */}
       {/* ========================================================================= */}
@@ -1811,7 +1591,7 @@ export const PerWardDashboard: React.FC = () => {
       )}
 
       {/* TASK-080: Live Emergency Alert Banner for on-duty UBND_INCIDENT officers (stays synced across devices) */}
-      {canUseIncidentDesk && urgentAlerts.length > 0 && (
+      {isIncidentWorkspace && urgentAlerts.length > 0 && (
         <div
           data-testid="web-live-urgent-alert-banner"
           className="max-w-7xl mx-auto px-4 md:px-8 mt-4 w-full"
@@ -1888,10 +1668,22 @@ export const PerWardDashboard: React.FC = () => {
       {/* ========================================================================= */}
       <div className="max-w-7xl mx-auto px-4 md:px-8 mt-7 w-full flex flex-col gap-5">
         <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b-2 border-slate-200">
+          {canUseDossierDesk && canUseIncidentDesk && (
+            <div className="flex gap-1 rounded-xl border border-slate-300 bg-white p-1" aria-label="Chọn bàn nghiệp vụ">
+              <button type="button" aria-pressed={isDossierWorkspace} onClick={() => handleTabChange('FORMS')}
+                className="rounded-lg px-3 py-2 text-sm font-semibold aria-pressed:bg-slate-900 aria-pressed:text-white gov-focus-ring">
+                Hồ sơ hành chính
+              </button>
+              <button type="button" aria-pressed={isIncidentWorkspace} onClick={() => handleTabChange('INCIDENTS')}
+                className="rounded-lg px-3 py-2 text-sm font-semibold aria-pressed:bg-slate-900 aria-pressed:text-white gov-focus-ring">
+                Sự cố địa bàn
+              </button>
+            </div>
+          )}
           {/* Segmented Tab Navigator — Enforces TASK-062 desk scope (TTPVHCC vs UBND) */}
           <div className="flex flex-wrap items-center gap-2 p-1.5 bg-slate-200/80 rounded-2xl border border-slate-300 shadow-inner">
             {/* Tab 1: UBND Incidents */}
-            {canUseIncidentDesk && (
+            {isIncidentWorkspace && (
               <button
                 type="button"
                 onClick={() => handleTabChange('INCIDENTS')}
@@ -1902,7 +1694,7 @@ export const PerWardDashboard: React.FC = () => {
                 }`}
               >
                 <AlertTriangle className={`w-4 h-4 sm:w-5 sm:h-5 ${activeTab === 'INCIDENTS' ? 'text-[#FDE047]' : 'text-slate-500'}`} />
-                <span>UBND • Sự Cố Địa Bàn</span>
+                <span>Danh sách sự cố</span>
                 <span
                   className={`px-2.5 py-0.5 rounded-full text-xs font-mono font-bold ${
                     activeTab === 'INCIDENTS'
@@ -1916,7 +1708,7 @@ export const PerWardDashboard: React.FC = () => {
             )}
 
             {/* Tab 2: HITL */}
-            {canUseDossierDesk && (
+            {isDossierWorkspace && (
               <button
                 type="button"
                 onClick={() => handleTabChange('HITL')}
@@ -1927,7 +1719,7 @@ export const PerWardDashboard: React.FC = () => {
                 }`}
               >
                 <BrainCircuit className={`w-4 h-4 sm:w-5 sm:h-5 ${activeTab === 'HITL' ? 'text-[#FDE047]' : 'text-slate-500'}`} />
-                <span>Duyệt Câu Hỏi</span>
+                <span>Câu hỏi cần rà soát</span>
                 {pendingHitlCount > 0 && (
                   <span className="px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-[#D4A017] text-[#750715]">
                     {pendingHitlCount}
@@ -1937,7 +1729,7 @@ export const PerWardDashboard: React.FC = () => {
             )}
 
             {/* Tab 3: TTPVHCC Dossiers */}
-            {canUseDossierDesk && (
+            {isDossierWorkspace && (
               <button
                 type="button"
                 onClick={() => handleTabChange('FORMS')}
@@ -1948,7 +1740,7 @@ export const PerWardDashboard: React.FC = () => {
                 }`}
               >
                 <FileCheck2 className={`w-4 h-4 sm:w-5 sm:h-5 ${activeTab === 'FORMS' ? 'text-[#FDE047]' : 'text-slate-500'}`} />
-                <span>TTPVHCC • Hồ Sơ TTHC</span>
+                <span>Hồ sơ</span>
                 <span
                   className={`px-2.5 py-0.5 rounded-full text-xs font-mono font-bold ${
                     activeTab === 'FORMS'
@@ -1962,7 +1754,7 @@ export const PerWardDashboard: React.FC = () => {
             )}
 
             {/* Tab 4: GIS Map (UBND Incident Desk) */}
-            {canUseIncidentDesk && (
+            {isIncidentWorkspace && (
               <button
                 type="button"
                 onClick={() => handleTabChange('MAP')}
@@ -1973,7 +1765,7 @@ export const PerWardDashboard: React.FC = () => {
                 }`}
               >
                 <Radio className="w-4 h-4 sm:w-5 sm:h-5 text-red-500 animate-pulse" />
-                <span>Bản Đồ Điểm Nóng</span>
+                <span>Bản đồ</span>
               </button>
             )}
           </div>
@@ -1986,7 +1778,7 @@ export const PerWardDashboard: React.FC = () => {
         {/* ========================================================================= */}
         {/* MODULE 1: INCIDENTS MANAGEMENT (CHỮ TO RÕ - BẢNG THOÁNG GỌN)             */}
         {/* ========================================================================= */}
-        {activeTab === 'INCIDENTS' && (
+        {isIncidentWorkspace && activeTab === 'INCIDENTS' && (
           <div className="bg-white rounded-2xl border-2 border-slate-200 shadow-sm overflow-hidden flex flex-col">
             {incidentSyncError && (
               <p role="alert" className="px-4 py-3 text-sm text-amber-900 bg-amber-50">
@@ -2234,13 +2026,13 @@ export const PerWardDashboard: React.FC = () => {
         {/* ========================================================================= */}
         {/* MODULE 2: CITIZEN QUESTION REVIEW & APPROVAL                              */}
         {/* ========================================================================= */}
-        {activeTab === 'HITL' && (
+        {isDossierWorkspace && activeTab === 'HITL' && (
           <div className="bg-white rounded-2xl border-2 border-slate-200 shadow-sm p-5 sm:p-7 flex flex-col gap-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200">
               <div>
                 <h2 className="text-lg sm:text-xl font-extrabold text-[#750715] flex items-center gap-2">
                   <BrainCircuit className="w-6 h-6 text-[#B90E23]" />
-                  <span>Duyệt Câu Hỏi Cần Cán Bộ Giải Đáp</span>
+                  <span>Câu hỏi cần rà soát</span>
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-600 mt-1 font-medium">
                   Trường hợp công dân hỏi chi tiết riêng biệt cần cán bộ Một cửa xác nhận nội dung tư vấn.
@@ -2318,22 +2110,22 @@ export const PerWardDashboard: React.FC = () => {
         {/* ========================================================================= */}
         {/* MODULE 3: UNIFIED DOSSIER AUDIT WORKSPACE (SƠ DUYỆT TẬP TRUNG TẠI CHỖ)    */}
         {/* ========================================================================= */}
-        {activeTab === 'FORMS' && (
+        {isDossierWorkspace && activeTab === 'FORMS' && (
           <div className="bg-white rounded-2xl border-2 border-slate-200 shadow-sm p-5 sm:p-7 flex flex-col gap-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200">
               <div>
                 <h2 className="text-lg sm:text-xl font-extrabold text-[#750715] flex items-center gap-2">
                   <FileCheck2 className="w-6 h-6 text-[#B90E23]" />
-                  <span>TTPVHCC — Tiếp nhận &amp; Điều phối Hồ sơ • {ward.name}</span>
+                  <span>Hàng đợi hồ sơ</span>
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-600 mt-1 font-medium">
-                  Tiếp nhận bản nháp kiểm tra trước (Khai sinh, Kết hôn, Bảo trợ), ghi nhận số biên nhận và trả kết quả (đã tách hồ sơ CT01 Công an &amp; Phản ánh hiện trường UBND).
+                  Mở hồ sơ để kiểm tra bản gửi hoặc xem nội dung người dân vừa bổ sung.
                 </p>
               </div>
 
               {/* Status Filter Pills */}
               <div className="flex flex-wrap items-center gap-2">
-                {(['ALL', 'SUPPLEMENTED', 'NEAR_DEADLINE', 'VALID', 'HAS_ERRORS', 'PENDING'] as const).map((st) => (
+                {(['PENDING', 'SUPPLEMENTED', 'ALL'] as const).map((st) => (
                   <button
                     key={st}
                     type="button"
@@ -2347,19 +2139,19 @@ export const PerWardDashboard: React.FC = () => {
                     {st === 'ALL'
                       ? `Tất cả (${dossiers.length})`
                       : st === 'SUPPLEMENTED'
-                      ? `Vừa bổ sung (${dossiers.filter((d) => (d.rawStatus || '').toUpperCase() === 'SUPPLEMENTED').length})`
-                      : st === 'NEAR_DEADLINE'
-                      ? `Gần hạn (${dossiers.filter((d) => isDossierNearDeadline(d)).length})`
-                      : st === 'VALID'
-                      ? `Hợp lệ (${dossiers.filter((d) => d.status === 'VALID').length})`
-                      : st === 'HAS_ERRORS'
-                      ? `Có lỗi (${dossiers.filter((d) => d.status === 'HAS_ERRORS').length})`
-                      : `Chờ duyệt (${dossiers.filter((d) => d.status === 'PENDING').length})`}
+                      ? `Vừa bổ sung (${dossiers.filter((d) => d.rawStatus === 'SUPPLEMENTED').length})`
+                      : `Cần kiểm tra (${dossiers.filter((d) => d.rawStatus === 'PENDING' || d.rawStatus === 'SUPPLEMENTED').length})`}
                   </button>
                 ))}
               </div>
             </div>
 
+            {dossierLoadError && (
+              <p role="alert" className="text-sm text-red-800">
+                Chưa tải được danh sách hồ sơ.{' '}
+                <button type="button" className="font-semibold underline" onClick={() => setDossierReload((revision) => revision + 1)}>Tải lại</button>
+              </p>
+            )}
             {/* Search Bar */}
             <div className="flex items-center gap-3 bg-slate-50 border border-slate-300 rounded-xl px-4 py-2.5">
               <Search className="w-5 h-5 text-slate-400 shrink-0" />
@@ -2398,8 +2190,7 @@ export const PerWardDashboard: React.FC = () => {
                   {filteredDossiers.map((d) => (
                     <tr
                       key={d.id}
-                      onClick={() => setSelectedDossier(d)}
-                      className="hover:bg-amber-50/40 transition cursor-pointer"
+                      className="hover:bg-amber-50/40 transition"
                     >
                       <td className="p-4 sm:p-5 font-mono font-extrabold text-[#750715] text-sm sm:text-base">
                         {d.id}
@@ -2426,24 +2217,25 @@ export const PerWardDashboard: React.FC = () => {
                           </span>
                         ) : d.status === 'HAS_ERRORS' ? (
                           <span className="px-3 py-1.5 rounded-full text-xs sm:text-sm font-extrabold bg-red-100 text-red-800 border border-red-300 inline-flex items-center gap-1.5">
-                            <AlertTriangle className="w-4 h-4 text-red-700" /> {d.errorCount} lỗi
+                            <AlertTriangle className="w-4 h-4 text-red-700" /> {d.rawStatus === 'SUPPLEMENT_REQUIRED' ? 'Chờ bổ sung' : 'Đã từ chối'}
                           </span>
                         ) : (
                           <span className="px-3 py-1.5 rounded-full text-xs sm:text-sm font-extrabold bg-amber-100 text-amber-900 border border-amber-300 inline-flex items-center gap-1.5">
-                            Chờ rà soát
+                            {d.rawStatus === 'PENDING' ? 'Chờ kiểm tra' : getDossierStatusLabelVi(d.rawStatus, d.receiptVerified)}
                           </span>
                         )}
                       </td>
                       <td className="p-4 sm:p-5 text-right">
                         <button
                           type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
+                          onClick={() => {
+                            setDossierReviewError(null);
+                            setOfficerCustomNote('');
                             setSelectedDossier(d);
                           }}
                           className="px-4 py-2 rounded-xl bg-[#B90E23] hover:bg-[#8F0A1B] text-white text-xs sm:text-sm font-extrabold transition active:scale-95 cursor-pointer inline-flex items-center gap-1.5 ml-auto shadow-sm"
                         >
-                          <span>Sơ duyệt</span>
+                          <span>Mở hồ sơ</span>
                           <ChevronRight className="w-4 h-4" />
                         </button>
                       </td>
@@ -2453,7 +2245,7 @@ export const PerWardDashboard: React.FC = () => {
                   {filteredDossiers.length === 0 && (
                     <tr>
                       <td colSpan={6} className="p-10 text-center text-slate-500 text-base font-medium">
-                        Không tìm thấy hồ sơ nào phù hợp.
+                        {dossierLoading ? 'Đang tải hồ sơ…' : dossierLoadError ? 'Danh sách hồ sơ chưa được cập nhật.' : 'Không có hồ sơ phù hợp.'}
                       </td>
                     </tr>
                   )}
@@ -2466,12 +2258,12 @@ export const PerWardDashboard: React.FC = () => {
         {/* ========================================================================= */}
         {/* MODULE 4: INCIDENT MAP                                                    */}
         {/* ========================================================================= */}
-        {activeTab === 'MAP' && (
+        {isIncidentWorkspace && activeTab === 'MAP' && (
           <div className="bg-white rounded-2xl border-2 border-slate-200 shadow-sm p-5 sm:p-7 flex flex-col gap-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200">
               <span className="text-base sm:text-lg font-extrabold text-[#750715] flex items-center gap-2">
                 <Radio className="w-5 h-5 text-red-500 animate-pulse shrink-0" />
-                <span>Bản Đồ Điểm Nóng Sự Cố Tại {ward.name}</span>
+                <span>Bản đồ Sự Cố Tại {ward.name}</span>
               </span>
               <div className="flex flex-wrap items-center gap-3 text-xs sm:text-sm font-bold text-slate-700">
                 <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-red-50 border border-red-200 text-red-700">
@@ -2519,19 +2311,24 @@ export const PerWardDashboard: React.FC = () => {
 
       <OfficerDashboardDrawers
         ward={ward}
-        selectedIncident={selectedIncident}
+        selectedIncident={isIncidentWorkspace ? selectedIncident : null}
         setSelectedIncident={setSelectedIncident}
         updateIncidentStatus={updateIncidentStatus}
         onRefreshIncident={refreshIncidentDetail}
         incidentRefreshing={incidentDetailRefreshing}
-        selectedHitlItem={selectedHitlItem}
+        selectedHitlItem={isDossierWorkspace ? selectedHitlItem : null}
         setSelectedHitlItem={setSelectedHitlItem}
         draftAnswers={draftAnswers}
         setDraftAnswers={setDraftAnswers}
         resolvingId={resolvingId}
         handleApproveHitl={handleApproveHitl}
-        selectedDossier={selectedDossier}
-        setSelectedDossier={setSelectedDossier}
+        selectedDossier={isDossierWorkspace ? selectedDossier : null}
+        setSelectedDossier={(dossier) => {
+          setDossierReviewError(null);
+          setSelectedDossier(dossier);
+        }}
+        dossierReviewSaving={dossierReviewSaving}
+        dossierReviewError={dossierReviewError}
         vaultStatus={vaultStatus}
         vaultTokenConsumed={vaultTokenConsumed}
         showVaultScan={showVaultScan}

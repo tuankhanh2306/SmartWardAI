@@ -388,11 +388,11 @@ assert(
 
 assert(
   officerDashboardSrc.includes("'SUPPLEMENTED'") &&
-  officerDashboardSrc.includes("'NEAR_DEADLINE'") &&
+  officerDashboardSrc.includes("['PENDING', 'SUPPLEMENTED', 'ALL']") &&
   officerDashboardSrc.includes('Vừa bổ sung') &&
-  officerDashboardSrc.includes('Gần hạn') &&
+  officerDashboardSrc.includes('Cần kiểm tra') &&
   officerDrawersSrc.includes('SUPPLEMENT_PRESET_CHIPS'),
-  'Officer Dashboard & Drawers must expose SUPPLEMENTED/NEAR_DEADLINE queue filters and structured supplement request chips'
+  'The dossier desk must expose its pending and supplemented queues and offer structured supplement requests'
 );
 
 console.log('\n================================================================');

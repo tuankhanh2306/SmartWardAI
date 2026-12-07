@@ -80,6 +80,7 @@ export const DossierNextActionCard: React.FC<DossierNextActionCardProps> = ({
 
   const handleSupplementSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting || uploadingDoc) return;
     const cleanLast4 = (trackingLast4Cccd || '').trim().slice(-4);
     if (!/^\d{4}$/.test(cleanLast4)) {
       setSubmitError('Vui lòng giữ đúng 4 số cuối CCCD ở khung tra cứu bên trái để xác thực gửi bổ sung.');
@@ -132,7 +133,7 @@ export const DossierNextActionCard: React.FC<DossierNextActionCardProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 font-extrabold text-xs sm:text-sm uppercase tracking-wide text-[#991B1B]">
             <AlertTriangle className="w-4 h-4 text-[#DC2626] shrink-0" />
-            <span>Việc cần làm ngay: Bổ sung / Chỉnh sửa hồ sơ</span>
+            <span>Cần bổ sung hồ sơ</span>
           </span>
           <span className="text-[11px] font-mono font-semibold text-[#991B1B]">
             Cập nhật: {updatedStr}
@@ -168,7 +169,7 @@ export const DossierNextActionCard: React.FC<DossierNextActionCardProps> = ({
         >
           <span className="font-bold text-[#881320] flex items-center gap-1.5">
             <FilePlus2 className="w-4 h-4 text-[#B90E23]" />
-            <span>Gửi bổ sung trực tiếp vào hồ sơ {trackingResult.dossierCode}</span>
+            <span>Bổ sung cho hồ sơ {trackingResult.dossierCode}</span>
           </span>
 
           {trackingResult.procedureCode === 'TTHC-HT-01' && (
@@ -244,7 +245,7 @@ export const DossierNextActionCard: React.FC<DossierNextActionCardProps> = ({
             ) : (
               <>
                 <Send className="w-3.5 h-3.5" />
-                <span>Gửi bổ sung vào hồ sơ</span>
+                <span>Gửi bổ sung</span>
               </>
             )}
           </button>
@@ -277,7 +278,7 @@ export const DossierNextActionCard: React.FC<DossierNextActionCardProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 font-extrabold text-xs sm:text-sm uppercase tracking-wide text-[#1D4ED8]">
             <CheckCircle2 className="w-4 h-4 text-[#2563EB] shrink-0" />
-            <span>Đã tiếp nhận hồ sơ bổ sung — Chờ cán bộ thẩm định lại</span>
+            <span>Đã gửi bổ sung · Chờ cán bộ kiểm tra lại</span>
           </span>
           <span className="text-[11px] font-mono font-semibold text-[#1E40AF]">
             Bổ sung lúc: {suppTime}

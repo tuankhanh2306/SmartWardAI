@@ -78,11 +78,15 @@ export const ProcedureSummaryCard: React.FC<ProcedureSummaryCardProps> = ({
   const effectiveVerificationNote = verificationNote || catalogMeta?.verificationNote;
 
   const isReferenceOnly = effectiveSubmissionMode === 'REFERENCE_ONLY';
+  const isExternalChannel = effectiveSubmissionMode === 'EXTERNAL_CHANNEL_ONLY';
   const effectiveFormType = isReferenceOnly
     ? null
     : supportedFormType !== undefined
     ? supportedFormType
     : resolveSupportedFormTypeByProcedure(procedureCode);
+
+  const hasInternalForm = Boolean(effectiveFormType) && !isExternalChannel;
+  const showsLocalOfficeDetails = !isExternalChannel && !isReferenceOnly;
 
   const workflowBadge = (() => {
     if (isReferenceOnly) {
@@ -194,7 +198,7 @@ export const ProcedureSummaryCard: React.FC<ProcedureSummaryCardProps> = ({
             </span>
           </div>
 
-          <button
+          {hasInternalForm && <button
             type="button"
             onClick={() => setShowOfficeDetails((prev) => !prev)}
             aria-expanded={showOfficeDetails}
@@ -202,22 +206,28 @@ export const ProcedureSummaryCard: React.FC<ProcedureSummaryCardProps> = ({
           >
             <span>{showOfficeDetails ? 'Ẩn địa chỉ & giờ làm việc' : 'Xem địa chỉ, giờ làm việc & căn cứ'}</span>
             {showOfficeDetails ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-          </button>
+          </button>}
 
           {showOfficeDetails && (
             <div className="mt-1 p-2.5 rounded-lg bg-[#F8FAFC] border border-slate-200 flex flex-col gap-1 text-[11px] text-slate-700">
-              <div>
-                <strong>Địa chỉ trụ sở:</strong> {ward.officeAddress}
-              </div>
-              <div className="flex items-start gap-1">
-                <Clock className="w-3.5 h-3.5 text-slate-500 shrink-0 mt-0.5" />
-                <span>
-                  <strong>Giờ tiếp nhận:</strong> {workingHours}{' '}
-                  {isDefaultWorkingHours && (
-                    <em className="text-slate-500">(cấu hình giờ hành chính mặc định)</em>
-                  )}
-                </span>
-              </div>
+              {showsLocalOfficeDetails ? (
+                <>
+                  <div>
+                    <strong>Địa chỉ trụ sở:</strong> {ward.officeAddress}
+                  </div>
+                  <div className="flex items-start gap-1">
+                    <Clock className="w-3.5 h-3.5 text-slate-500 shrink-0 mt-0.5" />
+                    <span>
+                      <strong>Giờ tiếp nhận:</strong> {workingHours}{' '}
+                      {isDefaultWorkingHours && (
+                        <em className="text-slate-500">(cấu hình giờ hành chính mặc định)</em>
+                      )}
+                    </span>
+                  </div>
+                </>
+              ) : (
+                <p><strong>Kênh hướng dẫn:</strong> {effectiveReceivingAgency}</p>
+              )}
               {legalBasis && (
                 <div className="flex items-start gap-1">
                   <Scale className="w-3.5 h-3.5 text-slate-500 shrink-0 mt-0.5" />
@@ -237,7 +247,7 @@ export const ProcedureSummaryCard: React.FC<ProcedureSummaryCardProps> = ({
         </span>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          {effectiveFormType ? (
+          {effectiveFormType && !isExternalChannel ? (
             <>
               <button
                 type="button"
@@ -253,19 +263,31 @@ export const ProcedureSummaryCard: React.FC<ProcedureSummaryCardProps> = ({
                 className="px-3 py-1.5 rounded-lg bg-[#B90E23] hover:bg-[#8F0A1B] text-white text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer shadow-2xs gov-focus-ring"
               >
                 <FilePenLine className="w-3.5 h-3.5" />
-                <span>Bắt đầu điền</span>
+                <span>Chuẩn bị hồ sơ</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </>
           ) : (
-            <button
-              type="button"
-              onClick={() => onViewDocsAndOffice(procedureCode)}
-              className="px-3 py-1.5 rounded-lg bg-[#0F2942] hover:bg-[#1E3A5F] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer shadow-2xs gov-focus-ring"
-            >
-              <FileText className="w-3.5 h-3.5" />
-              <span>Xem giấy tờ và nơi nộp</span>
-            </button>
+            <>
+              {effectiveFormType && isExternalChannel && (
+                <button
+                  type="button"
+                  onClick={() => onStartForm(procedureCode, effectiveFormType, ward.code)}
+                  className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-700 gov-focus-ring"
+                >
+                  Chuẩn bị tờ khai
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowOfficeDetails((prev) => !prev)}
+                aria-expanded={showOfficeDetails}
+                className="px-3 py-1.5 rounded-lg bg-[#0F2942] hover:bg-[#1E3A5F] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer shadow-2xs gov-focus-ring"
+              >
+                <FileText className="w-3.5 h-3.5" />
+                <span>{showOfficeDetails ? 'Thu gọn' : isReferenceOnly ? 'Xem hướng dẫn' : 'Xem nơi nộp'}</span>
+              </button>
+            </>
           )}
         </div>
       </div>

@@ -8,9 +8,9 @@ interface FormWizardStepperProps {
 }
 
 const STEPS = [
-  { step: 1 as const, label: 'Bước 1', title: 'Chọn mẫu & tải ảnh', Icon: Upload },
-  { step: 2 as const, label: 'Bước 2', title: 'Nhập tờ khai', Icon: PenTool },
-  { step: 3 as const, label: 'Bước 3', title: 'Kết quả & In A4', Icon: ShieldCheck },
+  { step: 1 as const, label: 'Bước 1', title: 'Chuẩn bị giấy tờ', Icon: Upload },
+  { step: 2 as const, label: 'Bước 2', title: 'Điền tờ khai', Icon: PenTool },
+  { step: 3 as const, label: 'Bước 3', title: 'Xem kết quả kiểm tra', Icon: ShieldCheck },
 ];
 
 export const FormWizardStepper: React.FC<FormWizardStepperProps> = ({
