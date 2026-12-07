@@ -9,10 +9,9 @@
  *    Điểm tự tin tối thiểu để trả lời trực tiếp. Nếu S_max < 0.60, hệ thống từ chối trả lời (Abstain)
  *    và hướng dẫn công dân mô tả rõ hơn hoặc chọn từ 40 TTHC, tuyệt đối không đoán mò.
  *
- * 2. FALLBACK_AMBIGUOUS_GAP = 0.12:
- *    Khoảng cách an toàn tối thiểu giữa Hạng 1 và Hạng 2. Nếu (S_top1 - S_top2) < 0.12,
- *    câu hỏi thuộc "Vùng xám nghi vấn" (Ambiguous). Hệ thống sẽ trả về câu hỏi làm rõ:
- *    "Bạn đang hỏi về [Thủ tục 1] hay [Thủ tục 2]?" kèm 2 nút chọn nhanh.
+ * 2. FALLBACK_AMBIGUOUS_GAP = 0.08:
+ *    Khoảng cách an toàn tối thiểu giữa Hạng 1 và Hạng 2 (đồng bộ Backend 0.08 và Mobile 0.08).
+ *    Nếu (S_top1 - S_top2) < 0.08, câu hỏi cần làm rõ kèm nút chọn thủ tục.
  *
  * 3. FALLBACK_LOWER_BOUND = 0.42:
  *    Ngưỡng sàn tương đương θ_lower của Backend RagQueryService.
@@ -22,8 +21,52 @@ import type { LegalProcedureItem } from './legalTypes';
 import { removeVietnameseAccents } from './intentClassifier';
 
 export const FALLBACK_THRESHOLD = 0.60;
-export const FALLBACK_AMBIGUOUS_GAP = 0.12;
+export const FALLBACK_AMBIGUOUS_GAP = 0.08;
 export const FALLBACK_LOWER_BOUND = 0.42;
+
+export const POPULAR_PROCEDURE_SUGGESTIONS: string[] = [
+  '👶 Đăng ký khai sinh',
+  '💍 Đăng ký kết hôn',
+  '🏠 Đăng ký thường trú (CT01)',
+  '💌 Xác nhận tình trạng hôn nhân',
+  '📄 Chứng thực sao y bản chính',
+  '🤝 Trợ cấp bảo trợ xã hội',
+];
+
+const VAGUE_CIVIC_TRIGGER_WORDS = new Set([
+  'giay', 'lam', 'hoi', 'thu', 'tuc', 'ho', 'so', 'tu', 'van', 'giup', 'can', 'muon', 'xin', 'cai', 'nay',
+  'bao', 'nhieu', 'tien', 'dau', 'duoc', 'khong',
+]);
+
+const SPECIFIC_TOPIC_KEYWORDS_WEB = [
+  'tthc-', 'ct01', 'ct07', 'ct08', 'khai sinh', 'ket hon', 'khai tu', 'thuong tru', 'tam tru',
+  'cu tru', 'chung thuc', 'sao y', 'chu ky', 'doc than', 'hon nhan', 'trich luc', 'bao tro',
+  'mai tang', 'huu tri', 'dat dai', 'so do', 'xay dung', 'giam ho', 'di chuc', 'thua ke',
+  'ho chieu', 'passport', 'bang lai', 'gplx', 'thue', 'bhxh', 'bao hiem', 'ly lich tu phap',
+  'bien so xe', 'dang ky xe', 'can cuoc', 'cccd', 'toa an', 'thoi tiet', 'visa',
+];
+
+export function isShortOrVagueQuery(query: string): boolean {
+  if (!query || !query.trim()) return false;
+  const noAccent = removeVietnameseAccents(query.toLowerCase().trim())
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!noAccent || /^[\d\s]+$/.test(noAccent)) return false;
+
+  for (const kw of SPECIFIC_TOPIC_KEYWORDS_WEB) {
+    if (noAccent.includes(kw)) return false;
+  }
+
+  const tokens = noAccent.split(' ').filter((w) => w.length >= 2);
+  if (tokens.length === 0) return false;
+
+  const hasCivicCue = tokens.some((t) => VAGUE_CIVIC_TRIGGER_WORDS.has(t));
+  if (!hasCivicCue) return false;
+
+  const meaningful = tokens.filter((t) => !STOP_WORDS.has(t) && !VAGUE_CIVIC_TRIGGER_WORDS.has(t));
+  return meaningful.length < 3;
+}
 
 export interface ScoredProcedure {
   item: LegalProcedureItem;
@@ -32,6 +75,7 @@ export interface ScoredProcedure {
 
 export interface IntentDecision {
   status: 'CONFIDENT' | 'AMBIGUOUS' | 'ABSTAIN';
+  needsClarification?: boolean;
   top1?: ScoredProcedure;
   top2?: ScoredProcedure;
   maxScore: number;
@@ -159,30 +203,49 @@ export function evaluateIntentDecision(
   const secondScore = top2?.score || 0.0;
   const scoreGap = top1 && top2 ? Number((top1.score - top2.score).toFixed(3)) : maxScore;
 
+  // 0. Câu hỏi quá ngắn / mơ hồ (VD: "làm giấy", "giấy", "hỏi cái này") -> Hỏi làm rõ kèm 6 nút gợi ý
+  if (isShortOrVagueQuery(query)) {
+    const clarifyingQuestion =
+      `Bà con đang cần làm loại giấy tờ hoặc thủ tục cụ thể nào tại ${wardName}? ` +
+      `Vui lòng chọn nhanh một trong các thủ tục phổ biến bên dưới hoặc mô tả rõ hơn để được hướng dẫn chính xác.`;
+    return {
+      status: 'ABSTAIN',
+      needsClarification: true,
+      top1,
+      top2,
+      maxScore,
+      scoreGap,
+      reason: 'Short or vague query requiring clarification',
+      clarifyingQuestion,
+      abstentionMessage: clarifyingQuestion,
+      clarifyingSuggestions: POPULAR_PROCEDURE_SUGGESTIONS,
+    };
+  }
+
   // 1. Trường hợp không tìm thấy hoặc điểm quá thấp < FALLBACK_THRESHOLD (0.60)
   if (!top1 || maxScore < FALLBACK_THRESHOLD) {
+    const noAccentQ = removeVietnameseAccents(query.toLowerCase());
     const reason = `Điểm tương đồng cao nhất (${maxScore}) thấp hơn ngưỡng tin cậy an toàn (${FALLBACK_THRESHOLD}).`;
-    const abstentionMessage =
-      `Hệ thống chưa chắc chắn về câu hỏi này (${reason}). ` +
-      `Bà con vui lòng mô tả rõ hơn nhu cầu hoặc chọn đúng thủ tục từ danh mục 40 TTHC ${wardName} bên dưới để được hướng dẫn chính xác.`;
+    const isCccdQuery =
+      noAccentQ.includes('cccd') || noAccentQ.includes('can cuoc');
+    const abstentionMessage = isCccdQuery
+      ? `Thủ tục cấp/đổi Thẻ căn cước (CCCD) thuộc thẩm quyền của Công an cấp huyện / Công an cấp xã (bộ phận Căn cước), không thuộc nhóm 40 thủ tục của UBND cấp xã tại ${wardName}. Bà con vui lòng liên hệ trực tiếp cơ quan Công an gần nhất.`
+      : `Hệ thống chưa tìm thấy hướng dẫn phù hợp trong bộ 40 thủ tục hành chính cấp xã tại ${wardName}. ` +
+        `Bà con vui lòng mô tả rõ hơn nhu cầu hoặc chọn đúng thủ tục bên dưới để được hướng dẫn chính xác.`;
 
     // Log phục vụ vòng lặp cải thiện liên tục (Bước 5)
     console.warn(`[INTENT_ABSTAIN] Query: "${query}" | S_max: ${maxScore} < ${FALLBACK_THRESHOLD}`);
 
     return {
       status: 'ABSTAIN',
+      needsClarification: false,
       top1,
       top2,
       maxScore,
       scoreGap,
       reason,
       abstentionMessage,
-      clarifyingSuggestions: [
-        '👶 Đăng ký khai sinh',
-        '💍 Đăng ký kết hôn',
-        '🏠 Đăng ký thường trú (CT01)',
-        '📋 Xem 40 thủ tục',
-      ],
+      clarifyingSuggestions: POPULAR_PROCEDURE_SUGGESTIONS.slice(0, 4),
     };
   }
 
@@ -190,17 +253,27 @@ export function evaluateIntentDecision(
   if (top2 && secondScore >= FALLBACK_LOWER_BOUND && scoreGap < FALLBACK_AMBIGUOUS_GAP) {
     const reason = `Khoảng cách điểm giữa 2 thủ tục đứng đầu quá hẹp (Gap = ${scoreGap} < ${FALLBACK_AMBIGUOUS_GAP}).`;
     const clarifyingQuestion =
-      `Dạ, câu hỏi của bà con có thể liên quan đến cả 2 thủ tục hành chính sau tại ${wardName}:\n\n` +
+      `Dạ, câu hỏi của bà con có thể liên quan đến các thủ tục sau tại ${wardName}:\n\n` +
       `1. **${top1.item.name}** (${top1.item.category})\n` +
       `2. **${top2.item.name}** (${top2.item.category})\n\n` +
-      `Bà con vui lòng bấm chọn 1 trong 2 nút bên dưới để Cán bộ AI hướng dẫn hồ sơ và lệ phí chính xác nhất:`;
+      `Bà con vui lòng bấm chọn 1 trong các nút bên dưới để được hướng dẫn hồ sơ và lệ phí chính xác nhất:`;
 
     console.warn(
       `[INTENT_AMBIGUOUS] Query: "${query}" | Top1: "${top1.item.name}" (${top1.score}) vs Top2: "${top2.item.name}" (${top2.score}) | Gap: ${scoreGap}`
     );
 
+    const suggestions = [`👉 ${top1.item.name}`, `👉 ${top2.item.name}`];
+    for (const pop of POPULAR_PROCEDURE_SUGGESTIONS) {
+      if (suggestions.length >= 6) break;
+      const cleanPop = pop.replace(/^[^\p{L}\p{N}]+\s*/u, '').trim().toLowerCase();
+      if (!suggestions.some((s) => s.toLowerCase().includes(cleanPop))) {
+        suggestions.push(pop);
+      }
+    }
+
     return {
       status: 'AMBIGUOUS',
+      needsClarification: true,
       top1,
       top2,
       maxScore,
@@ -208,11 +281,7 @@ export function evaluateIntentDecision(
       reason,
       ambiguousCandidates: [top1.item, top2.item],
       clarifyingQuestion,
-      clarifyingSuggestions: [
-        `👉 ${top1.item.name}`,
-        `👉 ${top2.item.name}`,
-        '📋 Danh mục 40 thủ tục',
-      ],
+      clarifyingSuggestions: suggestions,
     };
   }
 

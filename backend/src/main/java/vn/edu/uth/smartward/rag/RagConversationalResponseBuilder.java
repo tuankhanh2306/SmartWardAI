@@ -3,16 +3,27 @@ package vn.edu.uth.smartward.rag;
 import lombok.extern.slf4j.Slf4j;
 import vn.edu.uth.smartward.rag.dto.RagAskResponse;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 
 /**
  * Extracted from RagQueryService (TASK-019): Builds non-LLM deterministic responses for
- * greetings/small-talk, ambiguous consultation, 40-procedure catalog, and ward office hours.
+ * greetings/small-talk, ambiguous/vague clarification, near-tie disambiguation, 40-procedure catalog, and ward office hours.
  */
 @Slf4j
 final class RagConversationalResponseBuilder {
+
+    static final List<String> POPULAR_PROCEDURE_SUGGESTIONS = List.of(
+            "👶 Đăng ký khai sinh",
+            "💍 Đăng ký kết hôn",
+            "🏠 Đăng ký thường trú (CT01)",
+            "💌 Xác nhận tình trạng hôn nhân",
+            "📄 Chứng thực sao y bản chính",
+            "🤝 Trợ cấp bảo trợ xã hội"
+    );
 
     private RagConversationalResponseBuilder() {}
 
@@ -82,13 +93,99 @@ final class RagConversationalResponseBuilder {
         return RagAskResponse.builder()
                 .answer(answer)
                 .abstained(false)
+                .needsClarification(true)
+                .hitlQueued(false)
                 .maxSimilarity(1.0)
                 .appliedThreshold(threshold)
                 .citations(Collections.emptyList())
                 .cached(false)
-                .suggestions(List.of("👶 Đăng ký khai sinh", "💍 Đăng ký kết hôn", "🏠 Đăng ký thường trú (CT01)", "📄 Chứng thực sao y", "📋 Xem 40 thủ tục"))
+                .suggestions(POPULAR_PROCEDURE_SUGGESTIONS)
                 .responseTimeMs(System.currentTimeMillis() - startTime)
                 .disclaimer("Trợ lý Pháp lý Một Cửa SmartWard AI sẵn sàng phục vụ nhân dân.")
+                .build();
+    }
+
+    static RagAskResponse buildShortOrVagueClarificationResponse(String rawQuery, String wardName, double threshold, long startTime) {
+        String wardLabel = (wardName != null && !wardName.isBlank()) ? wardName : "UBND cấp xã/phường";
+        String safeQuery = rawQuery != null ? rawQuery.trim() : "";
+        String answer = String.format(
+                "Bà con đang cần tìm hiểu hoặc làm loại giấy tờ, thủ tục cụ thể nào tại %s" +
+                "%s?\n\n" +
+                "Vui lòng chọn nhanh một trong các thủ tục phổ biến bên dưới hoặc gõ rõ hơn nhu cầu (ví dụ: \"khai sinh cho bé mới sinh\", \"đăng ký thường trú CT01\", \"chứng thực bản sao\") để tôi hướng dẫn chính xác hồ sơ và lệ phí.",
+                wardLabel,
+                safeQuery.isEmpty() ? "" : String.format(" cho câu hỏi \"%s\"", safeQuery)
+        );
+
+        return RagAskResponse.builder()
+                .answer(answer)
+                .abstained(false)
+                .needsClarification(true)
+                .hitlQueued(false)
+                .abstentionReason("NEEDS_CLARIFICATION_SHORT_QUERY")
+                .maxSimilarity(1.0)
+                .appliedThreshold(threshold)
+                .citations(Collections.emptyList())
+                .cached(false)
+                .suggestions(POPULAR_PROCEDURE_SUGGESTIONS)
+                .responseTimeMs(System.currentTimeMillis() - startTime)
+                .disclaimer("Vui lòng chọn hoặc mô tả rõ hơn tên thủ tục cần tra cứu để nhận hướng dẫn chính xác.")
+                .build();
+    }
+
+    static RagAskResponse buildNearTieClarificationResponse(String rawQuery,
+                                                            List<LegalChunkMatch> distinctCandidates,
+                                                            double maxSimilarity,
+                                                            double threshold,
+                                                            String wardName,
+                                                            long startTime) {
+        String wardLabel = (wardName != null && !wardName.isBlank()) ? wardName : "UBND cấp xã/phường";
+        StringBuilder sb = new StringBuilder();
+        sb.append("Câu hỏi của bà con có thể liên quan đến nhiều thủ tục khác nhau tại ").append(wardLabel).append(". ");
+        sb.append("Bà con vui lòng chọn đúng thủ tục muốn hỏi bên dưới hoặc mô tả cụ thể hơn để tôi hướng dẫn chính xác:\n");
+
+        LinkedHashSet<String> suggestionSet = new LinkedHashSet<>();
+        int shown = 0;
+        for (LegalChunkMatch match : distinctCandidates) {
+            if (match == null || match.getProcedureName() == null || match.getProcedureName().isBlank()) {
+                continue;
+            }
+            String procName = match.getProcedureName().trim();
+            if (shown < 3) {
+                sb.append("\n• ").append(procName);
+                shown++;
+            }
+            suggestionSet.add("👉 " + procName);
+            if (suggestionSet.size() >= 4) {
+                break;
+            }
+        }
+        for (String pop : POPULAR_PROCEDURE_SUGGESTIONS) {
+            if (suggestionSet.size() >= 6) break;
+            String cleanPop = pop.replaceFirst("^[^\\p{L}\\p{N}]+\\s*", "").trim();
+            boolean alreadyCovered = suggestionSet.stream()
+                    .anyMatch(s -> s.toLowerCase().contains(cleanPop.toLowerCase()));
+            if (!alreadyCovered) {
+                suggestionSet.add(pop);
+            }
+        }
+        List<String> suggestions = new ArrayList<>(suggestionSet);
+        if (suggestions.size() > 6) {
+            suggestions = suggestions.subList(0, 6);
+        }
+
+        return RagAskResponse.builder()
+                .answer(sb.toString().trim())
+                .abstained(true)
+                .needsClarification(true)
+                .hitlQueued(false)
+                .abstentionReason("NEEDS_CLARIFICATION_MULTI_CANDIDATE")
+                .maxSimilarity(maxSimilarity)
+                .appliedThreshold(threshold)
+                .citations(Collections.emptyList())
+                .cached(false)
+                .suggestions(suggestions)
+                .responseTimeMs(System.currentTimeMillis() - startTime)
+                .disclaimer("Vui lòng chọn đúng thủ tục bạn đang quan tâm để nhận hướng dẫn chi tiết.")
                 .build();
     }
 

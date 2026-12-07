@@ -51,4 +51,10 @@ public class RagAskResponse {
 
     @Schema(description = "Mã biểu mẫu trực tuyến được hỗ trợ (CT01 | TK-KS | TK-KH | TK-BTXH, hoặc null nếu chưa có mẫu điện tử)")
     private String supportedFormType;
+
+    @Schema(description = "Trạng thái thực sự đã ghi câu hỏi vào hàng đợi rà soát cán bộ trên máy chủ hay chưa", example = "false")
+    private boolean hitlQueued;
+
+    @Schema(description = "Cờ cho biết hệ thống đang hỏi làm rõ câu hỏi ngắn/mơ hồ hoặc nhiều thủ tục ứng viên", example = "false")
+    private boolean needsClarification;
 }

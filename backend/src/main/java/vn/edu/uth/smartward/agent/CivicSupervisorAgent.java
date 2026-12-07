@@ -12,6 +12,8 @@ import vn.edu.uth.smartward.agent.dto.AgentChatResponse;
 import vn.edu.uth.smartward.agent.dto.AgentChatResponse.AgentStepDto;
 import vn.edu.uth.smartward.ai.AiModelClient;
 import vn.edu.uth.smartward.ai.DeterministicMockAiClient;
+import vn.edu.uth.smartward.rag.RagIntentAndContextResolver;
+import vn.edu.uth.smartward.rag.RagPromptAndCitationHelper;
 import vn.edu.uth.smartward.rag.RagQueryService;
 import vn.edu.uth.smartward.rag.dto.ConversationTurnDto;
 import vn.edu.uth.smartward.rag.dto.LegalCitationDto;
@@ -201,13 +203,16 @@ public class CivicSupervisorAgent {
 
         List<PlannedToolCall> plan;
         boolean llmFallbackTriggered = false;
+        long plannerStartMs = System.currentTimeMillis();
+        boolean[] plannerLlmCalled = new boolean[] { false };
         try {
-            plan = buildExecutionPlan(ctx);
+            plan = buildExecutionPlan(ctx, plannerLlmCalled);
         } catch (Exception ex) {
             log.warn("Agent planning failed ({}), falling back to deterministic plan", ex.getMessage());
             llmFallbackTriggered = true;
             plan = buildDeterministicPlan(ctx);
         }
+        long plannerMs = System.currentTimeMillis() - plannerStartMs;
 
         if (plan.isEmpty()) {
             return fallbackToRag(ctx, startMs, true, false);
@@ -324,11 +329,54 @@ public class CivicSupervisorAgent {
         long totalLatency = System.currentTimeMillis() - startMs;
         String traceId = recordTraceSafe(role, ctx.wardCode(), message, synthesized, executedSteps, totalLatency, false, null);
 
+        List<String> propagatedSuggestions = null;
+        boolean propagatedHitlQueued = false;
+        boolean propagatedNeedsClarification = false;
+        String propagatedAbstentionReason = null;
+        Double propagatedMaxSimilarity = null;
+        Double propagatedAppliedThreshold = null;
+        String toolResolvedProcCode = null;
+
+        for (AgentToolResult tr : results) {
+            if (tr.data() == null) continue;
+            if (tr.data().get("hitlQueued") instanceof Boolean b && b) {
+                propagatedHitlQueued = true;
+            }
+            if (tr.data().get("needsClarification") instanceof Boolean b && b) {
+                propagatedNeedsClarification = true;
+            }
+            if (propagatedSuggestions == null && tr.data().get("suggestions") instanceof List<?> rawList) {
+                List<String> list = new ArrayList<>();
+                for (Object item : rawList) {
+                    if (item != null) list.add(String.valueOf(item));
+                }
+                if (!list.isEmpty()) propagatedSuggestions = list;
+            }
+            if (propagatedAbstentionReason == null && tr.data().get("abstentionReason") instanceof String s) {
+                propagatedAbstentionReason = s;
+            }
+            if (propagatedMaxSimilarity == null && tr.data().get("maxSimilarity") instanceof Number n) {
+                propagatedMaxSimilarity = n.doubleValue();
+            }
+            if (propagatedAppliedThreshold == null && tr.data().get("appliedThreshold") instanceof Number n) {
+                propagatedAppliedThreshold = n.doubleValue();
+            }
+            if (toolResolvedProcCode == null && tr.data().get("resolvedProcedureCode") instanceof String s) {
+                toolResolvedProcCode = s;
+            }
+        }
+
         String primaryProcCode = uniqueCitations.values().stream()
                 .map(LegalCitationDto::getProcedureCode)
                 .filter(c -> c != null && !c.isBlank())
                 .findFirst()
-                .orElse(null);
+                .orElse(toolResolvedProcCode);
+
+        log.info("[AGENT_TIMING] role={} | {} | planner={}ms (llmCalled={}) | steps={} | total={}ms | hitlQueued={} | needsClarification={}",
+                role.name(),
+                RagPromptAndCitationHelper.summarizeQueryForTimingLog(message),
+                plannerMs, plannerLlmCalled[0], executedSteps.size(), totalLatency,
+                propagatedHitlQueued, propagatedNeedsClarification);
 
         if (sessionMemoryService != null && ctx.sessionId() != null && !ctx.sessionId().isBlank()) {
             sessionMemoryService.appendExchange(ctx.sessionId(), message, synthesized, primaryProcCode);
@@ -349,6 +397,12 @@ public class CivicSupervisorAgent {
                 .disclaimer(AGENT_DISCLAIMER)
                 .resolvedProcedureCode(primaryProcCode)
                 .supportedFormType(RagQueryService.mapProcedureToSupportedFormType(primaryProcCode))
+                .suggestions(propagatedSuggestions)
+                .hitlQueued(propagatedHitlQueued)
+                .needsClarification(propagatedNeedsClarification)
+                .abstentionReason(propagatedAbstentionReason)
+                .maxSimilarity(propagatedMaxSimilarity)
+                .appliedThreshold(propagatedAppliedThreshold)
                 .build();
     }
 
@@ -361,9 +415,15 @@ public class CivicSupervisorAgent {
         return agentTraceService.recordTrace(role, wardCode, prompt, answer, steps, latencyMs, injectionFlagged, injectionReason);
     }
 
-    private List<PlannedToolCall> buildExecutionPlan(AgentExecutionContext ctx) {
+    private List<PlannedToolCall> buildExecutionPlan(AgentExecutionContext ctx, boolean[] plannerLlmCalled) {
         List<PlannedToolCall> deterministic = buildDeterministicPlan(ctx);
         if (!llmPlannerEnabled || aiModelClient == null || aiModelClient instanceof DeterministicMockAiClient) {
+            return deterministic;
+        }
+        // Skip LLM planner entirely for greetings, ambiguous consultation, or short/vague queries (0 wasted LLM calls)
+        if (RagIntentAndContextResolver.isShortOrVagueQuery(ctx.originalMessage())
+                || RagIntentAndContextResolver.isGreetingOrSmallTalk(ctx.originalMessage())
+                || RagIntentAndContextResolver.isAmbiguousConsultation(ctx.originalMessage())) {
             return deterministic;
         }
         // Only consult external LLM planner if deterministic router produced default single RAG fallback
@@ -386,6 +446,9 @@ public class CivicSupervisorAgent {
                 + "[{\"toolName\":\"...\",\"args\":{...}}]. Danh sách công cụ được phép:\n" + toolCatalog;
 
         try {
+            if (plannerLlmCalled != null && plannerLlmCalled.length > 0) {
+                plannerLlmCalled[0] = true;
+            }
             String raw = aiModelClient.generateChatResponse(systemPrompt, ctx.originalMessage());
             List<PlannedToolCall> parsed = parseLlmPlanJson(raw, ctx.role());
             return parsed.isEmpty() ? deterministic : parsed;
@@ -478,7 +541,9 @@ public class CivicSupervisorAgent {
         try {
             RagAskRequest ragReq = RagAskRequest.builder()
                     .question(ctx.originalMessage())
+                    .wardCode(ctx.wardCode())
                     .sessionId(ctx.sessionId())
+                    .idempotencyKey(ctx.idempotencyKey())
                     .history(ctx.history())
                     .build();
             String clientIp = ctx.clientIp() != null ? ctx.clientIp() : "127.0.0.1";
@@ -503,6 +568,14 @@ public class CivicSupervisorAgent {
                     .budgetExhausted(budgetExhausted)
                     .totalLatencyMs(System.currentTimeMillis() - startMs)
                     .disclaimer(ragResp.getDisclaimer() != null ? ragResp.getDisclaimer() : AGENT_DISCLAIMER)
+                    .resolvedProcedureCode(ragResp.getResolvedProcedureCode())
+                    .supportedFormType(ragResp.getSupportedFormType())
+                    .suggestions(ragResp.getSuggestions())
+                    .hitlQueued(ragResp.isHitlQueued())
+                    .needsClarification(ragResp.isNeedsClarification())
+                    .abstentionReason(ragResp.getAbstentionReason())
+                    .maxSimilarity(ragResp.getMaxSimilarity())
+                    .appliedThreshold(ragResp.getAppliedThreshold())
                     .build();
         } catch (Exception ex) {
             log.error("Fallback RAG execution also failed: {}", ex.getMessage());

@@ -511,111 +511,67 @@ export const askLegalRag = async (
       };
     }
 
-    // 6.2. AMBIGUOUS MATCH (Gap < 0.12) - Chủ động hỏi lại công dân để xác nhận
-    if (decision.status === 'AMBIGUOUS' && decision.top1 && decision.top2) {
-      const top1 = decision.top1.item;
-      const top2 = decision.top2.item;
-
-      // Log và đẩy vào HITL Gray-zone queue
-      if (typeof window !== 'undefined' && query.trim().length >= 4) {
-        try {
-          const rawHitl = localStorage.getItem('smartward_hitl_queue_v1');
-          const currentQueue: HitlGrayZoneItem[] = rawHitl ? JSON.parse(rawHitl) : DEFAULT_FALLBACK_HITL_QUEUE;
-          const alreadyExists = currentQueue.some(
-            (i) => i.query.trim().toLowerCase() === query.trim().toLowerCase()
-          );
-          if (!alreadyExists) {
-            const newHitl: HitlGrayZoneItem = {
-              id: `HITL-AMB-${Math.floor(1000 + Math.random() * 9000)}`,
-              query: query.trim(),
-              wardName: `UBND ${currentWardName}`,
-              similarityScore: Number(decision.maxScore.toFixed(3)),
-              candidateChunkCode: top1.code,
-              candidateProcedureName: `${top1.name} / ${top2.name}`,
-              legalReference: `${top1.legalBasis} | ${top2.legalBasis}`,
-              suggestedAnswer: decision.clarifyingQuestion || `Làm rõ ý định giữa ${top1.name} và ${top2.name}`,
-              status: 'PENDING',
-              createdAt: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
-              resolvedBy: null,
-            };
-            localStorage.setItem('smartward_hitl_queue_v1', JSON.stringify([newHitl, ...currentQueue].slice(0, 40)));
-          }
-        } catch {
-          // ignore storage errors
-        }
-      }
+    // 6.2. CLARIFY SHORT/VAGUE OR AMBIGUOUS MATCH — Ask citizen directly (NEVER log/write to HITL queue)
+    if (decision.needsClarification || (decision.status === 'AMBIGUOUS' && decision.top1 && decision.top2)) {
+      const top1 = decision.top1?.item;
+      const top2 = decision.top2?.item;
+      const isAmbiguousMulti = decision.status === 'AMBIGUOUS' && top1 && top2;
 
       return {
-        answer: decision.clarifyingQuestion || `Bạn đang hỏi về ${top1.name} hay ${top2.name}?`,
-        abstained: true,
+        answer:
+          decision.clarifyingQuestion ||
+          decision.abstentionMessage ||
+          'Bà con đang cần tìm hiểu thủ tục nào? Vui lòng chọn một trong các gợi ý bên dưới.',
+        abstained: isAmbiguousMulti ? true : false,
+        needsClarification: true,
+        hitlQueued: false,
         abstentionReason: decision.reason,
-        maxSimilarity: decision.maxScore,
+        maxSimilarity: isAmbiguousMulti ? decision.maxScore : 1.0,
         appliedThreshold: 0.60,
         responseTimeMs: 15.0,
         cached: false,
         disclaimer: mandatoryDisclaimer,
-        citations: [
-          {
-            chunkCode: `${top1.code}_CHK_001`,
-            procedureCode: top1.code,
-            procedureName: top1.name,
-            title: top1.name,
-            legalReference: top1.legalBasis,
-            content: top1.keyRules.join(' '),
-            relevanceScore: decision.top1.score,
-          },
-          {
-            chunkCode: `${top2.code}_CHK_001`,
-            procedureCode: top2.code,
-            procedureName: top2.name,
-            title: top2.name,
-            legalReference: top2.legalBasis,
-            content: top2.keyRules.join(' '),
-            relevanceScore: decision.top2.score,
-          },
+        citations: isAmbiguousMulti
+          ? [
+              {
+                chunkCode: `${top1.code}_CHK_001`,
+                procedureCode: top1.code,
+                procedureName: top1.name,
+                title: top1.name,
+                legalReference: top1.legalBasis,
+                content: top1.keyRules.join(' '),
+                relevanceScore: decision.top1!.score,
+              },
+              {
+                chunkCode: `${top2.code}_CHK_001`,
+                procedureCode: top2.code,
+                procedureName: top2.name,
+                title: top2.name,
+                legalReference: top2.legalBasis,
+                content: top2.keyRules.join(' '),
+                relevanceScore: decision.top2!.score,
+              },
+            ]
+          : [],
+        suggestions: decision.clarifyingSuggestions || [
+          '👶 Đăng ký khai sinh',
+          '💍 Đăng ký kết hôn',
+          '🏠 Đăng ký thường trú (CT01)',
+          '💌 Xác nhận tình trạng hôn nhân',
+          '📄 Chứng thực sao y bản chính',
+          '🤝 Trợ cấp bảo trợ xã hội',
         ],
-        suggestions: decision.clarifyingSuggestions || [`👉 ${top1.name}`, `👉 ${top2.name}`, '📋 Danh mục 40 thủ tục'],
       };
     }
 
-    // 6.3. ABSTAIN MATCH (S_max < 0.60 hoặc câu hỏi vô nghĩa/ngoài phạm vi)
-    if (typeof window !== 'undefined' && query.trim().length >= 4) {
-      try {
-        const rawHitl = localStorage.getItem('smartward_hitl_queue_v1');
-        const currentQueue: HitlGrayZoneItem[] = rawHitl ? JSON.parse(rawHitl) : DEFAULT_FALLBACK_HITL_QUEUE;
-        const alreadyExists = currentQueue.some(
-          (i) => i.query.trim().toLowerCase() === query.trim().toLowerCase()
-        );
-        if (!alreadyExists) {
-          const topItem = decision.top1?.item;
-          const newHitl: HitlGrayZoneItem = {
-            id: `HITL-LOW-${Math.floor(1000 + Math.random() * 9000)}`,
-            query: query.trim(),
-            wardName: `UBND ${currentWardName}`,
-            similarityScore: Number(decision.maxScore.toFixed(3)),
-            candidateChunkCode: topItem?.code || 'TTHC-HT-01',
-            candidateProcedureName: topItem?.name || 'Thủ tục hành chính cấp xã',
-            legalReference: topItem?.legalBasis || 'Nghị định 61/2018/NĐ-CP về cơ chế Một cửa',
-            suggestedAnswer:
-              `1. TÓM TẮT HƯỚNG DẪN: Đối với câu hỏi "${query.trim()}", công dân thực hiện tại Bộ phận Một cửa UBND ${currentWardName}.\n` +
-              `2. THÀNH PHẦN HỒ SƠ: Xuất trình CCCD gắn chip (hoặc VNeID mức 2) và tờ khai mẫu quy định.\n` +
-              `3. NƠI TIẾP NHẬN: ${currentAddress} (Đường dây nóng: ${currentPhone}).`,
-            status: 'PENDING',
-            createdAt: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
-            resolvedBy: null,
-          };
-          localStorage.setItem('smartward_hitl_queue_v1', JSON.stringify([newHitl, ...currentQueue].slice(0, 40)));
-        }
-      } catch {
-        // ignore storage errors
-      }
-    }
-
+    // 6.3. OFFLINE ABSTAIN MATCH (NEVER claim hitlQueued=true when offline)
     return {
       answer:
         decision.abstentionMessage ||
-        `Hệ thống chưa chắc chắn về câu hỏi này (${decision.reason}). Bà con vui lòng mô tả rõ hơn hoặc chọn đúng thủ tục từ danh mục 40 TTHC bên dưới.`,
+        `Hiện đang tra cứu ngoại tuyến nên chưa tìm thấy hướng dẫn phù hợp tại UBND ${currentWardName}. Bà con vui lòng mô tả rõ hơn hoặc liên hệ trực tiếp Bộ phận Một cửa UBND ${currentWardName}.`,
       abstained: true,
+      needsClarification: false,
+      hitlQueued: false,
       abstentionReason: decision.reason,
       maxSimilarity: decision.maxScore,
       appliedThreshold: 0.60,
@@ -627,7 +583,7 @@ export const askLegalRag = async (
         '👶 Đăng ký khai sinh',
         '💍 Đăng ký kết hôn',
         '🏠 Đăng ký thường trú (CT01)',
-        '📋 Xem 40 thủ tục',
+        '📄 Chứng thực sao y bản chính',
       ],
     };
 };
@@ -657,51 +613,6 @@ export interface HitlGrayZoneItem {
   createdAt: string;
   resolvedBy?: string | null;
 }
-
-const DEFAULT_FALLBACK_HITL_QUEUE: HitlGrayZoneItem[] = [
-  {
-    id: 'HITL-AG-001',
-    query: 'Làm giấy khai sanh cho cháu ngoại mà mẹ nó đi làm ăn xa ở Bình Dương chỉ gửi hình chụp giấy chứng sanh qua Zalo được không?',
-    wardName: 'UBND Phường Mỹ Xuyên',
-    similarityScore: 0.642,
-    candidateChunkCode: 'KS-01-DK',
-    candidateProcedureName: 'Đăng ký khai sinh (TTHC-HT-01)',
-    legalReference: 'Điều 15, Điều 16 Luật Hộ tịch 2014 & Nghị định 123/2015/NĐ-CP',
-    suggestedAnswer:
-      '1. TÓM TẮT THỦ TỤC: Ông/bà ngoại có thể đi đăng ký khai sinh cho cháu mà không cần văn bản ủy quyền, nhưng bắt buộc phải nộp Bản chính Giấy chứng sinh (hoặc bản điện tử có ký số liên thông trên DVC), không dùng ảnh chụp qua Zalo.\n2. THÀNH PHẦN HỒ SƠ: Tờ khai mẫu hộ tịch, Bản chính Giấy chứng sinh, CCCD của ông/bà ngoại và giấy tờ chứng minh quan hệ.\n3. THỜI HẠN & LỆ PHÍ: Giải quyết trong ngày làm việc, Miễn phí 100%.\n4. NƠI TIẾP NHẬN: Bộ phận Một cửa UBND cấp xã nơi cư trú của cha hoặc mẹ.',
-    status: 'PENDING',
-    createdAt: '2026-11-05 08:20:00',
-    resolvedBy: null,
-  },
-  {
-    id: 'HITL-AG-002',
-    query: 'Tui muốn mần giấy xác nhận chưa có vợ để đi xuất khẩu lao động Đài Loan thì xin ở xã cần đem theo giấy tờ gì?',
-    wardName: 'UBND Xã An Phú',
-    similarityScore: 0.585,
-    candidateChunkCode: 'TTHC-HT-03',
-    candidateProcedureName: 'Cấp Giấy xác nhận tình trạng hôn nhân',
-    legalReference: 'Điều 21, Điều 22 Nghị định 123/2015/NĐ-CP',
-    suggestedAnswer:
-      '1. TÓM TẮT THỦ TỤC: Cấp Giấy xác nhận tình trạng hôn nhân để sử dụng vào mục đích đi lao động nước ngoài.\n2. THÀNH PHẦN HỒ SƠ: Tờ khai cấp Giấy xác nhận tình trạng hôn nhân (ghi rõ mục đích sử dụng đi XKLĐ Đài Loan), xuất trình thẻ CCCD gắn chip hoặc VNeID mức 2.\n3. THỜI HẠN & LỆ PHÍ: Không quá 03 ngày làm việc.\n4. NƠI TIẾP NHẬN: Bộ phận Một cửa UBND cấp xã nơi công dân thường trú.',
-    status: 'PENDING',
-    createdAt: '2026-11-05 09:45:00',
-    resolvedBy: null,
-  },
-  {
-    id: 'HITL-AG-003',
-    query: 'Bà nội tui năm nay 81 tuổi không có lương hưu thì mần thủ tục lãnh tiền già hàng tháng ở ủy ban xã như thế nào?',
-    wardName: 'UBND Phường Châu Phú A',
-    similarityScore: 0.618,
-    candidateChunkCode: 'TTHC-BT-01',
-    candidateProcedureName: 'Trợ cấp xã hội hàng tháng cho người cao tuổi',
-    legalReference: 'Điều 5 Nghị định 20/2021/NĐ-CP về chính sách trợ giúp xã hội',
-    suggestedAnswer:
-      '1. TÓM TẮT THỦ TỤC: Người từ đủ 80 tuổi trở lên không có lương hưu, trợ cấp BHXH hàng tháng được hưởng trợ cấp bảo trợ xã hội hàng tháng.\n2. THÀNH PHẦN HỒ SƠ: Tờ khai đề nghị trợ giúp xã hội (Mẫu số 01 Nghị định 20/2021/NĐ-CP), xuất trình CCCD của người cao tuổi.\n3. THỜI HẠN & LỆ PHÍ: Giải quyết trong 07 - 10 ngày làm việc, Miễn phí 100%.\n4. NƠI TIẾP NHẬN: Bộ phận Một cửa UBND cấp xã hoặc nộp trực tuyến qua Cổng DVC.',
-    status: 'PENDING',
-    createdAt: '2026-11-05 10:12:00',
-    resolvedBy: null,
-  },
-];
 
 export const getHitlQueue = async (): Promise<HitlGrayZoneItem[]> => {
   const resp = await api.get<any>('/rag/hitl-queue');
@@ -751,8 +662,8 @@ export const askCivicAgent = async (
   formType?: string
 ): Promise<RagResponse> => {
   const cleanQuery = query.trim();
-  const isGreeting = classifySmallTalk(cleanQuery);
-  if (isGreeting) {
+  const smallTalkAgent = classifySmallTalk(cleanQuery);
+  if (smallTalkAgent.matched) {
     return askLegalRag(cleanQuery, topK, wardContext, conversationHistory);
   }
 
@@ -789,14 +700,21 @@ export const askCivicAgent = async (
       return {
         answer: agentData.answer,
         abstained: Boolean(agentData.abstained),
-        maxSimilarity: normalizedCitations[0]?.relevanceScore ?? (agentData.abstained ? 0.4 : 0.9),
-        appliedThreshold: 0.78,
+        abstentionReason: agentData.abstentionReason,
+        maxSimilarity:
+          agentData.maxSimilarity ??
+          normalizedCitations[0]?.relevanceScore ??
+          (agentData.abstained ? 0.4 : 0.9),
+        appliedThreshold: agentData.appliedThreshold ?? 0.78,
         citations: normalizedCitations,
         cached: false,
         responseTimeMs: agentData.totalLatencyMs ?? 0,
         disclaimer:
           agentData.disclaimer ||
           'Trợ lý SmartWard AI hỗ trợ tra cứu và điền nháp tờ khai theo quy định hành chính.',
+        suggestions: Array.isArray(agentData.suggestions) ? agentData.suggestions : undefined,
+        hitlQueued: Boolean(agentData.hitlQueued),
+        needsClarification: Boolean(agentData.needsClarification),
         agentSteps: Array.isArray(agentData.steps) ? agentData.steps : [],
         agentActionCards: Array.isArray(agentData.actionCards) ? agentData.actionCards : [],
         traceId: agentData.traceId,

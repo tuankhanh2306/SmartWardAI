@@ -30,6 +30,7 @@ export interface RagAskRequest {
   wardName?: string;
   wardCode?: string;
   threshold?: number; // Default 0.78
+  idempotencyKey?: string;
   history?: Array<{
     sender: 'citizen' | 'bot' | 'user' | 'assistant';
     text: string;
@@ -65,6 +66,14 @@ export interface AgentChatResponse {
   traceId?: string;
   totalLatencyMs: number;
   disclaimer?: string;
+  suggestions?: string[];
+  hitlQueued?: boolean;
+  needsClarification?: boolean;
+  abstentionReason?: string;
+  maxSimilarity?: number;
+  appliedThreshold?: number;
+  resolvedProcedureCode?: string;
+  supportedFormType?: string;
 }
 
 export interface RagAskResponse {
@@ -79,9 +88,12 @@ export interface RagAskResponse {
   disclaimer: string;
   suggestions?: string[];
   hitlQueued?: boolean;
+  needsClarification?: boolean;
   agentSteps?: AgentStep[];
   agentActionCards?: AgentActionCard[];
   traceId?: string;
+  resolvedProcedureCode?: string;
+  supportedFormType?: string;
 }
 
 export interface ProcedureItem {

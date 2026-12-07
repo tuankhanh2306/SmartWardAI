@@ -1,17 +1,25 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
+  RAG_AGENT_FIRST_TIMEOUT_MS,
+  RAG_COLD_START_TIMEOUT_MS,
+  apiClient,
+  askCivicAgent,
   configureRuntimeApiBaseUrl,
+  createRagIdempotencyKey,
   extractLanHostFromExpoUri,
   getApiBaseUrl,
   isNetworkOrTimeoutError,
+  isTimeoutError,
   isUnreachableIosDefaultUrl,
   markRagBackendNetworkFailure,
   markRagBackendSuccess,
   resetRagBackendCircuit,
   resetRuntimeApiConfigForTests,
   resolveDefaultApiBaseUrl,
+  resolveRagRequestTimeoutMs,
+  setApiBaseUrl,
   shouldSkipRagOnlineCall,
   syncStaleLanHostInApiUrl,
 } from '../api/client';
@@ -26,8 +34,11 @@ import {
   evaluateOfflineLegalRag,
   evaluateRagGuardrailState,
   isGreetingOrSmallTalk,
+  isShortOrVagueQuery,
   matchesProcedureFilter,
   resolveCoreFormTypeForProcedure,
+  sanitizeCitizenAnswerText,
+  sanitizeTextForSpeech,
 } from '../core/legalKnowledgeBase';
 import {
   buildOfficialTemplateHtml,
@@ -346,5 +357,129 @@ describe('legalRagAndTts — Chặng M2 (40 TTHC, Guardrail θ=0.78, Template Ex
       await clearOfficerSession();
       resetOfficerTokenMemoryCache();
     }
+  });
+
+  it('câu hỏi quá ngắn hoặc mơ hồ ("làm giấy", "giấy", "hỏi cái này") trả lời làm rõ + 4-6 gợi ý, không ghi HITL & không thuật ngữ kỹ thuật', () => {
+    for (const q of ['làm giấy', 'giấy', 'hỏi cái này']) {
+      expect(isShortOrVagueQuery(q)).toBe(true);
+      const res = evaluateOfflineLegalRag(q, 'Phường Rạch Giá');
+      expect(res.needsClarification).toBe(true);
+      expect(res.hitlQueued).toBe(false);
+      expect(res.suggestions).toBeDefined();
+      expect(res.suggestions!.length).toBeGreaterThanOrEqual(4);
+      expect(res.suggestions!.length).toBeLessThanOrEqual(6);
+      expect(res.answer).not.toMatch(/S_max|HITL Queue|ngưỡng|θ|vùng xám|_V\d+_/i);
+      expect(res.responseTimeMs).toBeLessThan(100);
+    }
+  });
+
+  it('offline đa ứng viên sát điểm trả câu hỏi làm rõ 4-6 gợi ý và không ghi HITL (hitlQueued=false)', () => {
+    const res = evaluateOfflineLegalRag('thay đổi thông tin sổ bộ cũ năm 1978', 'Phường Rạch Giá');
+    expect(res.abstained).toBe(true);
+    expect(res.needsClarification).toBe(true);
+    expect(res.hitlQueued).toBe(false);
+    expect(res.suggestions).toBeDefined();
+    expect(res.suggestions!.length).toBeGreaterThanOrEqual(4);
+    expect(res.suggestions!.length).toBeLessThanOrEqual(6);
+    expect(res.answer).not.toMatch(/S_max|HITL Queue|ngưỡng|θ|đã chuyển câu hỏi/i);
+  });
+
+  it('offline câu có nghĩa nhưng điểm thấp không khẳng định đã chuyển cán bộ (hitlQueued=false) và không lộ S_max/HITL', () => {
+    const res = evaluateOfflineLegalRag('sóc nuôi hồ sơ đặc thù 1985', 'Phường Rạch Giá');
+    expect(res.abstained).toBe(true);
+    expect(res.needsClarification).toBe(false);
+    expect(res.maxSimilarity).toBeGreaterThanOrEqual(0.42);
+    expect(res.maxSimilarity).toBeLessThan(0.78);
+    expect(res.hitlQueued).toBe(false);
+    expect(res.answer).not.toContain('S_max');
+    expect(res.answer).not.toContain('HITL Queue');
+    expect(res.answer).not.toContain('đã chuyển câu hỏi vào Hàng đợi');
+    expect(res.answer).not.toContain('Cán bộ Tư pháp - Hộ tịch');
+    expect(res.answer).toContain('ngoại tuyến');
+  });
+
+  it('câu ngoài phạm vi từ chối thân thiện, không lộ θ=0.78 hay S_max và hitlQueued=false', () => {
+    const res = evaluateOfflineLegalRag('Thủ tục xin visa du học Mỹ', 'Phường Rạch Giá');
+    expect(res.abstained).toBe(true);
+    expect(res.hitlQueued).toBe(false);
+    expect(res.answer).not.toMatch(/θ\s*=|S_max|HITL/i);
+  });
+
+  it('loại bỏ mã chunk thô [TTHC-HT-12_V27_LEGAL_BASIS] và thuật ngữ kỹ thuật trên UI công dân + TTS', () => {
+    const raw =
+      'Vùng xám độ tin cậy pháp lý (0.42 ≤ S_max < 0.78) theo [TTHC-HT-12_V27_LEGAL_BASIS] và Hàng đợi HITL Queue.';
+    const cleanUi = sanitizeCitizenAnswerText(raw);
+    const cleanTts = sanitizeTextForSpeech(raw);
+
+    expect(cleanUi).not.toContain('TTHC-HT-12_V27_LEGAL_BASIS');
+    expect(cleanUi).not.toContain('_V27_');
+    expect(cleanUi).not.toContain('S_max');
+    expect(cleanUi).not.toContain('HITL Queue');
+
+    expect(cleanTts).not.toContain('TTHC-HT-12_V27_LEGAL_BASIS');
+    expect(cleanTts).not.toContain('S_max');
+    expect(cleanTts).not.toContain('HITL');
+  });
+
+  it('timeout vòng đầu askCivicAgent dùng cold-start 12s, sau khi ấm dùng <= 7s và hủy request bằng AbortController', async () => {
+    resetRuntimeApiConfigForTests();
+    setApiBaseUrl('https://smartward-backend-production.up.railway.app/api/v1');
+    expect(RAG_COLD_START_TIMEOUT_MS).toBeGreaterThanOrEqual(10000);
+    expect(RAG_AGENT_FIRST_TIMEOUT_MS).toBeGreaterThanOrEqual(4000);
+    expect(RAG_AGENT_FIRST_TIMEOUT_MS).toBeLessThanOrEqual(7000);
+    expect(resolveRagRequestTimeoutMs()).toBe(RAG_COLD_START_TIMEOUT_MS);
+    markRagBackendSuccess();
+    expect(resolveRagRequestTimeoutMs()).toBe(RAG_AGENT_FIRST_TIMEOUT_MS);
+
+    let capturedSignal: AbortSignal | undefined;
+    let capturedIdempotencyHeader: string | undefined;
+    const postSpy = vi.spyOn(apiClient, 'post').mockImplementation((_url, _data, config) => {
+      capturedSignal = config?.signal as AbortSignal | undefined;
+      capturedIdempotencyHeader = (config?.headers as Record<string, string> | undefined)?.['X-Idempotency-Key'];
+      return new Promise((_resolve, reject) => {
+        capturedSignal?.addEventListener('abort', () => {
+          const err = new Error('canceled') as Error & { code?: string; name?: string };
+          err.code = 'ERR_CANCELED';
+          err.name = 'CanceledError';
+          reject(err);
+        });
+      });
+    });
+
+    try {
+      const idemKey = createRagIdempotencyKey('Cải chính hộ tịch năm 1978');
+      await expect(
+        askCivicAgent(
+          { question: 'Cải chính hộ tịch năm 1978', idempotencyKey: idemKey },
+          { bypassCircuit: true, timeoutMs: 25 }
+        )
+      ).rejects.toThrow();
+
+      expect(capturedSignal?.aborted).toBe(true);
+      expect(capturedIdempotencyHeader).toBe(idemKey);
+      expect(isTimeoutError({ code: 'ERR_CANCELED', name: 'CanceledError' })).toBe(true);
+      expect(isTimeoutError({ code: 'ERR_NETWORK', message: 'Network Error' })).toBe(false);
+    } finally {
+      postSpy.mockRestore();
+      resetRuntimeApiConfigForTests();
+    }
+  });
+
+  it('các câu 1-2 từ hợp lệ ("khai sinh", "kết hôn", "khai tử", "độc thân", "lệ phí khai sinh") ra ANSWER và "đổi CCCD" redirect Công an (không CLARIFY)', () => {
+    for (const q of ['khai sinh', 'kết hôn', 'khai tử', 'độc thân', 'lệ phí khai sinh']) {
+      expect(isShortOrVagueQuery(q)).toBe(false);
+      const res = evaluateOfflineLegalRag(q, 'Phường Rạch Giá');
+      expect(res.needsClarification).toBe(false);
+      expect(res.abstained).toBe(false);
+      expect(res.hitlQueued).toBe(false);
+      expect(res.citations.length).toBeGreaterThan(0);
+    }
+
+    expect(isShortOrVagueQuery('đổi CCCD')).toBe(false);
+    const cccdRes = evaluateOfflineLegalRag('đổi CCCD', 'Phường Rạch Giá');
+    expect(cccdRes.needsClarification).toBe(false);
+    expect(cccdRes.abstained).toBe(true);
+    expect(cccdRes.hitlQueued).toBe(false);
+    expect(cccdRes.answer).toContain('Công an');
   });
 });

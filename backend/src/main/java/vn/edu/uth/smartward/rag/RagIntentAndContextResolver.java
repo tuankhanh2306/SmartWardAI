@@ -9,9 +9,9 @@ import java.util.regex.Pattern;
 
 /**
  * Extracted from RagQueryService (TASK-019): Intent detection (greetings, catalog,
- * ambiguous consultation, ward office info) and multi-turn follow-up context rewriting.
+ * short/vague query detection, ambiguous consultation, ward office info) and multi-turn follow-up context rewriting.
  */
-final class RagIntentAndContextResolver {
+public final class RagIntentAndContextResolver {
 
     private static final Set<String> EXACT_GREETINGS = Set.of(
             "hi", "hello", "hey", "alo", "chào", "xin chào", "kính chào",
@@ -81,6 +81,29 @@ final class RagIntentAndContextResolver {
             Pattern.CASE_INSENSITIVE
     );
 
+    private static final List<String> SPECIFIC_PROCEDURE_OR_OOS_KEYWORDS = List.of(
+            "tthc-", "ct01", "ct07", "ct08", "so do", "dat dai", "xay dung", "nha o",
+            "ly hon", "tro cap", "ho ngheo", "thuong binh", "nguoi co cong", "giay phep",
+            "sua chua", "hop dong", "di chuc", "thua ke", "moi truong", "giam ho", "cha me con",
+            "mai tang", "huu tri", "bao tro", "doc than", "trich luc", "khai sinh", "ket hon",
+            "khai tu", "thuong tru", "tam tru", "cu tru", "chung thuc", "sao y", "chu ky",
+            "ho chieu", "passport", "xuat canh", "nhap canh", "visa", "bang lai", "gplx",
+            "thue", "doanh nghiep", "cong ty", "bhxh", "bao hiem", "ly lich tu phap", "lltp",
+            "bien so xe", "dang ky xe", "can cuoc", "cccd", "toa an", "tranh chap",
+            "thoi tiet", "gia vang", "chung khoan", "bong da"
+    );
+
+    private static final Set<String> GENERIC_VAGUE_FILLER_WORDS = Set.of(
+            "lam", "giay", "to", "thu", "tuc", "ho", "so", "hoi", "cai", "nay", "kia", "do",
+            "cho", "toi", "tui", "em", "anh", "chi", "ban", "minh", "ba", "con", "can", "muon",
+            "xin", "ve", "cua", "o", "dau", "sao", "nhu", "the", "nao", "gi", "a", "nhe", "nha",
+            "oi", "giup", "tu", "van", "huong", "dan", "xem", "biet", "co", "khong", "duoc",
+            "voi", "mot", "hai", "cac", "nhung", "di", "de", "la", "va", "hay", "thi", "ma",
+            "bi", "ra", "vao", "len", "xuong", "ngoai", "trong", "tai", "chut", "vai",
+            "nhanh", "ngay", "giupdo", "hotro", "tim", "kiem", "tra", "cuu",
+            "bao", "nhieu", "tien", "phi", "het"
+    );
+
     private RagIntentAndContextResolver() {}
 
     static boolean isProcedureListQuery(String query) {
@@ -93,7 +116,7 @@ final class RagIntentAndContextResolver {
         );
     }
 
-    static boolean isGreetingOrSmallTalk(String query) {
+    public static boolean isGreetingOrSmallTalk(String query) {
         if (query == null) return false;
         String raw = query.trim().toLowerCase().replaceAll("[!?.,;:]+$", "");
         if (raw.isEmpty()) return false;
@@ -120,7 +143,7 @@ final class RagIntentAndContextResolver {
         return false;
     }
 
-    static boolean isAmbiguousConsultation(String query) {
+    public static boolean isAmbiguousConsultation(String query) {
         if (query == null) return false;
         String raw = query.trim().toLowerCase().replaceAll("[!?.,;:]+$", "");
         if (raw.isEmpty()) return false;
@@ -132,6 +155,70 @@ final class RagIntentAndContextResolver {
             return false;
         }
         return AMBIGUOUS_PATTERNS.stream().anyMatch(p -> unaccent.contains(p) || norm.contains(p) || raw.contains(p));
+    }
+
+    /**
+     * Identifies short or overly vague queries (< 3 meaningful non-filler words and no specific procedure/topic)
+     * such as "làm giấy", "giấy", "hỏi cái này" so the system asks a clarifying question instead of writing to HITL.
+     */
+    public static boolean isShortOrVagueQuery(String query) {
+        if (query == null || query.isBlank()) {
+            return true;
+        }
+        String raw = query.trim().toLowerCase().replaceAll("[!?.,;:]+$", "");
+        if (raw.isEmpty()) {
+            return true;
+        }
+
+        String norm = VietnameseTextNormalizer.normalize(raw);
+        String unaccent = VietnameseTextNormalizer.removeAccents(norm);
+
+        if (containsProcedureKeyword(raw, norm, unaccent)) {
+            return false;
+        }
+        for (String kw : SPECIFIC_PROCEDURE_OR_OOS_KEYWORDS) {
+            if (unaccent.contains(kw) || norm.contains(kw) || raw.contains(kw)) {
+                return false;
+            }
+        }
+
+        String[] tokens = unaccent.split("[\\s\\p{Punct}]+");
+        int meaningfulCount = 0;
+        for (String token : tokens) {
+            if (token == null || token.length() < 2) {
+                continue;
+            }
+            if (!GENERIC_VAGUE_FILLER_WORDS.contains(token)) {
+                meaningfulCount++;
+            }
+        }
+        return meaningfulCount < 3;
+    }
+
+    /**
+     * Checks whether a query clearly targets an external authority outside commune UBND jurisdiction.
+     */
+    static boolean hasExternalAuthorityKeyword(String query) {
+        if (query == null || query.isBlank()) {
+            return false;
+        }
+        String lower = query.toLowerCase();
+        String unaccent = VietnameseTextNormalizer.removeAccents(VietnameseTextNormalizer.normalize(lower));
+        return lower.contains("hộ chiếu") || lower.contains("passport") || unaccent.contains("ho chieu")
+                || lower.contains("bằng lái") || lower.contains("gplx") || unaccent.contains("giay phep lai xe")
+                || lower.contains("thuế thu nhập") || lower.contains("mã số thuế")
+                || lower.contains("đăng ký doanh nghiệp") || lower.contains("thành lập công ty")
+                || lower.contains("bảo hiểm xã hội") || lower.contains("bhxh")
+                || lower.contains("lý lịch tư pháp") || lower.contains("lltp")
+                || lower.contains("biển số xe") || lower.contains("đăng ký xe") || lower.contains("sang tên xe")
+                || lower.contains("căn cước")
+                || unaccent.matches(".*\\b(?:doi|cap|lam|mat|sua|sai)\\s+cccd\\b.*")
+                || unaccent.equals("cccd")
+                || lower.contains("tòa án") || unaccent.contains("toa an")
+                || lower.contains("khởi kiện") || unaccent.contains("khoi kien")
+                || lower.contains("kiện tụng") || unaccent.contains("kien tung")
+                || (lower.contains("tranh chấp") && (lower.contains("tài sản") || lower.contains("thừa kế") || lower.contains("đất")))
+                || lower.contains("visa") || lower.contains("thời tiết");
     }
 
     static boolean isWardOfficeQuery(String query) {

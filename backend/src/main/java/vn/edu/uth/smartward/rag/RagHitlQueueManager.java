@@ -11,8 +11,11 @@ import vn.edu.uth.smartward.rag.dto.RagAskResponse;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -24,6 +27,14 @@ import java.util.concurrent.CopyOnWriteArrayList;
 final class RagHitlQueueManager {
 
     private final List<HitlGrayZoneItemDto> fallbackQueue = new CopyOnWriteArrayList<>(defaultSeedHitlItems());
+    private final Set<String> processedIdempotencyKeys = Collections.newSetFromMap(
+            new LinkedHashMap<>(128, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, Boolean> eldest) {
+                    return size() > 1000;
+                }
+            }
+    );
 
     synchronized void enqueueGrayZoneItem(HitlGrayZoneRepository hitlRepository,
                                           String query,
@@ -31,8 +42,25 @@ final class RagHitlQueueManager {
                                           double similarityScore,
                                           LegalChunkMatch topCandidate,
                                           String draftGuidance) {
+        enqueueGrayZoneItem(hitlRepository, query, wardName, similarityScore, topCandidate, draftGuidance, null);
+    }
+
+    synchronized void enqueueGrayZoneItem(HitlGrayZoneRepository hitlRepository,
+                                          String query,
+                                          String wardName,
+                                          double similarityScore,
+                                          LegalChunkMatch topCandidate,
+                                          String draftGuidance,
+                                          String idempotencyKey) {
         if (query == null || query.isBlank()) return;
         String effectiveWard = (wardName != null && !wardName.isBlank()) ? wardName : "Phường Mỹ Bình";
+        if (idempotencyKey != null && !idempotencyKey.isBlank()) {
+            String scopedKey = effectiveWard + "::" + idempotencyKey.trim();
+            if (!processedIdempotencyKeys.add(scopedKey)) {
+                log.debug("Skipping duplicate HITL enqueue for idempotencyKey={}", idempotencyKey);
+                return;
+            }
+        }
         double roundedScore = Math.round(similarityScore * 1000.0) / 1000.0;
         String chunkCode = topCandidate != null ? topCandidate.getChunkCode() : "UNKNOWN";
         String procName = topCandidate != null ? topCandidate.getProcedureName() : "Thủ tục hành chính cấp xã";

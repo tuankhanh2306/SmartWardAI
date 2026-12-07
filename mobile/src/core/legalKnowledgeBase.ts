@@ -622,7 +622,7 @@ export const AN_GIANG_40_PROCEDURES: OfflineProcedureEntry[] = [
     chunksCount: 4,
     legalBasis: 'Điều 32, 33, 34 Luật Hộ tịch 2014',
     requiredDocs: ['Tờ khai đăng ký khai tử', 'Bản chính Giấy báo tử hoặc giấy tờ thay thế', 'CCCD người đi khai tử'],
-    keywords: ['khai tu', 'giay bao tu', 'giay chung tu', 'tthc-ht-13'],
+    keywords: ['khai tu', 'giay bao tu', 'giay chung tu', 'mat roi', 'qua doi roi', 'tthc-ht-13'],
   },
   {
     procedureCode: 'TTHC-MT-01',
@@ -777,12 +777,55 @@ const OUT_OF_SCOPE_PATTERNS = [
   'cong thuc mon an',
   'du lich nuoc ngoai',
   'visa my',
+  'visa du lich',
+  'nhap canh',
   'ho chieu',
   'bang lai xe',
+  'giay phep lai xe',
   'dang kiem o to',
   'thue thu nhap ca nhan',
   'khoi to hinh su',
+  'thanh lap cong ty',
+  'cong ty co phan',
+  'nhan hieu doc quyen',
+  'ban quyen tac gia',
+  'van phong dai dien',
+  'chung chi hanh nghe',
+  'kham benh chua benh',
+  'giay phep kinh doanh ban le ruou',
+  'ban le ruou',
+  'thuoc la',
+  'giai the hop tac xa',
+  'doi cccd',
+  'cap cccd',
+  'lam cccd',
+  'sua cccd',
+  'sai ngay sinh',
+  'can cuoc cong dan',
+  'the can cuoc',
 ];
+
+function resolveOfflineExternalAuthority(normQ: string): string | null {
+  if (
+    normQ.includes('cccd') ||
+    normQ.includes('can cuoc')
+  ) {
+    return 'Công an cấp huyện hoặc Công an cấp xã (bộ phận tiếp nhận Căn cước)';
+  }
+  if (normQ.includes('ho chieu') || normQ.includes('passport')) {
+    return 'Phòng Quản lý xuất nhập cảnh Công an tỉnh/thành phố hoặc Cục Quản lý xuất nhập cảnh';
+  }
+  if (normQ.includes('bang lai') || normQ.includes('gplx')) {
+    return 'Sở Giao thông vận tải hoặc Trung tâm sát hạch cấp giấy phép lái xe';
+  }
+  if (normQ.includes('dang kiem') || normQ.includes('bien so xe')) {
+    return 'Công an cấp huyện hoặc Phòng CSGT Công an tỉnh';
+  }
+  if (normQ.includes('thue thu nhap')) {
+    return 'Chi cục Thuế khu vực hoặc Cục Thuế tỉnh/thành phố';
+  }
+  return null;
+}
 
 const EXACT_GREETINGS = new Set([
   'hi',
@@ -965,10 +1008,139 @@ export function isGreetingOrSmallTalk(question: string, normQuestion?: string): 
 }
 
 /**
+ * Shared popular procedure chips (4-6 items) shown when clarifying vague or multi-candidate queries.
+ */
+export const POPULAR_PROCEDURE_SUGGESTIONS: string[] = [
+  '👶 Đăng ký khai sinh',
+  '💍 Đăng ký kết hôn',
+  '🏠 Đăng ký thường trú (CT01)',
+  '💌 Xác nhận tình trạng hôn nhân',
+  '📄 Chứng thực sao y bản chính',
+  '🤝 Trợ cấp bảo trợ xã hội',
+];
+
+const SPECIFIC_TOPIC_OR_OOS_KEYWORDS_MOBILE = [
+  'tthc-', 'ct01', 'ct07', 'ct08', 'so do', 'dat dai', 'xay dung', 'nha o',
+  'ly hon', 'tro cap', 'ho ngheo', 'thuong binh', 'nguoi co cong', 'giay phep',
+  'sua chua', 'hop dong', 'di chuc', 'thua ke', 'moi truong', 'giam ho', 'cha me con',
+  'mai tang', 'huu tri', 'bao tro', 'doc than', 'trich luc', 'khai sinh', 'ket hon',
+  'khai tu', 'thuong tru', 'tam tru', 'cu tru', 'chung thuc', 'sao y', 'chu ky',
+  'ho chieu', 'passport', 'xuat canh', 'nhap canh', 'visa', 'bang lai', 'gplx',
+  'thue', 'doanh nghiep', 'cong ty', 'bhxh', 'bao hiem', 'ly lich tu phap', 'lltp',
+  'bien so xe', 'dang ky xe', 'can cuoc', 'cccd', 'toa an', 'tranh chap',
+  'thoi tiet', 'gia vang', 'chung khoan', 'bong da',
+];
+
+const GENERIC_VAGUE_FILLER_WORDS_MOBILE = new Set([
+  'lam', 'giay', 'to', 'thu', 'tuc', 'ho', 'so', 'hoi', 'cai', 'nay', 'kia', 'do',
+  'cho', 'toi', 'tui', 'em', 'anh', 'chi', 'ban', 'minh', 'ba', 'con', 'can', 'muon',
+  'xin', 've', 'cua', 'o', 'dau', 'sao', 'nhu', 'the', 'nao', 'gi', 'a', 'nhe', 'nha',
+  'oi', 'giup', 'tu', 'van', 'huong', 'dan', 'xem', 'biet', 'co', 'khong', 'duoc',
+  'voi', 'mot', 'hai', 'cac', 'nhung', 'di', 'de', 'la', 'va', 'hay', 'thi', 'ma',
+  'bi', 'tu', 'ra', 'vao', 'len', 'xuong', 'ngoai', 'trong', 'tai', 'chut', 'vai',
+  'nhanh', 'ngay', 'tim', 'kiem', 'tra', 'cuu', 'bao', 'nhieu', 'tien', 'phi', 'het',
+]);
+
+/**
+ * Identifies vague/short queries (< 3 meaningful words and no specific topic/procedure keyword),
+ * e.g. "làm giấy", "giấy", "hỏi cái này".
+ */
+export function isShortOrVagueQuery(question: string): boolean {
+  if (!question || !question.trim()) return true;
+  const cleanNorm = normalizeVietnameseText(question)
+    .replace(/[!?.,;:~@#$%^&*()_+={}\[\]|\\<>\/]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleanNorm) return true;
+
+  for (const entry of AN_GIANG_40_PROCEDURES) {
+    const normCode = normalizeVietnameseText(entry.procedureCode);
+    if (cleanNorm.includes(normCode)) return false;
+    for (const kw of entry.keywords) {
+      if (cleanNorm.includes(kw)) return false;
+    }
+  }
+  for (const kw of SPECIFIC_TOPIC_OR_OOS_KEYWORDS_MOBILE) {
+    if (cleanNorm.includes(kw)) return false;
+  }
+
+  const meaningfulCount = cleanNorm
+    .split(' ')
+    .filter((tok) => tok.length >= 2 && !GENERIC_VAGUE_FILLER_WORDS_MOBILE.has(tok))
+    .length;
+  return meaningfulCount < 3;
+}
+
+/**
+ * Strips raw internal chunk IDs (e.g. [TTHC-HT-12_V27_LEGAL_BASIS]) and technical guardrail
+ * terms (S_max, θ, HITL Queue, vùng xám) from citizen-visible text.
+ */
+export function sanitizeCitizenAnswerText(text: string): string {
+  if (!text) return '';
+  return text
+    .replace(/\[[A-Za-z0-9_\-]+\]/g, '')
+    .replace(/\b[A-Z]{2,5}-(?:[A-Z0-9]+-)*\d+(?:_V\d+_[A-Z_]+|_LEGAL_BASIS|_OVERVIEW|_CONDITIONS|_PROCESS_STEP|_TIME_FEE|_CHUNK_\d+)\b/gi, '')
+    .replace(/_V\d+_[A-Z_]+\b/g, '')
+    .replace(/\((?:0\.\d+\s*[≤<=]\s*)?S_max[^)]*\)/gi, '')
+    .replace(/\((?:θ|theta)\s*[=<>≤≥][^)]*\)/gi, '')
+    .replace(/\(\s*HITL(?:\s+Queue)?\s*\)/gi, '')
+    .replace(/\bHITL(?:\s+Queue)?\b/gi, 'cán bộ chuyên môn')
+    .replace(/\bvùng xám(?:\s+độ tin cậy(?:\s+pháp lý)?)?\b/gi, 'chưa đủ căn cứ')
+    .replace(/\bS_max\b/gi, 'độ phù hợp')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/ +([.,;:])/g, '$1')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+/**
+ * Formats a LegalCitation into a readable citizen-friendly procedure/legal label
+ * without exposing raw internal chunk codes or _Vxx_LEGAL_BASIS suffixes.
+ */
+export function formatCitizenCitationLabel(citation: {
+  procedureName?: string;
+  legalReference?: string;
+  title?: string;
+}): string {
+  const ref = citation.legalReference?.trim();
+  const proc = citation.procedureName?.trim();
+  const title = citation.title?.trim();
+  if (proc && ref && !ref.toLowerCase().includes(proc.toLowerCase())) {
+    return `${proc} — ${ref}`;
+  }
+  return (ref || proc || title || 'Căn cứ thủ tục hành chính hiện hành')
+    .replace(/_V\d+_[A-Z_]+\b/g, '')
+    .trim();
+}
+
+/**
+ * Sanitizes text before passing to Vietnamese TTS: strips raw chunk codes and technical terms,
+ * removes markdown formatting, and expands civic acronyms so spoken audio sounds natural.
+ */
+export function sanitizeTextForSpeech(raw: string): string {
+  if (!raw) return '';
+  let t = sanitizeCitizenAnswerText(raw);
+  t = t
+    .replace(/[#*_`>~]/g, ' ')
+    .replace(/https?:\/\/\S+/g, '')
+    .replace(/\bCT0?1\b/gi, 'Tờ khai cư trú Cê Tê không một')
+    .replace(/\bUBND\b/g, 'Ủy ban nhân dân')
+    .replace(/\bTTHC\b/g, 'Thủ tục hành chính')
+    .replace(/\bCCCD\b/g, 'Căn cước công dân')
+    .replace(/\bVNeID\b/gi, 'Vê Nê Ai Đi')
+    .replace(/\bTTPVHCC\b/g, 'Trung tâm Phục vụ hành chính công')
+    .replace(/\bNĐ-CP\b/g, 'Nghị định Chính phủ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return t;
+}
+
+/**
  * Offline Legal RAG Fallback with strict Abstention Guardrail:
- * - S_max >= 0.78 -> Direct grounded 5-part answer
- * - 0.42 <= S_max < 0.78 -> Abstain & flag HITL Queue for Judicial/Civil Status Officer
- * - S_max < 0.42 -> Hard Abstain (Out of scope of 40 commune procedures)
+ * - Short/vague queries (< 3 meaningful words) -> Ask clarifying question + 4-6 chips (NEVER HITL)
+ * - Near-tie multi-candidate queries -> Ask citizen to pick procedure (NEVER HITL)
+ * - Meaningful low-score query (offline) -> Honest local message, hitlQueued=false
+ * - Out of scope (< 0.42) -> Hard Abstain without technical jargon
  */
 export function evaluateOfflineLegalRag(
   question: string,
@@ -999,15 +1171,11 @@ export function evaluateOfflineLegalRag(
     return {
       answer: answerText,
       abstained: false,
+      needsClarification: false,
       maxSimilarity: 1.0,
       appliedThreshold: threshold,
       citations: [],
-      suggestions: [
-        '👶 Đăng ký khai sinh cho bé',
-        '💍 Đăng ký kết hôn & Giấy độc thân',
-        '🏠 Đăng ký thường trú (Mẫu CT01)',
-        '🤝 Trợ cấp bảo trợ xã hội (TK-BTXH)',
-      ],
+      suggestions: POPULAR_PROCEDURE_SUGGESTIONS.slice(0, 4),
       cached: true,
       responseTimeMs: Math.max(1, Date.now() - started),
       disclaimer: `Trợ lý Pháp lý Số UBND ${wardName} sẵn sàng hỗ trợ công dân.`,
@@ -1015,25 +1183,50 @@ export function evaluateOfflineLegalRag(
     };
   }
 
-  if (!normQ || OUT_OF_SCOPE_PATTERNS.some((p) => normQ.includes(p))) {
+  if (isShortOrVagueQuery(question)) {
+    const trimmed = question.trim();
     return {
       answer:
-        'Câu hỏi của công dân nằm ngoài phạm vi 40 Thủ tục hành chính cấp xã thuộc thẩm quyền UBND xã/phường tỉnh An Giang (hoặc không đủ căn cứ pháp lý). Hệ thống từ chối suy đoán theo cơ chế chống ảo giác (θ = 0.78).',
-      abstained: true,
-      abstentionReason: 'OUT_OF_SCOPE_COMMUNE_PROCEDURES',
-      maxSimilarity: 0.18,
+        `Bà con đang cần làm loại giấy tờ hoặc thủ tục cụ thể nào tại UBND ${wardName}` +
+        `${trimmed ? ` cho câu hỏi "${trimmed}"` : ''}?\n\n` +
+        `Vui lòng chọn nhanh một trong các thủ tục phổ biến bên dưới hoặc mô tả rõ hơn (ví dụ: khai sinh cho trẻ mới sinh, đăng ký thường trú CT01, chứng thực bản sao) để tôi hướng dẫn chính xác.`,
+      abstained: false,
+      needsClarification: true,
+      abstentionReason: 'NEEDS_CLARIFICATION_SHORT_QUERY',
+      maxSimilarity: 1.0,
       appliedThreshold: threshold,
       citations: [],
+      suggestions: POPULAR_PROCEDURE_SUGGESTIONS,
       cached: true,
       responseTimeMs: Math.max(1, Date.now() - started),
-      disclaimer:
-        'Vui lòng hỏi về 40 TTHC cấp xã (Cư trú CT01, Hộ tịch, Chứng thực, Bảo trợ xã hội, Đất đai & Xây dựng).',
+      disclaimer: 'Vui lòng chọn hoặc mô tả rõ hơn tên thủ tục cần tra cứu.',
       hitlQueued: false,
     };
   }
 
-  let bestEntry: OfflineProcedureEntry | null = null;
-  let bestScore = 0;
+  if (!normQ || OUT_OF_SCOPE_PATTERNS.some((p) => normQ.includes(p))) {
+    const externalAgency = resolveOfflineExternalAuthority(normQ);
+    const oosAnswer = externalAgency
+      ? `Yêu cầu này nằm ngoài thẩm quyền giải quyết của UBND xã/phường và thuộc thẩm quyền của ${externalAgency}. Bà con vui lòng liên hệ trực tiếp cơ quan trên hoặc chọn một thủ tục cấp xã bên dưới nếu cần hỗ trợ thêm.`
+      : 'Câu hỏi này hiện nằm ngoài phạm vi 40 thủ tục hành chính cấp xã thuộc thẩm quyền giải quyết của UBND xã/phường tỉnh An Giang. Bà con vui lòng liên hệ cơ quan chuyên ngành phù hợp hoặc chọn một thủ tục cấp xã bên dưới.';
+    return {
+      answer: oosAnswer,
+      abstained: true,
+      needsClarification: false,
+      abstentionReason: 'OUT_OF_SCOPE_COMMUNE_PROCEDURES',
+      maxSimilarity: 0.18,
+      appliedThreshold: threshold,
+      citations: [],
+      suggestions: POPULAR_PROCEDURE_SUGGESTIONS.slice(0, 4),
+      cached: true,
+      responseTimeMs: Math.max(1, Date.now() - started),
+      disclaimer:
+        'Vui lòng hỏi về 40 thủ tục cấp xã (Cư trú CT01, Hộ tịch, Chứng thực, Bảo trợ xã hội, Đất đai).',
+      hitlQueued: false,
+    };
+  }
+
+  const scoredEntries: Array<{ entry: OfflineProcedureEntry; score: number }> = [];
 
   for (const entry of AN_GIANG_40_PROCEDURES) {
     let score = 0;
@@ -1045,7 +1238,7 @@ export function evaluateOfflineLegalRag(
     } else {
       for (const kw of entry.keywords) {
         if (normQ.includes(kw)) {
-          score = Math.max(score, kw.length >= 8 ? 0.94 : 0.86);
+          score = Math.max(score, kw.length >= 14 ? 0.96 : kw.length >= 8 ? 0.92 : 0.85);
         }
       }
 
@@ -1058,12 +1251,16 @@ export function evaluateOfflineLegalRag(
       }
     }
 
-    if (score > bestScore) {
-      bestScore = score;
-      bestEntry = entry;
+    if (score > 0) {
+      scoredEntries.push({ entry, score });
     }
   }
 
+  scoredEntries.sort((a, b) => b.score - a.score);
+  const top1 = scoredEntries[0] || null;
+  const top2 = scoredEntries[1] || null;
+  const bestEntry = top1?.entry || null;
+  const bestScore = top1?.score || 0;
   const roundedScore = Math.round(bestScore * 100) / 100;
 
   // Guardrail 1: S_max >= 0.78 -> Answer with 5-part grounded structure
@@ -1072,6 +1269,7 @@ export function evaluateOfflineLegalRag(
     return {
       answer: formatFivePartAnswerText(fiveParts),
       abstained: false,
+      needsClarification: false,
       maxSimilarity: roundedScore,
       appliedThreshold: threshold,
       citations: [
@@ -1093,32 +1291,73 @@ export function evaluateOfflineLegalRag(
     };
   }
 
-  // Guardrail 2: 0.42 <= S_max < 0.78 -> Gray zone -> HITL Queue
-  if (roundedScore >= hitlLower) {
+  // Guardrail 2A: Multi-candidate near-tie in [0.42, 0.78) -> Clarify without claiming HITL
+  if (top1 && top2 && roundedScore >= hitlLower && top2.score >= hitlLower && top1.score - top2.score < 0.08) {
+    const candidateNames = [top1.entry.procedureName, top2.entry.procedureName];
+    const suggestions: string[] = candidateNames.map((n) => `👉 ${n}`);
+    for (const pop of POPULAR_PROCEDURE_SUGGESTIONS) {
+      if (suggestions.length >= 6) break;
+      const cleanPop = pop.replace(/^[^\p{L}\p{N}]+\s*/u, '').trim().toLowerCase();
+      if (!candidateNames.some((n) => n.toLowerCase().includes(cleanPop))) {
+        suggestions.push(pop);
+      }
+    }
     return {
       answer:
-        'Câu hỏi nằm trong vùng xám độ tin cậy pháp lý (0.42 ≤ S_max < 0.78). Để tránh trả lời sai quy định, hệ thống đã chuyển câu hỏi vào Hàng đợi Thẩm định (HITL Queue) để Cán bộ Tư pháp - Hộ tịch kiểm duyệt và phản hồi chính xác.',
+        `Câu hỏi có thể liên quan đến nhiều thủ tục tại UBND ${wardName}:\n` +
+        `• ${top1.entry.procedureName}\n` +
+        `• ${top2.entry.procedureName}\n\n` +
+        `Bà con vui lòng chọn đúng thủ tục bên dưới hoặc mô tả rõ hơn để được hướng dẫn chính xác.`,
       abstained: true,
-      abstentionReason: 'HITL_GRAY_ZONE_REVIEW_REQUIRED',
+      needsClarification: true,
+      abstentionReason: 'NEEDS_CLARIFICATION_MULTI_CANDIDATE',
       maxSimilarity: roundedScore,
       appliedThreshold: threshold,
       citations: [],
+      suggestions,
       cached: true,
       responseTimeMs: Math.max(1, Date.now() - started),
-      disclaimer: 'Đã đẩy câu hỏi vào hàng đợi HITL của Bộ phận Một cửa.',
-      hitlQueued: true,
+      disclaimer: 'Vui lòng chọn đúng thủ tục bạn đang quan tâm.',
+      hitlQueued: false,
     };
   }
 
-  // Guardrail 3: S_max < 0.42 -> Hard Abstention
+  // Guardrail 2B: Offline meaningful low-score (0.42 <= S_max < 0.78) -> Honest local message (NEVER hitlQueued=true)
+  if (roundedScore >= hitlLower) {
+    const addrText = wardAddress ? ` (${wardAddress})` : '';
+    const candidateHint = bestEntry
+      ? `\n\n💡 Gợi ý: Có thể bà con đang quan tâm đến thủ tục "${bestEntry.procedureName}". Bà con hãy thử hỏi rõ hơn hoặc bấm chọn thủ tục bên dưới.`
+      : '';
+    return {
+      answer:
+        `Hiện đang tra cứu ngoại tuyến trên thiết bị nên chưa đủ thông tin để trả lời chắc chắn và chưa thể gửi câu hỏi về hệ thống UBND ${wardName}. ` +
+        `Bà con vui lòng kết nối mạng để thử lại hoặc liên hệ trực tiếp Bộ phận Một cửa UBND ${wardName}${addrText} để được hỗ trợ chính xác.` +
+        candidateHint,
+      abstained: true,
+      needsClarification: false,
+      abstentionReason: 'OFFLINE_INSUFFICIENT_CONFIDENCE',
+      maxSimilarity: roundedScore,
+      appliedThreshold: threshold,
+      citations: [],
+      suggestions: POPULAR_PROCEDURE_SUGGESTIONS.slice(0, 4),
+      cached: true,
+      responseTimeMs: Math.max(1, Date.now() - started),
+      disclaimer: `Chưa gửi được về máy chủ (đang ở chế độ ngoại tuyến). Vui lòng liên hệ Bộ phận Một cửa UBND ${wardName}.`,
+      hitlQueued: false,
+    };
+  }
+
+  // Guardrail 3: S_max < 0.42 -> Hard Abstention without technical jargon
   return {
     answer:
-      'Chưa tìm thấy văn bản pháp lý đủ độ tin cậy (S_max < 0.78) trong bộ 40 TTHC cấp xã An Giang 2026. Hệ thống không tự suy đoán câu trả lời.',
+      `Chưa tìm thấy hướng dẫn phù hợp trong bộ 40 thủ tục hành chính cấp xã tại UBND ${wardName}. Bà con vui lòng mô tả cụ thể hơn tên giấy tờ hoặc chọn một thủ tục phổ biến bên dưới để được hỗ trợ.`,
     abstained: true,
+    needsClarification: false,
     abstentionReason: 'BELOW_CONFIDENCE_THRESHOLD',
     maxSimilarity: roundedScore,
     appliedThreshold: threshold,
     citations: [],
+    suggestions: POPULAR_PROCEDURE_SUGGESTIONS.slice(0, 4),
     cached: true,
     responseTimeMs: Math.max(1, Date.now() - started),
     disclaimer: 'Vui lòng mô tả cụ thể hơn tên thủ tục hành chính cấp xã bạn cần tra cứu.',
@@ -1132,13 +1371,16 @@ export function evaluateOfflineLegalRag(
 export function evaluateRagGuardrailState(response: RagAskResponse): {
   isAbstained: boolean;
   isHitlGrayZone: boolean;
+  needsClarification: boolean;
   badgeText: string;
 } {
   const score = Number(response.maxSimilarity ?? 0);
   const threshold = Number(response.appliedThreshold || DOMAIN_THRESHOLDS.ragDirectAnswerSimilarity);
+  const needsClarification = Boolean(response.needsClarification);
   const isAbstained = Boolean(response.abstained || score < threshold);
   const isHitlGrayZone =
     isAbstained &&
+    !needsClarification &&
     (Boolean(response.hitlQueued) ||
       (score >= DOMAIN_THRESHOLDS.ragHitlLowerSimilarity && score < threshold));
 
@@ -1147,5 +1389,5 @@ export function evaluateRagGuardrailState(response: RagAskResponse): {
     ? `${primaryCode} • S_max = ${score.toFixed(2)}`
     : `S_max = ${score.toFixed(2)} (θ = ${threshold.toFixed(2)})`;
 
-  return { isAbstained, isHitlGrayZone, badgeText };
+  return { isAbstained, isHitlGrayZone, needsClarification, badgeText };
 }

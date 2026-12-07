@@ -12,8 +12,16 @@ export function normalizeTextForTts(text: string): string {
 
   let t = text;
 
-  // 1. Remove markdown formatting, brackets, hashes, and internal chunk codes
+  // 1. Remove markdown formatting, brackets, raw chunk suffixes, and internal technical jargon
   t = t.replace(/\[[A-Za-z0-9_\-]+\]/g, '');
+  t = t.replace(/\b[A-Z]{2,5}-(?:[A-Z0-9]+-)*\d+(?:_V\d+_[A-Z_]+|_LEGAL_BASIS|_OVERVIEW|_CONDITIONS|_PROCESS_STEP|_TIME_FEE|_CHUNK_\d+)\b/gi, '');
+  t = t.replace(/_V\d+_[A-Z_]+\b/g, '');
+  t = t.replace(/\((?:0\.\d+\s*[≤<=]\s*)?S_max[^)]*\)/gi, '');
+  t = t.replace(/\((?:θ|theta)\s*[=<>≤≥][^)]*\)/gi, '');
+  t = t.replace(/\(\s*HITL(?:\s+Queue)?\s*\)/gi, '');
+  t = t.replace(/\bvùng xám(?:\s+độ tin cậy(?:\s+pháp lý)?)?\b/gi, '');
+  t = t.replace(/\bS_max\b/gi, '');
+  t = t.replace(/\bngưỡng(?:\s+tin cậy(?:\s+an toàn)?|\s+pháp lý)?\s*\d*[.,]?\d*/gi, '');
   t = t.replace(/[*#_~`>]/g, ' ');
   t = t.replace(/[\r\t]/g, ' ');
 

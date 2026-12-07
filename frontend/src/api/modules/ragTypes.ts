@@ -49,6 +49,12 @@ export interface AgentChatResponse {
   disclaimer?: string;
   resolvedProcedureCode?: string;
   supportedFormType?: string | null;
+  hitlQueued?: boolean;
+  needsClarification?: boolean;
+  abstentionReason?: string;
+  maxSimilarity?: number;
+  appliedThreshold?: number;
+  suggestions?: string[];
 }
 
 export interface RagResponse {
@@ -62,6 +68,8 @@ export interface RagResponse {
   responseTimeMs: number;
   disclaimer: string;
   suggestions?: string[];
+  hitlQueued?: boolean;
+  needsClarification?: boolean;
   agentSteps?: AgentStep[];
   agentActionCards?: AgentActionCard[];
   traceId?: string;

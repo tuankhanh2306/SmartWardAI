@@ -29,6 +29,16 @@ public class AgentChatRequest {
     @Schema(description = "Mã biểu mẫu ưu tiên nếu đang thao tác tờ khai (CT01, TK-KS, TK-KH, TK-BTXH)")
     private String formType;
 
+    @Schema(description = "Mã xã/phường đang chọn (tùy chọn)")
+    private String wardCode;
+
+    @Schema(description = "Tên xã/phường đang chọn (tùy chọn)")
+    private String wardName;
+
+    @Size(max = 128, message = "Khóa idempotency không được vượt quá 128 ký tự")
+    @Schema(description = "Khóa chống gửi trùng lặp khi thử lại kết nối máy chủ")
+    private String idempotencyKey;
+
     @Schema(description = "Lịch sử hội thoại gần nhất (tối đa 6 lượt)")
     private List<ConversationTurnDto> history;
 }

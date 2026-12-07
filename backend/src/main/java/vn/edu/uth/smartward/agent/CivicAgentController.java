@@ -42,6 +42,13 @@ public class CivicAgentController {
         this.officerAuthService = officerAuthService;
     }
 
+    public ResponseEntity<ApiResponse<AgentChatResponse>> chat(
+            AgentChatRequest request,
+            String headerSessionId,
+            HttpServletRequest httpRequest) {
+        return chat(request, headerSessionId, null, httpRequest);
+    }
+
     @PostMapping("/chat")
     @Operation(
             summary = "Hội thoại đa bước với CivicSupervisorAgent",
@@ -50,6 +57,7 @@ public class CivicAgentController {
     public ResponseEntity<ApiResponse<AgentChatResponse>> chat(
             @Valid @RequestBody AgentChatRequest request,
             @RequestHeader(value = "X-Session-Id", required = false) String headerSessionId,
+            @RequestHeader(value = "X-Idempotency-Key", required = false) String headerIdempotencyKey,
             HttpServletRequest httpRequest) {
 
         String clientIp = clientIpResolver.resolve(httpRequest);
@@ -63,11 +71,16 @@ public class CivicAgentController {
             role = "ADMIN".equals(rawRole) ? AgentRole.ADMIN : AgentRole.OFFICER;
             officerBadgeId = principal.badgeId();
             wardCode = principal.wardCode();
+        } else if (request.getWardCode() != null && !request.getWardCode().isBlank()) {
+            wardCode = request.getWardCode().trim();
         }
 
         String effectiveSessionId = (request.getSessionId() != null && !request.getSessionId().isBlank())
                 ? request.getSessionId().trim()
                 : (headerSessionId != null && !headerSessionId.isBlank() ? headerSessionId.trim() : null);
+        String effectiveIdempotencyKey = (request.getIdempotencyKey() != null && !request.getIdempotencyKey().isBlank())
+                ? request.getIdempotencyKey().trim()
+                : (headerIdempotencyKey != null && !headerIdempotencyKey.isBlank() ? headerIdempotencyKey.trim() : null);
 
         AgentExecutionContext context = new AgentExecutionContext(
                 role,
@@ -78,7 +91,8 @@ public class CivicAgentController {
                 request.getMessage(),
                 request.getFormType(),
                 request.getHistory(),
-                System.currentTimeMillis() + CivicSupervisorAgent.DEFAULT_TOTAL_TIMEOUT_MS
+                System.currentTimeMillis() + CivicSupervisorAgent.DEFAULT_TOTAL_TIMEOUT_MS,
+                effectiveIdempotencyKey
         );
 
         AgentChatResponse response = supervisorAgent.chat(request, context);

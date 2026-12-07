@@ -13,19 +13,42 @@ import java.util.regex.Pattern;
  * messaging, structured DB fallback formatting, and post-verification of legal citations.
  */
 @Slf4j
-final class RagPromptAndCitationHelper {
+public final class RagPromptAndCitationHelper {
 
     private static final Pattern CITATION_PATTERN = Pattern.compile("\\[([A-Za-z0-9_\\-]+)\\]");
+    private static final Pattern RAW_CHUNK_CODE_TOKEN =
+            Pattern.compile("(?:TTHC-[A-Z0-9\\-]+_[A-Z0-9_]+|[A-Z]{2,5}-\\d{2}[A-Z0-9\\-]*_V\\d+_[A-Z_]+|[A-Z0-9\\-]+_(?:LEGAL_BASIS|OVERVIEW|CONDITIONS|PROCESS_STEP|TIME_FEE|CHUNK_\\d+))", Pattern.CASE_INSENSITIVE);
     private static final Pattern PREAMBLE_MARKER_PATTERN =
             Pattern.compile("(?i)(?:\\*\\*|#{1,3}\\s*)?1\\.\\s*TÓM TẮT THỦ TỤC:?");
 
     private RagPromptAndCitationHelper() {}
 
-    static String sanitizeForLog(String text) {
+    public static String sanitizeForLog(String text) {
         if (text == null || text.isBlank()) return "";
-        String redacted = text.replaceAll("\\b\\d{9,12}\\b", "***REDACTED_CCCD***")
-                .replaceAll("(?:\\+84|0)(?:3|5|7|8|9)\\d{8}\\b", "***REDACTED_PHONE***");
+        String redacted = text
+                .replaceAll("(?:\\+84|0)(?:3|5|7|8|9)[\\d.\\-\\s]{7,11}\\d\\b", "***REDACTED_PHONE***")
+                .replaceAll("\\b(?:\\+84|0)(?:3|5|7|8|9)\\d{8}\\b", "***REDACTED_PHONE***")
+                .replaceAll("\\b\\d{9,12}\\b", "***REDACTED_ID***");
         return redacted.length() > 40 ? redacted.substring(0, 40) + "..." : redacted;
+    }
+
+    public static String summarizeQueryForTimingLog(String text) {
+        if (text == null || text.isEmpty()) {
+            return "queryLen=0 | queryHash=empty";
+        }
+        String hashPrefix;
+        try {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+            byte[] digest = md.digest(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder(12);
+            for (int i = 0; i < 6 && i < digest.length; i++) {
+                hex.append(String.format("%02x", digest[i]));
+            }
+            hashPrefix = hex.toString();
+        } catch (Exception ex) {
+            hashPrefix = Integer.toHexString(text.hashCode());
+        }
+        return "queryLen=" + text.length() + " | queryHash=" + hashPrefix;
     }
 
     static String truncate(String text, int maxLen) {
@@ -84,8 +107,11 @@ final class RagPromptAndCitationHelper {
             specificAuthority = "Sở Tư pháp cấp tỉnh hoặc Trung tâm Lý lịch tư pháp quốc gia";
         } else if (lower.contains("biển số xe") || lower.contains("đăng ký xe máy") || lower.contains("đăng ký ô tô") || lower.contains("đăng ký xe") || lower.contains("cà vẹt xe") || lower.contains("sang tên xe")) {
             specificAuthority = "Công an cấp huyện hoặc Phòng CSGT Công an tỉnh";
-        } else if (lower.contains("căn cước công dân") || lower.contains("thẻ căn cước") || lower.contains("cấp căn cước") || lower.contains("làm căn cước") || lower.contains("làm cccd") || lower.contains("căn cước")) {
-            specificAuthority = "Công an cấp huyện";
+        } else if (lower.contains("căn cước công dân") || lower.contains("thẻ căn cước") || lower.contains("cấp căn cước")
+                || lower.contains("đổi căn cước") || lower.contains("làm căn cước") || lower.contains("căn cước")
+                || lower.contains("làm cccd") || lower.contains("đổi cccd") || lower.contains("cấp cccd")
+                || (lower.contains("cccd") && (lower.contains("sai") || lower.contains("sửa") || lower.contains("mất") || lower.contains("lỗi")))) {
+            specificAuthority = "Công an cấp huyện / Công an cấp xã (bộ phận Căn cước)";
         } else if (lower.contains("tạm trú") || lower.contains("thường trú") || lower.contains("tách hộ")
                 || lower.contains("nhập khẩu") || lower.contains("hộ khẩu") || lower.contains("cư trú")
                 || lower.contains("ct01") || lower.contains("ct07") || lower.contains("lưu trú")) {
@@ -109,15 +135,66 @@ final class RagPromptAndCitationHelper {
     }
 
     static String resolveGrayZoneMessage(String query, LegalChunkMatch topCandidate, String wardName, String officeAddress) {
-        String baseAbstention = resolveAbstentionMessage(query, wardName, officeAddress);
-        if (topCandidate != null && topCandidate.getProcedureName() != null) {
-            String procName = topCandidate.getProcedureName();
-            String code = topCandidate.getChunkCode() != null ? "[" + topCandidate.getChunkCode() + "]" : "";
-            return baseAbstention + String.format(
-                    "\n\n💡 Gợi ý: Hệ thống nhận thấy câu hỏi có thể liên quan đến thủ tục \"%s\" %s. Quý công dân có thể hỏi rõ hơn về thủ tục này (ví dụ: hồ sơ gồm những gì, thời hạn giải quyết bao lâu) để được hướng dẫn chi tiết.",
-                    procName, code).trim();
+        if (RagIntentAndContextResolver.hasExternalAuthorityKeyword(query)) {
+            return resolveAbstentionMessage(query, wardName, officeAddress);
         }
-        return baseAbstention;
+
+        String wardLabel = (wardName != null && !wardName.isBlank()) ? wardName : "UBND cấp xã";
+        String addrLabel = (officeAddress != null && !officeAddress.isBlank()) ? " (" + officeAddress + ")" : "";
+        String honestBase = "Hệ thống chưa tìm thấy thông tin thủ tục đủ độ tin cậy để trả lời chắc chắn cho câu hỏi này. "
+                + "Câu hỏi đã được ghi nhận để cán bộ bổ sung vào kho kiến thức; trong lúc chờ, bà con vui lòng liên hệ trực tiếp Bộ phận Một cửa "
+                + wardLabel + addrLabel + " hoặc Tổng đài 18001096 để được hỗ trợ chính xác.";
+
+        if (topCandidate != null && topCandidate.getProcedureName() != null && !topCandidate.getProcedureName().isBlank()) {
+            String procName = topCandidate.getProcedureName().trim();
+            return honestBase + String.format(
+                    "\n\n💡 Gợi ý: Hệ thống nhận thấy câu hỏi có thể liên quan đến thủ tục \"%s\". Quý công dân có thể hỏi rõ hơn về thủ tục này (ví dụ: hồ sơ gồm những gì, thời hạn giải quyết bao lâu) để được hướng dẫn chi tiết.",
+                    procName);
+        }
+        return honestBase;
+    }
+
+    /**
+     * Strips internal raw chunk tags (e.g., [TTHC-HT-12_V27_LEGAL_BASIS], [KS-01-DK]) from citizen-facing
+     * answer text while preserving human-readable procedure names & legal references in the text and structured DTOs.
+     */
+    static String formatCitationsForCitizen(String answer, List<LegalChunkMatch> candidates) {
+        if (answer == null || answer.isBlank()) {
+            return answer;
+        }
+        Set<String> candidateCodes = new HashSet<>();
+        if (candidates != null) {
+            for (LegalChunkMatch c : candidates) {
+                if (c != null && c.getChunkCode() != null && !c.getChunkCode().isBlank()) {
+                    candidateCodes.add(c.getChunkCode().trim().toUpperCase(Locale.ROOT));
+                }
+            }
+        }
+
+        Matcher matcher = CITATION_PATTERN.matcher(answer);
+        StringBuilder sb = new StringBuilder();
+        while (matcher.find()) {
+            String inner = matcher.group(1).trim();
+            String upper = inner.toUpperCase(Locale.ROOT);
+            boolean isChunkTag = candidateCodes.contains(upper)
+                    || RAW_CHUNK_CODE_TOKEN.matcher(inner).find()
+                    || upper.startsWith("TTHC-")
+                    || upper.contains("_V");
+            if (isChunkTag) {
+                matcher.appendReplacement(sb, "");
+            } else {
+                matcher.appendReplacement(sb, Matcher.quoteReplacement(matcher.group(0)));
+            }
+        }
+        matcher.appendTail(sb);
+
+        String cleaned = RAW_CHUNK_CODE_TOKEN.matcher(sb.toString()).replaceAll("");
+        return cleaned
+                .replaceAll("(?m)^\\s*•\\s+", "• ")
+                .replaceAll(" +", " ")
+                .replaceAll(" *([.,;:])", "$1")
+                .replaceAll("\\n{3,}", "\n\n")
+                .trim();
     }
 
     static String buildStructuredFallbackAnswer(List<LegalChunkMatch> chunks, String wardName, String officeAddress) {
