@@ -25,6 +25,7 @@ public record DossierTrackingResponse(
         List<String> requestedSupplementItems,
         Instant supplementedAt,
         Integer supplementCount,
+        Integer lastSupplementFileCount,
         String routingChannel,
         String receivingAgency,
         String officialReceiptNo,

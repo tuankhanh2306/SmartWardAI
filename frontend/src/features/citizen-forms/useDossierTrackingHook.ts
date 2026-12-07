@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   getLiveSubmittedDossiers,
   trackDossier,
@@ -17,14 +17,21 @@ export function useDossierTrackingHook(
   const [trackingFieldErrors, setTrackingFieldErrors] = useState<Record<string, string>>({});
   const [trackingResult, setTrackingResult] = useState<DossierTrackingResponse | null>(null);
 
-  const handleTrackDossier = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    const parsed = dossierTrackingSchema.safeParse({
-      dossierCode: trackingDossierCode,
-      last4Cccd: trackingLast4Cccd,
-    });
+  const [activeQuery, setActiveQuery] = useState<{ dossierCode: string; last4Cccd: string } | null>(null);
+  const requestVersion = useRef(0);
+
+  const handleTrackDossier = async (
+    e?: React.FormEvent,
+    selected = { dossierCode: trackingDossierCode, last4Cccd: trackingLast4Cccd },
+  ) => {
+    e?.preventDefault();
+    const version = ++requestVersion.current;
+    setActiveQuery(null);
+    setTrackingResult(null);
+    const parsed = dossierTrackingSchema.safeParse(selected);
     if (!parsed.success) {
       const errs = extractZodFieldErrors(parsed.error);
+      setTrackingLoading(false);
       setTrackingFieldErrors(errs);
       setTrackingError(errs.dossierCode || errs.last4Cccd || 'Vui lòng kiểm tra lại thông tin tra cứu.');
       return;
@@ -32,27 +39,31 @@ export function useDossierTrackingHook(
     setTrackingFieldErrors({});
     setTrackingLoading(true);
     setTrackingError(null);
-    setTrackingResult(null);
+    const query = { dossierCode: parsed.data.dossierCode, last4Cccd: parsed.data.last4Cccd.slice(-4) };
     try {
-      const res = await trackDossier(trackingDossierCode.trim(), trackingLast4Cccd.trim());
+      const res = await trackDossier(query.dossierCode, query.last4Cccd);
+      if (version !== requestVersion.current) return;
+      setActiveQuery(query);
       setTrackingResult(res);
     } catch (err: any) {
+      if (version !== requestVersion.current) return;
       const msg =
         err.response?.data?.message || 'Không tìm thấy hồ sơ hoặc 4 số cuối CCCD không trùng khớp.';
       setTrackingError(msg);
     } finally {
-      setTrackingLoading(false);
+      if (version === requestVersion.current) setTrackingLoading(false);
     }
   };
 
   useEffect(() => {
-    if (!trackingDossierCode || !trackingLast4Cccd) return;
+    if (!activeQuery) return;
 
     let isMounted = true;
     const pollInterval = setInterval(async () => {
+      const version = requestVersion.current;
       try {
-        const res = await trackDossier(trackingDossierCode, trackingLast4Cccd);
-        if (isMounted && res) {
+        const res = await trackDossier(activeQuery.dossierCode, activeQuery.last4Cccd);
+        if (isMounted && version === requestVersion.current && res) {
           setTrackingResult(res);
           if (res.appointmentCode) {
             const currentDossiers = getLiveSubmittedDossiers();
@@ -85,8 +96,9 @@ export function useDossierTrackingHook(
       isMounted = false;
       clearInterval(pollInterval);
     };
-  }, [trackingDossierCode, trackingLast4Cccd, setMyDossiers]);
+  }, [activeQuery, setMyDossiers]);
 
+  const resultVersion = requestVersion.current;
   return {
     trackingDossierCode,
     setTrackingDossierCode,
@@ -97,7 +109,18 @@ export function useDossierTrackingHook(
     trackingFieldErrors,
     setTrackingFieldErrors,
     trackingResult,
-    setTrackingResult,
+    verifiedLast4Cccd: activeQuery?.last4Cccd || '',
+    acceptSupplementResult: (updated: DossierTrackingResponse) => {
+      if (resultVersion !== requestVersion.current || updated.dossierCode !== trackingResult?.dossierCode) return;
+      requestVersion.current += 1;
+      setTrackingResult(updated);
+    },
+    openRecentDossier: (dossier: LiveFormDossier) => {
+      const last4Cccd = (dossier.cccd || '').slice(-4);
+      setTrackingDossierCode(dossier.id);
+      setTrackingLast4Cccd(last4Cccd);
+      void handleTrackDossier(undefined, { dossierCode: dossier.id, last4Cccd });
+    },
     handleTrackDossier,
   };
 }

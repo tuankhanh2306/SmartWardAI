@@ -1,9 +1,9 @@
 import { PROCEDURES_CATALOG } from '../../data/proceduresCatalog';
 import { paperDetails } from '../citizen-forms/paperForm';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle, AlertTriangle, BookOpen, BrainCircuit, Camera, Check,
-  CheckCircle2, ExternalLink, FileCheck2, Mail, Navigation, PhoneCall, RefreshCw, ShieldCheck, Sparkles, UserCheck, X, ZoomIn
+  CheckCircle2, ExternalLink, Navigation, PhoneCall, RefreshCw, ShieldCheck, Sparkles, UserCheck, X, ZoomIn
 } from 'lucide-react';
 import { getDossierStatusLabelVi } from '../../api/modules/dossier.api';
 import type { WardItem } from '../../data/anGiangWards';
@@ -74,6 +74,7 @@ export interface OfficerDashboardDrawersProps {
   handleOpenVaultDocument: (tokenOverride?: string) => void;
   consumedVaultTokens?: Record<string, boolean>;
   vaultImageBlobUrl: string | null;
+  vaultDocumentIsPdf: boolean;
   vaultError: string | null;
   officerCustomNote: string;
   setOfficerCustomNote: (v: string) => void;
@@ -112,6 +113,19 @@ const SUPPLEMENT_PRESET_CHIPS = [
   'Giấy tờ chứng minh nơi cư trú',
 ];
 
+function DossierFields({ fields }: { fields: Array<readonly [string, string | undefined]> }) {
+  return (
+    <dl className="grid grid-cols-1 gap-x-5 gap-y-4 sm:grid-cols-2">
+      {fields.map(([label, value]) => (
+        <div key={label} className="min-w-0">
+          <dt className="text-sm text-slate-600">{label}</dt>
+          <dd className="mt-1 whitespace-pre-wrap break-words text-sm font-medium text-slate-900">{value || 'Chưa cung cấp'}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (props) => {
   const {
     ward, selectedIncident, setSelectedIncident, updateIncidentStatus,
@@ -119,11 +133,42 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
     selectedHitlItem, setSelectedHitlItem, draftAnswers, setDraftAnswers,
     resolvingId, handleApproveHitl, selectedDossier, setSelectedDossier,
     vaultStatus, vaultTokenConsumed, showVaultScan, vaultLoading,
-    handleCloseVaultDocument, handleOpenVaultDocument, consumedVaultTokens = {}, vaultImageBlobUrl,
+    handleCloseVaultDocument, handleOpenVaultDocument, consumedVaultTokens = {}, vaultImageBlobUrl, vaultDocumentIsPdf,
     vaultError, officerCustomNote, setOfficerCustomNote,
     handleApproveDossier, handleRequestSupplement, handleTransitionDossierStatus,
     dossierReviewSaving, dossierReviewError,
   } = props;
+
+  const dossierDialog = useRef<HTMLDialogElement>(null);
+  const vaultPreview = useRef<HTMLDivElement>(null);
+  const dossierId = selectedDossier?.id;
+  const dossierData = selectedDossier?.details || {};
+  const isBirthDossier = selectedDossier?.formType === 'Khai sinh';
+  const hasAttachments = Boolean(selectedDossier?.vaultToken || selectedDossier?.attachments?.length);
+  const formFields = paperDetails(isBirthDossier
+    ? { ...dossierData, declarerName: undefined, declarerRelation: undefined, declarerCccd: undefined,
+        childName: undefined, childBirthDate: undefined, childGender: undefined, birthCertNumber: undefined }
+    : dossierData);
+
+  useEffect(() => {
+    const dialog = dossierDialog.current;
+    if (!dossierId || !dialog) return;
+    const opener = document.activeElement;
+    dialog.showModal();
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      dialog.close();
+      document.body.style.overflow = previousOverflow;
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+    };
+  }, [dossierId]);
+
+  useEffect(() => {
+    if (showVaultScan && vaultImageBlobUrl) {
+      vaultPreview.current?.scrollIntoView({ block: 'nearest' });
+    }
+  }, [showVaultScan, vaultImageBlobUrl]);
 
   // TASK-031 + Phase 1: Load authenticated SEC-09 field incident photos keyed by URL & Lightbox modal
   const [incidentPhotoBlobs, setIncidentPhotoBlobs] = useState<string[]>([]);
@@ -1193,72 +1238,78 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
         </div>
       )}
 
-      {/* ========================================================================= */}
-      {/* 7. PROGRESSIVE DISCLOSURE DRAWER: SLIDE-OVER FOR SELECTED DOSSIER         */}
-      {/* ========================================================================= */}
       {selectedDossier && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-xs animate-fadeIn">
-          {/* Backdrop click to close */}
-          <div
-            className="flex-1"
-            onClick={() => setSelectedDossier(null)}
-          />
-
-          {/* Drawer Body */}
-          <div className="w-full sm:w-[500px] md:w-[560px] bg-white h-full shadow-2xl flex flex-col justify-between border-l border-[#CBD5E1] animate-slideLeft z-10">
-            {/* Drawer Header */}
-            <div className="p-5 border-b-2 border-slate-200 flex items-center justify-between bg-bca-masthead text-white">
-              <div className="flex items-center gap-3">
-                <span className="p-2.5 rounded-xl bg-white/20 text-[#FDE047]">
-                  <FileCheck2 className="w-6 h-6" />
-                </span>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono font-extrabold text-base sm:text-lg text-white">
-                      {selectedDossier.id}
-                    </span>
-                    <span
-                      className={`px-2.5 py-0.5 rounded-md text-xs font-extrabold ${
-                        selectedDossier.status === 'VALID'
-                          ? 'bg-emerald-400 text-emerald-950'
-                          : selectedDossier.status === 'HAS_ERRORS'
-                          ? 'bg-red-400 text-red-950'
-                          : 'bg-amber-400 text-amber-950'
-                      }`}
-                    >
-                      {selectedDossier.rawStatus === 'PENDING'
-                        ? 'Chờ kiểm tra'
-                        : getDossierStatusLabelVi(selectedDossier.rawStatus, selectedDossier.receiptVerified)}
-                    </span>
-                  </div>
-                  <span className="text-xs text-white/80 block mt-0.5 font-medium">
-                    Thời gian gửi: {selectedDossier.submittedAt}
+        <dialog
+          ref={dossierDialog}
+          aria-labelledby="officer-dossier-title"
+          className="fixed inset-0 m-auto w-[calc(100%-1rem)] max-w-7xl max-h-[calc(100dvh-1rem)] overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 shadow-xl backdrop:bg-slate-950/55 sm:w-[calc(100%-3rem)] sm:max-h-[calc(100dvh-3rem)]"
+          onCancel={(event) => {
+            event.preventDefault();
+            setSelectedDossier(null);
+          }}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setSelectedDossier(null);
+          }}
+        >
+          <div className="flex max-h-[calc(100dvh-1rem)] min-h-0 flex-col sm:max-h-[calc(100dvh-3rem)]">
+            <header className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-200 bg-white px-4 py-4 sm:px-6">
+              <div className="min-w-0">
+                <h2 id="officer-dossier-title" className="break-words text-lg font-semibold text-slate-900 sm:text-2xl">
+                  {selectedDossier.procedure}
+                </h2>
+                <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-slate-600">
+                  <span className="break-all font-mono text-slate-800">{selectedDossier.id}</span>
+                  <span className="rounded-md bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-800">
+                    {selectedDossier.rawStatus === 'PENDING'
+                      ? 'Chờ kiểm tra'
+                      : getDossierStatusLabelVi(selectedDossier.rawStatus, selectedDossier.receiptVerified)}
                   </span>
+                  <span>Gửi lúc {selectedDossier.submittedAt}</span>
                 </div>
               </div>
-
               <button
                 type="button"
+                aria-label="Đóng hồ sơ"
                 onClick={() => setSelectedDossier(null)}
-                className="p-2 rounded-xl text-white/80 hover:text-white hover:bg-white/20 cursor-pointer"
+                className="grid size-11 shrink-0 place-items-center rounded-lg text-slate-700 transition-colors hover:bg-slate-100 gov-focus-ring"
               >
-                <X className="w-5 h-5" />
+                <X aria-hidden="true" className="size-5" />
               </button>
-            </div>
+            </header>
 
-            {/* Drawer Content */}
-            <div className="p-6 overflow-y-auto flex-1 flex flex-col gap-5">
-              {/* Procedure & Form Title */}
-              <div>
-                <span className="text-xs font-bold text-[#00687A] uppercase tracking-wider block mb-1">
-                  Mẫu Biểu: {selectedDossier.formType}
-                </span>
-                <h3 className="text-base sm:text-lg font-bold text-[#0F172A] leading-snug">
-                  {selectedDossier.procedure}
-                </h3>
-              </div>
+            <div className="grid min-h-0 flex-1 grid-cols-1 items-start gap-5 overflow-y-auto overscroll-contain bg-slate-50 p-4 sm:p-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,4fr)]">
+              <div className="flex min-w-0 flex-col gap-4">
+                <section aria-labelledby="officer-dossier-sender-title" className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
+                  <h3 id="officer-dossier-sender-title" className="mb-4 text-base font-semibold text-slate-900">Thông tin người gửi</h3>
+                  <DossierFields fields={[
+                    ['Họ và tên', isBirthDossier ? dossierData.declarerName : selectedDossier.citizenName],
+                    ['Số định danh (CCCD)', selectedDossier.cccd],
+                    ...(!isBirthDossier ? [
+                      ['Ngày sinh', dossierData.dob],
+                      ['Giới tính', dossierData.gender],
+                    ] as const : dossierData.declarerRelation ? [['Quan hệ với trẻ', dossierData.declarerRelation]] as const : []),
+                    ['Địa chỉ kê khai', dossierData.address],
+                    ['Email liên hệ', selectedDossier.citizenEmail],
+                    ['Số điện thoại liên hệ', selectedDossier.contactPhone],
+                  ]} />
+                </section>
 
-              {paperDetails(selectedDossier.details || {}).map(([label,value]) => <p key={label} className="text-sm"><strong>{label}</strong> · {value}</p>)}
+                {(isBirthDossier || formFields.length > 0) && (
+                  <section aria-labelledby="officer-dossier-fields-title" className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
+                    <h3 id="officer-dossier-fields-title" className="mb-4 text-base font-semibold text-slate-900">Thông tin trên tờ khai</h3>
+                    <DossierFields fields={[
+                      ...(isBirthDossier ? [
+                        ['Họ tên trẻ', dossierData.childName || selectedDossier.citizenName],
+                        ['Ngày sinh của trẻ', dossierData.childBirthDate || dossierData.dob],
+                        ['Giới tính của trẻ', dossierData.childGender || dossierData.gender],
+                        ['Số Giấy chứng sinh', dossierData.birthCertNumber],
+                        ['Tình trạng hôn nhân của cha mẹ', dossierData.parentsMarried === 'YES' ? 'Đã đăng ký kết hôn'
+                          : dossierData.parentsMarried === 'NO' ? 'Chưa đăng ký kết hôn' : undefined],
+                      ] as const : []),
+                      ...formFields.map(([label, value]) => [label, value] as const),
+                    ]} />
+                  </section>
+                )}
               {(selectedDossier.rawStatus || '').toUpperCase() === 'SUPPLEMENTED' && (
                 <div className="p-3.5 rounded-2xl bg-[#EFF6FF] border border-[#93C5FD] text-xs text-[#1E3A8A] flex flex-col gap-1">
                   <span className="font-extrabold uppercase tracking-wide text-[#1D4ED8]">
@@ -1274,113 +1325,6 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                 </div>
               )}
 
-              {/* Citizen Identity Card */}
-              <div className="p-4 rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] flex flex-col gap-2.5">
-                <span className="text-xs font-bold text-[#0F2942] uppercase tracking-wider flex items-center gap-1.5">
-                  <UserCheck className="w-4 h-4 text-[#0F766E]" />
-                  Thông Tin Định Danh Công Dân (Đề án 06/CP)
-                </span>
-                <div className="grid grid-cols-2 gap-3 text-xs pt-1">
-                  <div>
-                    <span className="text-[#64748B] block">Họ và tên:</span>
-                    <span className="font-bold text-[#0F172A] text-sm uppercase">
-                      {selectedDossier.citizenName}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-[#64748B] block">Số định danh (CCCD 12 số):</span>
-                    <span className="font-mono font-bold text-[#0F2942]">
-                      {selectedDossier.cccd}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-[#64748B] block">Ngày tháng năm sinh:</span>
-                    <span className="font-semibold text-[#0F172A]">
-                      {selectedDossier.details?.dob || 'Chưa cung cấp'}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-[#64748B] block">Giới tính:</span>
-                    <span className="font-semibold text-[#0F172A]">
-                      {selectedDossier.details?.gender || 'Chưa xác định'}
-                    </span>
-                  </div>
-                </div>
-                <div className="pt-2 border-t border-[#E2E8F0] text-xs">
-                  <span className="text-[#64748B] block">Địa chỉ thường trú / tạm trú kê khai:</span>
-                  <span className="font-semibold text-[#0F172A] mt-0.5 block">
-                    {selectedDossier.details?.address || `Xã ${ward.name}, An Giang`}
-                  </span>
-                </div>
-
-                {/* Email & SĐT nhận thông báo kết quả sơ duyệt (Không dùng SMS) */}
-                <div className="pt-2 border-t border-[#E2E8F0] grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                  <div className="p-2 rounded-xl bg-white border border-[#CBD5E1] flex items-center gap-2">
-                    <Mail className="w-4 h-4 text-[#00796B] shrink-0" />
-                    <div className="min-w-0">
-                      <span className="text-[10px] text-[#64748B] block">Email nhận Phiếu hẹn & Kết quả:</span>
-                      <span className="font-mono font-bold text-[#00796B] truncate block">
-                        {selectedDossier.citizenEmail || 'Chưa cung cấp email'}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="p-2 rounded-xl bg-white border border-[#CBD5E1] flex items-center gap-2">
-                    <PhoneCall className="w-4 h-4 text-[#0F2942] shrink-0" />
-                    <div className="min-w-0">
-                      <span className="text-[10px] text-[#64748B] block">SĐT định danh tra cứu:</span>
-                      <span className="font-mono font-bold text-[#0F172A] truncate block">
-                        {selectedDossier.contactPhone || 'Chưa cung cấp SĐT'}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* TK-KS Birth Registration Specialized Fields (TASK-051) */}
-              {selectedDossier.formType === 'Khai sinh' &&
-                ((selectedDossier.details as any)?.motherName ||
-                  (selectedDossier.details as any)?.birthCertNumber ||
-                  (selectedDossier.details as any)?.childBirthPlace) && (
-                  <div className="p-4 rounded-2xl bg-amber-50/60 border border-amber-200 flex flex-col gap-2 text-xs">
-                    <span className="font-bold text-[#750715] uppercase tracking-wider">
-                      Thông Tin Hộ Tịch Khai Sinh (TTHC-HT-01 • Mẫu TK-KS)
-                    </span>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-                      <div>
-                        <span className="text-[#64748B] block">Họ tên Mẹ:</span>
-                        <span className="font-bold text-[#0F172A] uppercase">
-                          {(selectedDossier.details as any)?.motherName || 'Chưa khai'}
-                        </span>
-                      </div>
-                      <div>
-                        <span className="text-[#64748B] block">Họ tên Cha:</span>
-                        <span className="font-bold text-[#0F172A] uppercase">
-                          {(selectedDossier.details as any)?.fatherName || 'Không khai / Chưa nhận cha con'}
-                        </span>
-                      </div>
-                      <div>
-                        <span className="text-[#64748B] block">Số Giấy chứng sinh:</span>
-                        <span className="font-mono font-bold text-[#0F2942]">
-                          {(selectedDossier.details as any)?.birthCertNumber || 'Chưa khai'}
-                        </span>
-                      </div>
-                      <div>
-                        <span className="text-[#64748B] block">Dân tộc / Tình trạng hôn nhân cha mẹ:</span>
-                        <span className="font-semibold text-[#0F172A]">
-                          {(selectedDossier.details as any)?.childEthnicity || 'Chưa khai'} •{' '}
-                          {(selectedDossier.details as any)?.parentsMarried === 'YES' ? 'Đã ĐKKH' : (selectedDossier.details as any)?.parentsMarried === 'NO' ? 'Chưa ĐKKH' : 'Chưa khai'}
-                        </span>
-                      </div>
-                      <div className="sm:col-span-2">
-                        <span className="text-[#64748B] block">Nơi sinh (Cơ sở y tế):</span>
-                        <span className="font-semibold text-[#0F172A]">
-                          {(selectedDossier.details as any)?.childBirthPlace || 'Chưa khai'}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
               {typeof selectedDossier.details?.sharpnessScore === 'number' && (
                 <p className="rounded-xl border border-teal-200 bg-teal-50 p-3 text-sm text-teal-900">
                   Điểm độ sắc nét của ảnh: <strong>{selectedDossier.details.sharpnessScore}/100</strong>
@@ -1394,13 +1338,16 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                 </div>
               )}
 
-              {/* Document Preview (Zero-Trust One-Time Token Vault — Burn After Reading) */}
-              <div className="flex flex-col gap-2.5">
-                <div className="p-3.5 rounded-xl bg-[#F0FDFA] border border-[#99F6E4] text-xs text-[#0F766E] flex items-center justify-between gap-2">
+              <section aria-labelledby="officer-dossier-attachments-title" className="flex min-w-0 flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
+                <h3 id="officer-dossier-attachments-title" className="text-base font-semibold text-slate-900">Giấy tờ đính kèm</h3>
+                {!hasAttachments && <p className="text-sm text-slate-600">Hồ sơ chưa có giấy tờ đính kèm.</p>}
+                {hasAttachments && (
+                  <div className="flex min-w-0 flex-col gap-3">
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-800 flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-2">
                     <BookOpen className="w-4 h-4 text-[#0D9488] shrink-0" />
                     <div className="flex flex-col">
-                      <span className="font-bold">Kho Lưu Trữ Tạm Xem 1 Lần (Zero-Trust OTT Vault)</span>
+                      <span className="font-bold">Xem bản chụp bảo mật</span>
                       <span className="text-[11px] text-[#0F766E]/80">
                         {vaultStatus === 'CONSUMED_410' || (vaultTokenConsumed && !showVaultScan)
                           ? 'Token xem 1 lần đã tự hủy vĩnh viễn trên Redis theo quy định bảo vệ dữ liệu cá nhân'
@@ -1433,7 +1380,7 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                         <span>Đang giải mã...</span>
                       </>
                     ) : showVaultScan ? (
-                      'Đóng & Tự Hủy Phiên'
+                      'Đóng bản chụp'
                     ) : vaultStatus === 'CONSUMED_410' || vaultTokenConsumed ? (
                       'Đã Tự Hủy (HTTP 410)'
                     ) : (
@@ -1454,13 +1401,15 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                           className="p-2.5 rounded-xl bg-white border border-[#CBD5E1] flex items-center justify-between gap-2 text-xs"
                         >
                           <div className="min-w-0">
-                            <span className="font-bold text-[#0F2942] block truncate">
-                              {att.docLabel || `Ảnh giấy tờ #${idx + 1}`} · Trang {att.pageIndex || idx + 1}
+                            <span className="font-bold text-[#0F2942] block break-words">
+                              {att.docLabel || `Ảnh giấy tờ #${idx + 1}`} {att.pageIndex > 0 && <>· Trang {att.pageIndex}</>}
                               {att.verified === false ? ' (Tham khảo)' : ''}
                             </span>
-                            <span className="text-[11px] text-[#64748B] font-mono block truncate">
-                              Mã liên kết bền: {att.documentCode || `LEGACY_${idx + 1}`}
-                            </span>
+                            {att.documentCode && (
+                              <span className="text-[11px] text-slate-600 font-mono block break-words">
+                                Mã tài liệu: {att.documentCode}
+                              </span>
+                            )}
                           </div>
                           <button
                             type="button"
@@ -1485,9 +1434,9 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                   <div className="p-3.5 rounded-xl bg-[#FEF2F2] border border-[#FECACA] flex items-start gap-2.5 text-xs text-[#991B1B] animate-fadeIn">
                     <AlertTriangle className="w-4 h-4 text-[#DC2626] shrink-0 mt-0.5" />
                     <div className="flex flex-col gap-0.5">
-                      <span className="font-bold">Tài liệu bảo mật đã tự hủy theo quy định bảo vệ dữ liệu cá nhân</span>
+                      <span className="font-bold">Mã xem tài liệu đã hết hiệu lực</span>
                       <span className="text-[11px] text-[#B91C1C]">
-                        Mã token truy cập một lần (One-Time Token) đã bị tiêu hủy vĩnh viễn khỏi Redis sau khi hoàn tất lượt xem đầu tiên. Mọi nỗ lực truy cập lại đều bị máy chủ từ chối với mã phản hồi HTTP 410 GONE để chống sao chép và bảo vệ quyền riêng tư công dân.
+                        Tài liệu dùng mã xem một lần. Khi đã xem hoặc hết hạn, mã đó không thể dùng lại.
                       </span>
                     </div>
                   </div>
@@ -1495,29 +1444,39 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
 
                 {/* KHUNG HIỂN THỊ HÌNH ẢNH THẬT ĐÃ GIẢI MÃ TỪ MINIO KÈM WATERMARK */}
                 {showVaultScan && vaultImageBlobUrl && (
-                  <div className="relative p-3 rounded-2xl bg-[#0F172A] border-2 border-[#0F2942] shadow-2xl overflow-hidden select-none animate-fadeIn flex flex-col items-center">
+                  <div ref={vaultPreview} className="relative p-3 rounded-2xl bg-[#0F172A] border-2 border-[#0F2942] shadow-2xl overflow-hidden select-none animate-fadeIn flex flex-col items-center">
                     <div className="w-full text-center text-xs text-white py-1.5 font-bold flex items-center justify-between px-2 bg-slate-800/80 rounded-t-xl mb-2">
                       <span className="flex items-center gap-1.5 text-[#57DFFE]">
                         <ShieldCheck className="w-4 h-4 text-[#10B981]" />
-                        Bản chụp giải mã từ MinIO (AES-256-GCM)
+                        {vaultDocumentIsPdf ? 'Tài liệu PDF' : 'Bản chụp giấy tờ'}
                       </span>
                       <span className="text-[10px] bg-red-600 text-white px-2 py-0.5 rounded-full font-mono font-bold tracking-wider animate-pulse">
                         XEM 1 LẦN DUY NHẤT
                       </span>
                     </div>
 
-                    {/* THẺ IMG HIỂN THỊ ẢNH THẬT TỪ BLOB URL */}
-                    <div className="relative w-full max-h-96 flex items-center justify-center bg-black/40 rounded-lg overflow-hidden border border-slate-700">
-                      <img
-                        src={vaultImageBlobUrl}
-                        alt="Bản chụp tài liệu công dân có đóng dấu watermark Java2D"
-                        className="max-h-96 w-auto object-contain rounded select-none pointer-events-none"
-                      />
-                    </div>
+                    {vaultDocumentIsPdf ? (
+                      <a
+                        href={vaultImageBlobUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="my-4 inline-flex min-h-11 items-center gap-2 rounded-lg bg-white px-4 py-2 text-sm font-semibold text-slate-900 gov-focus-ring"
+                      >
+                        Mở PDF trong tab mới <ExternalLink aria-hidden="true" className="size-4" />
+                      </a>
+                    ) : (
+                      <div className="relative w-full max-h-[60dvh] flex items-center justify-center bg-black/40 rounded-lg overflow-hidden border border-slate-700">
+                        <img
+                          src={vaultImageBlobUrl}
+                          alt="Bản chụp tài liệu công dân có đóng dấu watermark Java2D"
+                          className="max-h-[60dvh] w-auto object-contain rounded select-none pointer-events-none"
+                        />
+                      </div>
+                    )}
 
                     <div className="w-full text-center text-[11px] text-slate-300 py-2 mt-2 border-t border-slate-700/80 flex items-center justify-between px-2">
                       <span className="text-left text-slate-400">
-                        Dấu mờ bảo mật: <strong>CHỈ DÙNG ĐỂ SƠ DUYỆT HỒ SƠ TẠI UBND</strong>
+                        {vaultDocumentIsPdf ? 'Mã xem đã được sử dụng.' : 'Chỉ dùng để kiểm tra hồ sơ.'}
                       </span>
                       <button
                         type="button"
@@ -1537,11 +1496,13 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                     <span>{vaultError}</span>
                   </div>
                 )}
+                  </div>
+                )}
+              </section>
               </div>
-            </div>
 
-            {/* Drawer Footer / Officer Actions */}
-            <div className="p-5 border-t border-[#E2E8F0] bg-[#F8FAFC] flex flex-col gap-2.5">
+              <aside className="flex min-w-0 flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:p-5" aria-labelledby="officer-dossier-review-title">
+                <h3 id="officer-dossier-review-title" className="text-base font-semibold text-slate-900">Xử lý hồ sơ</h3>
               <div className="flex flex-col gap-1">
                 <label htmlFor="dossier-supplement-note" className="text-sm font-semibold text-slate-800">
                   Hướng dẫn bổ sung cho người dân
@@ -1674,16 +1635,10 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                 </details>
               )}
 
-              <button
-                type="button"
-                onClick={() => setSelectedDossier(null)}
-                className="w-full py-2 rounded-xl border border-[#CBD5E1] bg-white text-[#475569] text-xs font-bold hover:bg-[#F1F5F9] cursor-pointer"
-              >
-                Đóng ngăn thẩm định
-              </button>
+              </aside>
             </div>
           </div>
-        </div>
+        </dialog>
       )}
     </>
   );

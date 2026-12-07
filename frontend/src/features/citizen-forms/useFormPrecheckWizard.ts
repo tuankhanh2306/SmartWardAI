@@ -32,6 +32,7 @@ export function useFormPrecheckWizard(params: {
   currentWard: WardItem;
   initialType: CitizenFormType;
   searchTypeParam: string | null;
+  procedureCodeParam?: string;
   agentDraftState: any;
   setActiveTab: (tab: 'form' | 'incident' | 'tracking') => void;
   setReporterPhone: (phone: string) => void;
@@ -42,7 +43,7 @@ export function useFormPrecheckWizard(params: {
   setTrackingLast4Cccd: (last4: string) => void;
 }) {
   const {
-    currentWard, initialType, searchTypeParam, agentDraftState, setActiveTab,
+    currentWard, initialType, searchTypeParam, procedureCodeParam, agentDraftState, setActiveTab,
     setReporterPhone, myDossiers, setMyDossiers, setEmailNotifications,
     setTrackingDossierCode, setTrackingLast4Cccd,
   } = params;
@@ -77,7 +78,9 @@ export function useFormPrecheckWizard(params: {
   const [childBirthPlace, setChildBirthPlace] = useState(''); const [birthCertNumber, setBirthCertNumber] = useState('');
   const [birthCertIssueDate, setBirthCertIssueDate] = useState(''); const [fatherDob] = useState(''); const [motherDob] = useState('');
   const [fatherResidence, setFatherResidence] = useState(''); const [motherResidence, setMotherResidence] = useState('');
-  const [marriageMode, setMarriageMode] = useState<MarriageFormMode>('MARRIAGE_REGISTRATION');
+  const [marriageMode, setMarriageMode] = useState<MarriageFormMode>(
+    procedureCodeParam === 'TTHC-HT-11' ? 'MARITAL_STATUS_CONFIRMATION' : 'MARRIAGE_REGISTRATION'
+  );
   const [partnerName, setPartnerName] = useState(''); const [partnerCccd, setPartnerCccd] = useState('');
   const [partnerDob, setPartnerDob] = useState(''); const [partnerGender, setPartnerGender] = useState<'Nam' | 'Nữ'>('Nam');
   const [partnerAddress, setPartnerAddress] = useState(''); const [applicantEthnicity, setApplicantEthnicity] = useState('Kinh');
@@ -182,7 +185,10 @@ export function useFormPrecheckWizard(params: {
     if (type === 'TK-KS' || type === 'TK-KH' || type === 'TK-BTXH' || type === 'CT01') {
       setSelectedFormType(type);
     }
-  }, [searchTypeParam]);
+    if (procedureCodeParam === 'TTHC-HT-11' || procedureCodeParam === 'TTHC-HT-02') {
+      setMarriageMode(procedureCodeParam === 'TTHC-HT-11' ? 'MARITAL_STATUS_CONFIRMATION' : 'MARRIAGE_REGISTRATION');
+    }
+  }, [searchTypeParam, procedureCodeParam]);
 
   useEffect(() => {
     if (!agentDraftState || typeof agentDraftState !== 'object') return;

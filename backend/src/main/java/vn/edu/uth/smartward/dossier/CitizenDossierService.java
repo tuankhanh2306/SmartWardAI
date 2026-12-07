@@ -524,7 +524,8 @@ public class CitizenDossierService {
             for (Map.Entry<String, Object> entry : req.updatedFields().entrySet()) {
                 if (entry.getKey() == null || entry.getKey().isBlank()) continue;
                 String k = entry.getKey().trim();
-                if ("formType".equalsIgnoreCase(k) || "procedureCode".equalsIgnoreCase(k)) continue;
+                if ("formType".equalsIgnoreCase(k) || "procedureCode".equalsIgnoreCase(k)
+                        || "supplementHistory".equalsIgnoreCase(k)) continue;
                 Object val = entry.getValue();
                 if (val != null && !String.valueOf(val).trim().isEmpty()) {
                     safeUpdatedFields.put(k, val);
@@ -532,7 +533,8 @@ public class CitizenDossierService {
             }
         }
 
-        List<String> cleanNewDocs = new java.util.ArrayList<>();
+        Set<String> existingDocs = new java.util.LinkedHashSet<>(deserializeStringList(dossier.getVaultDocIds()));
+        Set<String> cleanNewDocs = new java.util.LinkedHashSet<>();
         if (req.additionalVaultDocIds() != null) {
             for (String docId : req.additionalVaultDocIds()) {
                 if (docId != null && !docId.isBlank()) {
@@ -540,6 +542,8 @@ public class CitizenDossierService {
                 }
             }
         }
+
+        cleanNewDocs.removeAll(existingDocs);
 
         if (note.length() < 5 && safeUpdatedFields.isEmpty() && cleanNewDocs.isEmpty()) {
             throw new BusinessException(ErrorCode.VALIDATION_FAILED,
@@ -583,9 +587,8 @@ public class CitizenDossierService {
 
         // Non-destructive append of additionalVaultDocIds (deduplicated)
         if (!cleanNewDocs.isEmpty()) {
-            java.util.LinkedHashSet<String> mergedDocs = new java.util.LinkedHashSet<>(deserializeStringList(dossier.getVaultDocIds()));
-            mergedDocs.addAll(cleanNewDocs);
-            dossier.setVaultDocIds(serializeToJson(new java.util.ArrayList<>(mergedDocs), "[]"));
+            existingDocs.addAll(cleanNewDocs);
+            dossier.setVaultDocIds(serializeToJson(existingDocs, "[]"));
         }
 
         dossier.setStatus("SUPPLEMENTED");
@@ -653,6 +656,7 @@ public class CitizenDossierService {
                 .requestedSupplementItems(deserializeStringList(dossier.getRequestedSupplementItems()))
                 .supplementedAt(dossier.getSupplementedAt())
                 .supplementCount(dossier.getSupplementCount() != null ? dossier.getSupplementCount() : 0)
+                .lastSupplementFileCount(findLastSupplementFileCount(dossier))
                 .routingChannel(dossier.getRoutingChannel() != null ? dossier.getRoutingChannel() : "TTPVHCC_UBND")
                 .receivingAgency(dossier.getReceivingAgency())
                 .officialReceiptNo(dossier.getOfficialReceiptNo())
@@ -660,6 +664,20 @@ public class CitizenDossierService {
                 .qrKind(resolveQrKind(dossier))
                 .receiptVerified(isReceiptVerified(dossier))
                 .build();
+    }
+
+    private Integer findLastSupplementFileCount(CitizenDossier dossier) {
+        Integer round = dossier.getSupplementCount();
+        if (round == null || round <= 0
+                || !(deserializeFromJson(dossier.getFormData()) instanceof Map<?, ?> formData)
+                || !(formData.get("supplementHistory") instanceof List<?> history)
+                || history.isEmpty()
+                || !(history.getLast() instanceof Map<?, ?> lastRound)
+                || !round.equals(lastRound.get("round"))) {
+            return null;
+        }
+        Object count = lastRound.get("additionalDocCount");
+        return count instanceof Integer fileCount && fileCount >= 0 ? fileCount : null;
     }
 
     @Transactional(readOnly = true)

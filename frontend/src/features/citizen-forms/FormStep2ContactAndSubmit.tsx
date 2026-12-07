@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertCircle, Check, ChevronLeft, FileDown, Mail, RefreshCw, Sparkles } from 'lucide-react';
+import { AlertCircle, FileCheck2, FileDown, RefreshCw } from 'lucide-react';
 
 interface FormStep2ContactAndSubmitProps {
   citizenEmail: string;
@@ -13,7 +13,6 @@ interface FormStep2ContactAndSubmitProps {
   submitError: string | null;
   formLoading: boolean;
   visionBlocked: boolean;
-  onBackStep1: () => void;
   onOpenPrintModal: () => void;
   onPrecheck: () => void;
 }
@@ -30,30 +29,16 @@ export const FormStep2ContactAndSubmit: React.FC<FormStep2ContactAndSubmitProps>
   submitError,
   formLoading,
   visionBlocked,
-  onBackStep1,
   onOpenPrintModal,
   onPrecheck,
 }) => (
   <>
     <div className="p-4 rounded-2xl bg-[#F8FAFC] border border-[#CBD5E1] flex flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Mail className="w-4 h-4 text-[#750715] shrink-0" />
-          <span className="text-xs font-extrabold text-[#0F172A]">Nhận kết quả &amp; Mã QR qua Email</span>
-        </div>
-        <span className="px-2 py-0.5 rounded-full bg-[#F7EEDF] text-[#750715] text-[10px] font-bold">Miễn phí</span>
-      </div>
-      <p className="text-[11px] text-[#475569] leading-relaxed">Hệ thống gửi Phiếu hẹn QR về Email khi cán bộ duyệt hồ sơ.</p>
+      <h3 className="text-base font-semibold text-slate-900">Thông tin liên hệ</h3>
+      <p className="text-sm text-slate-600">Dùng để cán bộ liên hệ khi cần kiểm tra hồ sơ.</p>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div className="flex flex-col gap-1">
-          <div className="flex items-center justify-between">
-            <label htmlFor="p3-citizen-email" className="text-[11px] font-bold text-[#334155]">Email nhận mã QR (*):</label>
-            {citizenEmail && (
-              <span className="text-[10px] text-[#065F46] bg-[#ECFDF5] px-2 py-0.5 rounded-full font-bold border border-[#A7F3D0] inline-flex items-center gap-1">
-                <Check className="w-3 h-3 text-[#065F46]" /> Đã sẵn sàng nhận QR
-              </span>
-            )}
-          </div>
+          <label htmlFor="p3-citizen-email" className="text-sm font-medium text-slate-800">Email liên hệ</label>
           <input
             id="p3-citizen-email"
             ref={dossierEmailInputRef}
@@ -65,7 +50,7 @@ export const FormStep2ContactAndSubmit: React.FC<FormStep2ContactAndSubmitProps>
             }}
             aria-invalid={Boolean(formErrors.citizenEmail)}
             placeholder="Ví dụ: congdan.angiang@gmail.com"
-            className={`w-full h-9 px-3 rounded-xl border text-xs text-[#0F172A] focus:outline-none transition ${
+            className={`w-full h-11 px-3 rounded-xl border text-xs text-[#0F172A] focus:outline-none transition ${
               formErrors.citizenEmail ? 'border-red-500 bg-red-50/40 ring-2 ring-red-200' : citizenEmail ? 'border-[#10B981]/60 bg-[#F0FDF4]/30 font-semibold focus:border-[#B90E23]' : 'border-[#CBD5E1] bg-white focus:border-[#B90E23]'
             }`}
           />
@@ -73,14 +58,7 @@ export const FormStep2ContactAndSubmit: React.FC<FormStep2ContactAndSubmitProps>
         </div>
 
         <div className="flex flex-col gap-1">
-          <div className="flex items-center justify-between">
-            <label htmlFor="p3-citizen-phone" className="text-[11px] font-bold text-[#334155]">Số điện thoại liên hệ:</label>
-            {phoneNumber && (
-              <span className="text-[10px] text-[#065F46] bg-[#ECFDF5] px-2 py-0.5 rounded-full font-bold border border-[#A7F3D0] inline-flex items-center gap-1">
-                <Check className="w-3 h-3 text-[#065F46]" /> Đã đồng bộ Mục 5
-              </span>
-            )}
-          </div>
+          <label htmlFor="p3-citizen-phone" className="text-sm font-medium text-slate-800">Số điện thoại liên hệ</label>
           <input
             id="p3-citizen-phone"
             ref={dossierPhoneInputRef}
@@ -92,7 +70,7 @@ export const FormStep2ContactAndSubmit: React.FC<FormStep2ContactAndSubmitProps>
             }}
             aria-invalid={Boolean(formErrors.phoneNumber)}
             placeholder="Ví dụ: 0918234567"
-            className={`w-full h-9 px-3 rounded-xl border text-xs text-[#0F172A] focus:outline-none transition ${
+            className={`w-full h-11 px-3 rounded-xl border text-xs text-[#0F172A] focus:outline-none transition ${
               formErrors.phoneNumber ? 'border-red-500 bg-red-50/40 ring-2 ring-red-200' : phoneNumber ? 'border-[#10B981]/60 bg-[#F0FDF4]/30 font-semibold focus:border-[#B90E23]' : 'border-[#CBD5E1] bg-white focus:border-[#B90E23]'
             }`}
           />
@@ -102,35 +80,20 @@ export const FormStep2ContactAndSubmit: React.FC<FormStep2ContactAndSubmitProps>
     </div>
 
     {submitError && (
-      <div className="p-4 rounded-2xl bg-[#FEF2F2] border border-[#FECACA] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-[#991B1B] animate-shake">
+      <div role="alert" className="p-4 rounded-2xl bg-[#FEF2F2] border border-[#FECACA] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-[#991B1B]">
         <div className="flex items-start gap-2.5">
           <AlertCircle className="w-5 h-5 text-[#DC2626] shrink-0 mt-0.5" />
           <div className="flex flex-col gap-0.5">
-            <span className="font-extrabold text-sm text-[#7F1D1D]">Cần Kiểm Tra Lại Tờ Khai Trước Khi Gửi</span>
+            <span className="font-extrabold text-sm text-[#7F1D1D]">Cần sửa tờ khai</span>
             <p className="leading-relaxed text-[#991B1B]">{submitError}</p>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={onPrecheck}
-          disabled={formLoading}
-          className="self-end sm:self-center px-3.5 py-1.5 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] text-white font-bold text-xs shrink-0 transition flex items-center gap-1.5 cursor-pointer shadow-xs disabled:opacity-50 gov-focus-ring"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${formLoading ? 'animate-spin' : ''}`} />
-          <span>Kiểm tra lại</span>
-        </button>
+
       </div>
     )}
 
-    <div className="pt-3 border-t border-[#E2E8F0] flex flex-wrap items-center justify-between gap-3">
-      <button
-        type="button"
-        onClick={onBackStep1}
-        className="px-4 py-2.5 bg-white hover:bg-[#F1F5F9] text-[#334155] border border-[#CBD5E1] rounded-xl font-bold text-xs flex items-center gap-1.5 transition cursor-pointer gov-focus-ring"
-      >
-        <ChevronLeft className="w-4 h-4" />
-        <span>Quay lại Bước 1</span>
-      </button>
+    <div className="pt-3 border-t border-[#E2E8F0] flex flex-wrap items-center justify-end gap-3">
+
 
       <div className="flex flex-wrap items-center gap-2">
         <button
@@ -151,16 +114,16 @@ export const FormStep2ContactAndSubmit: React.FC<FormStep2ContactAndSubmitProps>
           {formLoading ? (
             <>
               <RefreshCw className="w-4 h-4 animate-spin text-amber-100" />
-              <span>Đang Kiểm Tra...</span>
+              <span>Đang kiểm tra…</span>
             </>
           ) : visionBlocked ? (
             <>
               <AlertCircle className="w-4 h-4 text-white" />
-              <span>Ảnh Bị Chặn (Quay Lại Bước 1)</span>
+              <span>Kiểm tra lại ảnh giấy tờ</span>
             </>
           ) : (
             <>
-              <Sparkles className="w-4 h-4 text-amber-100" />
+              <FileCheck2 aria-hidden="true" className="size-4" />
               <span>Kiểm tra tờ khai</span>
             </>
           )}

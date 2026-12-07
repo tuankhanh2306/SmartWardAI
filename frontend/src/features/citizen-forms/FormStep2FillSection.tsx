@@ -36,7 +36,7 @@ export const FormStep2FillSection: React.FC<FormStep2FillSectionProps> = ({ wiza
         <div className="flex items-center gap-2">
           <FileCheck2 className="w-5 h-5 text-[#B90E23]" />
           <div>
-            <h2 className="text-sm font-extrabold text-[#0F172A]">Bước 2: Nhập tờ khai ({selectedFormType})</h2>
+            <h2 className="text-sm font-extrabold text-[#0F172A]">Điền thông tin tờ khai</h2>
             <span className="text-[11px] text-[#475569]">Điền đủ thông tin bắt buộc trước khi kiểm tra.</span>
           </div>
         </div>
@@ -46,16 +46,16 @@ export const FormStep2FillSection: React.FC<FormStep2FillSectionProps> = ({ wiza
           className="self-start sm:self-auto px-3 py-1.5 rounded-lg bg-[#F8FAFC] hover:bg-[#F1F5F9] border border-[#CBD5E1] text-xs font-bold text-[#334155] flex items-center gap-1 cursor-pointer gov-focus-ring"
         >
           <ChevronLeft className="w-3.5 h-3.5" />
-          <span>Bước 1</span>
+          <span>Giấy tờ cần chuẩn bị</span>
         </button>
       </div>
 
       <div className="p-3 rounded-xl bg-[#F8FAFC] border border-[#CBD5E1] flex flex-wrap items-center justify-between gap-2 text-xs">
-        <span className="font-bold text-[#750715]">Điền nhanh từ thẻ CCCD:</span>
+        <span className="font-bold text-[#750715]">Điền nhanh từ CCCD nếu cần</span>
         <button
           type="button"
           onClick={() => setShowCccdQrModal(true)}
-          className="px-3.5 py-1.5 rounded-lg bg-[#B90E23] hover:bg-[#8F0A1B] text-white font-bold text-xs transition cursor-pointer flex items-center gap-1.5 shadow-2xs gov-focus-ring"
+          className="px-3.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 font-semibold text-xs transition-colors cursor-pointer flex items-center gap-1.5 gov-focus-ring"
           title="Mở camera hoặc tải ảnh để quét mã QR trên thẻ CCCD thật"
         >
           <QrCode className="w-4 h-4" />
@@ -319,9 +319,29 @@ export const FormStep2FillSection: React.FC<FormStep2FillSectionProps> = ({ wiza
               formErrors.address ? 'border-red-500 bg-red-50/40 ring-2 ring-red-200' : ocr.ocrSuccess && address ? 'border-[#10B981]/60 bg-[#F0FDF4]/30 font-semibold focus:border-[#B90E23]' : 'bg-[#F8FAFC] border-[#CBD5E1] focus:border-[#B90E23]'
             }`}
           />
-          {(selectedFormType !== 'TK-KH' || wizard.marriageMode === 'MARRIAGE_REGISTRATION') && <PaperFields address={address} fullName={fullName} form={selectedFormType} draft={wizard.paper} onChange={wizard.setPaper} married={wizard.parentsMarried} existing={
-            ["hostRelation","declarationScope","motherResidence","fatherResidence","childEthnicity","childNationality","childBirthPlace","birthCertNumber","birthCertIssueDate","applicantEthnicity","partnerEthnicity","applicantMarriageCount","partnerMarriageCount","partnerAddress"]
-          } />}
+          {(selectedFormType !== 'TK-KH' || wizard.marriageMode === 'MARRIAGE_REGISTRATION') && (
+            <details className="mt-2 rounded-lg border border-slate-200 px-3">
+              <summary className="min-h-11 cursor-pointer rounded-lg py-3 text-sm font-medium text-slate-700 gov-focus-ring">
+                Thông tin thêm để điền mẫu in
+              </summary>
+              <div className="pb-3">
+                <PaperFields
+                  address={address}
+                  fullName={fullName}
+                  form={selectedFormType}
+                  draft={wizard.paper}
+                  onChange={wizard.setPaper}
+                  married={wizard.parentsMarried}
+                  existing={[
+                    'hostRelation', 'declarationScope', 'motherResidence', 'fatherResidence',
+                    'childEthnicity', 'childNationality', 'childBirthPlace', 'birthCertNumber',
+                    'birthCertIssueDate', 'applicantEthnicity', 'partnerEthnicity',
+                    'applicantMarriageCount', 'partnerMarriageCount', 'partnerAddress',
+                  ]}
+                />
+              </div>
+            </details>
+          )}
           {formErrors.address && <p role="alert" className="text-xs font-medium text-red-700 mt-0.5">{formErrors.address}</p>}
         </div>
 
@@ -350,7 +370,6 @@ export const FormStep2FillSection: React.FC<FormStep2FillSectionProps> = ({ wiza
         submitError={submitError}
         formLoading={formLoading}
         visionBlocked={visionBlocked}
-        onBackStep1={() => setFormWizardStep(1)}
         onOpenPrintModal={() => setShowPrintModal(true)}
         onPrecheck={() => void handlePrecheck()}
       />
