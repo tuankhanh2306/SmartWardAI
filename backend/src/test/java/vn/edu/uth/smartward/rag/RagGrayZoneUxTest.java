@@ -115,9 +115,11 @@ class RagGrayZoneUxTest {
 
         assertTrue(resp.isAbstained());
         assertTrue(resp.isNeedsClarification());
+        assertEquals("NEEDS_CLARIFICATION_MULTI_CANDIDATE", resp.getAbstentionReason());
         assertFalse(resp.isHitlQueued(), "Near-tie ambiguous query must NOT write to HITL queue");
         assertNotNull(resp.getSuggestions());
-        assertTrue(resp.getSuggestions().size() >= 4 && resp.getSuggestions().size() <= 6);
+        assertTrue(resp.getSuggestions().size() >= 2 && resp.getSuggestions().size() <= 3);
+        assertTrue(resp.getAnswer().contains("Mình chưa chắc"));
         assertTrue(resp.getAnswer().contains("Chứng thực bản sao từ bản chính"));
         assertTrue(resp.getAnswer().contains("Cấp bản sao Trích lục hộ tịch"));
         assertNoTechnicalJargonForCitizen(resp.getAnswer());
@@ -125,14 +127,14 @@ class RagGrayZoneUxTest {
     }
 
     @Test
-    @DisplayName("Meaningful clear query with low score in [0.42, 0.78) queues HITL once with honest, jargon-free citizen message")
+    @DisplayName("Below-floor query (< thetaLower) queues HITL once with honest, jargon-free citizen message")
     void meaningfulLowScoreQuery_shouldQueueHitlHonestlyWithoutJargon() {
         when(redisRateLimiter.isAllowed(anyString())).thenReturn(true);
         when(queryCacheService.getCachedResponse(anyString(), eq(RagAskResponse.class))).thenReturn(Optional.empty());
         when(aiModelClient.generateEmbedding(anyString())).thenReturn(new float[768]);
         when(aiModelClient.toPgVectorString(any())).thenReturn("[0.1]");
 
-        LegalChunkMatch match = mockChunk("TTHC-HT-12_V27_LEGAL_BASIS", "TTHC-HT-12", "Cải chính hộ tịch", "Chi tiết điều khoản", "Luật Hộ tịch 2014", 0.58);
+        LegalChunkMatch match = mockChunk("TTHC-HT-12_V27_LEGAL_BASIS", "TTHC-HT-12", "Cải chính hộ tịch", "Chi tiết điều khoản", "Luật Hộ tịch 2014", 0.35);
         when(chunkRepository.findTopKSimilarChunksWithAcl(anyString(), any(), anyBoolean(), any(), anyInt()))
                 .thenReturn(List.of(match));
 
@@ -146,7 +148,7 @@ class RagGrayZoneUxTest {
 
         assertTrue(resp.isAbstained());
         assertFalse(resp.isNeedsClarification());
-        assertTrue(resp.isHitlQueued(), "Meaningful low-score query should enter HITL queue");
+        assertTrue(resp.isHitlQueued(), "Below-floor (< thetaLower) query should enter HITL queue");
         assertTrue(resp.getAnswer().contains("ghi nhận để cán bộ bổ sung"), "Message must honestly explain knowledge-base recording");
         assertTrue(resp.getAnswer().contains("Bộ phận Một cửa"), "Must direct citizen to One-Stop shop");
         assertFalse(resp.getAnswer().contains("phản hồi chính xác"), "Must NOT promise officer reply back if no reply channel exists");
@@ -286,7 +288,7 @@ class RagGrayZoneUxTest {
         when(aiModelClient.generateEmbedding(anyString())).thenReturn(new float[768]);
         when(aiModelClient.toPgVectorString(any())).thenReturn("[0.1]");
 
-        LegalChunkMatch match = mockChunk("TTHC-HT-12_V27_LEGAL_BASIS", "TTHC-HT-12", "Cải chính hộ tịch", "Chi tiết", "Luật Hộ tịch 2014", 0.57);
+        LegalChunkMatch match = mockChunk("TTHC-HT-12_V27_LEGAL_BASIS", "TTHC-HT-12", "Cải chính hộ tịch", "Chi tiết", "Luật Hộ tịch 2014", 0.35);
         when(chunkRepository.findTopKSimilarChunksWithAcl(anyString(), any(), anyBoolean(), any(), anyInt()))
                 .thenReturn(List.of(match));
 
@@ -385,8 +387,10 @@ class RagGrayZoneUxTest {
         );
 
         assertTrue(resp.isAbstained());
-        assertFalse(resp.isNeedsClarification(), "Must NOT clarify when top2 < thetaLower (0.42)");
-        assertTrue(resp.isHitlQueued(), "top1 in [0.42, 0.78) without valid near-tie should enter HITL queue");
+        assertFalse("NEEDS_CLARIFICATION_MULTI_CANDIDATE".equals(resp.getAbstentionReason()),
+                "Must NOT flag multi-candidate near-tie when top2 < thetaLower (0.42)");
+        assertFalse(resp.isHitlQueued(), "top1 in [0.42, 0.78) must show candidate buttons without HITL");
+        verify(hitlRepository, never()).save(any());
     }
 
     @Test
@@ -409,11 +413,12 @@ class RagGrayZoneUxTest {
         );
 
         assertTrue(resp.isAbstained());
-        assertFalse(resp.isNeedsClarification(), "Identical chunk content across different procedures must NOT trigger fake near-tie clarify");
+        assertFalse("NEEDS_CLARIFICATION_MULTI_CANDIDATE".equals(resp.getAbstentionReason()),
+                "Identical chunk content across different procedures must NOT trigger fake near-tie");
     }
 
     @Test
-    @DisplayName("Mid-confidence query in [thetaLower, theta) explains best-guess procedure and provides alternative candidate chips")
+    @DisplayName("Mid-confidence query in [thetaLower, theta) shows top-3 candidate buttons ('Mình chưa chắc...') WITHOUT queuing HITL")
     void midConfidenceQuery_shouldAcknowledgeCandidateAndOfferAlternativeChips() {
         when(redisRateLimiter.isAllowed(anyString())).thenReturn(true);
         when(queryCacheService.getCachedResponse(anyString(), eq(RagAskResponse.class))).thenReturn(Optional.empty());
@@ -421,9 +426,11 @@ class RagGrayZoneUxTest {
         when(aiModelClient.toPgVectorString(any())).thenReturn("[0.1]");
 
         LegalChunkMatch top1 = mockChunk("TTHC-HT-01_V27_OVERVIEW", "TTHC-HT-01", "Đăng ký khai sinh", "Thủ tục khai sinh cho trẻ", "Luật Hộ tịch", 0.65);
-        LegalChunkMatch alt1 = mockChunk("TTHC-HT-04_V27_OVERVIEW", "TTHC-HT-04", "Cấp bản sao Trích lục hộ tịch", "Trích lục hộ tịch", "Luật Hộ tịch", 0.50);
+        LegalChunkMatch top2 = mockChunk("TTHC-HT-04_V27_OVERVIEW", "TTHC-HT-04", "Cấp bản sao Trích lục hộ tịch", "Trích lục hộ tịch", "Luật Hộ tịch", 0.50);
+        LegalChunkMatch top3 = mockChunk("TTHC-HT-08_V27_OVERVIEW", "TTHC-HT-08", "Đăng ký lại khai sinh", "Đăng ký lại khai sinh", "Luật Hộ tịch", 0.45);
+        LegalChunkMatch top4 = mockChunk("TTHC-HT-11_V27_OVERVIEW", "TTHC-HT-11", "Xác nhận tình trạng hôn nhân", "Xác nhận độc thân", "Luật Hộ tịch", 0.43);
         when(chunkRepository.findTopKSimilarChunksWithAcl(anyString(), any(), anyBoolean(), any(), anyInt()))
-                .thenReturn(List.of(top1, alt1));
+                .thenReturn(List.of(top1, top2, top3, top4));
 
         RagAskResponse resp = ragQueryService.askQuestion(
                 RagAskRequest.builder().question("Trẻ sinh ở nhà không có giấy chứng sinh bệnh viện xử lý sao?").wardName("Phường Rạch Giá").build(),
@@ -431,12 +438,17 @@ class RagGrayZoneUxTest {
         );
 
         assertTrue(resp.isAbstained());
-        assertTrue(resp.isHitlQueued());
-        assertTrue(resp.getAnswer().contains("Mình hiểu bạn đang hỏi về Đăng ký khai sinh"), "Got: " + resp.getAnswer());
-        assertTrue(resp.getAnswer().contains("Nếu chưa đúng, hãy chọn thủ tục khác"), "Got: " + resp.getAnswer());
+        assertTrue(resp.isNeedsClarification());
+        assertFalse(resp.isHitlQueued(), "Candidate zone [thetaLower, theta) must NOT write to HITL queue");
+        assertTrue(resp.getAnswer().contains("Mình chưa chắc"), "Got: " + resp.getAnswer());
+        assertTrue(resp.getAnswer().contains("Có phải bạn hỏi về Đăng ký khai sinh"), "Got: " + resp.getAnswer());
         assertNotNull(resp.getSuggestions());
-        assertTrue(resp.getSuggestions().stream().anyMatch(s -> s.contains("Cấp bản sao Trích lục hộ tịch")),
-                "Should include alternative candidate chip");
+        assertEquals(3, resp.getSuggestions().size(), "Should display strictly top-3 candidate procedure buttons");
+        assertTrue(resp.getSuggestions().get(0).contains("Đăng ký khai sinh"));
+        assertTrue(resp.getSuggestions().get(1).contains("Cấp bản sao Trích lục hộ tịch"));
+        assertTrue(resp.getSuggestions().get(2).contains("Đăng ký lại khai sinh"));
+        assertNoTechnicalJargonForCitizen(resp.getAnswer());
+        verify(hitlRepository, never()).save(any());
     }
 
     @Test
@@ -549,16 +561,16 @@ class RagGrayZoneUxTest {
     }
 
     @Test
-    @DisplayName("Tightened near-tie requires top2 >= thetaLower + 0.04 and stricter gap (0.04) within same procedure family")
-    void tightenedNearTie_requiresHigherFloorAndTighterSameFamilyGap() {
+    @DisplayName("Same-family top1 and top2 above thetaLower trigger confirmation buttons instead of direct ANSWER")
+    void sameFamilyTopCandidates_shouldShowConfirmationButtonsInsteadOfDirectAnswer() {
         when(redisRateLimiter.isAllowed(anyString())).thenReturn(true);
         when(queryCacheService.getCachedResponse(anyString(), eq(RagAskResponse.class))).thenReturn(Optional.empty());
         when(aiModelClient.generateEmbedding(anyString())).thenReturn(new float[768]);
         when(aiModelClient.toPgVectorString(any())).thenReturn("[0.1]");
 
-        // Same family TTHC-HT with gap 0.06 >= 0.04 must NOT trigger clarify
-        LegalChunkMatch ht1 = mockChunk("TTHC-HT-01_V27_OVERVIEW", "TTHC-HT-01", "Đăng ký khai sinh", "Nội dung khai sinh", "Luật Hộ tịch", 0.60);
-        LegalChunkMatch ht4 = mockChunk("TTHC-HT-04_V27_OVERVIEW", "TTHC-HT-04", "Cấp bản sao trích lục", "Nội dung trích lục", "Luật Hộ tịch", 0.54);
+        // Even with gap = 0.25 (top1 = 0.80 >= theta, top2 = 0.55 >= thetaLower), same family TTHC-HT shows confirmation buttons
+        LegalChunkMatch ht1 = mockChunk("TTHC-HT-01_V27_OVERVIEW", "TTHC-HT-01", "Đăng ký khai sinh", "Nội dung khai sinh", "Luật Hộ tịch", 0.80);
+        LegalChunkMatch ht4 = mockChunk("TTHC-HT-04_V27_OVERVIEW", "TTHC-HT-04", "Cấp bản sao trích lục", "Nội dung trích lục", "Luật Hộ tịch", 0.55);
         when(chunkRepository.findTopKSimilarChunksWithAcl(anyString(), any(), anyBoolean(), any(), anyInt()))
                 .thenReturn(List.of(ht1, ht4));
 
@@ -567,7 +579,39 @@ class RagGrayZoneUxTest {
                 "127.0.0.1"
         );
         assertTrue(resp.isAbstained());
-        assertFalse(resp.isNeedsClarification(), "Same-family gap 0.06 >= 0.04 must NOT trigger clarify");
+        assertTrue(resp.isNeedsClarification(), "Same-family top1+top2 >= thetaLower must show confirmation buttons");
+        assertEquals("NEEDS_CONFIRMATION_SAME_FAMILY", resp.getAbstentionReason());
+        assertFalse(resp.isHitlQueued(), "Confirmation buttons must NOT write HITL");
+        assertTrue(resp.getAnswer().contains("Mình chưa chắc"));
+        verify(aiModelClient, never()).generateChatResponse(anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("Grounded ANSWER starts with 'Mình hiểu bạn hỏi về <proc>' and lists up to 3 alternativeProcedures")
+    void groundedAnswer_shouldPrefixUnderstoodProcedureAndIncludeAlternatives() {
+        when(redisRateLimiter.isAllowed(anyString())).thenReturn(true);
+        when(queryCacheService.getCachedResponse(anyString(), eq(RagAskResponse.class))).thenReturn(Optional.empty());
+        when(aiModelClient.generateEmbedding(anyString())).thenReturn(new float[768]);
+        when(aiModelClient.toPgVectorString(any())).thenReturn("[0.1]");
+        when(aiModelClient.generateChatResponse(anyString(), anyString()))
+                .thenReturn("1. TÓM TẮT THỦ TỤC:\nHồ sơ cần Giấy chứng sinh [TTHC-HT-01_V1].");
+
+        LegalChunkMatch top1 = mockChunk("TTHC-HT-01_V1", "TTHC-HT-01", "Đăng ký khai sinh", "Giấy chứng sinh", "Luật Hộ tịch", 0.89);
+        LegalChunkMatch alt1 = mockChunk("TTHC-CR-01_V1", "TTHC-CR-01", "Đăng ký thường trú", "Mẫu CT01", "Luật Cư trú", 0.40);
+        LegalChunkMatch alt2 = mockChunk("TTHC-BT-01_V1", "TTHC-BT-01", "Trợ cấp xã hội", "Bảo trợ", "NĐ 20", 0.35);
+        when(chunkRepository.findTopKSimilarChunksWithAcl(anyString(), any(), anyBoolean(), any(), anyInt()))
+                .thenReturn(List.of(top1, alt1, alt2));
+
+        RagAskResponse resp = ragQueryService.askQuestion(
+                RagAskRequest.builder().question("Đăng ký khai sinh cho bé mới sinh cần gì?").build(),
+                "127.0.0.1"
+        );
+        assertFalse(resp.isAbstained());
+        assertTrue(resp.getAnswer().startsWith("Mình hiểu bạn hỏi về Đăng ký khai sinh."), "Got: " + resp.getAnswer());
+        assertNotNull(resp.getAlternativeProcedures());
+        assertEquals(2, resp.getAlternativeProcedures().size());
+        assertFalse(resp.getAlternativeProcedures().contains("Đăng ký khai sinh"));
+        assertTrue(resp.getAlternativeProcedures().contains("Đăng ký thường trú"));
     }
 
     private static LegalChunkMatch mockChunk(String chunkCode, String procCode, String procName, String content, String legalRef, double score) {

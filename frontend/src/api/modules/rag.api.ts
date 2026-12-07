@@ -478,12 +478,20 @@ export const askLegalRag = async (
     // 6.1. CONFIDENT MATCH (S_max >= 0.60 && Gap >= 0.12)
     if (decision.status === 'CONFIDENT' && searchResult.items.length > 0) {
       const primaryItem = searchResult.items[0];
-      const answer = buildStructuredProcedureResponse(
+      const structuredBody = buildStructuredProcedureResponse(
         primaryItem,
         currentWardName,
         currentAddress,
         mandatoryDisclaimer
       );
+      const answer = structuredBody.startsWith('Mình hiểu bạn hỏi về')
+        ? structuredBody
+        : `Mình hiểu bạn hỏi về ${primaryItem.name}.\n\n${structuredBody}`;
+      const alternativeProcedures = searchResult.items
+        .slice(1)
+        .filter((it) => it.code !== primaryItem.code)
+        .slice(0, 3)
+        .map((it) => it.name);
       const citations: LegalCitation[] = searchResult.items.map((item) => ({
         chunkCode: `${item.code}_CHK_001`,
         procedureCode: item.code,
@@ -506,6 +514,7 @@ export const askLegalRag = async (
         disclaimer: mandatoryDisclaimer,
         citations,
         suggestions,
+        alternativeProcedures,
         resolvedProcedureCode: primaryItem.code,
         supportedFormType: resolveSupportedFormTypeLocal(primaryItem.code),
       };
@@ -715,6 +724,9 @@ export const askCivicAgent = async (
           agentData.disclaimer ||
           'Trợ lý SmartWard AI hỗ trợ tra cứu và điền nháp tờ khai theo quy định hành chính.',
         suggestions: Array.isArray(agentData.suggestions) ? agentData.suggestions : undefined,
+        alternativeProcedures: Array.isArray(agentData.alternativeProcedures)
+          ? agentData.alternativeProcedures
+          : undefined,
         hitlQueued: Boolean(agentData.hitlQueued),
         needsClarification: Boolean(agentData.needsClarification),
         agentSteps: Array.isArray(agentData.steps) ? agentData.steps : [],

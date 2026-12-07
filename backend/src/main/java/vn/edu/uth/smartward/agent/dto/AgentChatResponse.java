@@ -32,6 +32,7 @@ public class AgentChatResponse {
     private String resolvedProcedureCode;
     private String supportedFormType;
     private List<String> suggestions;
+    private List<String> alternativeProcedures;
     private boolean hitlQueued;
     private boolean needsClarification;
     private String abstentionReason;

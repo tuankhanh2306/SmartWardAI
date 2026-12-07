@@ -55,6 +55,7 @@ export interface AgentChatResponse {
   maxSimilarity?: number;
   appliedThreshold?: number;
   suggestions?: string[];
+  alternativeProcedures?: string[];
 }
 
 export interface RagResponse {
@@ -68,6 +69,7 @@ export interface RagResponse {
   responseTimeMs: number;
   disclaimer: string;
   suggestions?: string[];
+  alternativeProcedures?: string[];
   hitlQueued?: boolean;
   needsClarification?: boolean;
   agentSteps?: AgentStep[];

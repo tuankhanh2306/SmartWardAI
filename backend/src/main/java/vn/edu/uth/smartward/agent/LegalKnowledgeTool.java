@@ -87,6 +87,9 @@ public class LegalKnowledgeTool implements CivicAgentTool {
         if (ragResp.getSuggestions() != null) {
             data.put("suggestions", ragResp.getSuggestions());
         }
+        if (ragResp.getAlternativeProcedures() != null) {
+            data.put("alternativeProcedures", ragResp.getAlternativeProcedures());
+        }
         if (ragResp.getAbstentionReason() != null) {
             data.put("abstentionReason", ragResp.getAbstentionReason());
         }

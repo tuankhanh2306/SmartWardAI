@@ -272,10 +272,11 @@ class RagQueryServiceTest {
 
         assertNotNull(response);
         assertTrue(response.isAbstained(), "Gray zone queries must abstain safely");
+        assertTrue(response.isNeedsClarification(), "Candidate zone must ask citizen to pick candidate buttons");
+        assertFalse(response.isHitlQueued(), "Candidate zone [thetaLower, theta) must NOT write HITL");
         assertTrue(response.getAbstentionReason().contains("Vùng xám nghi vấn"));
         assertTrue(response.getAnswer().contains("Đăng ký kết hôn"));
-        assertTrue(response.getAnswer().contains("Mình hiểu bạn đang hỏi về Đăng ký kết hôn"));
-        assertTrue(response.getAnswer().contains("Nếu chưa đúng, hãy chọn thủ tục khác"));
+        assertTrue(response.getAnswer().contains("Mình chưa chắc. Có phải bạn hỏi về Đăng ký kết hôn"));
         verify(aiModelClient, never()).generateChatResponse(anyString(), anyString());
     }
 
@@ -490,7 +491,7 @@ class RagQueryServiceTest {
         when(queryCacheService.getCachedResponse(anyString(), eq(RagAskResponse.class))).thenReturn(Optional.empty());
         when(aiModelClient.generateEmbedding(anyString())).thenReturn(new float[768]);
         when(aiModelClient.toPgVectorString(any())).thenReturn("[0.1, 0.2]");
-        LegalChunkMatch grayMatch = createMockChunkMatch("HT-09-DK", "Cấp lại trích lục", "Điều kiện", "Nội dung...", "Luật Hộ tịch", 0.55);
+        LegalChunkMatch grayMatch = createMockChunkMatch("HT-09-DK", "Cấp lại trích lục", "Điều kiện", "Nội dung...", "Luật Hộ tịch", 0.35);
         when(chunkRepository.findTopKSimilarChunksWithAcl(anyString(), any(), anyBoolean(), any(), anyInt())).thenReturn(List.of(grayMatch));
 
         serviceBeforeRestart.askQuestion(RagAskRequest.builder().question("Mất bản chính khai sinh năm 1995 xin ở đâu?").build(), "127.0.0.1");
