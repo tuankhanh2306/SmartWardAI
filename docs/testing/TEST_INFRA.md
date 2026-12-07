@@ -129,3 +129,7 @@ cd frontend && npm.cmd run build
 > **Lưu ý Docker Engine 29+ (`API version >= 1.44`) & JDK 21:**
 > - Máy chạy **Docker Desktop Engine 29.x** từ chối các lời gọi API Docker `< 1.44` bằng HTTP `400 BadRequest`, khiến Testcontainers bỏ qua `RealDatabaseAndRedisBootSmokeTest`. Truyền `-DargLine=-Dapi.version=1.44` cho Maven Surefire để chạy thật PostgreSQL + Redis Testcontainers (`Skipped: 0`).
 > - Bắt buộc chạy Maven bằng **JDK 21** (ví dụ Eclipse Temurin 21), không dùng JDK 23.
+>
+> **Cấu hình Embedding mặc định & Ngưỡng tạm:**
+> - Kể từ nhánh `bugfix/rag-scope-router`, embedding mặc định của cả profile `prod` và `e2e`/`dev` là **PhoBERT INT8 ONNX cục bộ qua sidecar (`bkai_pho_bert_ft_v1`)** (`smartward.ai.embedding-provider: ${EMBEDDING_PROVIDER:sidecar}`), giúp `ProcedureDataSeeder` không phụ thuộc quota Gemini Free Tier lúc khởi động. Dùng `EMBEDDING_PROVIDER=gemini` khi muốn chuyển sang `gemini-embedding-001` (tùy chọn).
+> - `application.yml` mặc định giữ nguyên chốt chặn `0.78 / 0.42`. Ngưỡng hiệu chuẩn `0.60 / 0.48` cho `bkai_pho_bert_ft_v1` được đặt riêng là **ngưỡng tạm** trong `application-e2e.yml` và `application-dev.yml`.

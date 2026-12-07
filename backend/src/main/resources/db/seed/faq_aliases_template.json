@@ -48,15 +48,13 @@
       "category": "Cư trú",
       "status": "SAMPLE_FILLED",
       "aliases": [
-        "đăng ký thường trú",
-        "nhập khẩu",
-        "mẫu CT01",
-        "chuyển khẩu"
+        "khai báo nơi ở lâu dài",
+        "ghi tên vào sổ quản lý cư dân",
+        "đổi địa chỉ cư trú ổn định"
       ],
       "sampleQuestions": [
-        "Đăng ký thường trú cần mẫu tờ khai CT01 và giấy tờ gì?",
-        "Nhập hộ khẩu về nhà mới nộp hồ sơ ở đâu?",
-        "Lệ phí đăng ký thường trú trực tuyến và trực tiếp bao nhiêu?"
+        "Khi có chỗ ở hợp pháp ổn định tại địa phương mới thì kê khai cư dân thế nào?",
+        "Chủ nhà đồng ý cho ở lâu dài cần hồ sơ kê khai cư dân gì?"
       ]
     },
     {
@@ -129,14 +127,13 @@
       "category": "Chứng thực",
       "status": "SAMPLE_FILLED",
       "aliases": [
-        "chứng thực bản sao",
-        "sao y bản chính",
-        "công chứng giấy tờ tại phường"
+        "đóng dấu xác nhận bản photo giống bản gốc",
+        "xác thực giấy tờ photo",
+        "chứng nhận bản chụp tài liệu"
       ],
       "sampleQuestions": [
-        "Chứng thực bản sao từ bản chính làm ở đâu và cần mang gì?",
-        "Sao y CCCD hoặc bằng cấp tại Bộ phận Một cửa mất lệ phí bao nhiêu?",
-        "Chứng thực bản sao có trả kết quả trong ngày không?"
+        "Muốn xin dấu đỏ xác nhận bản chụp đúng với bản gốc mang theo thì làm thế nào?",
+        "Mang giấy tờ bản gốc đi đóng dấu xác thực bản chụp tại một cửa cần lưu ý gì?"
       ]
     },
     {
@@ -209,14 +206,13 @@
       "category": "Hộ tịch",
       "status": "SAMPLE_FILLED",
       "aliases": [
-        "làm giấy khai sinh",
-        "khai sinh cho bé mới sinh",
-        "đăng ký khai sinh cho con"
+        "giấy chứng nhận ra đời cho trẻ",
+        "khai báo trẻ sơ sinh",
+        "lập bộ hộ tịch trẻ mới chào đời"
       ],
       "sampleQuestions": [
-        "Đăng ký khai sinh cho con cần chuẩn bị những giấy tờ gì?",
-        "Làm giấy khai sinh cho bé mới đẻ có mất phí không?",
-        "Nộp hồ sơ khai sinh trong bao lâu sau khi sinh?"
+        "Con mới chào đời ở bệnh viện thì thủ tục báo sinh làm như thế nào?",
+        "Trẻ sinh ra chưa làm giấy tờ định danh thì ra phường trình báo sao?"
       ]
     },
     {
@@ -225,14 +221,13 @@
       "category": "Hộ tịch",
       "status": "SAMPLE_FILLED",
       "aliases": [
-        "đăng ký kết hôn",
-        "làm giấy kết hôn",
-        "ĐK kết hôn"
+        "lập gia đình chính thức",
+        "hôn thú dân sự",
+        "xin giấy chứng nhận vợ chồng"
       ],
       "sampleQuestions": [
-        "Đăng ký kết hôn cần điều kiện và giấy tờ gì?",
-        "Lệ phí đăng ký kết hôn tại UBND xã/phường là bao nhiêu?",
-        "Đủ bao nhiêu tuổi thì được đăng ký kết hôn?"
+        "Nam nữ đủ tuổi thành vợ chồng muốn làm hôn thú cần quy trình gì?",
+        "Hai bên nam nữ xin ghi nhận quan hệ vợ chồng hợp pháp cần điều kiện gì?"
       ]
     },
     {
@@ -305,14 +300,13 @@
       "category": "Hộ tịch",
       "status": "SAMPLE_FILLED",
       "aliases": [
-        "giấy xác nhận độc thân",
-        "giấy độc thân",
-        "xác nhận tình trạng hôn nhân"
+        "chứng nhận chưa lập gia đình",
+        "giấy chứng minh chưa có vợ chồng",
+        "xác nhận tự do kết hôn"
       ],
       "sampleQuestions": [
-        "Xin giấy xác nhận độc thân ở đâu và cần mang theo gì?",
-        "Làm giấy xác nhận tình trạng hôn nhân mất bao lâu?",
-        "Giấy xác nhận độc thân có thời hạn sử dụng bao lâu?"
+        "Chứng minh bản thân hiện chưa lập gia đình để vay vốn hoặc xuất cảnh thì xin ở đâu?",
+        "Ai có thẩm quyền chứng nhận tình trạng chưa kết hôn cho công dân?"
       ]
     },
     {

@@ -181,6 +181,27 @@ public class RagQueryService {
         }
         long hybridMs = System.currentTimeMillis() - hybridStart;
 
+        Optional<RagScopeRouter.ScopeRouteResult> scopeRouteOpt = RagScopeRouter.route(rawQuery);
+        if (scopeRouteOpt.isPresent()) {
+            RagScopeRouter.ScopeRouteResult route = scopeRouteOpt.get();
+            RagAskResponse redirectResp = RagAskResponse.builder()
+                    .answer(route.redirectMessage())
+                    .abstained(true)
+                    .abstentionReason("SCOPE_ROUTER_REDIRECT:" + route.topicKey())
+                    .hitlQueued(false)
+                    .needsClarification(false)
+                    .maxSimilarity(maxSimilarity)
+                    .appliedThreshold(threshold)
+                    .citations(Collections.emptyList())
+                    .cached(false)
+                    .suggestions(RagConversationalResponseBuilder.POPULAR_PROCEDURE_SUGGESTIONS.subList(0, 4))
+                    .responseTimeMs(System.currentTimeMillis() - startTime)
+                    .disclaimer(LEGAL_DISCLAIMER)
+                    .build();
+            logRagTiming(rawQuery, rewriteMs, embedMs, retrievalMs, hybridMs, 0, startTime, "SCOPE_ROUTER_REDIRECT");
+            return redirectResp;
+        }
+
         if (candidateChunks.isEmpty() || maxSimilarity < threshold) {
             RagAskResponse abstentionResp = buildAndCacheAbstention(
                     rawQuery, candidateChunks, maxSimilarity, threshold, thetaLower, resolvedWard, cacheKey,
@@ -358,13 +379,20 @@ public class RagQueryService {
         }
 
         long retrievalStart = System.currentTimeMillis();
+        boolean includeLegalBasis = RagIntentAndContextResolver.isLegalBasisIntent(effectiveQuery);
         int retrievalPoolSize = Math.max(k * 2, 6);
         List<LegalChunkMatch> vectorCandidates = Collections.emptyList();
 
         if (pgVectorString != null && vectorModelAligned) {
             try {
-                vectorCandidates = chunkRepository.findTopKSimilarChunksWithAcl(
-                        pgVectorString, activeModelId, includeOfficerScope, wardCode, retrievalPoolSize);
+                if (includeLegalBasis) {
+                    vectorCandidates = chunkRepository.findTopKSimilarChunksWithAclIncludingLegalBasis(
+                            pgVectorString, activeModelId, includeOfficerScope, wardCode, true, retrievalPoolSize);
+                }
+                if (vectorCandidates == null || vectorCandidates.isEmpty()) {
+                    vectorCandidates = chunkRepository.findTopKSimilarChunksWithAcl(
+                            pgVectorString, activeModelId, includeOfficerScope, wardCode, retrievalPoolSize);
+                }
             } catch (Exception aclEx) {
                 log.debug("ACL vector query with model filter failed: {}", aclEx.getMessage());
             }
@@ -372,8 +400,14 @@ public class RagQueryService {
                     && activeModelId != null && !activeModelId.isBlank()) {
                 log.info("Zero ACL chunks found for model '{}'. Retrying ACL-scoped retrieval across active models.", activeModelId);
                 try {
-                    vectorCandidates = chunkRepository.findTopKSimilarChunksWithAcl(
-                            pgVectorString, null, includeOfficerScope, wardCode, retrievalPoolSize);
+                    vectorCandidates = includeLegalBasis
+                            ? chunkRepository.findTopKSimilarChunksWithAclIncludingLegalBasis(
+                                    pgVectorString, null, includeOfficerScope, wardCode, true, retrievalPoolSize)
+                            : Collections.emptyList();
+                    if (vectorCandidates == null || vectorCandidates.isEmpty()) {
+                        vectorCandidates = chunkRepository.findTopKSimilarChunksWithAcl(
+                                pgVectorString, null, includeOfficerScope, wardCode, retrievalPoolSize);
+                    }
                 } catch (Exception crossModelEx) {
                     log.debug("Cross-model ACL vector query fallback failed: {}", crossModelEx.getMessage());
                 }
@@ -382,8 +416,14 @@ public class RagQueryService {
 
         List<LegalChunkMatch> ftsCandidates = Collections.emptyList();
         try {
-            List<LegalChunkMatch> ftsRaw = chunkRepository.findTopKFullTextChunksWithAcl(
-                    effectiveQuery, includeOfficerScope, wardCode, retrievalPoolSize);
+            List<LegalChunkMatch> ftsRaw = includeLegalBasis
+                    ? chunkRepository.findTopKFullTextChunksWithAclIncludingLegalBasis(
+                            effectiveQuery, includeOfficerScope, wardCode, true, retrievalPoolSize)
+                    : Collections.emptyList();
+            if (ftsRaw == null || ftsRaw.isEmpty()) {
+                ftsRaw = chunkRepository.findTopKFullTextChunksWithAcl(
+                        effectiveQuery, includeOfficerScope, wardCode, retrievalPoolSize);
+            }
             if (ftsRaw != null) ftsCandidates = ftsRaw;
         } catch (Exception ftsEx) {
             log.debug("FTS retrieval unavailable or mocked empty: {}", ftsEx.getMessage());
@@ -410,7 +450,12 @@ public class RagQueryService {
             if (distinctProcs.size() >= 2) {
                 double top1Score = distinctProcs.get(0).getSimilarityScore() != null ? distinctProcs.get(0).getSimilarityScore() : 0.0;
                 double top2Score = distinctProcs.get(1).getSimilarityScore() != null ? distinctProcs.get(1).getSimilarityScore() : 0.0;
-                if (top1Score >= thetaLower && top2Score >= thetaLower && (top1Score - top2Score) < 0.08) {
+                double nearTieMinTop2 = thetaLower + 0.04;
+                String fam1 = extractProcedureFamily(distinctProcs.get(0).getProcedureCode());
+                String fam2 = extractProcedureFamily(distinctProcs.get(1).getProcedureCode());
+                boolean sameFamily = !fam1.isEmpty() && fam1.equals(fam2);
+                double allowedGap = sameFamily ? 0.04 : 0.08;
+                if (top1Score >= thetaLower && top2Score >= nearTieMinTop2 && (top1Score - top2Score) < allowedGap) {
                     log.info("[RAG_CLARIFY] Multi-candidate near-tie ({}) (top1={}={}, top2={}={}) — returning clarifying choices without queuing HITL.",
                             RagPromptAndCitationHelper.summarizeQueryForTimingLog(rawQuery),
                             distinctProcs.get(0).getProcedureCode(), String.format(Locale.US, "%.3f", top1Score),
@@ -534,6 +579,12 @@ public class RagQueryService {
     private static String normalizeContentForDedup(String content) {
         if (content == null) return "";
         return content.toLowerCase(Locale.ROOT).replaceAll("\\s+", " ").trim();
+    }
+
+    private static String extractProcedureFamily(String procedureCode) {
+        if (procedureCode == null || procedureCode.isBlank()) return "";
+        String[] parts = procedureCode.trim().toUpperCase(Locale.ROOT).split("-");
+        return parts.length >= 2 ? (parts[0] + "-" + parts[1]) : parts[0];
     }
 
     private String generateGroundedAnswer(String rawQuery, String effectiveQuery,

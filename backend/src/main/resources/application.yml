@@ -52,6 +52,7 @@ smartward:
     default-similarity-threshold: ${TRIAGE_DEFAULT_SIMILARITY_THRESHOLD:0.82}
     active-window-hours: ${TRIAGE_ACTIVE_WINDOW_HOURS:72}
   ai:
+    embedding-provider: ${EMBEDDING_PROVIDER:sidecar}
     gemini:
       api-key: ${GEMINI_API_KEY:mock-key-for-local-testing}
       model: ${GEMINI_MODEL:gemini-2.5-flash}

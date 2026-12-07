@@ -1,0 +1,13 @@
+# ==============================================================================
+# TEMPORARY CALIBRATION PROFILE (e2e) FOR LOCAL PHOBERT (bkai_pho_bert_ft_v1)
+# - Ngưỡng (0.60, 0.48) dưới đây CHỈ LÀ NGƯỠNG TẠM dùng cho kiểm thử e2e với PhoBERT.
+# - application.yml mặc định vẫn giữ nguyên (0.78, 0.42) cho tới khi được duyệt chính thức.
+# ==============================================================================
+smartward:
+  ai:
+    embedding-provider: ${EMBEDDING_PROVIDER:sidecar}
+  rag:
+    model-thresholds:
+      bkai_pho_bert_ft_v1:
+        theta: 0.60
+        theta-lower: 0.48

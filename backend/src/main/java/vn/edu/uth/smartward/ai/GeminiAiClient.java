@@ -70,6 +70,19 @@ public class GeminiAiClient implements AiModelClient {
     @Value("${smartward.ai.gemini.thinking-budget:0}")
     private int thinkingBudget = 0;
 
+    @Value("${smartward.ai.embedding-provider:sidecar}")
+    private String embeddingProvider = "gemini";
+
+    @Value("${smartward.ai.sidecar.enabled:true}")
+    private boolean sidecarEnabled = true;
+
+    @Value("${smartward.ai.sidecar.url:http://localhost:8000}")
+    private String sidecarUrl = "http://localhost:8000";
+
+    @Value("${smartward.ai.sidecar.timeout-ms:4000}")
+    private int sidecarTimeoutMs = 4000;
+
+    private volatile SidecarAiModelClient sidecarEmbeddingDelegate;
     private RestClient restClient;
     private final ObjectMapper objectMapper;
     private final DeterministicMockAiClient fallbackMock = new DeterministicMockAiClient();
@@ -133,8 +146,34 @@ public class GeminiAiClient implements AiModelClient {
         this.thinkingBudget = thinkingBudget;
     }
 
+    void setEmbeddingProvider(String embeddingProvider) {
+        this.embeddingProvider = embeddingProvider;
+    }
+
+    private SidecarAiModelClient getOrCreateSidecarDelegate() {
+        SidecarAiModelClient existing = this.sidecarEmbeddingDelegate;
+        if (existing == null) {
+            synchronized (this) {
+                existing = this.sidecarEmbeddingDelegate;
+                if (existing == null) {
+                    int timeout = sidecarTimeoutMs > 0 ? sidecarTimeoutMs : 4000;
+                    existing = new SidecarAiModelClient(sidecarEnabled, sidecarUrl, timeout, fallbackMock);
+                    this.sidecarEmbeddingDelegate = existing;
+                }
+            }
+        }
+        return existing;
+    }
+
+    private boolean isSidecarEmbeddingActive() {
+        return embeddingProvider != null && "sidecar".equalsIgnoreCase(embeddingProvider.trim());
+    }
+
     @Override
     public String getEmbeddingModelId() {
+        if (isSidecarEmbeddingActive()) {
+            return getOrCreateSidecarDelegate().getEmbeddingModelId();
+        }
         if (!hasApiKey()) {
             return fallbackMock.getEmbeddingModelId();
         }
@@ -143,6 +182,9 @@ public class GeminiAiClient implements AiModelClient {
 
     @Override
     public float[] generateEmbedding(String text) {
+        if (isSidecarEmbeddingActive()) {
+            return getOrCreateSidecarDelegate().generateEmbedding(text);
+        }
         if (text == null || text.trim().isEmpty()) {
             return new float[embeddingDim > 0 ? embeddingDim : 768];
         }
