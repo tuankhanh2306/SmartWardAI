@@ -477,6 +477,99 @@ class RagGrayZoneUxTest {
         assertEquals(0.52, resp.getAppliedThreshold(), 1e-6);
     }
 
+    @Test
+    @DisplayName("RagScopeRouter redirects out-of-scope dev topics bypassing threshold without LLM calls or false blocking valid procedures")
+    void scopeRouter_redirectsOutOfScopeTopicsWithoutFalseBlockingValidProcedures() {
+        when(redisRateLimiter.isAllowed(anyString())).thenReturn(true);
+        when(queryCacheService.getCachedResponse(anyString(), eq(RagAskResponse.class))).thenReturn(Optional.empty());
+        when(aiModelClient.generateEmbedding(anyString())).thenReturn(new float[768]);
+        when(aiModelClient.toPgVectorString(any())).thenReturn("[0.1]");
+        // Even if retrieval returns high similarity (>= 0.78), scope router still redirects without checking threshold or calling LLM
+        LegalChunkMatch highSim = mockChunk("TTHC-HT-02_V27_OVERVIEW", "TTHC-HT-02", "Đăng ký kết hôn", "Kết hôn", "Luật HNGĐ", 0.90);
+        when(chunkRepository.findTopKSimilarChunksWithAcl(anyString(), any(), anyBoolean(), any(), anyInt()))
+                .thenReturn(List.of(highSim));
+
+        List<String> outOfScopeQueries = List.of(
+                "Thủ tục nộp đơn ly hôn đơn phương và giành quyền nuôi con thực hiện tại đâu?",
+                "Làm hộ chiếu phổ thông gắn chip lần đầu mất bao lâu?",
+                "Thủ tục bấm biển số xe máy mới mua nộp ở đâu?",
+                "Hồ sơ hưởng trợ cấp bảo hiểm thất nghiệp nộp ở đâu?",
+                "Cách đăng ký mã số thuế thu nhập cá nhân trên eTax?",
+                "Thủ tục xin giấy phép đăng ký hộ kinh doanh cá thể?",
+                "Xin cấp Phiếu lý lịch tư pháp số 2 ở đâu?",
+                "Tách thửa đất nông nghiệp diện tích 500m2 lên thổ cư nộp ở đâu?"
+        );
+        for (String q : outOfScopeQueries) {
+            RagAskResponse resp = ragQueryService.askQuestion(RagAskRequest.builder().question(q).build(), "127.0.0.1");
+            assertTrue(resp.isAbstained(), "Expected abstained redirect for: " + q);
+            assertFalse(resp.isHitlQueued(), "Scope router redirect must NOT queue HITL: " + q);
+            assertTrue(resp.getAbstentionReason() != null && resp.getAbstentionReason().startsWith("SCOPE_ROUTER_REDIRECT:"),
+                    "Expected SCOPE_ROUTER_REDIRECT for: " + q);
+        }
+        verify(aiModelClient, never()).generateChatResponse(anyString(), anyString());
+
+        // Must NOT block legitimate commune procedures mentioning overlapping words
+        assertFalse(RagScopeRouter.route("Thủ tục ghi vào Sổ hộ tịch việc ly hôn của công dân Việt Nam tại nước ngoài").isPresent());
+        assertFalse(RagScopeRouter.route("Thủ tục gia hạn tạm trú, cấp thị thực mới tại Bộ Ngoại giao").isPresent());
+        assertFalse(RagScopeRouter.route("Chứng thực bản sao từ bản chính thẻ CCCD cần mang gì?").isPresent());
+        assertFalse(RagScopeRouter.route("CCCD của tôi 079123456789 SĐT 0901234567 hỏi thủ tục khai sinh").isPresent());
+    }
+
+    @Test
+    @DisplayName("LEGAL_BASIS retrieval activates on legal-basis intent and stays off for ordinary queries")
+    void legalBasisRetrieval_activatesOnlyForLegalBasisIntent() {
+        when(redisRateLimiter.isAllowed(anyString())).thenReturn(true);
+        when(queryCacheService.getCachedResponse(anyString(), eq(RagAskResponse.class))).thenReturn(Optional.empty());
+        when(aiModelClient.getEmbeddingModelId()).thenReturn("bkai_pho_bert_ft_v1");
+        when(aiModelClient.generateEmbedding(anyString())).thenReturn(new float[768]);
+        when(aiModelClient.toPgVectorString(any())).thenReturn("[0.1]");
+        when(aiModelClient.generateChatResponse(anyString(), anyString())).thenReturn("Căn cứ Luật Hộ tịch 2014.");
+
+        LegalChunkMatch legalChunk = mockChunk("TTHC-HT-01_V27_LEGAL_BASIS", "TTHC-HT-01", "Đăng ký khai sinh", "Luật Hộ tịch 2014", "Luật Hộ tịch 2014", 0.85);
+        when(chunkRepository.findTopKSimilarChunksWithAclIncludingLegalBasis(anyString(), any(), anyBoolean(), any(), eq(true), anyInt()))
+                .thenReturn(List.of(legalChunk));
+
+        RagAskResponse legalResp = ragQueryService.askQuestion(
+                RagAskRequest.builder().question("Căn cứ pháp lý chính quy định việc thực hiện Thủ tục đăng ký khai sinh là văn bản nào?").build(),
+                "127.0.0.1"
+        );
+        assertFalse(legalResp.isAbstained());
+        verify(chunkRepository, times(1))
+                .findTopKSimilarChunksWithAclIncludingLegalBasis(anyString(), any(), anyBoolean(), any(), eq(true), anyInt());
+
+        // Non-legal-basis query must NOT request includeLegalBasis=true
+        when(chunkRepository.findTopKSimilarChunksWithAcl(anyString(), any(), anyBoolean(), any(), anyInt()))
+                .thenReturn(List.of(mockChunk("TTHC-HT-01_V27_OVERVIEW", "TTHC-HT-01", "Đăng ký khai sinh", "Hồ sơ gồm Giấy chứng sinh", "Luật Hộ tịch 2014", 0.85)));
+        ragQueryService.askQuestion(
+                RagAskRequest.builder().question("Đăng ký khai sinh cần mang theo giấy tờ gì?").build(),
+                "127.0.0.1"
+        );
+        verify(chunkRepository, times(1))
+                .findTopKSimilarChunksWithAclIncludingLegalBasis(anyString(), any(), anyBoolean(), any(), eq(true), anyInt());
+    }
+
+    @Test
+    @DisplayName("Tightened near-tie requires top2 >= thetaLower + 0.04 and stricter gap (0.04) within same procedure family")
+    void tightenedNearTie_requiresHigherFloorAndTighterSameFamilyGap() {
+        when(redisRateLimiter.isAllowed(anyString())).thenReturn(true);
+        when(queryCacheService.getCachedResponse(anyString(), eq(RagAskResponse.class))).thenReturn(Optional.empty());
+        when(aiModelClient.generateEmbedding(anyString())).thenReturn(new float[768]);
+        when(aiModelClient.toPgVectorString(any())).thenReturn("[0.1]");
+
+        // Same family TTHC-HT with gap 0.06 >= 0.04 must NOT trigger clarify
+        LegalChunkMatch ht1 = mockChunk("TTHC-HT-01_V27_OVERVIEW", "TTHC-HT-01", "Đăng ký khai sinh", "Nội dung khai sinh", "Luật Hộ tịch", 0.60);
+        LegalChunkMatch ht4 = mockChunk("TTHC-HT-04_V27_OVERVIEW", "TTHC-HT-04", "Cấp bản sao trích lục", "Nội dung trích lục", "Luật Hộ tịch", 0.54);
+        when(chunkRepository.findTopKSimilarChunksWithAcl(anyString(), any(), anyBoolean(), any(), anyInt()))
+                .thenReturn(List.of(ht1, ht4));
+
+        RagAskResponse resp = ragQueryService.askQuestion(
+                RagAskRequest.builder().question("Xin hỏi thủ tục làm giấy tờ hộ tịch cũ bị thất lạc lâu năm").build(),
+                "127.0.0.1"
+        );
+        assertTrue(resp.isAbstained());
+        assertFalse(resp.isNeedsClarification(), "Same-family gap 0.06 >= 0.04 must NOT trigger clarify");
+    }
+
     private static LegalChunkMatch mockChunk(String chunkCode, String procCode, String procName, String content, String legalRef, double score) {
         return new LegalChunkMatch() {
             @Override public Long getId() { return 1L; }

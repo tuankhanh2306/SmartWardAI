@@ -46,6 +46,12 @@ minio:
   bucket: smartward-vault
 
 smartward:
+  rag:
+    # Ngưỡng TẠM cho bkai_pho_bert_ft_v1 trên môi trường dev (application.yml vẫn giữ 0.78/0.42)
+    model-thresholds:
+      bkai_pho_bert_ft_v1:
+        theta: 0.60
+        theta-lower: 0.48
   vault:
     encryption-key: ${VAULT_ENCRYPTION_KEY}
     fail-closed: ${VAULT_FAIL_CLOSED:true}

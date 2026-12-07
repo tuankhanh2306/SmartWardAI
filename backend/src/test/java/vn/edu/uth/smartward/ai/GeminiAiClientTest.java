@@ -381,4 +381,18 @@ class GeminiAiClientTest {
         assertTrue(result.contains("\"detectedDocumentType\":\"CT01\""));
         mockServer.verify();
     }
+
+    @Test
+    @DisplayName("Scenario 10: Prod default embeddingProvider='sidecar' delegates embeddings without calling Gemini API")
+    void scenario10_sidecarEmbeddingDefaultSkipsGeminiApi() {
+        geminiAiClient.setEmbeddingProvider("sidecar");
+        ReflectionTestUtils.setField(geminiAiClient, "sidecarEnabled", false);
+
+        float[] vec = geminiAiClient.generateEmbedding("Đăng ký khai sinh cần giấy tờ gì?");
+
+        assertEquals(768, vec.length);
+        assertEquals("deterministic-mock-v1", geminiAiClient.getEmbeddingModelId());
+        // mockServer had ZERO expectations -> confirms zero calls were sent to Gemini embedContent API
+        mockServer.verify();
+    }
 }

@@ -363,4 +363,19 @@ public final class RagIntentAndContextResolver {
         }
         return false;
     }
+
+    public static boolean isLegalBasisIntent(String query) {
+        if (query == null || query.isBlank()) {
+            return false;
+        }
+        String lower = query.toLowerCase();
+        String unaccent = VietnameseTextNormalizer.removeAccents(VietnameseTextNormalizer.normalize(lower));
+        return lower.contains("căn cứ") || unaccent.contains("can cu")
+                || lower.contains("quy định") || unaccent.contains("quy dinh")
+                || lower.contains("nghị định") || unaccent.contains("nghi dinh")
+                || lower.contains("thông tư") || unaccent.contains("thong tu")
+                || lower.contains("văn bản nào") || unaccent.contains("van ban nao")
+                || lower.contains("pháp lý") || unaccent.contains("phap ly")
+                || unaccent.matches(".*\\bluat\\b.*");
+    }
 }
