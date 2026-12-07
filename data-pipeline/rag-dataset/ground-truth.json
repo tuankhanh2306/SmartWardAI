@@ -73,19 +73,21 @@
       "expectedAnswer": "Người yêu cầu cần chuẩn bị các giấy tờ bao gồm: Tờ khai theo Mẫu số 09 kèm theo Quy định ban hành kèm theo Quyết định số 124/2026/QĐ-UBND và các giấy tờ theo quy định.",
       "legalReference": "Nghị quyết số 41/2025/NQ-HĐND (Thành phố Đà Nẵng)",
       "isInScope": true,
-      "expectedBehavior": "ANSWER"
+      "expectedBehavior": "REFERENCE_ONLY_PLACEHOLDER",
+      "isPlaceholderProcedure": true
     },
     {
       "questionId": "RAG-DIR-006",
       "question": "Lệ phí thực hiện Hỗ trợ chi phí mai táng cho đối tượng bảo trợ xã hội tại Bộ phận Một cửa cấp xã là bao nhiêu?",
       "questionType": "DIRECT",
-      "procedureCode": "TTHC-BT-06",
+      "procedureCode": "TTHC-BT-02",
       "procedureName": "Hỗ trợ chi phí mai táng cho đối tượng bảo trợ xã hội",
       "expectedChunkType": "OVERVIEW",
       "expectedAnswer": "Mức thu lệ phí đối với thủ tục Hỗ trợ chi phí mai táng cho đối tượng bảo trợ xã hội: Theo quy định của HĐND cấp tỉnh/thành phố.",
       "legalReference": "335/2026/NĐ-CP",
       "isInScope": true,
-      "expectedBehavior": "ANSWER"
+      "expectedBehavior": "ANSWER",
+      "deprecatedSourceCode": "TTHC-BT-06"
     },
     {
       "questionId": "RAG-DIR-007",
@@ -139,13 +141,14 @@
       "questionId": "RAG-DIR-011",
       "question": "Căn cứ pháp lý chính quy định việc thực hiện Liên thông điện tử: Đăng ký khai tử, xóa đăng ký thường trú, giải quyết mai táng phí, tử tuất là văn bản nào?",
       "questionType": "DIRECT",
-      "procedureCode": "TTHC-CR-05",
+      "procedureCode": "TTHC-CR-02",
       "procedureName": "Liên thông điện tử: Đăng ký khai tử, xóa đăng ký thường trú, giải quyết mai táng phí, tử tuất",
       "expectedChunkType": "LEGAL_BASIS",
       "expectedAnswer": "Căn cứ pháp lý quy định Liên thông điện tử: Đăng ký khai tử, xóa đăng ký thường trú, giải quyết mai táng phí, tử tuất bao gồm: Nghị định số 301/2026/NĐ-CP.",
       "legalReference": "Nghị định số 301/2026/NĐ-CP",
       "isInScope": true,
-      "expectedBehavior": "ANSWER"
+      "expectedBehavior": "ANSWER",
+      "deprecatedSourceCode": "TTHC-CR-05"
     },
     {
       "questionId": "RAG-DIR-012",
@@ -235,13 +238,14 @@
       "questionId": "RAG-DIR-019",
       "question": "Căn cứ pháp lý chính quy định việc thực hiện Thủ tục Chứng thực bản sao từ bản chính các giấy tờ, văn bản do cơ quan có thẩm quyền cấp hoặc chứng nhận là văn bản nào?",
       "questionType": "DIRECT",
-      "procedureCode": "TTHC-CT-03",
+      "procedureCode": "TTHC-CT-01",
       "procedureName": "Thủ tục Chứng thực bản sao từ bản chính các giấy tờ, văn bản do cơ quan có thẩm quyền cấp hoặc chứng nhận",
       "expectedChunkType": "LEGAL_BASIS",
       "expectedAnswer": "Căn cứ pháp lý quy định Thủ tục Chứng thực bản sao từ bản chính các giấy tờ, văn bản do cơ quan có thẩm quyền cấp hoặc chứng nhận bao gồm: 23/2015/NĐ-CP.",
       "legalReference": "23/2015/NĐ-CP",
       "isInScope": true,
-      "expectedBehavior": "ANSWER"
+      "expectedBehavior": "ANSWER",
+      "deprecatedSourceCode": "TTHC-CT-03"
     },
     {
       "questionId": "RAG-DIR-020",
@@ -313,7 +317,8 @@
       "expectedAnswer": "Người yêu cầu cần chuẩn bị các giấy tờ bao gồm: Đơn đăng ký biến động đất đai, tài sản gắn liền với đất theo Mẫu số 25 ban hành kèm theo Quyết định số 135/2026/QĐ-UBND ngày 24/9/2026 của UBND thành phố và các giấy tờ theo quy định.",
       "legalReference": "151/2025/NĐ-CP",
       "isInScope": true,
-      "expectedBehavior": "ANSWER"
+      "expectedBehavior": "REFERENCE_ONLY_PLACEHOLDER",
+      "isPlaceholderProcedure": true
     },
     {
       "questionId": "RAG-DIR-026",
@@ -325,7 +330,8 @@
       "expectedAnswer": "Mức thu lệ phí đối với thủ tục (Đà Nẵng) Đăng ký đất đai, tài sản gắn liền với đất, cấp Giấy chứng nhận quyền sử dụng đất, quyền sở hữu tài sản gắn liền với đất lần đầu đối với tổ chức đang sử dụng đất, hộ gia đình, cá nhân, cộng đồng dân cư: Tổ chức - Đối với địa bàn các xã và đặc khu - Đối với đất.",
       "legalReference": "49/2026/NĐ-CP",
       "isInScope": true,
-      "expectedBehavior": "ANSWER"
+      "expectedBehavior": "REFERENCE_ONLY_PLACEHOLDER",
+      "isPlaceholderProcedure": true
     },
     {
       "questionId": "RAG-DIR-027",
@@ -481,7 +487,8 @@
       "expectedAnswer": "Căn cứ pháp lý quy định (Đà Nẵng) Đăng ký biến động đối với trường hợp thay đổi quyền sử dụng đất, quyền sở hữu tài sản gắn liền với đất theo thỏa thuận của các thành viên hộ gia đình hoặc của vợ và chồng; quyền sử dụng đất xây dựng công trình trên mặt đất phục vụ cho việc vận hành, khai thác sử dụng công trình ngầm, quyền sở hữu công trình ngầm; bán tài sản, điều chuyển, chuyển nhượng quyền sử dụng đất là tài sản công theo quy định của pháp luật về quản lý, sử dụng tài sản công; nhận quyền sử dụng đất, quyền sở hữu tài sản gắn liền với đất theo kết quả giải quyết tranh chấp, khiếu nại, tố cáo về đất đai hoặc bản án, quyết định của Tòa án, quyết định thi hành án của cơ quan thi hành án đã được thi hành; quyết định hoặc phán quyết của Trọng tài thương mại Việt Nam về giải quyết tranh chấp giữa các bên phát sinh từ hoạt động thương mại liên quan đến đất đai; nhận quyền sử dụng đất, quyền sở hữu tài sản gắn liền với đất do xử lý tài sản thế chấp là quyền sử dụng đất, tài sản gắn liền với đất đã được đăng ký, bao gồm cả xử lý khoản nợ có nguồn gốc từ khoản nợ xấu của tổ chức tín dụng, chi nhánh ngân hàng nước ngoài bao gồm: 49/2026/NĐ-CP.",
       "legalReference": "49/2026/NĐ-CP",
       "isInScope": true,
-      "expectedBehavior": "ANSWER"
+      "expectedBehavior": "REFERENCE_ONLY_PLACEHOLDER",
+      "isPlaceholderProcedure": true
     },
     {
       "questionId": "RAG-DIR-040",
@@ -493,7 +500,8 @@
       "expectedAnswer": "Thời hạn giải quyết thủ tục (Đà Nẵng) Đăng ký đất đai, tài sản gắn liền với đất, cấp Giấy chứng nhận quyền sử dụng đất, quyền sở hữu tài sản gắn liền với đất lần đầu đối với tổ chức đang sử dụng đất đối với các trường hợp quy định tại điểm c khoản 2 Điều 20 Quy định kèm theo Quyết định số 135/2026/QĐ-UBND của Ủy ban nhân dân thành phố là: DIRECT: 4.1. Trường hợp hồ sơ đầy đủ và hợp lệ:\nKhông quá 17 ngày làm việc đối với trường hợp đăng ký đất đai, tài sản gắn liền với đất lần đầu; không quá 20 ngày làm việc đối với trường hợp đăng ký đất đai, tài sản gắn liền với đất, cấp Giấy chứng nhận lần đầu (trong đó đăng ký đất đai, tài sản gắn liền với đất lần đầu là không quá 17 ngày làm việc; cấp Giấy chứng nhận lần đầu là không quá 03 ngày làm việc).\nThời gian cơ quan thuế xác định nghĩa vụ tài chính: Không quá 05 ngày làm việc\nĐối với các xã miền núi, hải đảo, vùng sâu, vùng xa, vùng có điều kiện kinh tế - xã hội khó khăn, vùng có điều kiện kinh tế - xã hội đặc biệt khó khăn thì thời gian thực hiện được tăng thêm 10 ngày làm việc.\n4.2. Trường hợp hồ sơ chưa đầy đủ, chưa hợp lệ thì trong thời gian không quá 03 ngày làm việc, Sở Nông nghiệp và Môi trường phải thông báo và hướng dẫn người nộp hồ sơ bổ sung, hoàn chỉnh hồ sơ theo quy định | ONLINE: 4.1. Trường hợp hồ sơ đầy đủ và hợp lệ:\nKhông quá 17 ngày làm việc đối với trường hợp đăng ký đất đai, tài sản gắn liền với đất lần đầu; không quá 20 ngày làm việc đối với trường hợp đăng ký đất đai, tài sản gắn liền với đất, cấp Giấy chứng nhận lần đầu (trong đó đăng ký đất đai, tài sản gắn liền với đất lần đầu là không quá 17 ngày làm việc; cấp Giấy chứng nhận lần đầu là không quá 03 ngày làm việc).\nThời gian cơ quan thuế xác định nghĩa vụ tài chính: Không quá 05 ngày làm việc\nĐối với các xã miền núi, hải đảo, vùng sâu, vùng xa, vùng có điều kiện kinh tế - xã hội khó khăn, vùng có điều kiện kinh tế - xã hội đặc biệt khó khăn thì thời gian thực hiện được tăng thêm 10 ngày làm việc.\n4.2. Trường hợp hồ sơ chưa đầy đủ, chưa hợp lệ thì trong thời gian không quá 03 ngày làm việc, Sở Nông nghiệp và Môi trường phải thông báo và hướng dẫn người nộp hồ sơ bổ sung, hoàn chỉnh hồ sơ theo quy định | POSTAL: 4.1. Trường hợp hồ sơ đầy đủ và hợp lệ:\nKhông quá 17 ngày làm việc đối với trường hợp đăng ký đất đai, tài sản gắn liền với đất lần đầu; không quá 20 ngày làm việc đối với trường hợp đăng ký đất đai, tài sản gắn liền với đất, cấp Giấy chứng nhận lần đầu (trong đó đăng ký đất đai, tài sản gắn liền với đất lần đầu là không quá 17 ngày làm việc; cấp Giấy chứng nhận lần đầu là không quá 03 ngày làm việc).\nThời gian cơ quan thuế xác định nghĩa vụ tài chính: Không quá 05 ngày làm việc\nĐối với các xã miền núi, hải đảo, vùng sâu, vùng xa, vùng có điều kiện kinh tế - xã hội khó khăn, vùng có điều kiện kinh tế - xã hội đặc biệt khó khăn thì thời gian thực hiện được tăng thêm 10 ngày làm việc.\n4.2. Trường hợp hồ sơ chưa đầy đủ, chưa hợp lệ thì trong thời gian không quá 03 ngày làm việc, Sở Nông nghiệp và Môi trường phải thông báo và hướng dẫn người nộp hồ sơ bổ sung, hoàn chỉnh hồ sơ theo quy định.",
       "legalReference": "49/2026/NĐ-CP",
       "isInScope": true,
-      "expectedBehavior": "ANSWER"
+      "expectedBehavior": "REFERENCE_ONLY_PLACEHOLDER",
+      "isPlaceholderProcedure": true
     },
     {
       "questionId": "RAG-NAT-001",
@@ -709,7 +717,8 @@
       "expectedAnswer": "UBND cấp xã xem xét chi trả trợ cấp đột xuất một lần cho các hộ gia đình gặp khó khăn theo quy định tại Nghị định 20/2021/NĐ-CP.",
       "legalReference": "Quy định pháp luật hiện hành",
       "isInScope": true,
-      "expectedBehavior": "ANSWER"
+      "expectedBehavior": "REFERENCE_ONLY_PLACEHOLDER",
+      "isPlaceholderProcedure": true
     },
     {
       "questionId": "RAG-NAT-019",
@@ -721,7 +730,8 @@
       "expectedAnswer": "Công dân nộp hồ sơ đăng ký biến động quyền sử dụng đất tại Bộ phận Một cửa cấp xã hoặc Văn phòng Đăng ký đất đai.",
       "legalReference": "Quy định pháp luật hiện hành",
       "isInScope": true,
-      "expectedBehavior": "ANSWER"
+      "expectedBehavior": "REFERENCE_ONLY_PLACEHOLDER",
+      "isPlaceholderProcedure": true
     },
     {
       "questionId": "RAG-NAT-020",
@@ -733,7 +743,8 @@
       "expectedAnswer": "Công dân nộp đơn đề nghị xác nhận hiện trạng sử dụng đất, không có tranh chấp tại UBND cấp xã nơi có đất.",
       "legalReference": "Quy định pháp luật hiện hành",
       "isInScope": true,
-      "expectedBehavior": "ANSWER"
+      "expectedBehavior": "REFERENCE_ONLY_PLACEHOLDER",
+      "isPlaceholderProcedure": true
     },
     {
       "questionId": "RAG-NAT-021",

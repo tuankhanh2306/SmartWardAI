@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -33,6 +34,9 @@ public class ProcedureDataSeeder implements CommandLineRunner {
     private final vn.edu.uth.smartward.ai.AiModelClient aiModelClient;
 
     public static final List<String> SKIPPED_DEPRECATED_CODES = List.of("TTHC-BT-06", "TTHC-CR-05", "TTHC-CT-03");
+    public static final Set<String> REFERENCE_ONLY_PLACEHOLDER_CODES = Set.of(
+            "TTHC-BT-05", "TTHC-DC-01", "TTHC-DC-02", "TTHC-XD-01", "TTHC-XD-02"
+    );
 
     @Value("${smartward.rag.seeder.delay-ms:250}")
     private long syncDelayMs = 0L;
@@ -198,8 +202,13 @@ public class ProcedureDataSeeder implements CommandLineRunner {
                                 }
 
                                 String activeModelId = resolveTargetModelId();
+                                boolean skipVectorForChunk = isVectorIndexingExcluded(procCode, chunkType);
 
-                                if (cNode.has("embedding") && !cNode.path("embedding").asText().isBlank()) {
+                                if (skipVectorForChunk) {
+                                    // LEGAL_BASIS stored as metadata only & reference-only placeholders stay out of vector index
+                                    chunk.setEmbedding(null);
+                                    chunk.setEmbeddingModel(null);
+                                } else if (cNode.has("embedding") && !cNode.path("embedding").asText().isBlank()) {
                                     chunk.setEmbedding(cNode.path("embedding").asText());
                                     chunk.setEmbeddingModel("bkai_pho_bert_ft_v1");
                                 } else {
@@ -226,6 +235,7 @@ public class ProcedureDataSeeder implements CommandLineRunner {
                 }
             }
 
+            seedFaqAliasesFromTemplate(resolver);
             log.info("Non-destructive procedure seeding completed: {} new procedures inserted.", seededCount);
             startBackgroundEmbeddingSync();
 
@@ -400,15 +410,101 @@ public class ProcedureDataSeeder implements CommandLineRunner {
                 : "bkai_pho_bert_ft_v1";
     }
 
+    static boolean isVectorIndexingExcluded(String procedureCode, String chunkType) {
+        if (chunkType != null && "LEGAL_BASIS".equalsIgnoreCase(chunkType.trim())) {
+            return true;
+        }
+        return procedureCode != null
+                && REFERENCE_ONLY_PLACEHOLDER_CODES.contains(procedureCode.trim().toUpperCase());
+    }
+
+    private void seedFaqAliasesFromTemplate(PathMatchingResourcePatternResolver resolver) {
+        try {
+            Resource templateRes = resolver.getResource("classpath:db/seed/faq_aliases_template.json");
+            if (!templateRes.exists()) {
+                return;
+            }
+            try (InputStream is = templateRes.getInputStream()) {
+                JsonNode root = objectMapper.readTree(is);
+                JsonNode procedures = root.path("procedures");
+                if (!procedures.isArray()) {
+                    return;
+                }
+                int inserted = 0;
+                for (JsonNode entry : procedures) {
+                    String procCode = entry.path("procedureCode").asText("");
+                    if (procCode.isBlank() || REFERENCE_ONLY_PLACEHOLDER_CODES.contains(procCode.trim().toUpperCase())) {
+                        continue;
+                    }
+                    JsonNode aliases = entry.path("aliases");
+                    JsonNode sampleQuestions = entry.path("sampleQuestions");
+                    if ((!aliases.isArray() || aliases.isEmpty())
+                            && (!sampleQuestions.isArray() || sampleQuestions.isEmpty())) {
+                        continue;
+                    }
+                    String chunkCode = procCode.trim().toUpperCase() + "_FAQ_ALIASES";
+                    if (chunkRepository.findByChunkCode(chunkCode).isPresent()) {
+                        continue;
+                    }
+                    Optional<AdminProcedure> procOpt = procedureRepository.findByProcedureCode(procCode.trim());
+                    if (procOpt.isEmpty()) {
+                        continue;
+                    }
+                    AdminProcedure proc = procOpt.get();
+                    StringBuilder content = new StringBuilder();
+                    content.append("Tên thủ tục: ").append(proc.getProcedureName()).append(". ");
+                    if (aliases.isArray() && !aliases.isEmpty()) {
+                        content.append("Tên gọi thường dùng: ");
+                        for (int i = 0; i < aliases.size(); i++) {
+                            if (i > 0) content.append(", ");
+                            content.append(aliases.get(i).asText());
+                        }
+                        content.append(". ");
+                    }
+                    if (sampleQuestions.isArray() && !sampleQuestions.isEmpty()) {
+                        content.append("Câu hỏi thường gặp: ");
+                        for (int i = 0; i < sampleQuestions.size(); i++) {
+                            if (i > 0) content.append(" | ");
+                            content.append(sampleQuestions.get(i).asText());
+                        }
+                    }
+
+                    LegalChunk faqChunk = LegalChunk.builder()
+                            .procedure(proc)
+                            .chunkCode(chunkCode)
+                            .chunkType("FAQ_ALIASES")
+                            .title(proc.getProcedureName() + " - Từ khóa & câu hỏi thường gặp")
+                            .content(content.toString().trim())
+                            .legalReference("Từ điển FAQ_ALIASES SmartWard")
+                            .status("ACTIVE")
+                            .effectiveDate(LocalDate.now())
+                            .build();
+                    chunkRepository.save(faqChunk);
+                    inserted++;
+                }
+                if (inserted > 0) {
+                    log.info("Inserted {} FAQ_ALIASES chunks from faq_aliases_template.json.", inserted);
+                }
+            }
+        } catch (Exception ex) {
+            log.warn("Skipped FAQ_ALIASES template seeding: {}", ex.getMessage());
+        }
+    }
+
     private static List<LegalChunk> filterActivePendingChunks(List<LegalChunk> raw) {
         if (raw == null || raw.isEmpty()) {
             return Collections.emptyList();
         }
         List<LegalChunk> active = new ArrayList<>();
         for (LegalChunk c : raw) {
-            if (c != null && !"INACTIVE".equalsIgnoreCase(c.getStatus())) {
-                active.add(c);
+            if (c == null || "INACTIVE".equalsIgnoreCase(c.getStatus())) {
+                continue;
             }
+            String procCode = c.getProcedure() != null ? c.getProcedure().getProcedureCode() : null;
+            if (isVectorIndexingExcluded(procCode, c.getChunkType())) {
+                continue;
+            }
+            active.add(c);
         }
         return active;
     }

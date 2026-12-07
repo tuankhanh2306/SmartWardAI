@@ -141,17 +141,19 @@ public final class RagPromptAndCitationHelper {
 
         String wardLabel = (wardName != null && !wardName.isBlank()) ? wardName : "UBND cấp xã";
         String addrLabel = (officeAddress != null && !officeAddress.isBlank()) ? " (" + officeAddress + ")" : "";
-        String honestBase = "Hệ thống chưa tìm thấy thông tin thủ tục đủ độ tin cậy để trả lời chắc chắn cho câu hỏi này. "
-                + "Câu hỏi đã được ghi nhận để cán bộ bổ sung vào kho kiến thức; trong lúc chờ, bà con vui lòng liên hệ trực tiếp Bộ phận Một cửa "
-                + wardLabel + addrLabel + " hoặc Tổng đài 18001096 để được hỗ trợ chính xác.";
 
         if (topCandidate != null && topCandidate.getProcedureName() != null && !topCandidate.getProcedureName().isBlank()) {
             String procName = topCandidate.getProcedureName().trim();
-            return honestBase + String.format(
-                    "\n\n💡 Gợi ý: Hệ thống nhận thấy câu hỏi có thể liên quan đến thủ tục \"%s\". Quý công dân có thể hỏi rõ hơn về thủ tục này (ví dụ: hồ sơ gồm những gì, thời hạn giải quyết bao lâu) để được hướng dẫn chi tiết.",
-                    procName);
+            return String.format(
+                    "Mình hiểu bạn đang hỏi về %s. Nếu chưa đúng, hãy chọn thủ tục khác bên dưới hoặc mô tả rõ hơn nhu cầu.\n\n"
+                            + "Hiện hệ thống chưa đủ độ tin cậy để trả lời chi tiết tự động và câu hỏi đã được ghi nhận để cán bộ bổ sung vào kho kiến thức; "
+                            + "trong lúc chờ, bà con vui lòng liên hệ trực tiếp Bộ phận Một cửa %s%s hoặc Tổng đài 18001096.",
+                    procName, wardLabel, addrLabel);
         }
-        return honestBase;
+
+        return "Hệ thống chưa tìm thấy thông tin thủ tục đủ độ tin cậy để trả lời chắc chắn cho câu hỏi này. "
+                + "Câu hỏi đã được ghi nhận để cán bộ bổ sung vào kho kiến thức; trong lúc chờ, bà con vui lòng liên hệ trực tiếp Bộ phận Một cửa "
+                + wardLabel + addrLabel + " hoặc Tổng đài 18001096 để được hỗ trợ chính xác.";
     }
 
     /**

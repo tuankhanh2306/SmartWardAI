@@ -1,0 +1,367 @@
+{
+  "schemaVersion": "1.0",
+  "note": "Khung FAQ_ALIASES cho 40 TTHC: 5 thu tuc SAMPLE_FILLED lam mau; 35 thu tuc PENDING_MENTOR_INPUT cho can bo/mentor dien thu cong.",
+  "procedures": [
+    {
+      "procedureCode": "TTHC-BT-01",
+      "procedureName": "Thực hiện trợ cấp xã hội và nhận chăm sóc, nuôi dưỡng, hỗ trợ kinh phí nhận chăm sóc, nuôi dưỡng hằng tháng",
+      "category": "Bảo trợ xã hội",
+      "status": "PENDING_MENTOR_INPUT",
+      "aliases": [],
+      "sampleQuestions": []
+    },
+    {
+      "procedureCode": "TTHC-BT-02",
+      "procedureName": "Hỗ trợ chi phí mai táng cho đối tượng bảo trợ xã hội",
+      "category": "Bảo trợ xã hội",
+      "status": "PENDING_MENTOR_INPUT",
+      "aliases": [],
+      "sampleQuestions": []
+    },
+    {
+      "procedureCode": "TTHC-BT-03",
+      "procedureName": "Tiếp nhận đối tượng bảo trợ xã hội có hoàn cảnh đặc biệt khó khăn vào cơ sở trợ giúp xã hội",
+      "category": "Bảo trợ xã hội",
+      "status": "PENDING_MENTOR_INPUT",
+      "aliases": [],
+      "sampleQuestions": []
+    },
+    {
+      "procedureCode": "TTHC-BT-04",
+      "procedureName": "Hỗ trợ chi phí mai táng đối với đối tượng hưởng trợ cấp hưu trí xã hội",
+      "category": "Bảo trợ xã hội",
+      "status": "PENDING_MENTOR_INPUT",
+      "aliases": [],
+      "sampleQuestions": []
+    },
+    {
+      "procedureCode": "TTHC-BT-05",
+      "procedureName": "[Chờ xác minh An Giang] Hỗ trợ chi phí mai táng / Trợ cấp xã hội đột xuất (đang đối chiếu QĐ 4937/QĐ-UBND)",
+      "category": "Bảo trợ xã hội",
+      "status": "PENDING_MENTOR_INPUT",
+      "aliases": [],
+      "sampleQuestions": []
+    },
+    {
+      "procedureCode": "TTHC-CR-01",
+      "procedureName": "Đăng ký thường trú",
+      "category": "Cư trú",
+      "status": "SAMPLE_FILLED",
+      "aliases": [
+        "đăng ký thường trú",
+        "nhập khẩu",
+        "mẫu CT01",
+        "chuyển khẩu"
+      ],
+      "sampleQuestions": [
+        "Đăng ký thường trú cần mẫu tờ khai CT01 và giấy tờ gì?",
+        "Nhập hộ khẩu về nhà mới nộp hồ sơ ở đâu?",
+        "Lệ phí đăng ký thường trú trực tuyến và trực tiếp bao nhiêu?"
+      ]
+    },
+    {
+      "procedureCode": "TTHC-CR-02",
+      "procedureName": "Liên thông điện tử: Đăng ký khai tử, xóa đăng ký thường trú, giải quyết mai táng phí, tử tuất",
+      "category": "Cư trú",
+      "status": "PENDING_MENTOR_INPUT",
+      "aliases": [],
+      "sampleQuestions": []
+    },
+    {
+      "procedureCode": "TTHC-CR-03",
+      "procedureName": "Đăng ký tạm trú",
+      "category": "Cư trú",
+      "status": "PENDING_MENTOR_INPUT",
+      "aliases": [],
+      "sampleQuestions": []
+    },
+    {
+      "procedureCode": "TTHC-CR-04",
+      "procedureName": "Thủ tục gia hạn tạm trú, cấp thị thực mới cho người nước ngoài đang tạm trú ở Việt Nam tại cơ quan có thẩm quyền ở trong nước của Bộ Ngoại giao",
+      "category": "Cư trú",
+      "status": "PENDING_MENTOR_INPUT",
+      "aliases": [],
+      "sampleQuestions": []
+    },
+    {
+      "procedureCode": "TTHC-CR-06",
+      "procedureName": "Thông báo lưu trú",
+      "category": "Cư trú",
+      "status": "PENDING_MENTOR_INPUT",
+      "aliases": [],
+      "sampleQuestions": []
+    },
+    {
+      "procedureCode": "TTHC-CR-07",
+      "procedureName": "Khai báo tạm vắng",
+      "category": "Cư trú",
+      "status": "PENDING_MENTOR_INPUT",
+      "aliases": [],
+      "sampleQuestions": []
+    },
+    {
+      "procedureCode": "TTHC-CR-08",
+      "procedureName": "Xác nhận thông tin về cư trú",
+      "category": "Cư trú",
+      "status": "PENDING_MENTOR_INPUT",
+      "aliases": [],
+      "sampleQuestions": []
+    },
+    {
+      "procedureCode": "TTHC-CR-09",
+      "procedureName": "Xác nhận của Ủy ban nhân dân cấp xã nơi hộ gia đình cư trú về việc hộ gia đình đang gặp khó khăn về kinh tế",
+      "category": "Cư trú",
+      "status": "PENDING_MENTOR_INPUT",
+      "aliases": [],
+      "sampleQuestions": []
+    },
+    {
+      "procedureCode": "TTHC-CR-10",
+      "procedureName": "Thủ tục xác nhận thông tin hộ tịch",
+      "category": "Hộ tịch",
+      "status": "PENDING_MENTOR_INPUT",
+      "aliases": [],
+      "sampleQuestions": []
+    },
+    {
+      "procedureCode": "TTHC-CT-01",
+      "procedureName": "Thủ tục Chứng thực bản sao từ bản chính các giấy tờ, văn bản do cơ quan có thẩm quyền cấp hoặc chứng nhận",
+      "category": "Chứng thực",
+      "status": "SAMPLE_FILLED",
+      "aliases": [
+        "chứng thực bản sao",
+        "sao y bản chính",
+        "công chứng giấy tờ tại phường"
+      ],
+      "sampleQuestions": [
+        "Chứng thực bản sao từ bản chính làm ở đâu và cần mang gì?",
+        "Sao y CCCD hoặc bằng cấp tại Bộ phận Một cửa mất lệ phí bao nhiêu?",
+        "Chứng thực bản sao có trả kết quả trong ngày không?"
+      ]
+    },
+    {
+      "procedureCode": "TTHC-CT-02",
+      "procedureName": "Thủ tục Chứng thực chữ ký trong các giấy tờ, văn bản",
+      "category": "Chứng thực",
+      "status": "PENDING_MENTOR_INPUT",
+      "aliases": [],
+      "sampleQuestions": []
+    },
+    {
+      "procedureCode": "TTHC-CT-04",
+      "procedureName": "Chứng thực văn bản phân chia di sản mà di sản là động sản, quyền sử dụng đất, nhà ở",
+      "category": "Chứng thực",
+      "status": "PENDING_MENTOR_INPUT",
+      "aliases": [],
+      "sampleQuestions": []
+    },
+    {
+      "procedureCode": "TTHC-CT-05",
+      "procedureName": "Thủ tục ghi vào Sổ hộ tịch việc ly hôn, hủy việc kết hôn của công dân Việt Nam đã được giải quyết tại cơ quan có thẩm quyền của nước ngoài",
+      "category": "Hộ tịch",
+      "status": "PENDING_MENTOR_INPUT",
+      "aliases": [],
+      "sampleQuestions": []
+    },
+    {
+      "procedureCode": "TTHC-CT-06",
+      "procedureName": "Thủ tục ghi vào Sổ hộ tịch việc hộ tịch khác của công dân Việt Nam đã được giải quyết tại cơ quan có thẩm quyền của nước ngoài (khai sinh; giám hộ; nhận cha, mẹ, con; xác định cha, mẹ, con; nuôi con nuôi; khai tử; thay đổi hộ tịch)",
+      "category": "Hộ tịch",
+      "status": "PENDING_MENTOR_INPUT",
+      "aliases": [],
+      "sampleQuestions": []
+    },
+    {
+      "procedureCode": "TTHC-CT-07",
+      "procedureName": "Chứng thực văn bản từ chối nhận di sản",
+      "category": "Chứng thực",
+      "status": "PENDING_MENTOR_INPUT",
+      "aliases": [],
+      "sampleQuestions": []
+    },
+    {
+      "procedureCode": "TTHC-CT-08",
+      "procedureName": "Chứng thực di chúc",
+      "category": "Chứng thực",
+      "status": "PENDING_MENTOR_INPUT",
+      "aliases": [],
+      "sampleQuestions": []
+    },
+    {
+      "procedureCode": "TTHC-DC-01",
+      "procedureName": "Đăng ký biến động quyền sử dụng đất, quyền sở hữu tài sản gắn liền với đất",
+      "category": "Địa chính",
+      "status": "PENDING_MENTOR_INPUT",
+      "aliases": [],
+      "sampleQuestions": []
+    },
+    {
+      "procedureCode": "TTHC-DC-02",
+      "procedureName": "Đăng ký đất đai, tài sản gắn liền với đất, cấp Giấy chứng nhận lần đầu cho hộ gia đình, cá nhân, cộng đồng dân cư",
+      "category": "Địa chính",
+      "status": "PENDING_MENTOR_INPUT",
+      "aliases": [],
+      "sampleQuestions": []
+    },
+    {
+      "procedureCode": "TTHC-HT-01",
+      "procedureName": "Thủ tục đăng ký khai sinh",
+      "category": "Hộ tịch",
+      "status": "SAMPLE_FILLED",
+      "aliases": [
+        "làm giấy khai sinh",
+        "khai sinh cho bé mới sinh",
+        "đăng ký khai sinh cho con"
+      ],
+      "sampleQuestions": [
+        "Đăng ký khai sinh cho con cần chuẩn bị những giấy tờ gì?",
+        "Làm giấy khai sinh cho bé mới đẻ có mất phí không?",
+        "Nộp hồ sơ khai sinh trong bao lâu sau khi sinh?"
+      ]
+    },
+    {
+      "procedureCode": "TTHC-HT-02",
+      "procedureName": "Thủ tục đăng ký kết hôn",
+      "category": "Hộ tịch",
+      "status": "SAMPLE_FILLED",
+      "aliases": [
+        "đăng ký kết hôn",
+        "làm giấy kết hôn",
+        "ĐK kết hôn"
+      ],
+      "sampleQuestions": [
+        "Đăng ký kết hôn cần điều kiện và giấy tờ gì?",
+        "Lệ phí đăng ký kết hôn tại UBND xã/phường là bao nhiêu?",
+        "Đủ bao nhiêu tuổi thì được đăng ký kết hôn?"
+      ]
+    },
+    {
+      "procedureCode": "TTHC-HT-03",
+      "procedureName": "Thủ tục đăng ký khai tử có yếu tố nước ngoài tại khu vực biên giới",
+      "category": "Hộ tịch",
+      "status": "PENDING_MENTOR_INPUT",
+      "aliases": [],
+      "sampleQuestions": []
+    },
+    {
+      "procedureCode": "TTHC-HT-04",
+      "procedureName": "Cấp bản sao Trích lục hộ tịch, bản sao Giấy khai sinh",
+      "category": "Hộ tịch",
+      "status": "PENDING_MENTOR_INPUT",
+      "aliases": [],
+      "sampleQuestions": []
+    },
+    {
+      "procedureCode": "TTHC-HT-05",
+      "procedureName": "Thủ tục đăng ký nhận cha, mẹ, con có yếu tố nước ngoài",
+      "category": "Hộ tịch",
+      "status": "PENDING_MENTOR_INPUT",
+      "aliases": [],
+      "sampleQuestions": []
+    },
+    {
+      "procedureCode": "TTHC-HT-06",
+      "procedureName": "Thủ tục đăng ký giám hộ",
+      "category": "Hộ tịch",
+      "status": "PENDING_MENTOR_INPUT",
+      "aliases": [],
+      "sampleQuestions": []
+    },
+    {
+      "procedureCode": "TTHC-HT-07",
+      "procedureName": "Thủ tục đăng ký chấm dứt giám hộ có yếu tố nước ngoài",
+      "category": "Hộ tịch",
+      "status": "PENDING_MENTOR_INPUT",
+      "aliases": [],
+      "sampleQuestions": []
+    },
+    {
+      "procedureCode": "TTHC-HT-08",
+      "procedureName": "Thủ tục đăng ký lại khai sinh có yếu tố nước ngoài",
+      "category": "Hộ tịch",
+      "status": "PENDING_MENTOR_INPUT",
+      "aliases": [],
+      "sampleQuestions": []
+    },
+    {
+      "procedureCode": "TTHC-HT-09",
+      "procedureName": "Thủ tục đăng ký lại kết hôn có yếu tố nước ngoài",
+      "category": "Hộ tịch",
+      "status": "PENDING_MENTOR_INPUT",
+      "aliases": [],
+      "sampleQuestions": []
+    },
+    {
+      "procedureCode": "TTHC-HT-10",
+      "procedureName": "Thủ tục đăng ký lại khai tử có yếu tố nước ngoài",
+      "category": "Hộ tịch",
+      "status": "PENDING_MENTOR_INPUT",
+      "aliases": [],
+      "sampleQuestions": []
+    },
+    {
+      "procedureCode": "TTHC-HT-11",
+      "procedureName": "Thủ tục cấp Giấy xác nhận tình trạng hôn nhân",
+      "category": "Hộ tịch",
+      "status": "SAMPLE_FILLED",
+      "aliases": [
+        "giấy xác nhận độc thân",
+        "giấy độc thân",
+        "xác nhận tình trạng hôn nhân"
+      ],
+      "sampleQuestions": [
+        "Xin giấy xác nhận độc thân ở đâu và cần mang theo gì?",
+        "Làm giấy xác nhận tình trạng hôn nhân mất bao lâu?",
+        "Giấy xác nhận độc thân có thời hạn sử dụng bao lâu?"
+      ]
+    },
+    {
+      "procedureCode": "TTHC-HT-12",
+      "procedureName": "Thủ tục thay đổi, cải chính, bổ sung thông tin hộ tịch, xác định lại dân tộc có yếu tố nước ngoài",
+      "category": "Hộ tịch",
+      "status": "PENDING_MENTOR_INPUT",
+      "aliases": [],
+      "sampleQuestions": []
+    },
+    {
+      "procedureCode": "TTHC-HT-13",
+      "procedureName": "Thủ tục Đăng ký khai tử (trong nước)",
+      "category": "Hộ tịch",
+      "status": "PENDING_MENTOR_INPUT",
+      "aliases": [],
+      "sampleQuestions": []
+    },
+    {
+      "procedureCode": "TTHC-MT-01",
+      "procedureName": "Thủ tục Đăng ký môi trường cấp xã",
+      "category": "Đất đai và Môi trường",
+      "status": "PENDING_MENTOR_INPUT",
+      "aliases": [],
+      "sampleQuestions": []
+    },
+    {
+      "procedureCode": "TTHC-NCC-01",
+      "procedureName": "Tiếp nhận hồ sơ giải quyết chế độ ưu đãi đối với Người có công với cách mạng",
+      "category": "Bảo trợ xã hội và Người có công",
+      "status": "PENDING_MENTOR_INPUT",
+      "aliases": [],
+      "sampleQuestions": []
+    },
+    {
+      "procedureCode": "TTHC-XD-01",
+      "procedureName": "Cấp giấy phép xây dựng mới đối với nhà ở riêng lẻ",
+      "category": "Xây dựng",
+      "status": "PENDING_MENTOR_INPUT",
+      "aliases": [],
+      "sampleQuestions": []
+    },
+    {
+      "procedureCode": "TTHC-XD-02",
+      "procedureName": "Thông báo khởi công xây dựng công trình nhà ở riêng lẻ (Chỉ tra cứu hướng dẫn diện miễn thủ tục)",
+      "category": "Xây dựng",
+      "status": "PENDING_MENTOR_INPUT",
+      "aliases": [],
+      "sampleQuestions": []
+    }
+  ]
+}
