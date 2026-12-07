@@ -100,8 +100,8 @@ Tất cả các bộ fixture phục vụ kiểm thử được lưu trữ tại 
 | **Ngân sách RAM Docker** | $\le 2048$ MiB cho 6 containers | Đọc `docker-compose.yml` tính tổng `mem_limit` | $448 + 128 + 256 + 384 + 768 + 64 = 2048$ MiB |
 | **Độ dài khóa VAULT** | $\ge 32$ bytes (256-bit) | Kiểm tra `VAULT_ENCRYPTION_KEY` | $\ge 32$ bytes |
 | **Độ dài khóa JWT** | $\ge 32$ bytes (256-bit) | Kiểm tra `JWT_SECRET` | $\ge 32$ bytes |
-| **Chốt chặn RAG từ chối an toàn** | $\theta = 0.78$ | Test case RAG probe $S_{max} < 0.78$ | Từ chối trả lời an toàn (Abstained = true) |
-| **Chốt chặn RAG vùng xám HITL** | $\theta_{lower} = 0.42$ | Test case RAG probe $0.42 \le S_{max} < 0.78$ | Chuyển Hàng đợi Cán bộ Một cửa |
+| **Chốt chặn RAG từ chối an toàn** | $\theta = 0.78$ (tạm `0.60` cho `bkai_pho_bert_ft_v1`) | Test case RAG probe $S_{max} < \theta$ | Trả về từ chối / nút ứng viên an toàn (`abstained = true`) |
+| **Vùng nút ứng viên & Ngưỡng sàn HITL** | $\theta_{lower} = 0.42$ (tạm `0.48` cho `bkai_pho_bert_ft_v1`) | Test case $[\theta_{lower}, \theta)$ vs $< \theta_{lower}$ | $[\theta_{lower}, \theta)$: hiển thị **top-3 nút thủ tục ứng viên** (`hitlQueued = false`); **$< \theta_{lower}$**: ghi hàng đợi HITL Cán bộ Một cửa (`hitlQueued = true`) |
 | **Quy tắc phân nhánh Git** | Nhánh `feature/*` từ `develop` | `git status`, `git branch` | Không commit trực tiếp lên `main` |
 | **Tỷ lệ vượt qua kiểm thử** | 100% PASS | Toàn bộ 4 Tiers + JUnit Backend + Build Frontend | 0 Failed, 0 Errored, 0 Skipped |
 
@@ -130,6 +130,7 @@ cd frontend && npm.cmd run build
 > - Máy chạy **Docker Desktop Engine 29.x** từ chối các lời gọi API Docker `< 1.44` bằng HTTP `400 BadRequest`, khiến Testcontainers bỏ qua `RealDatabaseAndRedisBootSmokeTest`. Truyền `-DargLine=-Dapi.version=1.44` cho Maven Surefire để chạy thật PostgreSQL + Redis Testcontainers (`Skipped: 0`).
 > - Bắt buộc chạy Maven bằng **JDK 21** (ví dụ Eclipse Temurin 21), không dùng JDK 23.
 >
-> **Cấu hình Embedding mặc định & Ngưỡng tạm:**
-> - Kể từ nhánh `bugfix/rag-scope-router`, embedding mặc định của cả profile `prod` và `e2e`/`dev` là **PhoBERT INT8 ONNX cục bộ qua sidecar (`bkai_pho_bert_ft_v1`)** (`smartward.ai.embedding-provider: ${EMBEDDING_PROVIDER:sidecar}`), giúp `ProcedureDataSeeder` không phụ thuộc quota Gemini Free Tier lúc khởi động. Dùng `EMBEDDING_PROVIDER=gemini` khi muốn chuyển sang `gemini-embedding-001` (tùy chọn).
-> - `application.yml` mặc định giữ nguyên chốt chặn `0.78 / 0.42`. Ngưỡng hiệu chuẩn `0.60 / 0.48` cho `bkai_pho_bert_ft_v1` được đặt riêng là **ngưỡng tạm** trong `application-e2e.yml` và `application-dev.yml`.
+> **Cấu hình Embedding mặc định, Ngưỡng tạm & Router ngoài thẩm quyền:**
+> - Embedding mặc định của cả profile `prod` và `e2e`/`dev` là **PhoBERT INT8 ONNX cục bộ qua sidecar (`bkai_pho_bert_ft_v1`)** (`smartward.ai.embedding-provider: ${EMBEDDING_PROVIDER:sidecar}`), giúp `ProcedureDataSeeder` không phụ thuộc quota Gemini Free Tier lúc khởi động. Dùng `EMBEDDING_PROVIDER=gemini` khi muốn chuyển sang `gemini-embedding-001` (tùy chọn).
+> - Trong `application.yml`, fallback cho các model khác (như Gemini) giữ nguyên `0.78 / 0.42`; mục `smartward.rag.model-thresholds.bkai_pho_bert_ft_v1` có **ngưỡng tạm thời `0.60 / 0.48`** *(chờ đo lại trên holdout thật `data-pipeline/rag-dataset/real-holdout-30.json` bằng `node data-pipeline/rag-dataset/run_real_holdout_eval.mjs`)*.
+> - **Giới hạn của `RagScopeRouter`:** Bộ rule được xây dựng từ danh mục phân cấp chung và tập `dev` (`15/16`), nên trên tập bẫy `test` *(tự đánh giá)* chỉ đạt **`4/16` (`25.0%`, 95% Clopper-Pearson CI `[0.0727, 0.5238]`) `REDIRECT` đúng** (`12/16` còn lại dựa vào ngưỡng/HITL). **Không được dùng `RagScopeRouter` để khẳng định hệ thống đã bảo vệ tổng quát mọi câu ngoài thẩm quyền.**

@@ -47,7 +47,7 @@ Khi đối chiếu nguyên văn 5 mục mẫu ban đầu trong [`faq_aliases_tem
 | :--- | ---: | ---: | ---: | :--- | :--- | :--- |
 | **Toàn bộ `32` bẫy khó** | `32` | **`19`** | `1` | **`0`** `[0, 0.1089]` | **`0`** `[0, 0.1089]` | Không phụ thuộc ngưỡng `0.52/0.60/0.78` khi khớp router |
 | **Tập `dev` bẫy khó** | `16` | **`15`** | `0` `[0, 0.2059]` | **`0`** `[0, 0.2059]` | **`0`** `[0, 0.2059]` | Dùng để tinh chỉnh danh sách quy tắc chung |
-| **Tập `test` bẫy khó** *(đã dùng để tham khảo)* | `16` | **`4`** | `1` | **`0`** `[0, 0.2059]` | **`0`** `[0, 0.2059]` | Chưa nhìn phrasing khi viết router; `12` câu còn lại rơi an toàn về `ABSTAIN`/HITL |
+2. **Giới hạn của `RagScopeRouter` (bắt buộc lưu ý):** Router được xây dựng từ quy tắc thẩm quyền chung và tập `dev` (`15/16`), nên trên tập bẫy `test` *(tự đánh giá)* chỉ đạt **`4/16` (`25.0%`, 95% Clopper-Pearson CI `[0.0727, 0.5238]`) `REDIRECT` đúng** (`12/16` còn lại dựa vào ngưỡng/HITL). **Không được dùng `RagScopeRouter` để khẳng định hệ thống đã bảo vệ chung cho mọi câu hỏi ngoài thẩm quyền.**
 
 ---
 
@@ -90,7 +90,74 @@ Khi đối chiếu nguyên văn 5 mục mẫu ban đầu trong [`faq_aliases_tem
 
 | Hạng mục | Lệnh chạy & Môi trường | Kết quả thật quan sát được | Ghi chú |
 | :--- | :--- | :--- | :--- |
-| **Backend JUnit + Docker Testcontainers** | `mvn test "-DargLine=-Dapi.version=1.44"` (Temurin JDK `21.0.13.1`, Docker PostgreSQL + Redis thật) | **`678 / 678 PASS, 0 Failures, 0 Errors, 0 Skipped`** (`54.374 s`) | Gồm `AdversarialExceptionsAndAbstentionChallengeTest` (`23/23`), `GeminiAiClientTest` (`15/15`), `RagGrayZoneUxTest` (`17/17`), `RagQueryServiceTest` (`18/18`), `FullSpringContextSmokeTest` (`6/6`), `RealDatabaseAndRedisBootSmokeTest` (`2/2` boot thật profile `prod`) |
-| **Frontend Scripts & Build** | `test_rag_gray_zone_ux.mjs`, `test_intent_matching_regression.mjs`, `test_chatbox_production.mjs`, `npm run build` | **`33/33 PASS`**, **`PASS` (0 failed)**, **`44/44 PASS`**, `vite build` **`6.62 s`** | Kiểm chứng trước khi commit |
-| **Mobile TypeScript & Vitest** | `npx tsc --noEmit`, `npx vitest run` | **`tsc` PASS**, **`22/22` files, `160/160` tests PASS** (`2.06 s`) | Kiểm chứng sau sửa mobile offline idempotency & guard |
+| **Backend JUnit + Docker Testcontainers** | `mvn test "-DargLine=-Dapi.version=1.44"` (Temurin JDK `21.0.13.1`, Docker PostgreSQL + Redis thật) | **`678 / 678 PASS, 0 Failures, 0 Errors, 0 Skipped`** (`53.138 s`) | Gồm `AdversarialExceptionsAndAbstentionChallengeTest` (`23/23`), `GeminiAiClientTest` (`15/15`), `RagGrayZoneUxTest` (`17/17`), `RagQueryServiceTest` (`18/18`), `RagRetrievalScopeTest` (`5/5`), `FullSpringContextSmokeTest` (`6/6`), `RealDatabaseAndRedisBootSmokeTest` (`2/2` boot thật profile `prod`) |
+| **Frontend Scripts & Build** | `test_rag_gray_zone_ux.mjs`, `test_intent_matching_regression.mjs`, `test_chatbox_production.mjs`, `npm run build` | **`33/33 PASS`**, **`PASS` (0 failed)**, **`44/44 PASS`**, `vite build` **`6.62 s`** | Chạy kiểm chứng trước khi tạo nhánh `feature/rag-candidate-buttons` |
+| **Mobile TypeScript & Vitest** | `npx tsc --noEmit`, `npx vitest run` | **`tsc` PASS**, **`22/22` files, `160/160` tests PASS** (`2.06 s`) | Chạy kiểm chứng trước khi tạo nhánh `feature/rag-candidate-buttons` |
 | **Phần chưa xác minh / Chờ bổ sung** | Gemini embedding `gemini-embedding-001` (`HTTP 429`), `35` thủ tục trống trong `faq_aliases_template.json`, `real-holdout-30.json`, thiết bị thật `.apk`/`.ipa` | **Chưa đo / Chờ đầu vào** | Không suy đoán số liệu chưa chạy |
+
+---
+
+## 7. Nút Ứng Viên Top-3 Cho Vùng $[\theta_{lower}, \theta)$ & Bảng Lỗi 32 Thủ Tục — Nhánh `feature/rag-candidate-buttons`
+
+### 7.1 Thay đổi UX vùng tin cậy trung bình & điều kiện HITL
+- **Vùng $[\theta_{lower}, \theta)$ (tức $[0.48, 0.60)$ tạm thời cho `bkai_pho_bert_ft_v1`):** Hiển thị tối đa **3 nút thủ tục ứng viên** đứng đầu (`RagQueryService.buildTop3CandidateSuggestions`), kèm câu trả lời thân thiện không thuật ngữ (*"Mình chưa chắc. Có phải bạn hỏi về ...?"*) và **không ghi vào hàng đợi HITL** (`needsClarification = true`, `hitlQueued = false`).
+- **Dưới ngưỡng sàn ($S_{max} < \theta_{lower}$):** Chỉ khi $S_{max} < \theta_{lower}$ (và không thuộc ngoại lệ chuyển hướng cơ quan ngoài xã/công an cư trú) mới ghi vào **hàng đợi HITL** (`hitlQueued = true`).
+
+### 7.2 Kết quả tỷ lệ "Thủ tục đúng nằm trong Top-3 nút hiển thị" *(95% Clopper-Pearson CI)*
+
+| Tập đánh giá | Hợp lệ (`n`) | **`ANSWER` đúng** (`k/n`, 95% CI) | **`ANSWER` sai thủ tục** (`k/n`, 95% CI) | Vùng nút $[\theta_{lower}, \theta)$ (`n_vùng`) | **Đúng trong Top-3 nút** (`k/n_vùng`, 95% CI) | **Bao phủ hữu hiệu** (`ANSWER` + Top-3, 95% CI) | **`HITL` (`< 0.48`)** (`k/n`, 95% CI) | Bẫy `n_bẫy` *(tự đánh giá)* | Bẫy `REDIRECT` (`k/n_bẫy`, 95% CI) | Bẫy `FAR` (`k/n_bẫy`, 95% CI) |
+| :--- | ---: | :--- | :--- | ---: | :--- | :--- | :--- | ---: | :--- | :--- |
+| **`dev` (16 mã)** | `28` | `3/28` (`10.7%`, `[0.0227, 0.2823]`) | `3/28` (`10.7%`, `[0.0227, 0.2823]`) | `16` | **`12/16` (`75.0%`**, `[0.4762, 0.9273]`) | **`15/28` (`53.6%`**, `[0.3387, 0.7249]`) | `6/28` (`21.4%`, `[0.0830, 0.4095]`) | `23` | `20/23` (`87.0%`, `[0.6641, 0.9722]`) | `0/23` (`0%`, `[0, 0.1482]`) |
+| **`test` (16 mã)** *(đã dùng để tham khảo)* | `29` | `17/29` (`58.6%`, `[0.3894, 0.7648]`) | `1/29` (`3.4%`, `[0.0009, 0.1776]`) | `6` | **`5/6` (`83.3%`**, `[0.3588, 0.9958]`) | **`22/29` (`75.9%`**, `[0.5646, 0.8970]`) | `5/29` (`17.2%`, `[0.0585, 0.3577]`) | `24` | `8/24` (`33.3%`, `[0.1563, 0.5532]`) | `0/24` (`0%`, `[0, 0.1425]`) |
+| **Gộp (`32` mã)** *(có `test` đã tham khảo)* | `57` | `20/57` (`35.1%`, `[0.2291, 0.4887]`) | `4/57` (`7.0%`, `[0.0195, 0.1700]`) | `22` | **`17/22` (`77.3%`**, `[0.5463, 0.9218]`) | **`37/57` (`64.9%`**, `[0.5113, 0.7709]`) | `11/57` (`19.3%`, `[0.1005, 0.3191]`) | `47` | `28/47` (`59.6%`, `[0.4427, 0.7363]`) | `0/47` (`0%`, `[0, 0.0755]`) |
+
+*(Trên tập bẫy `tự đánh giá`: ở `dev` có `3` bẫy rơi `< 0.48` vào HITL và `0` bẫy vào vùng nút; ở `test` có `2` bẫy rơi vào vùng nút không HITL và `14` bẫy rơi `< 0.48` vào HITL.)*
+
+### 7.3 Bảng lỗi chi tiết theo từng thủ tục (`dev + test` gộp — `32` thủ tục, `n = 57`)
+
+| Mã TTHC | Tập | `n` | Đúng | Sai | Từ chối (`<0.48`) | Vùng nút | Đúng Top-3 nút | `R@1` | `R@3` | `$S_{max}$` TB | Chunks | `FAQ` | Bị nhầm top-1 sang (`điểm`) |
+| :--- | :---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :---: | :--- |
+| `TTHC-BT-01` | `dev` | 2 | 0 | 1 | 0 | 1 | 1 | 0.50 | 1.00 | 0.5835 | 3 | Không | `TTHC-BT-02(0.62)` |
+| `TTHC-BT-02` | `test` | 3 | 3 | 0 | 0 | 0 | 0 | 1.00 | 1.00 | 0.6519 | 3 | Không | — |
+| `TTHC-BT-03` | `dev` | 2 | 1 | 0 | 0 | 1 | 1 | 1.00 | 1.00 | 0.6308 | 3 | Không | — |
+| `TTHC-BT-04` | `test` | 1 | 0 | 1 | 0 | 0 | 0 | 0.00 | 1.00 | 0.7108 | 3 | Không | `TTHC-BT-02(0.71)` |
+| `TTHC-CR-01` | `dev` | 2 | 0 | 0 | 1 | 1 | 1 | 0.00 | 1.00 | 0.5199 | 4 | Có | `TTHC-CR-06(0.47)` |
+| `TTHC-CR-02` | `test` | 3 | 2 | 0 | 1 | 0 | 0 | 0.67 | 0.67 | 0.6376 | 3 | Không | `TTHC-CR-01(0.43)` |
+| `TTHC-CR-03` | `dev` | 2 | 0 | 0 | 0 | 2 | 0 | 0.00 | 0.00 | 0.5584 | 3 | Không | `TTHC-CR-06(0.59)`, `TTHC-CR-06(0.53)` |
+| `TTHC-CR-04` | `test` | 1 | 1 | 0 | 0 | 0 | 0 | 1.00 | 1.00 | 0.6888 | 3 | Không | — |
+| `TTHC-CR-06` | `dev` | 2 | 0 | 0 | 1 | 1 | 1 | 0.50 | 1.00 | 0.5083 | 3 | Không | *(trúng mã `0.47` `<0.48`)* |
+| `TTHC-CR-07` | `test` | 2 | 1 | 0 | 1 | 0 | 0 | 1.00 | 1.00 | 0.5325 | 3 | Không | *(trúng mã `0.45` `<0.48`)* |
+| `TTHC-CR-08` | `dev` | 2 | 0 | 0 | 0 | 2 | 2 | 0.50 | 1.00 | 0.5220 | 3 | Không | — |
+| `TTHC-CR-09` | `test` | 1 | 1 | 0 | 0 | 0 | 0 | 1.00 | 1.00 | 0.7131 | 3 | Không | — |
+| `TTHC-CR-10` | `dev` | 1 | 0 | 0 | 0 | 1 | 1 | 1.00 | 1.00 | 0.5892 | 3 | Không | — |
+| `TTHC-CT-01` | `test` | 3 | 2 | 0 | 0 | 1 | 1 | 1.00 | 1.00 | 0.7397 | 5 | Có | — |
+| `TTHC-CT-02` | `dev` | 2 | 1 | 1 | 0 | 0 | 0 | 0.50 | 1.00 | 0.6858 | 3 | Không | `TTHC-CT-01(0.66)` |
+| `TTHC-CT-04` | `test` | 2 | 1 | 0 | 1 | 0 | 0 | 0.50 | 1.00 | 0.5595 | 3 | Không | `TTHC-CR-09(0.31)` |
+| `TTHC-CT-05` | `dev` | 1 | 0 | 0 | 0 | 1 | 1 | 1.00 | 1.00 | 0.4958 | 3 | Không | — |
+| `TTHC-CT-06` | `test` | 1 | 0 | 0 | 0 | 1 | 1 | 1.00 | 1.00 | 0.5473 | 3 | Không | — |
+| `TTHC-CT-07` | `dev` | 2 | 1 | 0 | 1 | 0 | 0 | 0.50 | 1.00 | 0.6112 | 3 | Không | `TTHC-HT-13(0.43)` |
+| `TTHC-CT-08` | `test` | 2 | 0 | 0 | 0 | 2 | 2 | 1.00 | 1.00 | 0.5389 | 3 | Không | — |
+| `TTHC-HT-01` | `dev` | 2 | 0 | 0 | 1 | 1 | 1 | 1.00 | 1.00 | 0.4513 | 4 | Có | *(trúng mã `0.37` `<0.48`)* |
+| `TTHC-HT-02` | `test` | 2 | 1 | 0 | 0 | 1 | 1 | 1.00 | 1.00 | 0.5886 | 4 | Có | — |
+| `TTHC-HT-03` | `dev` | 2 | 0 | 1 | 1 | 0 | 0 | 0.00 | 0.50 | 0.4930 | 3 | Không | `TTHC-HT-13(0.60)`, `TTHC-BT-02(0.38)` |
+| `TTHC-HT-04` | `test` | 2 | 1 | 0 | 0 | 1 | 0 | 0.50 | 0.50 | 0.6096 | 3 | Không | `TTHC-CT-01(0.51)` |
+| `TTHC-HT-05` | `dev` | 2 | 0 | 0 | 1 | 1 | 1 | 0.50 | 0.50 | 0.5056 | 3 | Không | `TTHC-HT-01(0.46)` |
+| `TTHC-HT-06` | `test` | 1 | 1 | 0 | 0 | 0 | 0 | 1.00 | 1.00 | 0.6507 | 3 | Không | — |
+| `TTHC-HT-07` | `dev` | 1 | 0 | 0 | 0 | 1 | 1 | 1.00 | 1.00 | 0.5148 | 3 | Không | — |
+| `TTHC-HT-08` | `test` | 2 | 1 | 0 | 1 | 0 | 0 | 0.50 | 1.00 | 0.5480 | 3 | Không | `TTHC-HT-13(0.45)` |
+| `TTHC-HT-09` | `dev` | 1 | 0 | 0 | 0 | 1 | 1 | 1.00 | 1.00 | 0.5928 | 3 | Không | — |
+| `TTHC-HT-10` | `test` | 1 | 1 | 0 | 0 | 0 | 0 | 1.00 | 1.00 | 0.6998 | 3 | Không | — |
+| `TTHC-HT-11` | `dev` | 2 | 0 | 0 | 0 | 2 | 0 | 0.00 | 0.00 | 0.4913 | 4 | Có | `TTHC-HT-13(0.50)`, `TTHC-HT-03(0.49)` |
+| `TTHC-HT-12` | `test` | 2 | 1 | 0 | 1 | 0 | 0 | 0.50 | 0.50 | 0.5006 | 3 | Không | `TTHC-HT-01(0.31)` |
+
+- **Các thủ tục kém nhất & nguyên nhân quan sát được:**
+  1. **`TTHC-CR-03` (Đăng ký tạm trú):** `R@1 = 0, R@3 = 0, 0/2` trong Top-3 nút, cả 2 câu đều bị nhầm top-1 sang **`TTHC-CR-06` (Thông báo lưu trú)** (`0.59`, `0.53`). Nguyên nhân quan sát từ dữ liệu nguồn: chưa có `FAQ_ALIASES`, chỉ có `3` chunks, trùng nhiều thuật ngữ cư trú / Thông tư 116 / mẫu `CT01` với các mã cư trú khác.
+  2. **`TTHC-HT-11` (Giấy xác nhận tình trạng hôn nhân):** `R@1 = 0, R@3 = 0, 0/2` trong Top-3 nút (`$S_{max}$` TB `0.4913`), bị nhầm sang `TTHC-HT-13` (`0.50`) và `TTHC-HT-03` (`0.49`) dù đã có mẫu `FAQ_ALIASES` viết lại thuần khái niệm. Nguyên nhân chi tiết vì sao PhoBERT ưu tiên 2 thủ tục khai tử ở đây hiện **chưa rõ**.
+  3. **`TTHC-HT-03` (Khai tử có yếu tố nước ngoài tại biên giới):** `0/2` đúng (`1` trả lời sai sang `TTHC-HT-13` Khai tử trong nước ở `0.60`, `1` từ chối `< 0.48`). Nguyên nhân quan sát: nội dung *"khai tử / Giấy báo tử"* trùng ngữ nghĩa rất mạnh với `TTHC-HT-13` trong khi chưa có `FAQ_ALIASES`.
+  4. **`TTHC-BT-04` (Mai táng phí hưu trí xã hội) & `TTHC-BT-01`:** Bị nhầm sang **`TTHC-BT-02`** (Mai táng phí bảo trợ xã hội) ở `0.7108` và `0.62`. Nguyên nhân quan sát: trùng cụm *"Hỗ trợ chi phí mai táng"* trong tiêu đề/nội dung và cả `TTHC-BT-01`, `TTHC-BT-04` đều chưa có `FAQ_ALIASES`.
+  5. **`TTHC-CT-02` (Chứng thực chữ ký):** `1` câu bị nhầm sang `TTHC-CT-01` (`0.66`) do trùng từ vựng *"chứng thực / bản chính / giấy tờ"* và chưa có `FAQ_ALIASES`.
+  6. **`TTHC-HT-04` (Cấp bản sao Trích lục hộ tịch):** `1` câu bị nhầm top-1 sang `TTHC-CT-01` (`0.51`) do trùng khái niệm *"cấp bản sao / chứng thực bản sao"* và chưa có `FAQ_ALIASES`.
+  7. **Các câu rơi dưới sàn `< 0.48` dù `R@1 = 1.0` (`TTHC-CR-06`, `TTHC-CR-07`, `TTHC-HT-01`):** Đúng mã ở vị trí top-1 nhưng cosine tuyệt đối `< 0.48` (`0.47`, `0.45`, `0.37`); nguyên nhân chi tiết cho độ thấp cosine trên từng câu khẩu ngữ này hiện **chưa rõ**.
+
+### 7.4 Chuẩn bị chạy Holdout 30 câu thật *(chưa chạy, chưa đọc)*
+- Script [`data-pipeline/rag-dataset/run_real_holdout_eval.mjs`](../../data-pipeline/rag-dataset/run_real_holdout_eval.mjs) đã được nâng cấp để đo cả tỷ lệ đúng trong **top-3 nút ứng viên**, tỷ lệ trả lời đúng/sai, HITL và **95% Clopper-Pearson CI**, sẵn sàng chạy ngay khi bạn nhập 30 câu hỏi có nhãn người vào [`real-holdout-30.json`](../../data-pipeline/rag-dataset/real-holdout-30.json). *(Chưa đọc nội dung file và chưa chạy trước.)*

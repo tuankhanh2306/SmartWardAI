@@ -214,19 +214,20 @@ public class RagQueryService {
         }
 
         long llmStart = System.currentTimeMillis();
-        String generatedAnswer = generateGroundedAnswer(rawQuery, effectiveQuery, candidateChunks, resolvedWard);
+        List<LegalChunkMatch> llmChunks = candidateChunks.size() > k ? candidateChunks.subList(0, k) : candidateChunks;
+        String generatedAnswer = generateGroundedAnswer(rawQuery, effectiveQuery, llmChunks, resolvedWard);
         long llmMs = System.currentTimeMillis() - llmStart;
-        List<LegalCitationDto> verifiedCitations = postVerifyCitations(generatedAnswer, candidateChunks);
+        List<LegalCitationDto> verifiedCitations = postVerifyCitations(generatedAnswer, llmChunks);
         Set<String> validCodes = new HashSet<>();
-        for (LegalChunkMatch c : candidateChunks) {
+        for (LegalChunkMatch c : llmChunks) {
             if (c.getChunkCode() != null) validCodes.add(c.getChunkCode());
         }
         generatedAnswer = sanitizeAnswerCitations(generatedAnswer, validCodes);
         if (!includeOfficerScope) {
-            generatedAnswer = RagPromptAndCitationHelper.formatCitationsForCitizen(generatedAnswer, candidateChunks);
+            generatedAnswer = RagPromptAndCitationHelper.formatCitationsForCitizen(generatedAnswer, llmChunks);
         }
 
-        String resolvedProcCode = resolvePrimaryProcedureCode(candidateChunks, verifiedCitations);
+        String resolvedProcCode = resolvePrimaryProcedureCode(llmChunks, verifiedCitations);
         String supportedFormType = mapProcedureToSupportedFormType(resolvedProcCode);
 
         RagAskResponse response = RagAskResponse.builder()
@@ -239,7 +240,7 @@ public class RagQueryService {
                 .appliedThreshold(threshold)
                 .citations(verifiedCitations)
                 .cached(false)
-                .suggestions(generateProcedureSuggestions(candidateChunks))
+                .suggestions(generateProcedureSuggestions(llmChunks))
                 .resolvedProcedureCode(resolvedProcCode)
                 .supportedFormType(supportedFormType)
                 .responseTimeMs(System.currentTimeMillis() - startTime)
@@ -432,7 +433,7 @@ public class RagQueryService {
         LegalChunkReranker activeReranker = (reranker != null) ? reranker : new LegalChunkReranker();
         List<LegalChunkMatch> fused = activeReranker.fuseWithRrf(
                 vectorCandidates != null ? vectorCandidates : Collections.emptyList(), ftsCandidates, retrievalPoolSize);
-        List<LegalChunkMatch> reranked = activeReranker.rerank(effectiveQuery, fused, k);
+        List<LegalChunkMatch> reranked = activeReranker.rerank(effectiveQuery, fused, retrievalPoolSize);
         if (stageTimings != null && stageTimings.length >= 2) {
             stageTimings[1] = System.currentTimeMillis() - retrievalStart;
         }
@@ -443,10 +444,12 @@ public class RagQueryService {
                                                    double maxSimilarity, double threshold, double thetaLower,
                                                    WardOfficeInfo ward, String cacheKey, String idempotencyKey, long startTime) {
         boolean hasExternalAuth = RagIntentAndContextResolver.hasExternalAuthorityKeyword(rawQuery);
-        boolean isGrayZone = !candidateChunks.isEmpty() && maxSimilarity >= thetaLower && !hasExternalAuth;
+        boolean isCandidateZone = !candidateChunks.isEmpty() && maxSimilarity >= thetaLower && !hasExternalAuth;
 
-        if (isGrayZone) {
+        if (isCandidateZone) {
             List<LegalChunkMatch> distinctProcs = deduplicateByNormalizedContent(extractDistinctProcedures(candidateChunks));
+            List<LegalChunkMatch> top3Procs = distinctProcs.size() > 3 ? distinctProcs.subList(0, 3) : distinctProcs;
+            boolean isNearTie = false;
             if (distinctProcs.size() >= 2) {
                 double top1Score = distinctProcs.get(0).getSimilarityScore() != null ? distinctProcs.get(0).getSimilarityScore() : 0.0;
                 double top2Score = distinctProcs.get(1).getSimilarityScore() != null ? distinctProcs.get(1).getSimilarityScore() : 0.0;
@@ -455,15 +458,39 @@ public class RagQueryService {
                 String fam2 = extractProcedureFamily(distinctProcs.get(1).getProcedureCode());
                 boolean sameFamily = !fam1.isEmpty() && fam1.equals(fam2);
                 double allowedGap = sameFamily ? 0.04 : 0.08;
-                if (top1Score >= thetaLower && top2Score >= nearTieMinTop2 && (top1Score - top2Score) < allowedGap) {
-                    log.info("[RAG_CLARIFY] Multi-candidate near-tie ({}) (top1={}={}, top2={}={}) — returning clarifying choices without queuing HITL.",
-                            RagPromptAndCitationHelper.summarizeQueryForTimingLog(rawQuery),
-                            distinctProcs.get(0).getProcedureCode(), String.format(Locale.US, "%.3f", top1Score),
-                            distinctProcs.get(1).getProcedureCode(), String.format(Locale.US, "%.3f", top2Score));
-                    return RagConversationalResponseBuilder.buildNearTieClarificationResponse(
-                            rawQuery, distinctProcs, maxSimilarity, threshold, ward.wardName(), startTime);
-                }
+                isNearTie = top1Score >= thetaLower && top2Score >= nearTieMinTop2 && (top1Score - top2Score) < allowedGap;
             }
+
+            List<String> top3Suggestions = buildTop3CandidateSuggestions(top3Procs);
+            String candidateAnswer = RagPromptAndCitationHelper.resolveGrayZoneCandidateMessage(
+                    top3Procs, ward.wardName(), ward.officeAddress());
+            String reason = isNearTie
+                    ? "NEEDS_CLARIFICATION_MULTI_CANDIDATE"
+                    : String.format(Locale.US,
+                    "Vùng xám nghi vấn (%.3f trong khoảng [%.2f, %.2f)): Hiển thị top-%d thủ tục ứng viên cho công dân chọn, chưa ghi hàng đợi HITL.",
+                    maxSimilarity, thetaLower, threshold, top3Procs.size());
+
+            log.info("[RAG_CANDIDATE_BUTTONS] {} ({}) (S_max={}, buttons={}) — returning top-{} candidate buttons without queuing HITL.",
+                    isNearTie ? "near-tie" : "gray-zone",
+                    RagPromptAndCitationHelper.summarizeQueryForTimingLog(rawQuery),
+                    String.format(Locale.US, "%.4f", maxSimilarity), top3Suggestions.size(), top3Procs.size());
+
+            RagAskResponse candidateResp = RagAskResponse.builder()
+                    .answer(candidateAnswer)
+                    .abstained(true)
+                    .needsClarification(true)
+                    .hitlQueued(false)
+                    .abstentionReason(reason)
+                    .maxSimilarity(maxSimilarity)
+                    .appliedThreshold(threshold)
+                    .citations(Collections.emptyList())
+                    .cached(false)
+                    .suggestions(top3Suggestions)
+                    .responseTimeMs(System.currentTimeMillis() - startTime)
+                    .disclaimer(LEGAL_DISCLAIMER)
+                    .build();
+            queryCacheService.putResponse(cacheKey, candidateResp, 30);
+            return candidateResp;
         }
 
         String reason;
@@ -471,16 +498,15 @@ public class RagQueryService {
         boolean hitlQueued = false;
         List<String> suggestions = RagConversationalResponseBuilder.POPULAR_PROCEDURE_SUGGESTIONS;
 
-        if (isGrayZone) {
-            log.warn("[HITL_QUEUE] Clear low-confidence query queued ({}) (S_max={} in [theta_lower={}, theta={})).",
+        if (!hasExternalAuth) {
+            LegalChunkMatch topCandidate = candidateChunks.isEmpty() ? null : candidateChunks.get(0);
+            log.warn("[HITL_QUEUE] Below-floor query queued ({}) (S_max={} < theta_lower={}).",
                     RagPromptAndCitationHelper.summarizeQueryForTimingLog(rawQuery),
-                    String.format(Locale.US, "%.4f", maxSimilarity), thetaLower, threshold);
-            LegalChunkMatch topCandidate = candidateChunks.get(0);
+                    String.format(Locale.US, "%.4f", maxSimilarity), thetaLower);
             reason = String.format(Locale.US,
-                    "Vùng xám nghi vấn (%.3f trong khoảng [%.2f, %.2f)): Cần công dân làm rõ thêm hoặc cán bộ Một cửa bổ sung kiến thức.",
-                    maxSimilarity, thetaLower, threshold);
-            abstentionAnswer = resolveGrayZoneMessage(rawQuery, topCandidate, ward.wardName(), ward.officeAddress());
-            suggestions = buildGrayZoneCandidateSuggestions(candidateChunks, topCandidate);
+                    "Điểm tương đồng cao nhất (%.3f) thấp hơn ngưỡng sàn (%.2f): Ghi nhận hàng đợi HITL để cán bộ bổ sung.",
+                    maxSimilarity, thetaLower);
+            abstentionAnswer = RagPromptAndCitationHelper.resolveBelowFloorHitlMessage(rawQuery, ward.wardName(), ward.officeAddress());
             hitlQueueManager.enqueueGrayZoneItem(hitlRepository, rawQuery, ward.wardName(), maxSimilarity, topCandidate, abstentionAnswer, idempotencyKey);
             hitlQueued = true;
         } else {
@@ -509,27 +535,16 @@ public class RagQueryService {
         return abstainedResponse;
     }
 
-    private static List<String> buildGrayZoneCandidateSuggestions(List<LegalChunkMatch> candidateChunks, LegalChunkMatch topCandidate) {
+    private static List<String> buildTop3CandidateSuggestions(List<LegalChunkMatch> top3Procs) {
         LinkedHashSet<String> set = new LinkedHashSet<>();
-        String topProcCode = topCandidate != null && topCandidate.getProcedureCode() != null
-                ? topCandidate.getProcedureCode().trim().toUpperCase(Locale.ROOT) : "";
-        for (LegalChunkMatch c : extractDistinctProcedures(candidateChunks)) {
-            if (c == null || c.getProcedureName() == null || c.getProcedureName().isBlank()) continue;
-            String code = c.getProcedureCode() != null ? c.getProcedureCode().trim().toUpperCase(Locale.ROOT) : "";
-            if (!code.isEmpty() && code.equals(topProcCode)) continue;
-            set.add("👉 " + c.getProcedureName().trim());
-            if (set.size() >= 4) break;
-        }
-        for (String pop : RagConversationalResponseBuilder.POPULAR_PROCEDURE_SUGGESTIONS) {
-            if (set.size() >= 6) break;
-            String cleanPop = pop.replaceFirst("^[^\\p{L}\\p{N}]+\\s*", "").trim().toLowerCase(Locale.ROOT);
-            boolean covered = set.stream().anyMatch(s -> s.toLowerCase(Locale.ROOT).contains(cleanPop));
-            if (!covered) {
-                set.add(pop);
+        if (top3Procs != null) {
+            for (LegalChunkMatch c : top3Procs) {
+                if (c == null || c.getProcedureName() == null || c.getProcedureName().isBlank()) continue;
+                set.add("👉 " + c.getProcedureName().trim());
+                if (set.size() >= 3) break;
             }
         }
-        List<String> out = new ArrayList<>(set);
-        return out.size() > 6 ? out.subList(0, 6) : out;
+        return new ArrayList<>(set);
     }
 
     private static List<LegalChunkMatch> extractDistinctProcedures(List<LegalChunkMatch> candidateChunks) {

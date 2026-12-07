@@ -191,8 +191,9 @@ class RagRetrievalScopeTest {
                 "Uncalibrated keyword fallback score must stay in gray-zone [0.42, 0.78), got " + resp.getMaxSimilarity());
         assertTrue(resp.isAbstained(), "Gray-zone keyword match must abstain safely instead of forcing 0.92");
         assertTrue(resp.getAbstentionReason().contains("Vùng xám nghi vấn"));
+        assertFalse(resp.isHitlQueued(), "Candidate zone [thetaLower, theta) shows top-3 buttons instead of queuing HITL");
         assertTrue(resp.getAnswer().contains("Đăng ký khai sinh"), "Must suggest the matched procedure to the citizen");
-        verify(hitlRepository).save(any(HitlGrayZoneItem.class));
+        verify(hitlRepository, never()).save(any(HitlGrayZoneItem.class));
         verify(aiModelClient, never()).generateChatResponse(anyString(), anyString());
     }
 

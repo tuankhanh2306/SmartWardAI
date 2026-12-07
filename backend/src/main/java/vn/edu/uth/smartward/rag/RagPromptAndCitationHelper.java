@@ -134,26 +134,60 @@ public final class RagPromptAndCitationHelper {
         return sb.toString();
     }
 
+    static String resolveGrayZoneCandidateMessage(List<LegalChunkMatch> topCandidates, String wardName, String officeAddress) {
+        String wardLabel = (wardName != null && !wardName.isBlank()) ? wardName : "UBND cấp xã/phường";
+        String addrLabel = (officeAddress != null && !officeAddress.isBlank()) ? " (" + officeAddress + ")" : "";
+
+        List<String> procNames = new ArrayList<>();
+        if (topCandidates != null) {
+            for (LegalChunkMatch c : topCandidates) {
+                if (c != null && c.getProcedureName() != null && !c.getProcedureName().isBlank()) {
+                    String trimmed = c.getProcedureName().trim();
+                    if (!procNames.contains(trimmed)) {
+                        procNames.add(trimmed);
+                    }
+                    if (procNames.size() >= 3) {
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (!procNames.isEmpty()) {
+            String joined = String.join(", ", procNames);
+            return String.format(
+                    "Mình chưa chắc. Có phải bạn hỏi về %s?\n\n"
+                            + "Bạn hãy chọn một thủ tục phù hợp bên dưới hoặc mô tả rõ hơn nhu cầu để mình hướng dẫn đầy đủ hồ sơ, thời hạn và lệ phí tại %s%s nhé.",
+                    joined, wardLabel, addrLabel);
+        }
+
+        return "Mình chưa chắc. Có phải bạn hỏi về một trong các thủ tục bên dưới tại "
+                + wardLabel + addrLabel + "? Bạn hãy chọn gợi ý phù hợp hoặc mô tả rõ hơn nhu cầu nhé.";
+    }
+
+    static String resolveBelowFloorHitlMessage(String query, String wardName, String officeAddress) {
+        String lower = query != null ? query.toLowerCase(Locale.ROOT) : "";
+        boolean isResidenceRoutingQuery = lower.contains("tạm trú") || lower.contains("thường trú")
+                || lower.contains("tách hộ") || lower.contains("nhập khẩu") || lower.contains("hộ khẩu")
+                || lower.contains("cư trú") || lower.contains("ct01") || lower.contains("ct07") || lower.contains("lưu trú");
+        if (isResidenceRoutingQuery || RagIntentAndContextResolver.hasExternalAuthorityKeyword(query)) {
+            return resolveAbstentionMessage(query, wardName, officeAddress);
+        }
+        String wardLabel = (wardName != null && !wardName.isBlank()) ? wardName : "UBND cấp xã";
+        String addrLabel = (officeAddress != null && !officeAddress.isBlank()) ? " (" + officeAddress + ")" : "";
+        return "Hệ thống chưa tìm thấy thông tin thủ tục đủ độ tin cậy để trả lời chắc chắn cho câu hỏi này. "
+                + "Câu hỏi đã được ghi nhận để cán bộ bổ sung vào kho kiến thức; trong lúc chờ, bà con vui lòng liên hệ trực tiếp Bộ phận Một cửa "
+                + wardLabel + addrLabel + " hoặc Tổng đài 18001096 để được hỗ trợ chính xác.";
+    }
+
     static String resolveGrayZoneMessage(String query, LegalChunkMatch topCandidate, String wardName, String officeAddress) {
         if (RagIntentAndContextResolver.hasExternalAuthorityKeyword(query)) {
             return resolveAbstentionMessage(query, wardName, officeAddress);
         }
-
-        String wardLabel = (wardName != null && !wardName.isBlank()) ? wardName : "UBND cấp xã";
-        String addrLabel = (officeAddress != null && !officeAddress.isBlank()) ? " (" + officeAddress + ")" : "";
-
-        if (topCandidate != null && topCandidate.getProcedureName() != null && !topCandidate.getProcedureName().isBlank()) {
-            String procName = topCandidate.getProcedureName().trim();
-            return String.format(
-                    "Mình hiểu bạn đang hỏi về %s. Nếu chưa đúng, hãy chọn thủ tục khác bên dưới hoặc mô tả rõ hơn nhu cầu.\n\n"
-                            + "Hiện hệ thống chưa đủ độ tin cậy để trả lời chi tiết tự động và câu hỏi đã được ghi nhận để cán bộ bổ sung vào kho kiến thức; "
-                            + "trong lúc chờ, bà con vui lòng liên hệ trực tiếp Bộ phận Một cửa %s%s hoặc Tổng đài 18001096.",
-                    procName, wardLabel, addrLabel);
+        if (topCandidate != null) {
+            return resolveGrayZoneCandidateMessage(List.of(topCandidate), wardName, officeAddress);
         }
-
-        return "Hệ thống chưa tìm thấy thông tin thủ tục đủ độ tin cậy để trả lời chắc chắn cho câu hỏi này. "
-                + "Câu hỏi đã được ghi nhận để cán bộ bổ sung vào kho kiến thức; trong lúc chờ, bà con vui lòng liên hệ trực tiếp Bộ phận Một cửa "
-                + wardLabel + addrLabel + " hoặc Tổng đài 18001096 để được hỗ trợ chính xác.";
+        return resolveBelowFloorHitlMessage(query, wardName, officeAddress);
     }
 
     /**
