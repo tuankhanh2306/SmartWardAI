@@ -5,6 +5,7 @@ import {
   AlertCircle, AlertTriangle, BookOpen, BrainCircuit, Camera, Check,
   CheckCircle2, ExternalLink, FileCheck2, Mail, Navigation, PhoneCall, RefreshCw, ShieldCheck, Sparkles, UserCheck, X, ZoomIn
 } from 'lucide-react';
+import { getDossierStatusLabelVi } from '../../api/modules/dossier.api';
 import type { WardItem } from '../../data/anGiangWards';
 import {
   fetchOfficerIncidentPhotoBlobUrl,
@@ -78,6 +79,8 @@ export interface OfficerDashboardDrawersProps {
   setOfficerCustomNote: (v: string) => void;
   handleApproveDossier: (id: string) => void;
   handleRequestSupplement: (id: string, requestedItems?: string[]) => void;
+  dossierReviewSaving: boolean;
+  dossierReviewError: string | null;
   handleTransitionDossierStatus?: (
     id: string,
     status:
@@ -119,6 +122,7 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
     handleCloseVaultDocument, handleOpenVaultDocument, consumedVaultTokens = {}, vaultImageBlobUrl,
     vaultError, officerCustomNote, setOfficerCustomNote,
     handleApproveDossier, handleRequestSupplement, handleTransitionDossierStatus,
+    dossierReviewSaving, dossierReviewError,
   } = props;
 
   // TASK-031 + Phase 1: Load authenticated SEC-09 field incident photos keyed by URL & Lightbox modal
@@ -1222,15 +1226,13 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                           : 'bg-amber-400 text-amber-950'
                       }`}
                     >
-                      {selectedDossier.status === 'VALID'
-                        ? 'Hợp lệ'
-                        : selectedDossier.status === 'HAS_ERRORS'
-                        ? `${selectedDossier.errorCount} lỗi cần sửa`
-                        : 'Chờ sơ duyệt'}
+                      {selectedDossier.rawStatus === 'PENDING'
+                        ? 'Chờ kiểm tra'
+                        : getDossierStatusLabelVi(selectedDossier.rawStatus, selectedDossier.receiptVerified)}
                     </span>
                   </div>
                   <span className="text-xs text-white/80 block mt-0.5 font-medium">
-                    Thời gian tiếp nhận: {selectedDossier.submittedAt}
+                    Thời gian gửi: {selectedDossier.submittedAt}
                   </span>
                 </div>
               </div>
@@ -1379,65 +1381,18 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                   </div>
                 )}
 
-              {/* AI Vision Gate Verification Summary */}
-              <div className="p-3.5 rounded-2xl bg-[#F0FDFA] border border-[#99F6E4] flex items-center justify-between gap-3 text-xs text-[#0F766E]">
-                <div className="flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-[#0D9488] shrink-0" />
-                  <div>
-                    <span className="font-bold block">Chốt Chặn AI Thị Giác: Đã Xác Thực Trước Khi Nộp</span>
-                    <span className="text-[11px] text-[#0F766E]/90">
-                      Độ sắc nét:{' '}
-                      <strong>
-                        {typeof selectedDossier.details?.sharpnessScore === 'number'
-                          ? `${selectedDossier.details.sharpnessScore}/100`
-                          : 'Chưa đánh giá'}
-                      </strong>{' '}
-                      • Biểu mẫu <strong>{selectedDossier.formType}</strong>
-                    </span>
-                  </div>
+              {typeof selectedDossier.details?.sharpnessScore === 'number' && (
+                <p className="rounded-xl border border-teal-200 bg-teal-50 p-3 text-sm text-teal-900">
+                  Điểm độ sắc nét của ảnh: <strong>{selectedDossier.details.sharpnessScore}/100</strong>
+                </p>
+              )}
+
+              {selectedDossier.officerFeedback && (
+                <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-slate-800">
+                  <p className="font-semibold">Ghi chú kiểm tra gần nhất</p>
+                  <p className="mt-1 whitespace-pre-wrap">{selectedDossier.officerFeedback}</p>
                 </div>
-                <span className="px-2 py-0.5 rounded-full bg-[#CCFBF1] text-[#0F766E] font-mono text-[10px] font-bold shrink-0">
-                  AI GATE PASS
-                </span>
-              </div>
-
-              {/* Precheck Results */}
-              <div className="flex flex-col gap-2">
-                <span className="text-xs font-bold text-[#475569] flex items-center justify-between">
-                  <span>Kết Quả Kiểm Tra Hồ Sơ:</span>
-                  <span className="text-[#0F766E] font-semibold">
-                    Đối chiếu tự động
-                  </span>
-                </span>
-
-                {selectedDossier.status === 'VALID' || selectedDossier.errorCount === 0 ? (
-                  <div className="p-4 rounded-2xl bg-[#ECFDF5] border border-[#86EFAC] text-xs text-[#166534] flex items-start gap-2.5">
-                    <CheckCircle2 className="w-5 h-5 text-[#16A34A] shrink-0 mt-0.5" />
-                    <div>
-                      <span className="font-bold block">Tờ khai hợp lệ chuẩn quy định</span>
-                      <p className="text-[11px] text-[#15803D] mt-0.5 leading-relaxed">
-                        Các trường thông tin bắt buộc (CCCD 12 số, ngày sinh, địa chỉ, quan hệ nhân thân) đã khớp quy định. Đủ điều kiện tiếp nhận và cấp phiếu hẹn trả kết quả.
-                      </p>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="p-4 rounded-2xl bg-[#FEF2F2] border border-[#FCA5A5] text-xs text-[#DC2626] flex flex-col gap-2">
-                    <div className="flex items-center gap-2 font-bold">
-                      <AlertTriangle className="w-4 h-4 text-[#DC2626] shrink-0" />
-                      <span>Phát hiện {selectedDossier.errorCount} điểm không phù hợp cần điều chỉnh:</span>
-                    </div>
-                    <ul className="list-disc pl-5 space-y-1 text-[11px] text-[#B91C1C]">
-                      {(selectedDossier.details?.issues && selectedDossier.details.issues.length > 0) ? (
-                        selectedDossier.details.issues.map((err, idx) => (
-                          <li key={idx}>{err}</li>
-                        ))
-                      ) : (
-                        <li>Thiếu tài liệu đính kèm hoặc sai lệch thông tin kê khai so với căn cước công dân.</li>
-                      )}
-                    </ul>
-                  </div>
-                )}
-              </div>
+              )}
 
               {/* Document Preview (Zero-Trust One-Time Token Vault — Burn After Reading) */}
               <div className="flex flex-col gap-2.5">
@@ -1588,22 +1543,23 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
             {/* Drawer Footer / Officer Actions */}
             <div className="p-5 border-t border-[#E2E8F0] bg-[#F8FAFC] flex flex-col gap-2.5">
               <div className="flex flex-col gap-1">
-                <label className="text-[11px] font-bold text-[#334155] flex items-center justify-between">
-                  <span>Nội dung phản hồi gửi tự động qua Email công dân ({selectedDossier.citizenEmail || 'Chưa cung cấp email'}):</span>
-                  <span className="text-[10px] text-[#00796B] font-semibold">Miễn phí 100% • Kèm Phiếu hẹn QR</span>
+                <label htmlFor="dossier-supplement-note" className="text-sm font-semibold text-slate-800">
+                  Hướng dẫn bổ sung cho người dân
                 </label>
                 <textarea
+                  id="dossier-supplement-note"
+                  disabled={dossierReviewSaving}
                   rows={2}
                   value={officerCustomNote}
                   onChange={(e) => setOfficerCustomNote(e.target.value)}
-                  placeholder="Nhập ghi chú hướng dẫn cụ thể (VD: Mời ông/bà mang CCCD gốc và Giấy chứng sinh bản chính đến Quầy số 2 trước 16h30)..."
+                  placeholder="Ví dụ: Bổ sung số giấy chứng sinh và ảnh chụp rõ thông tin."
                   className="w-full rounded-xl border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A] focus:outline-none focus:border-[#00796B]"
                 />
               </div>
 
               <div className="flex flex-col gap-1.5">
                 <span className="text-[11px] font-bold text-[#334155]">
-                  Chọn nhanh giấy tờ / trường yêu cầu bổ sung (nếu thiếu):
+                  Giấy tờ hoặc thông tin cần bổ sung
                 </span>
                 <div className="flex flex-wrap gap-1.5">
                   {SUPPLEMENT_PRESET_CHIPS.map((chip) => {
@@ -1612,6 +1568,8 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                       <button
                         key={chip}
                         type="button"
+                        disabled={dossierReviewSaving}
+                        aria-pressed={active}
                         onClick={() =>
                           setSelectedSupplementItems((prev) =>
                             prev.includes(chip) ? prev.filter((x) => x !== chip) : [...prev, chip]
@@ -1631,11 +1589,23 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                 </div>
               </div>
 
+              {dossierReviewError && <p role="alert" className="text-sm text-red-800">{dossierReviewError}</p>}
+
+              <button
+                type="button"
+                disabled={dossierReviewSaving || !['PENDING', 'SUPPLEMENTED'].includes(selectedDossier.rawStatus)}
+                onClick={() => handleRequestSupplement(selectedDossier.id, selectedSupplementItems)}
+                className="min-h-11 rounded-xl bg-[#B90E23] px-4 text-sm font-semibold text-white hover:bg-[#8F0A1B] disabled:opacity-50 gov-focus-ring"
+              >
+                {dossierReviewSaving ? 'Đang lưu yêu cầu…' : 'Yêu cầu bổ sung'}
+              </button>
+
               {handleTransitionDossierStatus && (
-                <div className="p-3 rounded-xl bg-white border border-slate-200 flex flex-col gap-2">
-                  <span className="text-[11px] font-extrabold text-[#0F2942] uppercase tracking-wide">
-                    Nghiệp vụ TTPVHCC • Tiếp nhận biên nhận &amp; Trả kết quả
-                  </span>
+                <details key={selectedDossier.id} className="p-3 rounded-xl bg-white border border-slate-200">
+                  <summary className="cursor-pointer text-sm font-semibold text-slate-800 gov-focus-ring">
+                    Biên nhận chính thức và các bước khác
+                  </summary>
+                  <div className="mt-3 flex flex-col gap-2">
                   {['PENDING', 'RECEIVED', 'APPROVED', 'SUPPLEMENTED'].includes(selectedDossier.rawStatus || 'PENDING') && <>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <input
@@ -1690,28 +1660,19 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                       </button>
                     ))}
                   </div>
-                </div>
+                    {['PENDING', 'SUPPLEMENTED'].includes(selectedDossier.rawStatus) && (
+                      <button
+                        type="button"
+                        disabled={dossierReviewSaving}
+                        onClick={() => handleApproveDossier(selectedDossier.id)}
+                        className="self-start rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-800 gov-focus-ring"
+                      >
+                        Ghi nhận đã kiểm tra sơ bộ
+                      </button>
+                    )}
+                  </div>
+                </details>
               )}
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleApproveDossier(selectedDossier.id)}
-                  className="flex-1 py-2.5 rounded-xl bg-[#16A34A] hover:bg-[#15803D] text-white text-xs font-bold transition active:scale-95 cursor-pointer flex items-center justify-center gap-1.5 shadow-sm"
-                >
-                  <Check className="w-4 h-4" />
-                  <span>Duyệt Hợp Lệ & Gửi Email + Mã QR</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleRequestSupplement(selectedDossier.id, selectedSupplementItems)}
-                  className="flex-1 py-2.5 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] text-white text-xs font-bold transition active:scale-95 cursor-pointer flex items-center justify-center gap-1.5 shadow-sm"
-                >
-                  <AlertTriangle className="w-4 h-4" />
-                  <span>Yêu Cầu Bổ Sung (Gửi Email)</span>
-                </button>
-              </div>
 
               <button
                 type="button"

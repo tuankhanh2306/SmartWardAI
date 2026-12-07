@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Landmark,
-  Bot,
   ShieldCheck,
   FileCheck2,
   MapPin,
@@ -25,6 +24,7 @@ import {
 } from 'lucide-react';
 import { useWard } from '../context/WardContext';
 import { useRole } from '../context/RoleContext';
+import { getOfficerDeskAccess } from '../utils/officerDeskAccess';
 import { useAccessibility } from '../context/AccessibilityContext';
 import OfficerAuthModal from './OfficerAuthModal';
 import ChangePinModal from './ChangePinModal';
@@ -101,58 +101,53 @@ export const Header: React.FC = () => {
       : currentWard.code;
 
   const citizenNavLinks = [
-    { to: '/citizen', label: 'Làm Giấy Tờ', icon: Bot, match: () => path === '/citizen' },
     {
       to: '/citizen/procedures',
-      label: '40 Thủ Tục',
+      label: 'Thủ tục',
       icon: BookOpen,
-      match: () => path === '/citizen/procedures',
+      match: () => path === '/citizen' || path === '/citizen/procedures' || (path === '/citizen/form' && hash !== '#tracking' && hash !== '#incident'),
     },
     {
-      to: '/citizen/form#form',
-      label: 'Tờ Khai',
+      to: '/citizen/form#tracking',
+      label: 'Hồ sơ của tôi',
       icon: FileCheck2,
-      match: () => path === '/citizen/form' && hash !== '#incident',
+      match: () => path === '/citizen/form' && hash === '#tracking',
     },
     {
       to: '/citizen/form#incident',
-      label: 'Phản Ánh Địa Phương',
+      label: 'Phản ánh',
       icon: AlertTriangle,
       match: () => path === '/citizen/form' && hash === '#incident',
     },
     {
       to: '/emergency',
-      label: 'Trợ Giúp Khẩn Cấp',
+      label: 'Gọi khẩn cấp',
       icon: PhoneCall,
       match: () => path === '/emergency',
     },
   ];
 
+  const { canUseDossierDesk, canUseIncidentDesk } = getOfficerDeskAccess(officerProfile.deskScope);
+  const officerWorkspacePath = `/officer/ward/${assignedOfficerWardCode}`;
+  const officerWorkspaceLabel =
+    canUseDossierDesk && canUseIncidentDesk ? 'Bàn cán bộ'
+      : canUseDossierDesk ? 'Bàn Hồ sơ TTHC'
+      : canUseIncidentDesk ? 'Bàn Sự cố địa bàn'
+      : 'Bàn cán bộ';
+
   const officerNavLinks = [
     {
-      to: `/officer/ward/${assignedOfficerWardCode}`,
-      label: 'Bàn Điều Hành',
+      to: officerWorkspacePath,
+      label: officerWorkspaceLabel,
       icon: ShieldCheck,
       match: () => path.startsWith('/officer/ward'),
     },
-    {
-      to: `/officer/audit`,
-      label: 'Sơ Duyệt Hồ Sơ',
-      icon: FileCheck2,
-      match: () => path === '/officer/audit',
-    },
-    {
-      to: `/officer/map`,
-      label: 'Bản Đồ GIS',
-      icon: MapPin,
-      match: () => path === '/officer/map',
-    },
-    {
-      to: `/officer/procedures`,
-      label: 'Đề Xuất 40 TTHC',
+    ...(canUseDossierDesk ? [{
+      to: '/officer/procedures',
+      label: 'Danh mục thủ tục',
       icon: BookOpen,
       match: () => path === '/officer/procedures',
-    },
+    }] : []),
   ];
 
   const adminNavLinks = [

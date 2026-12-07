@@ -10,12 +10,15 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import vn.edu.uth.smartward.common.ApiResponse;
+import vn.edu.uth.smartward.common.BusinessException;
 import vn.edu.uth.smartward.common.ClientIpResolver;
+import vn.edu.uth.smartward.common.ErrorCode;
 import vn.edu.uth.smartward.rag.dto.HitlGrayZoneItemDto;
 import vn.edu.uth.smartward.rag.dto.HitlResolveRequest;
 import vn.edu.uth.smartward.rag.dto.RagAskRequest;
 import vn.edu.uth.smartward.rag.dto.RagAskResponse;
 import vn.edu.uth.smartward.security.OfficerAuthService;
+import vn.edu.uth.smartward.security.OfficerDeskAuthorization;
 
 import java.util.List;
 
@@ -94,7 +97,8 @@ public class RagController {
             summary = "Danh sách câu hỏi vùng xám (0.42 <= S_max < 0.78) chờ cán bộ Tư pháp - Hộ tịch duyệt (Human-in-the-Loop)",
             description = "Lấy hàng đợi các câu hỏi có điểm tương đồng nằm trong vùng xám để cán bộ chỉnh sửa hoặc phê duyệt nạp vào bộ nhớ đệm Redis."
     )
-    public ResponseEntity<ApiResponse<List<HitlGrayZoneItemDto>>> getHitlQueue() {
+    public ResponseEntity<ApiResponse<List<HitlGrayZoneItemDto>>> getHitlQueue(HttpServletRequest httpRequest) {
+        requireHitlReviewer(httpRequest);
         return ResponseEntity.ok(ApiResponse.ok(ragQueryService.getHitlQueue()));
     }
 
@@ -107,12 +111,8 @@ public class RagController {
             @PathVariable("id") String id,
             @Valid @RequestBody HitlResolveRequest request,
             HttpServletRequest httpRequest) {
-        vn.edu.uth.smartward.security.OfficerAuthService.OfficerPrincipal principal =
-                (vn.edu.uth.smartward.security.OfficerAuthService.OfficerPrincipal) httpRequest.getAttribute("officerPrincipal");
-        String effectiveOfficerName = (principal != null && principal.fullName() != null && !principal.fullName().isBlank())
-                ? principal.fullName()
-                : request.getOfficerName();
-
+        OfficerAuthService.OfficerPrincipal principal = requireHitlReviewer(httpRequest);
+        String effectiveOfficerName = principal.fullName();
         log.info("Officer '{}' resolving HITL gray-zone item '{}'", effectiveOfficerName, id);
         HitlGrayZoneItemDto resolved = ragQueryService.resolveHitlItem(
                 id,
@@ -120,6 +120,14 @@ public class RagController {
                 effectiveOfficerName
         );
         return ResponseEntity.ok(ApiResponse.ok(resolved));
+    }
+
+    private OfficerAuthService.OfficerPrincipal requireHitlReviewer(HttpServletRequest request) {
+        if (!(request.getAttribute("officerPrincipal") instanceof OfficerAuthService.OfficerPrincipal principal)) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED, "Vui lòng đăng nhập để rà soát câu hỏi.");
+        }
+        OfficerDeskAuthorization.requireDossierDesk(principal);
+        return principal;
     }
 
     public record RagFeedbackRequest(String query, Boolean useful, String comments) {}

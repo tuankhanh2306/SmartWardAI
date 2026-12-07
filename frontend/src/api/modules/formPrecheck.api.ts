@@ -17,6 +17,7 @@ export interface FormPrecheckResponse {
   overallValid: boolean;
   fieldValidations: FieldValidation[];
   warnings: string[];
+  blockingDocumentMessage?: string;
   processedAt: string;
   processingTimeMs: number;
 }
@@ -47,12 +48,18 @@ export const precheckForm = async (data: {
           confidenceScore: Number(raw.ocrConfidence ?? 0.98),
         }))
       : [];
+    const blockedDocument = Array.isArray(raw.crossCheckResults)
+      ? raw.crossCheckResults.find((result: { blocking?: boolean }) => result.blocking)
+      : undefined;
     const normalized: FormPrecheckResponse = {
       submissionId: String(raw.submissionId ?? raw.submissionCode ?? ('sub_' + Date.now())),
       procedureCode: raw.procedureCode || data.procedureCode || 'TTHC-CT-01',
       overallValid: Boolean(raw.overallValid ?? raw.valid ?? mappedValidations.every((f) => f.valid)),
       fieldValidations: mappedValidations,
       warnings: Array.isArray(raw.warnings) ? raw.warnings : [],
+      blockingDocumentMessage: blockedDocument?.discrepancies?.find(
+        (field: { status?: string; explanation?: string }) => field.status === 'CONFLICT' && field.explanation
+      )?.explanation || blockedDocument?.summaryMessage,
       processedAt: raw.processedAt || new Date().toISOString(),
       processingTimeMs: Number(raw.processingTimeMs ?? 12.4),
     };

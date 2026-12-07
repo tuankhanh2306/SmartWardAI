@@ -15,6 +15,7 @@ import { normalizeDateToYMD } from '../../services/geminiClient';
 import { exportElementToPdf } from '../../utils/pdfExporter';
 import type { DecodedCccdQr, QrFieldDiscrepancy } from '../../utils/cccdQrParser';
 import type { WardItem } from '../../data/anGiangWards';
+import { PROCEDURES_CATALOG } from '../../data/proceduresCatalog';
 import { citizenDossierFormSchema, extractZodFieldErrors } from '../../schemas/formValidation';
 import { useFormOcrUpload, type CitizenFormType } from './useFormOcrUpload';
 import {
@@ -336,7 +337,7 @@ export function useFormPrecheckWizard(params: {
         setSubmitError(
           firstInvalid?.errorMessage
             ? `Phát hiện lỗi tiền kiểm: ${firstInvalid.errorMessage}`
-            : 'Tờ khai còn mục chưa hợp lệ. Hệ thống đã đưa con trỏ đến trường cần chỉnh sửa.'
+            : (res.blockingDocumentMessage || 'Vui lòng kiểm tra lại thông tin tờ khai và giấy tờ đối chiếu.')
         );
         focusFirstInvalidPrecheckField(res.fieldValidations);
         setFormWizardStep(2);
@@ -362,8 +363,9 @@ export function useFormPrecheckWizard(params: {
     }
   };
 
-  // STEP 3 ACTION: Explicit Official Dossier Submission (reuses stable UUID on retry)
+  // Reuse the same idempotency key when retrying a precheck submission.
   const handleSubmitDossier = async () => {
+    if (submitLoading || submittedDossier) return;
     const cleanProc = canonicalProcedureCode.trim().toUpperCase();
     if (
       selectedFormType === 'CT01' ||
@@ -372,6 +374,10 @@ export function useFormPrecheckWizard(params: {
       setSubmitError(
         'Thủ tục cư trú (Mẫu CT01) được giải quyết tại Công an cấp xã hoặc qua VNeID / Cổng DVC Bộ Công an. Bản nháp SmartWard hỗ trợ kê khai & in mẫu A4, KHÔNG chuyển vào hàng đợi duyệt của UBND.'
       );
+      return;
+    }
+    if (PROCEDURES_CATALOG.find((procedure) => procedure.code === cleanProc)?.submissionMode !== 'PRECHECK_ENABLED') {
+      setSubmitError('Thủ tục này chỉ có hướng dẫn chuẩn bị và nơi nộp.');
       return;
     }
     if (!precheckResult || !precheckResult.overallValid || precheckResult.submissionId.startsWith('DRAFT_')) {
@@ -415,7 +421,7 @@ export function useFormPrecheckWizard(params: {
         setSubmitError(
           isLostResponseOrNetwork
             ? 'Chưa xác nhận được kết quả gửi do gián đoạn kết nối. Bạn có thể bấm "Thử lại gửi hồ sơ" an toàn — hệ thống giữ cùng khóa chống trùng nên chỉ cấp duy nhất 01 mã hồ sơ.'
-            : serverMsg || 'Không thể nộp hồ sơ lên hệ thống. Hồ sơ CHƯA được ghi nhận.'
+            : serverMsg || 'Chưa ghi nhận yêu cầu kiểm tra trước. Vui lòng kiểm tra thông tin và thử lại.'
         );
         return; // Dừng hẳn: không tạo bản ghi giả trên localStorage, không sinh mã hẹn hay QR
       }
@@ -433,8 +439,8 @@ export function useFormPrecheckWizard(params: {
         citizenName: cleanFullName.toUpperCase(),
         procedure: canonicalProcedureCode,
         formType: resolveOfficerDisplayFormLabel(canonicalProcedureCode, selectedFormType),
-        submittedAt: `Vừa nộp (${nowStr})`,
-        status: 'VALID',
+        submittedAt: `Vừa gửi (${nowStr})`,
+        status: 'PENDING',
         cccd: cleanCccd,
         citizenEmail: cleanEmail,
         contactPhone: cleanPhone,

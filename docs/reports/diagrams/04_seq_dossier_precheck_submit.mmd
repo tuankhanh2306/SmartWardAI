@@ -1,0 +1,28 @@
+sequenceDiagram
+    actor Citizen as Người dân
+    participant Web as SmartWard AI Web
+    participant API as Spring Boot API
+    participant DB as PostgreSQL
+    actor HCC as Cán bộ TTPVHCC
+
+    Citizen->>Web: Tra cứu TTHC-HT-01 và điền TK-KS
+    Web->>API: POST /forms/precheck
+    API-->>Web: Kết quả tiền kiểm và hướng dẫn sửa
+    alt Đạt tiền kiểm và người dân xác nhận gửi
+        Web->>API: POST /dossiers kèm khóa chống gửi trùng
+        API->>DB: Lưu hồ sơ chờ kiểm tra (PENDING)
+        API-->>Web: Mã hồ sơ
+        HCC->>API: GET /dossiers/officer/list
+        API-->>HCC: Hồ sơ trong địa bàn được phép
+        HCC->>API: PUT /dossiers/{mã}/review
+        API->>DB: Lưu hướng dẫn và trạng thái SUPPLEMENT_REQUIRED
+        Citizen->>API: POST /dossiers/track với mã và 4 số cuối CCCD
+        API-->>Citizen: Yêu cầu bổ sung
+        Citizen->>API: POST /dossiers/{mã}/supplement
+        API->>DB: Cập nhật nội dung và lịch sử trên hồ sơ cũ
+        API-->>Citizen: Cùng mã và trạng thái SUPPLEMENTED
+        HCC->>API: Tải lại danh sách hồ sơ
+        API-->>HCC: Hồ sơ vừa bổ sung, giữ nguyên mã
+    else Còn lỗi hoặc xung đột đối chiếu
+        Web-->>Citizen: Quay lại tờ khai để sửa
+    end

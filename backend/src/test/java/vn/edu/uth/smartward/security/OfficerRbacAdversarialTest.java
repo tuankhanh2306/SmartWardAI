@@ -36,6 +36,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -101,6 +102,64 @@ class OfficerRbacAdversarialTest {
 
         OfficerAuthService.LoginResponse login = officerAuthService.authenticate("CC-AG-8942", TEST_OFFICER_PIN, "WARD-AG-01");
         validOfficerToken = "Bearer " + login.token();
+    }
+
+    @Test
+    void incidentDeskCannotReadOrResolveHitlQueue() throws Exception {
+        Officer officer = Officer.builder()
+                .badgeId("CC-AG-1001")
+                .fullName("Cán bộ bàn sự cố")
+                .wardCode("AG_P_LONGXUYEN")
+                .role("OFFICER")
+                .deskScope(OfficerDeskAuthorization.DESK_UBND_INCIDENT)
+                .passwordHash(new BCryptPasswordEncoder(4).encode(TEST_OFFICER_PIN))
+                .mustChangePin(false)
+                .active(true)
+                .build();
+        when(mockOfficerRepo.findByBadgeIdIgnoreCase(officer.getBadgeId())).thenReturn(Optional.of(officer));
+        String token = "Bearer " + officerAuthService.authenticate(
+                officer.getBadgeId(), TEST_OFFICER_PIN, officer.getWardCode()).token();
+
+        mockMvc.perform(get("/api/v1/rag/hitl-queue").header("Authorization", token))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/rag/hitl-queue/HITL-AG-001/resolve")
+                        .header("Authorization", token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"approvedAnswer":"Nội dung hướng dẫn đã xác minh","officerName":"Cán bộ"}
+                                """))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(ragQueryService);
+    }
+
+    @Test
+    void dossierDeskCanReadAndResolveHitlUsingTheAuthenticatedReviewer() throws Exception {
+        Officer officer = Officer.builder()
+                .badgeId("CC-AG-TTHC")
+                .fullName("Cán bộ bàn hồ sơ")
+                .wardCode("AG_P_LONGXUYEN")
+                .role("OFFICER")
+                .deskScope(OfficerDeskAuthorization.DESK_TTPVHCC_DOSSIER)
+                .passwordHash(new BCryptPasswordEncoder(4).encode(TEST_OFFICER_PIN))
+                .mustChangePin(false)
+                .active(true)
+                .build();
+        when(mockOfficerRepo.findByBadgeIdIgnoreCase(officer.getBadgeId())).thenReturn(Optional.of(officer));
+        String token = "Bearer " + officerAuthService.authenticate(
+                officer.getBadgeId(), TEST_OFFICER_PIN, officer.getWardCode()).token();
+        String answer = "Nội dung hướng dẫn đã xác minh";
+        when(ragQueryService.resolveHitlItem("HITL-AG-001", answer, officer.getFullName()))
+                .thenReturn(HitlGrayZoneItemDto.builder().id("HITL-AG-001").status("APPROVED").build());
+
+        mockMvc.perform(get("/api/v1/rag/hitl-queue").header("Authorization", token))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/rag/hitl-queue/HITL-AG-001/resolve")
+                        .header("Authorization", token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new HitlResolveRequest(answer, "Tên nhập tay"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("APPROVED"));
     }
 
     // =========================================================================

@@ -2,7 +2,6 @@ import React from 'react';
 import {
   AlertCircle,
   AlertTriangle,
-  ArrowRight,
   CheckCircle2,
   ChevronLeft,
   Clock,
@@ -68,14 +67,15 @@ export const FormStep3PrecheckReport: React.FC<FormStep3PrecheckReportProps> = (
   const isExternalPoliceCt01 =
     W1_POLICE_PROCEDURES.has(canonicalProcedureCode.trim().toUpperCase()) ||
     procMeta?.submissionMode === 'EXTERNAL_CHANNEL_ONLY';
+  const canSendForPrecheck = !isExternalPoliceCt01 && procMeta?.submissionMode === 'PRECHECK_ENABLED';
   const isOfficiallyAccepted = Boolean(
     submittedDossier?.receiptVerified &&
       submittedDossier?.officialReceiptNo &&
       submittedDossier?.receivingAgency
   );
   const submittedHeadline = isOfficiallyAccepted
-    ? 'Hồ Sơ Đã Được Tiếp Nhận'
-    : 'Đã Gửi Yêu Cầu Kiểm Tra Trước';
+    ? 'Đã tiếp nhận chính thức'
+    : 'Đã gửi để kiểm tra trước';
 
   return (
   <>
@@ -114,9 +114,9 @@ export const FormStep3PrecheckReport: React.FC<FormStep3PrecheckReportProps> = (
                     .join('. ');
                   const summaryText = `Kết quả kiểm tra: ${
                     submittedDossier
-                      ? `Hồ sơ đã được tiếp nhận với mã ${submittedDossier.dossierCode}.`
+                      ? `Mã hồ sơ: ${submittedDossier.dossierCode}.`
                       : precheckResult.overallValid
-                      ? 'Tờ khai hợp lệ, quý công dân có thể bấm Gửi hồ sơ lên Ủy ban nhân dân.'
+                      ? 'Kiểm tra lại thông tin rồi gửi để cán bộ kiểm tra trước.'
                       : `Phát hiện lỗi cần chỉnh sửa trước khi gửi. Chi tiết: ${errs}`
                   }`;
                   toggleSpeech(summaryText, 'precheck-diagnostic');
@@ -266,7 +266,7 @@ export const FormStep3PrecheckReport: React.FC<FormStep3PrecheckReportProps> = (
             </div>
           )}
 
-          {!submittedDossier && precheckResult.overallValid && !isExternalPoliceCt01 && (
+          {!submittedDossier && precheckResult.overallValid && canSendForPrecheck && (
             <button
               type="button"
               onClick={onSubmitDossier}
@@ -276,12 +276,12 @@ export const FormStep3PrecheckReport: React.FC<FormStep3PrecheckReportProps> = (
               {submitLoading ? (
                 <>
                   <RefreshCw className="w-4 h-4 animate-spin" />
-                  <span>Đang gửi yêu cầu kiểm tra trước tới TTPVHCC {currentWard.name}...</span>
+                  <span>Đang gửi…</span>
                 </>
               ) : (
                 <>
                   <Send className="w-4 h-4" />
-                  <span>Gửi yêu cầu kiểm tra trước tới TTPVHCC {currentWard.name}</span>
+                  <span>Gửi để kiểm tra trước</span>
                 </>
               )}
             </button>
@@ -296,16 +296,7 @@ export const FormStep3PrecheckReport: React.FC<FormStep3PrecheckReportProps> = (
             <span>Xem &amp; Tải Mẫu A4 (Word/PDF chuẩn NĐ 30/2020/NĐ-CP)</span>
           </button>
 
-          {submittedDossier && (
-            <button
-              type="button"
-              onClick={onOpenTrackingTab}
-              className="w-full py-2 px-3 rounded-xl bg-[#F8FAFC] hover:bg-[#F1F5F9] text-[#750715] border border-[#CBD5E1] text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer gov-focus-ring"
-            >
-              <span>Theo Dõi Tiến Độ &amp; Mã QR Tại Tab Tra Cứu ({currentWard.name})</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-          )}
+
         </div>
       </div>
     ) : (
@@ -409,7 +400,7 @@ export const FormStep3PrecheckReport: React.FC<FormStep3PrecheckReportProps> = (
           className="w-full py-2.5 rounded-xl bg-[#B90E23] hover:bg-[#8F0A1B] text-white text-xs font-bold transition flex items-center justify-center gap-2 cursor-pointer shadow-xs"
         >
           <Clock className="w-4 h-4" />
-          <span>Chuyển Sang Tab Tra Cứu Tiến Độ</span>
+          <span>Xem hồ sơ của tôi</span>
         </button>
       </div>
     )}
