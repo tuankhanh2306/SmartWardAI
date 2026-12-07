@@ -47,6 +47,12 @@ smartward:
     default-threshold: ${RAG_DEFAULT_THRESHOLD:0.78}
     theta-lower: ${RAG_THETA_LOWER:0.42}
     top-k: ${RAG_TOP_K:3}
+    model-thresholds:
+      # Tạm thời cho PhoBERT local (bkai_pho_bert_ft_v1), chờ đo trên holdout thật (real-holdout-30.json).
+      # Các model khác (vd. Gemini) giữ nguyên fallback default-threshold/theta-lower (0.78 / 0.42).
+      bkai_pho_bert_ft_v1:
+        theta: 0.60
+        theta-lower: 0.48
   triage:
     default-radius-meters: ${TRIAGE_DEFAULT_RADIUS_METERS:25.0}
     default-similarity-threshold: ${TRIAGE_DEFAULT_SIMILARITY_THRESHOLD:0.82}

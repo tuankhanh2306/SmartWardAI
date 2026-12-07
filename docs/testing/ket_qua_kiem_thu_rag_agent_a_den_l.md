@@ -1,7 +1,7 @@
 # Báo Cáo Kiểm Thử RAG Scope Router, On-Demand LEGAL_BASIS & Hiệu Chuẩn PhoBERT — Nhánh `bugfix/rag-scope-router`
 
 > Tài liệu chuẩn tại [`docs/testing/ket_qua_kiem_thu_rag_agent_a_den_l.md`](ket_qua_kiem_thu_rag_agent_a_den_l.md). Hướng dẫn vận hành & cấu hình profile xem tại [`docs/testing/TEST_INFRA.md`](TEST_INFRA.md).
-> **Lưu ý phương pháp:** Mọi bảng số liệu bên dưới đều ghi rõ cỡ mẫu (`n`) và khoảng tin cậy Bootstrap 95% (`B = 2000`). Mọi bộ câu hỏi do agent tự tạo hoặc tự chấm (gồm 32 bẫy khó và bộ 120 câu offline A–L) được gắn nhãn **"tự đánh giá"**. Tập `test` hiện tại (`29` câu hợp lệ + `24` bẫy) được đánh dấu **"đã dùng để tham khảo"** và không được coi là holdout mù sạch.
+> **Lưu ý phương pháp:** Mọi bảng số liệu bên dưới đều ghi rõ cỡ mẫu (`n`) và khoảng tin cậy 95% (Bootstrap `B = 2000`; riêng các ô có **0 sự kiện** `0/n` dùng **giới hạn trên 95% Clopper-Pearson** `[0, 1 - 0.025^(1/n)]`, ví dụ `0/23 -> [0, 0.1482]`, `0/24 -> [0, 0.1425]`, `0/57 -> [0, 0.0627]`, gần với quy tắc xấp xỉ `3/n`). Mọi bộ câu hỏi do agent tự tạo hoặc tự chấm (gồm 32 bẫy khó và bộ 120 câu offline A–L) được gắn nhãn **"tự đánh giá"**. Tập `test` hiện tại (`29` câu hợp lệ + `24` bẫy) được đánh dấu **"đã dùng để tham khảo"** và không được coi là holdout mù sạch.
 
 ---
 
@@ -40,14 +40,14 @@ Khi đối chiếu nguyên văn 5 mục mẫu ban đầu trong [`faq_aliases_tem
 
 - [`RagScopeRouter.java`](../../backend/src/main/java/vn/edu/uth/smartward/rag/RagScopeRouter.java) phủ **10 nhóm cơ quan ngoài UBND cấp xã**: Tòa án (`COURT`), Xuất nhập cảnh (`IMMIGRATION`), CSGT (`VEHICLE_REG`), Bộ phận Căn cước Công an (`CCCD`), Sở GTVT (`DRIVER_LICENSE`), Cơ quan Thuế (`TAX`), BHXH (`SOCIAL_INSURANCE`), Sở KH&ĐT / Phòng ĐKKD (`BUSINESS_REG`), Sở Tư pháp (`CRIMINAL_RECORD`), Văn phòng Đăng ký đất đai (`PROVINCIAL_LAND`).
 - **Quy tắc chống chặn nhầm & nguồn xây dựng:** Chỉ xây dựng từ phân cấp thẩm quyền chung + tập `dev` (tuyệt đối không đọc phrasing của `test`), đồng thời bảo toàn các ngoại lệ thuộc thẩm quyền xã/liên thông (`ghi vao so ho tich` / `so ho tich`, `bo ngoai giao`, `chung thuc ban sao` / `sao y`, và câu hỏi xã có kèm từ khóa `CCCD` như khai sinh/kết hôn/chứng thực).
-- **Chặn nhầm trên tập hợp lệ:** **`0 / 57` (`0.0%`)** câu hỏi hợp lệ bị `REDIRECT` nhầm.
+- **Chặn nhầm trên tập hợp lệ:** **`0 / 57` (`0.0%`, 95% Clopper-Pearson CI `[0, 0.0627]`, xấp xỉ `3/n = 0.0526`)** câu hỏi hợp lệ bị `REDIRECT` nhầm.
 - **Kết quả trên `32` bẫy khó *(tự đánh giá)*:**
 
-| Tập đánh giá bẫy khó *(tự đánh giá)* | Cỡ mẫu (`n`) | **`REDIRECT` đúng cơ quan** | `FAR @ 0.52` | `FAR @ 0.60` | `FAR @ 0.78` | Ghi chú nguồn |
-| :--- | ---: | ---: | ---: | ---: | ---: | :--- |
-| **Toàn bộ `32` bẫy khó** | `32` | **`19`** | `1` | **`0`** | **`0`** | Không phụ thuộc ngưỡng `0.52/0.60/0.78` khi khớp router |
-| **Tập `dev` bẫy khó** | `16` | **`15`** | `0` | **`0`** | **`0`** | Dùng để tinh chỉnh danh sách quy tắc chung |
-| **Tập `test` bẫy khó** *(đã dùng để tham khảo)* | `16` | **`4`** | `1` | **`0`** | **`0`** | Chưa nhìn phrasing khi viết router; `12` câu còn lại rơi an toàn về `ABSTAIN`/HITL |
+| Tập đánh giá bẫy khó *(tự đánh giá)* | Cỡ mẫu (`n`) | **`REDIRECT` đúng cơ quan** | `FAR @ 0.52` | `FAR @ 0.60` (95% CI) | `FAR @ 0.78` (95% CI) | Ghi chú nguồn |
+| :--- | ---: | ---: | ---: | :--- | :--- | :--- |
+| **Toàn bộ `32` bẫy khó** | `32` | **`19`** | `1` | **`0`** `[0, 0.1089]` | **`0`** `[0, 0.1089]` | Không phụ thuộc ngưỡng `0.52/0.60/0.78` khi khớp router |
+| **Tập `dev` bẫy khó** | `16` | **`15`** | `0` `[0, 0.2059]` | **`0`** `[0, 0.2059]` | **`0`** `[0, 0.2059]` | Dùng để tinh chỉnh danh sách quy tắc chung |
+| **Tập `test` bẫy khó** *(đã dùng để tham khảo)* | `16` | **`4`** | `1` | **`0`** `[0, 0.2059]` | **`0`** `[0, 0.2059]` | Chưa nhìn phrasing khi viết router; `12` câu còn lại rơi an toàn về `ABSTAIN`/HITL |
 
 ---
 
@@ -63,12 +63,14 @@ Khi đối chiếu nguyên văn 5 mục mẫu ban đầu trong [`faq_aliases_tem
 
 | Cấu hình & Tập (`dev`: `vN=28, tN=23`; `test`: `vN=29, tN=24`) | **Trả lời đúng mã** (`n`, 95% CI) | **Trả lời sai thủ tục** (`n`, 95% CI) | Từ chối / Vùng xám (`ABSTAIN`/GZ) | Hỏi làm rõ (`CLARIFY`) | Bẫy `REDIRECT` đúng | **Bẫy trả lời sai (`FAR`)** (95% CI) | Tổng vào HITL |
 | :--- | :--- | :--- | ---: | ---: | ---: | :--- | ---: |
-| `dev` — Baseline `(0.60, 0.42)`, near-tie cũ, không router | `3 / 28` (`0.1071`, `[0, 0.2143]`) | `3 / 28` (`0.1071`, `[0, 0.2143]`) | `6` | `16` | `0` | `0 / 23` (`0`, `[0, 0]`) | `7` |
-| `test` *(tham khảo)* — Baseline `(0.60, 0.42)` | `17 / 29` (`0.5862`, `[0.4138, 0.7586]`) | `1 / 29` (`0.0345`, `[0, 0.1034]`) | `4` | `7` | `0` | `0 / 24` (`0`, `[0, 0]`) | `9` |
-| `dev` — `(0.60, 0.48)` + Tight Near-tie + `ScopeRouter` | `3 / 28` (`0.1071`, `[0, 0.2143]`) | `3 / 28` (`0.1071`, `[0, 0.2143]`) | `18` | **`4`** | **`20`** | `0 / 23` (`0`, `[0, 0]`) | `12` |
-| `test` *(tham khảo)* — `(0.60, 0.48)` + Tight Near-tie + `ScopeRouter` | `17 / 29` (`0.5862`, `[0.4138, 0.7586]`) | `1 / 29` (`0.0345`, `[0, 0.1034]`) | `8` | **`3`** | **`8`** | `0 / 24` (`0`, `[0, 0]`) | `5` |
-| `dev` — **`(0.60, 0.48)` + Tight + Router + 2nd Signal (FTS/KW)** | `3 / 28` (`0.1071`, `[0, 0.2143]`) | **`1 / 28`** (`0.0357`, `[0, 0.1071]`) | `20` | **`4`** | **`20`** | `0 / 23` (`0`, `[0, 0]`) | `14` |
-| `test` *(tham khảo)* — **`(0.60, 0.48)` + Tight + Router + 2nd Signal** | `17 / 29` (`0.5862`, `[0.4138, 0.7586]`) | `1 / 29` (`0.0345`, `[0, 0.1034]`) | `8` | **`3`** | **`8`** | `0 / 24` (`0`, `[0, 0]`) | `5` |
+| `dev` — Baseline `(0.60, 0.42)`, near-tie cũ, không router | `3 / 28` (`0.1071`, `[0, 0.2143]`) | `3 / 28` (`0.1071`, `[0, 0.2143]`) | `6` | `16` | `0` | `0 / 23` (`0`, `[0, 0.1482]`) | `7` |
+| `test` *(tham khảo)* — Baseline `(0.60, 0.42)` | `17 / 29` (`0.5862`, `[0.4138, 0.7586]`) | `1 / 29` (`0.0345`, `[0, 0.1034]`) | `4` | `7` | `0` | `0 / 24` (`0`, `[0, 0.1425]`) | `9` |
+| `dev` — `(0.60, 0.48)` + Tight Near-tie + `ScopeRouter` | `3 / 28` (`0.1071`, `[0, 0.2143]`) | `3 / 28` (`0.1071`, `[0, 0.2143]`) | `18` | **`4`** | **`20`** | `0 / 23` (`0`, `[0, 0.1482]`) | `12` |
+| `test` *(tham khảo)* — `(0.60, 0.48)` + Tight Near-tie + `ScopeRouter` | `17 / 29` (`0.5862`, `[0.4138, 0.7586]`) | `1 / 29` (`0.0345`, `[0, 0.1034]`) | `8` | **`3`** | **`8`** | `0 / 24` (`0`, `[0, 0.1425]`) | `5` |
+| `dev` — **`(0.60, 0.48)` + Tight + Router + 2nd Signal (FTS/KW)** | `3 / 28` (`0.1071`, `[0, 0.2143]`) | **`1 / 28`** (`0.0357`, `[0, 0.1071]`) | `20` | **`4`** | **`20`** | `0 / 23` (`0`, `[0, 0.1482]`) | `14` |
+| `test` *(tham khảo)* — **`(0.60, 0.48)` + Tight + Router + 2nd Signal** | `17 / 29` (`0.5862`, `[0.4138, 0.7586]`) | `1 / 29` (`0.0345`, `[0, 0.1034]`) | `8` | **`3`** | **`8`** | `0 / 24` (`0`, `[0, 0.1425]`) | `5` |
+
+*(Ghi chú: mọi ô `0/n` ở bảng trên sử dụng giới hạn trên 95% Clopper-Pearson `[0, 1 - 0.025^(1/n)]`; với `n=23` là `0.1482` ≈ `3/23 = 0.1304`, với `n=24` là `0.1425` ≈ `3/24 = 0.1250`.)*
 
 ---
 
@@ -76,9 +78,9 @@ Khi đối chiếu nguyên văn 5 mục mẫu ban đầu trong [`faq_aliases_tem
 
 1. **Mặc định `prod` dùng PhoBERT sidecar:**
    - [`application.yml`](../../backend/src/main/resources/application.yml) & [`GeminiAiClient.java`](../../backend/src/main/java/vn/edu/uth/smartward/ai/GeminiAiClient.java): `embedding-provider: ${EMBEDDING_PROVIDER:sidecar}` (`ProcedureDataSeeder` cũng tự động đi qua `GeminiAiClient` nên không gọi Gemini embedding trừ khi bật `EMBEDDING_PROVIDER=gemini`).
-2. **Ngưỡng tạm thời theo profile:**
-   - [`application.yml`](../../backend/src/main/resources/application.yml) **giữ nguyên `0.78 / 0.42`** làm mặc định chung (`fallback`).
-   - [`application-e2e.yml`](../../backend/src/main/resources/application-e2e.yml) và [`application-dev.yml`](../../backend/src/main/resources/application-dev.yml) khai báo **tạm thời** `smartward.rag.model-thresholds.bkai_pho_bert_ft_v1` ở mức `theta: 0.60`, `theta-lower: 0.48` (chỉ áp dụng cho `e2e`/`dev` và ghi chú chờ hiệu chuẩn lại trên bộ holdout thật).
+2. **Ngưỡng tạm thời theo model & fallback:**
+   - [`application.yml`](../../backend/src/main/resources/application.yml) **giữ fallback `0.78 / 0.42`** cho các model khác (như Gemini), đồng thời khai báo **ngưỡng tạm thời cho `bkai_pho_bert_ft_v1`** (`theta: 0.60`, `theta-lower: 0.48`, kèm chú thích *tạm thời, chờ đo trên holdout thật*).
+   - [`application-e2e.yml`](../../backend/src/main/resources/application-e2e.yml) và [`application-dev.yml`](../../backend/src/main/resources/application-dev.yml) cũng khai báo đồng bộ ngưỡng tạm thời `0.60 / 0.48` cho `bkai_pho_bert_ft_v1`.
 3. **Khung chờ `30` câu hỏi thật của người dùng:**
    - Đã tạo sẵn tệp rỗng [`data-pipeline/rag-dataset/real-holdout-30.json`](../../data-pipeline/rag-dataset/real-holdout-30.json) và script khung [`data-pipeline/rag-dataset/run_real_holdout_eval.mjs`](../../data-pipeline/rag-dataset/run_real_holdout_eval.mjs) (**chưa chạy**, giữ nguyên trạng thái chờ Khánh điền 30 câu thật).
 
