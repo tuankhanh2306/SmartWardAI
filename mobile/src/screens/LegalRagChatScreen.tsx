@@ -60,6 +60,7 @@ import {
   PROCEDURE_FILTER_CHIPS,
   resolveCoreFormTypeForProcedure,
   sanitizeCitizenAnswerText,
+  buildNoSuitableProcedureGuidance,
   type FivePartLegalAnswer,
   type ProcedureFilterKey,
 } from '../core/legalKnowledgeBase';
@@ -495,6 +496,32 @@ export const LegalRagChatScreen: React.FC = () => {
     setTurns([]);
   };
 
+  const handleNoSuitableProcedure = () => {
+    stopSpeaking();
+    const guidance = buildNoSuitableProcedureGuidance(currentWard.name, currentWard.officeAddress);
+    const localResp: RagAskResponse = {
+      answer: guidance,
+      abstained: true,
+      needsClarification: false,
+      hitlQueued: false,
+      maxSimilarity: 0,
+      appliedThreshold: DOMAIN_THRESHOLDS.ragDirectAnswerSimilarity,
+      citations: [],
+      cached: true,
+      responseTimeMs: 1,
+      disclaimer: 'Vui lòng liên hệ Bộ phận Một cửa UBND cấp xã/phường để được hỗ trợ trực tiếp.',
+      suggestions: [],
+    };
+    const newTurn: RagTurn = {
+      id: `rag-none-${Date.now()}`,
+      question: 'Không có thủ tục nào phù hợp',
+      response: localResp,
+      responseSource: 'offline',
+      createdAt: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+    };
+    setTurns((prev) => [...prev, newTurn]);
+  };
+
   const handleNavigateToPrecheck = (formType: CoreFormType) => {
     stopSpeaking();
     navigation.navigate('SmartFormTab', { initialFormType: formType });
@@ -745,6 +772,22 @@ export const LegalRagChatScreen: React.FC = () => {
                                     </Text>
                                   </Pressable>
                                 ))}
+                                <Pressable
+                                  key="no-suitable-procedure"
+                                  accessibilityRole="button"
+                                  onPress={handleNoSuitableProcedure}
+                                  style={({ pressed }) => [
+                                    styles.greetingSuggestionChip,
+                                    pressed && styles.pressed,
+                                  ]}
+                                >
+                                  <Text
+                                    style={[styles.greetingSuggestionText, typography.captionSm]}
+                                    numberOfLines={1}
+                                  >
+                                    Không có thủ tục nào phù hợp
+                                  </Text>
+                                </Pressable>
                               </View>
                             </View>
                           ) : null}
@@ -801,6 +844,22 @@ export const LegalRagChatScreen: React.FC = () => {
                                     </Text>
                                   </Pressable>
                                 ))}
+                                <Pressable
+                                  key="no-suitable-procedure"
+                                  accessibilityRole="button"
+                                  onPress={handleNoSuitableProcedure}
+                                  style={({ pressed }) => [
+                                    styles.greetingSuggestionChip,
+                                    pressed && styles.pressed,
+                                  ]}
+                                >
+                                  <Text
+                                    style={[styles.greetingSuggestionText, typography.captionSm]}
+                                    numberOfLines={1}
+                                  >
+                                    Không có thủ tục nào phù hợp
+                                  </Text>
+                                </Pressable>
                               </View>
                             </View>
                           ) : null}

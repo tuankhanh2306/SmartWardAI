@@ -152,5 +152,45 @@ class ProcedureDataSeederTest {
         assertNull(legalBasisChunk.getEmbedding());
         assertNull(placeholderChunk.getEmbedding());
         assertEquals("bkai_pho_bert_ft_v1", activeOverview.getEmbeddingModel());
+        assertEquals("READY", seeder.getIndexStatus());
+        assertNull(seeder.getLastSyncError());
+    }
+
+    @Test
+    @DisplayName("Exceptions in ProcedureDataSeeder (e.g. lazy proxy) are NEVER swallowed: emits log.error and sets ERROR/DEGRADED state")
+    void exceptionsInSeeder_mustLogErrorAndExposeStatus() {
+        AdminProcedureRepository procRepo = mock(AdminProcedureRepository.class);
+        LegalChunkRepository chunkRepo = mock(LegalChunkRepository.class);
+        AiModelClient aiClient = mock(AiModelClient.class);
+
+        ch.qos.logback.classic.Logger seederLogger =
+                (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(ProcedureDataSeeder.class);
+        ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent> appender =
+                new ch.qos.logback.core.read.ListAppender<>();
+        appender.start();
+        seederLogger.addAppender(appender);
+
+        try {
+            when(aiClient.getEmbeddingModelId()).thenReturn("bkai_pho_bert_ft_v1");
+            when(chunkRepo.findByEmbeddingIsNullOrEmbeddingModelNot("bkai_pho_bert_ft_v1"))
+                    .thenThrow(new RuntimeException("could not initialize proxy [vn.edu.uth.smartward.rag.AdminProcedure#31] - no Session"));
+
+            ProcedureDataSeeder seeder = new ProcedureDataSeeder(procRepo, chunkRepo, new ObjectMapper(), aiClient);
+            int synced = seeder.synchronizeEmbeddingModelOnStartup();
+
+            assertEquals(0, synced);
+            assertEquals("ERROR", seeder.getIndexStatus());
+            assertFalse(seeder.isEmbeddingSyncComplete());
+            assertNotNull(seeder.getLastSyncError());
+            assertTrue(seeder.getLastSyncError().contains("could not initialize proxy"));
+            assertTrue(Boolean.TRUE.equals(seeder.getSyncStatusSnapshot().get("hasError")));
+
+            boolean loggedError = appender.list.stream().anyMatch(ev ->
+                    ev.getLevel() == ch.qos.logback.classic.Level.ERROR
+                            && ev.getFormattedMessage().contains("EMBEDDING_SYNC_FATAL_ERROR"));
+            assertTrue(loggedError, "Seeder must emit log.error on sync exception instead of swallowing");
+        } finally {
+            seederLogger.detachAppender(appender);
+        }
     }
 }

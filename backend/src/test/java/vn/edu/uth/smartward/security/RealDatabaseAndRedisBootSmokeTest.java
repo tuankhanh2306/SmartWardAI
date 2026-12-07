@@ -118,6 +118,9 @@ class RealDatabaseAndRedisBootSmokeTest {
     private LegalChunkRepository legalChunkRepository;
 
     @Autowired
+    private vn.edu.uth.smartward.rag.ProcedureDataSeeder procedureDataSeeder;
+
+    @Autowired
     private ObjectMapper objectMapper;
 
     @Autowired
@@ -332,5 +335,14 @@ class RealDatabaseAndRedisBootSmokeTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("RESOLVED"))
                 .andExpect(jsonPath("$.data.resolutionNote").value(result));
+
+        // 8. Verify ProcedureDataSeeder completed cleanly without LazyInitializationException or swallowed errors
+        assertThat(procedureDataSeeder.getLastSyncError()).isNull();
+        assertThat(procedureDataSeeder.getIndexStatus()).isNotEqualTo("ERROR");
+        assertThat(procedureDataSeeder.getFailedChunkCount()).isZero();
+        mockMvc.perform(get("/api/v1/health"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.ragIndex.status").exists())
+                .andExpect(jsonPath("$.data.ragIndex.hasError").value(false));
     }
 }

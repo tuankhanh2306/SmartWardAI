@@ -180,8 +180,8 @@ Khi đối chiếu nguyên văn 5 mục mẫu ban đầu trong [`faq_aliases_tem
   - `test` *(đã dùng để tham khảo)*: **`1 / 1` (`100%`, 95% Clopper-Pearson CI `[0.0250, 1.0000]`)** — `RAG-DIR-004` (`TTHC-BT-02` $\rightarrow$ nút 1 là `TTHC-BT-04`).
   - Tổng gộp: **`4 / 4` (`100%`, 95% Clopper-Pearson CI `[0.3976, 1.0000]`)**.
 
-### 7.7 So sánh Trước / Sau chính sách *"Cùng họ thì luôn hiện nút xác nhận"* *(95% Clopper-Pearson CI)*
-- Bỏ quy tắc thu hẹp `gap` xuống `0.04` (giữ `0.08` đồng nhất); hễ `top1` và `top2` là **cùng họ thủ tục** và `top2 >= 0.48` ($\theta_{lower}$), hệ thống không trả lời thẳng dù $S_{max} \ge 0.60$ mà hiển thị Top-3 nút xác nhận (`NEEDS_CONFIRMATION_SAME_FAMILY`, không ghi HITL):
+### 7.7 So sánh Trước / Sau chính sách *"Cùng họ thì luôn hiện nút xác nhận"* *(bản ghi cũ `7/28` **không nhất quán — không sử dụng**; xem bảng chuẩn hóa trên cùng 1 DB ở Mục 8.2)*
+> **Cảnh báo nhất quán dữ liệu:** Hàng **Trước (`dev`) = `7/28`** và **`HITL = 3/28`** trong bảng cũ dưới đây phát sinh từ trạng thái DB trung gian (`162` rows lúc container vừa backfill lại) và **không thể tái lập** trên DB `166` rows hoàn chỉnh. Số liệu chuẩn trên một bản DB duy nhất (`3/28` baseline `dev`, `17/29` baseline `test`) nằm ở **Mục 8.2**. Bảng 7.7 dưới chỉ giữ làm dấu vết lịch sử và **không dùng để so sánh**.
 
 | Cấu hình & Tập | `n` | **`ANSWER` đúng** (`k/n`, 95% CI) | **`ANSWER` sai thủ tục** (`k/n`, 95% CI) | Vùng nút & Đúng Top-3 (`k/n_vùng`, 95% CI) | **Bao phủ hữu hiệu** (`ANSWER` + Top-3, 95% CI) | `HITL` (`< 0.48`, 95% CI) |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
@@ -193,3 +193,51 @@ Khi đối chiếu nguyên văn 5 mục mẫu ban đầu trong [`faq_aliases_tem
 | **Sau (Gộp `32` mã)** — **cùng họ luôn hiện nút** | `57` | `4/57` (`7.0%`, `[0.0195, 0.1700]`) | **`0/57` (`0%`**, `[0, 0.0627]`) | **`40/46` (`87.0%`**, `[0.7374, 0.9506]`) | **`44/57` (`77.2%`**, `[0.6416, 0.8726]`) | `7/57` (`12.3%`, `[0.0508, 0.2368]`) |
 
 *(Ở nhánh `Sau`, cả `24/24` ca kích hoạt xác nhận cùng họ (`9/9` ở `dev`, `15/15` ở `test`) đều chứa thủ tục đúng trong 3 nút hiển thị; giảm `ANSWER` sai từ `4/57` xuống `0/57` `[0, 0.0627]` đổi lại việc đa số câu hỏi hỏi công dân bấm xác nhận 1 lần thay vì trả lời thẳng ngay.)*
+
+---
+
+## 8. Cập nhật `bugfix/rag-confirm-policy-and-seeder-errors`: Minh bạch lỗi Seeder, Chính sách Cặp dễ nhầm & Router mở rộng
+
+### 8.1 Vì sao bộ 679 test cũ không bắt được `LazyInitializationException` & Lỗi DB `NOT NULL` mới được phát hiện
+1. **Lý do 679 test cũ bỏ sót `LazyInitializationException` khi `ProcedureDataSeeder` chạy:**
+   - Trong `RealDatabaseAndRedisBootSmokeTest`, DB Testcontainers sạch ban đầu có sẵn vector PhoBERT inline từ JSON nên `findByEmbeddingIsNullOrEmbeddingModelNot(...)` không kích hoạt vòng lặp backfill đa dòng ngoài Hibernate Session trên `c.getProcedure().getProcedureCode()`.
+   - `ProcedureDataSeeder` trước đây bắt lỗi ở cả `run()`, vòng từng chunk và `synchronizeEmbeddingModelOnStartup()` nhưng chỉ `log.warn`, **nuốt exception** mà không ghi trạng thái lỗi hay đẩy ra health check.
+   - `RealDatabaseAndRedisBootSmokeTest` chưa từng assert `seeder.getLastSyncError() == null` hay `/api/v1/health`.
+2. **Khắc phục & phát hiện lỗi thật ngay khi thêm assert:**
+   - `ProcedureDataSeeder` nay ghi `log.error` kèm `chunkCode`/`procedureCode`, cập nhật `indexStatus` (`PENDING`/`IN_PROGRESS`/`READY`/`DEGRADED`/`ERROR`), `lastSyncError`, `failedChunkCount`, và xuất qua `GET /api/v1/health` tại trường `data.ragIndex` (`HealthController`).
+   - Thêm test hồi quy `ProcedureDataSeederTest.exceptionsInSeeder_mustLogErrorAndExposeStatus` và bước `8` trong `RealDatabaseAndRedisBootSmokeTest`.
+   - Ngay lần chạy `mvn test` đầu tiên (`681` test), assertion mới ở `RealDatabaseAndRedisBootSmokeTest` đã **bắt được một lỗi thật đang bị nuốt trước đó**: `ProcedureDataSeeder` gán `chunk.setEmbeddingModel(null)` cho các chunk `LEGAL_BASIS` và chunk hoãn embedding, vi phạm ràng buộc `NOT NULL` của cột `legal_chunks.embedding_model` (`LegalChunk.java`, `V3__add_embedding_model_isolation.sql`), khiến toàn bộ chunk `LEGAL_BASIS` fail `INSERT` âm thầm (`Seed chunk TTHC-NCC-01_CHUNK_004 failed`). Đã sửa bằng giá trị đánh dấu hợp lệ `"metadata_only"` / `"pending_sync"` (vẫn giữ `embedding = null` nên không lọt vào vector search hay `findDominantActiveEmbeddingModel`), đồng thời chặn `synchronizeEmbeddingModelOnStartup()` không được xóa `lastSyncError`/`indexStatus` nếu bước seed trước đó có lỗi.
+
+### 8.2 So sánh 3 chính sách xác nhận trên CÙNG MỘT bản snapshot DB (`166` rows, `0.60 / 0.48`, 95% Clopper-Pearson CI)
+- Danh sách `smartward.rag.confusable-pairs` trong `application.yml` (`TTHC-BT-01:TTHC-BT-02`, `TTHC-BT-02:TTHC-BT-04`, `TTHC-BT-01:TTHC-BT-04`, `TTHC-CT-01:TTHC-CT-02`, `TTHC-CT-01:TTHC-HT-04`, `TTHC-HT-03:TTHC-HT-13`, `TTHC-HT-05:TTHC-HT-07`, `TTHC-CR-03:TTHC-CR-06`, `TTHC-CR-01:TTHC-CR-06`, `TTHC-HT-11:TTHC-HT-13`, `TTHC-HT-11:TTHC-HT-03`) được rút từ bảng lỗi `dev + test` và mang nhãn **"dữ liệu phát triển"** (*không phải khám phá độc lập từ holdout*).
+- Chính sách mới: chỉ xác nhận trước (`NEEDS_CONFIRMATION_CONFUSABLE_PAIR`) khi `(top1, top2)` thuộc danh sách trên, `top2 >= 0.48` và `gap < 0.08`; các ca `S_max >= 0.60` còn lại **trả lời thẳng** kèm `"Mình hiểu bạn hỏi về ..."` và nút sửa `"Không đúng? Chọn thủ tục khác"`.
+
+| Chính sách & Tập | `n` | **`ANSWER` đúng** (`k/n`, 95% CI) | **`ANSWER` sai thủ tục** (`k/n`, 95% CI) | Nút sửa đúng ở câu sai | Vùng nút & Đúng Top-3 (`k/n_vùng`, 95% CI) | **Bao phủ hữu hiệu** (`ANSWER` + Top-3, 95% CI) | `HITL` (`< 0.48`, 95% CI) |
+| :--- | ---: | :--- | :--- | :---: | :--- | :--- | :--- |
+| **Baseline** (`dev`) — trả lời thẳng $\ge 0.60$ | `28` | `3/28` (`10.71%`, `[0.0227, 0.2823]`) | `3/28` (`10.71%`, `[0.0227, 0.2823]`) | `3/3` | `13/17` (`76.47%`, `[0.5010, 0.9319]`) | `16/28` (`57.14%`, `[0.3718, 0.7554]`) | `5/28` (`17.86%`, `[0.0606, 0.3689]`) |
+| **Cùng họ** (`dev`) — luôn hiện nút | `28` | `1/28` (`3.57%`, `[0.0009, 0.1835]`) | `1/28` (`3.57%`, `[0.0009, 0.1835]`) | `1/1` | `17/21` (`80.95%`, `[0.5809, 0.9455]`) | `18/28` (`64.29%`, `[0.4407, 0.8136]`) | `5/28` (`17.86%`, `[0.0606, 0.3689]`) |
+| **Cặp dễ nhầm** (`dev`, *dữ liệu phát triển*) | `28` | `2/28` (`7.14%`, `[0.0088, 0.2350]`) | `1/28` (`3.57%`, `[0.0009, 0.1835]`) | `1/1` | `16/20` (`80.00%`, `[0.5634, 0.9427]`) | `18/28` (`64.29%`, `[0.4407, 0.8136]`) | `5/28` (`17.86%`, `[0.0606, 0.3689]`) |
+| **Baseline** (`test`, *tham khảo*) | `29` | `17/29` (`58.62%`, `[0.3894, 0.7648]`) | `1/29` (`3.45%`, `[0.0009, 0.1776]`) | `1/1` | `5/6` (`83.33%`, `[0.3588, 0.9958]`) | `22/29` (`75.86%`, `[0.5646, 0.8970]`) | `5/29` (`17.24%`, `[0.0585, 0.3577]`) |
+| **Cùng họ** (`test`, *tham khảo*) | `29` | `4/29` (`13.79%`, `[0.0389, 0.3166]`) | `0/29` (`0%`, `[0, 0.1194]`) | — | `19/20` (`95.00%`, `[0.7513, 0.9987]`) | `23/29` (`79.31%`, `[0.6028, 0.9201]`) | `5/29` (`17.24%`, `[0.0585, 0.3577]`) |
+| **Cặp dễ nhầm** (`test`, *dữ liệu phát triển*) | `29` | **`14/29`** (`48.28%`, `[0.2945, 0.6747]`) | **`0/29` (`0%`**, `[0, 0.1194]`) | — | `9/10` (`90.00%`, `[0.5550, 0.9975]`) | **`23/29`** (`79.31%`, `[0.6028, 0.9201]`) | `5/29` (`17.24%`, `[0.0585, 0.3577]`) |
+| **Baseline** (`all`, `n=57`) | `57` | `20/57` (`35.09%`, `[0.2291, 0.4887]`) | `4/57` (`7.02%`, `[0.0195, 0.1700]`) | `4/4` | `18/23` (`78.26%`, `[0.5630, 0.9254]`) | `38/57` (`66.67%`, `[0.5294, 0.7860]`) | `10/57` (`17.54%`, `[0.0875, 0.2991]`) |
+| **Cùng họ** (`all`, `n=57`) | `57` | `5/57` (`8.77%`, `[0.0291, 0.1930]`) | `1/57` (`1.75%`, `[0.0004, 0.0939]`) | `1/1` | `36/41` (`87.80%`, `[0.7380, 0.9592]`) | `41/57` (`71.93%`, `[0.5846, 0.8303]`) | `10/57` (`17.54%`, `[0.0875, 0.2991]`) |
+| **Cặp dễ nhầm** (`all`, *dữ liệu phát triển*) | `57` | **`16/57`** (`28.07%`, `[0.1697, 0.4154]`) | **`1/57`** (`1.75%`, `[0.0004, 0.0939]`) | `1/1` | `25/30` (`83.33%`, `[0.6528, 0.9436]`) | **`41/57`** (`71.93%`, `[0.5846, 0.8303]`) | `10/57` (`17.54%`, `[0.0875, 0.2991]`) |
+
+*(Lưu ý: ở `dev`, ca `RAG-DIR-029` (`HT-03` $\rightarrow$ `HT-13`) vẫn trả lời sai nhưng có nút sửa vì `gap = 0.1674 >= 0.08`, dù cặp `HT-03:HT-13` có trong cấu hình.)*
+
+### 8.3 Nút `"Không có thủ tục nào phù hợp"` & Mở rộng `RagScopeRouter` (`13` rule)
+- **Web (`CitizenPortal.tsx`) & Mobile (`LegalRagChatScreen.tsx` + `legalKnowledgeBase.ts`):** Đã thêm nút/chip **`"Không có thủ tục nào phù hợp"`** vào cuối cả hai nhóm nút (`Chọn thủ tục cần hỏi:` và `Không đúng? Chọn thủ tục khác:`), khi bấm sẽ hiển thị hướng dẫn liên hệ **Bộ phận Tiếp nhận & Trả kết quả (Một cửa)** UBND phường hoặc tổng đài **`18001096`**.
+- **Mở rộng `RagScopeRouter` (`13` rule tổng quát):** Bổ sung rule chung cho **VNeID/định danh điện tử**, **hóa đơn điện tử/cơ quan thuế**, **thi hành án dân sự**, và **công chứng hợp đồng chuyển nhượng nhà đất** (có điều kiện bảo vệ các câu chứng thực `di san`/`di chuc`/`sao y`).
+  - **Chặn nhầm trên câu hợp lệ:** **`0 / 57`** (`95% CI [0, 0.0627]`).
+  - **Kết quả trên các tập bẫy (`166`-row DB):**
+    - Bẫy cũ `dev` (`n=7`): `REDIRECT = 5`, vùng nút `= 0/7` (`[0, 0.4096]`), `HITL = 2`, `FAR = 0/7` (`[0, 0.4096]`).
+    - Bẫy cũ `test` (*đã dùng tham khảo*, `n=8`): `REDIRECT = 4`, vùng nút `= 0/8` (`[0, 0.3694]`), `HITL = 4`, `FAR = 0/8` (`[0, 0.3694]`).
+    - Bẫy khó `dev` *(tự đánh giá)* (`n=16`): `REDIRECT = 15`, vùng nút `= 0/16` (`[0, 0.2059]`), `HITL = 1`, `FAR = 0/16` (`[0, 0.2059]`).
+    - Bẫy khó `test` *(tự đánh giá — **đã bị nhìn trước từ Mục 7.5 nên KHÔNG dùng để chứng minh khả năng bảo vệ tổng quát**)* (`n=16`): `REDIRECT = 8`, vùng nút `= 0/16` (`[0, 0.2059]`), `HITL = 8`, `FAR = 0/16` (`[0, 0.2059]`).
+
+### 8.4 Kiểm thử tổng thể trên nhánh `bugfix/rag-confirm-policy-and-seeder-errors` & Phần chưa xác minh
+- **Backend (`mvn test -DargLine=-Dapi.version=1.44`, JDK 21 + Docker bật):** **`681 / 681` PASS, `0` Fail, `0` Error, `0` Skip** (`50.605 s`), gồm `ProcedureDataSeederTest` (`4/4`), `RagGrayZoneUxTest` (`19/19`), `RealDatabaseAndRedisBootSmokeTest` (`2/2`).
+- **Frontend:** `test_rag_gray_zone_ux.mjs` (**`33/33` PASS**), `test_intent_matching_regression.mjs` (**PASS**), `test_chatbox_production.mjs` (**`44/44` PASS**), `npm run build` / `vite build` (**PASS**, `7.09 s`).
+- **Mobile:** `npx tsc --noEmit` (**PASS**), `npx vitest run` (**`22/22` files, `161/161` tests PASS**, `2.32 s`).
+- **Chưa xác minh:** Chưa đọc và chưa chạy `data-pipeline/rag-dataset/real-holdout-30.json` (do đó chưa có đánh giá độc lập holdout thật cho ngưỡng `0.60/0.48`, `confusable-pairs`, và `RagScopeRouter`); chưa chụp screenshot Mobile UI trực tiếp trên thiết bị/emulator; chưa sửa file `.docx`.

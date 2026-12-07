@@ -561,29 +561,59 @@ class RagGrayZoneUxTest {
     }
 
     @Test
-    @DisplayName("Same-family top1 and top2 above thetaLower trigger confirmation buttons instead of direct ANSWER")
-    void sameFamilyTopCandidates_shouldShowConfirmationButtonsInsteadOfDirectAnswer() {
+    @DisplayName("Confusable pair with gap < 0.08 shows confirmation buttons; non-confusable or gap >= 0.08 answers directly")
+    void confusablePairWithSmallGap_shouldConfirmInsteadOfDirectAnswer() {
         when(redisRateLimiter.isAllowed(anyString())).thenReturn(true);
         when(queryCacheService.getCachedResponse(anyString(), eq(RagAskResponse.class))).thenReturn(Optional.empty());
         when(aiModelClient.generateEmbedding(anyString())).thenReturn(new float[768]);
         when(aiModelClient.toPgVectorString(any())).thenReturn("[0.1]");
+        when(aiModelClient.generateChatResponse(anyString(), anyString()))
+                .thenReturn("1. TÓM TẮT THỦ TỤC:\nHướng dẫn chi tiết.\n5. CĂN CỨ PHÁP LÝ & LƯU Ý:\nLuật hiện hành.");
 
-        // Even with gap = 0.25 (top1 = 0.80 >= theta, top2 = 0.55 >= thetaLower), same family TTHC-HT shows confirmation buttons
-        LegalChunkMatch ht1 = mockChunk("TTHC-HT-01_V27_OVERVIEW", "TTHC-HT-01", "Đăng ký khai sinh", "Nội dung khai sinh", "Luật Hộ tịch", 0.80);
-        LegalChunkMatch ht4 = mockChunk("TTHC-HT-04_V27_OVERVIEW", "TTHC-HT-04", "Cấp bản sao trích lục", "Nội dung trích lục", "Luật Hộ tịch", 0.55);
+        // 1. Confusable pair (TTHC-HT-03 vs TTHC-HT-13) with gap 0.04 < 0.08 -> confirmation buttons, no HITL
+        LegalChunkMatch ht3 = mockChunk("TTHC-HT-03_V27", "TTHC-HT-03", "Đăng ký khai tử yếu tố nước ngoài", "Nội dung 1", "Luật Hộ tịch", 0.80);
+        LegalChunkMatch ht13 = mockChunk("TTHC-HT-13_V27", "TTHC-HT-13", "Đăng ký khai tử trong nước", "Nội dung 2", "Luật Hộ tịch", 0.76);
+        when(chunkRepository.findTopKSimilarChunksWithAcl(anyString(), any(), anyBoolean(), any(), anyInt()))
+                .thenReturn(List.of(ht3, ht13));
+
+        RagAskResponse confirmResp = ragQueryService.askQuestion(
+                RagAskRequest.builder().question("Thủ tục đăng ký khai tử cần mang theo giấy tờ gì?").build(),
+                "127.0.0.1"
+        );
+        assertTrue(confirmResp.isAbstained());
+        assertTrue(confirmResp.isNeedsClarification());
+        assertEquals("NEEDS_CONFIRMATION_CONFUSABLE_PAIR", confirmResp.getAbstentionReason());
+        assertFalse(confirmResp.isHitlQueued());
+        assertTrue(confirmResp.getAnswer().contains("Mình chưa chắc"));
+        verify(aiModelClient, never()).generateChatResponse(anyString(), anyString());
+
+        // 2. Non-confusable pair (TTHC-HT-01 vs TTHC-HT-04) even above thetaLower -> direct ANSWER with switch button
+        LegalChunkMatch ht1 = mockChunk("TTHC-HT-01_V27", "TTHC-HT-01", "Đăng ký khai sinh", "Giấy chứng sinh", "Luật Hộ tịch", 0.84);
+        LegalChunkMatch ht4 = mockChunk("TTHC-HT-04_V27", "TTHC-HT-04", "Cấp bản sao trích lục", "Trích lục", "Luật Hộ tịch", 0.55);
         when(chunkRepository.findTopKSimilarChunksWithAcl(anyString(), any(), anyBoolean(), any(), anyInt()))
                 .thenReturn(List.of(ht1, ht4));
 
-        RagAskResponse resp = ragQueryService.askQuestion(
-                RagAskRequest.builder().question("Xin hỏi thủ tục làm giấy tờ hộ tịch cũ bị thất lạc lâu năm").build(),
+        RagAskResponse answerResp = ragQueryService.askQuestion(
+                RagAskRequest.builder().question("Xin hỏi thủ tục đăng ký khai sinh cho bé mới chào đời").build(),
                 "127.0.0.1"
         );
-        assertTrue(resp.isAbstained());
-        assertTrue(resp.isNeedsClarification(), "Same-family top1+top2 >= thetaLower must show confirmation buttons");
-        assertEquals("NEEDS_CONFIRMATION_SAME_FAMILY", resp.getAbstentionReason());
-        assertFalse(resp.isHitlQueued(), "Confirmation buttons must NOT write HITL");
-        assertTrue(resp.getAnswer().contains("Mình chưa chắc"));
-        verify(aiModelClient, never()).generateChatResponse(anyString(), anyString());
+        assertFalse(answerResp.isAbstained());
+        assertTrue(answerResp.getAnswer().startsWith("Mình hiểu bạn hỏi về Đăng ký khai sinh."));
+        assertTrue(answerResp.getAlternativeProcedures().contains("Cấp bản sao trích lục"));
+    }
+
+    @Test
+    @DisplayName("Expanded RagScopeRouter redirects VNeID/invoice/enforcement/real-estate notary without blocking commune queries")
+    void expandedScopeRouter_shouldRedirectNewOutOfScopeTopicsWithoutBlockingValidCommuneQueries() {
+        assertEquals("EID_VNEID", RagScopeRouter.route("Kích hoạt tài khoản định danh điện tử VNeID ở đâu?").map(RagScopeRouter.ScopeRouteResult::topicKey).orElse(null));
+        assertEquals("TAX", RagScopeRouter.route("Đăng ký xuất hóa đơn điện tử từ máy tính tiền ở cơ quan thuế nào?").map(RagScopeRouter.ScopeRouteResult::topicKey).orElse(null));
+        assertEquals("CIVIL_ENFORCEMENT", RagScopeRouter.route("Yêu cầu cơ quan thi hành án dân sự xác minh tài sản ở đâu?").map(RagScopeRouter.ScopeRouteResult::topicKey).orElse(null));
+        assertEquals("NOTARY_REAL_ESTATE", RagScopeRouter.route("Công chứng hợp đồng chuyển nhượng đất và mua bán nhà ở tại xã được không?").map(RagScopeRouter.ScopeRouteResult::topicKey).orElse(null));
+
+        // Preserve legitimate commune procedures mentioning VNeID / di sản / sao y
+        assertTrue(RagScopeRouter.route("Đăng ký khai sinh trực tuyến qua VNeID cần giấy tờ gì?").isEmpty());
+        assertTrue(RagScopeRouter.route("Chứng thực văn bản phân chia di sản thừa kế ở UBND xã").isEmpty());
+        assertTrue(RagScopeRouter.route("Chứng thực bản sao hợp đồng mua bán nhà từ bản chính").isEmpty());
     }
 
     @Test
