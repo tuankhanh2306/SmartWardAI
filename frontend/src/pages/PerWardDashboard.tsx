@@ -487,22 +487,27 @@ export const PerWardDashboard: React.FC = () => {
           const vaultToken = vaultDocIdsList.length > 0 ? vaultDocIdsList[0] : undefined;
           const fd = (s.formData as Record<string, any>) || {};
           const rawAttachments = Array.isArray(fd.attachedDocuments) ? fd.attachedDocuments : [];
-          const attachments: QuickDossierItem['attachments'] =
-            rawAttachments.length > 0
-              ? rawAttachments.map((item: any, idx: number) => ({
-                  documentCode: String(item.documentCode || `LEGACY_${idx + 1}`),
-                  oneTimeToken: String(item.oneTimeToken || vaultDocIdsList[idx] || ''),
-                  docRole: item.docRole ? String(item.docRole) : undefined,
-                  docLabel: String(item.docLabel || `Ảnh giấy tờ #${idx + 1}`),
-                  pageIndex: Number(item.pageIndex || idx + 1),
-                  verified: typeof item.verified === 'boolean' ? item.verified : undefined,
-                }))
-              : vaultDocIdsList.map((tok: string, idx: number) => ({
-                  documentCode: `LEGACY_DOC_${idx + 1}`,
-                  oneTimeToken: tok,
-                  docLabel: `Ảnh giấy tờ đính kèm (Hồ sơ cũ #${idx + 1})`,
-                  pageIndex: idx + 1,
-                }));
+          const labeledAttachments: NonNullable<QuickDossierItem['attachments']> =
+            rawAttachments.map((item: any, idx: number) => ({
+              documentCode: String(item.documentCode || 'LEGACY_' + (idx + 1)),
+              oneTimeToken: String(item.oneTimeToken || vaultDocIdsList[idx] || ''),
+              docRole: item.docRole ? String(item.docRole) : undefined,
+              docLabel: String(item.docLabel || 'Tài liệu đính kèm ' + (idx + 1)),
+              pageIndex: Number(item.pageIndex || idx + 1),
+              verified: typeof item.verified === 'boolean' ? item.verified : undefined,
+            }));
+          const listedReferences = new Set(labeledAttachments.flatMap((item) => [item.documentCode, item.oneTimeToken]));
+          const attachments = [
+            ...labeledAttachments,
+            ...vaultDocIdsList.flatMap((reference: string, index: number) =>
+              listedReferences.has(reference) ? [] : [{
+                documentCode: 'LEGACY_DOC_' + (index + 1),
+                oneTimeToken: reference,
+                docLabel: 'Tài liệu đính kèm ' + (index + 1),
+                pageIndex: index + 1,
+              }]
+            ),
+          ];
 
           return {
             id: s.dossierCode,

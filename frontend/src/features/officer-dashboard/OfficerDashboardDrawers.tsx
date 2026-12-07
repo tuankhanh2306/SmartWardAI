@@ -139,6 +139,7 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
   } = props;
 
   const dossierDialog = useRef<HTMLDialogElement>(null);
+  const vaultPreview = useRef<HTMLDivElement>(null);
   const dossierId = selectedDossier?.id;
   const dossierData = selectedDossier?.details || {};
   const isBirthDossier = selectedDossier?.formType === 'Khai sinh';
@@ -161,6 +162,12 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
       if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
     };
   }, [dossierId]);
+
+  useEffect(() => {
+    if (showVaultScan && vaultImageBlobUrl) {
+      vaultPreview.current?.scrollIntoView({ block: 'nearest' });
+    }
+  }, [showVaultScan, vaultImageBlobUrl]);
 
   // TASK-031 + Phase 1: Load authenticated SEC-09 field incident photos keyed by URL & Lightbox modal
   const [incidentPhotoBlobs, setIncidentPhotoBlobs] = useState<string[]>([]);
@@ -1424,9 +1431,9 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                   <div className="p-3.5 rounded-xl bg-[#FEF2F2] border border-[#FECACA] flex items-start gap-2.5 text-xs text-[#991B1B] animate-fadeIn">
                     <AlertTriangle className="w-4 h-4 text-[#DC2626] shrink-0 mt-0.5" />
                     <div className="flex flex-col gap-0.5">
-                      <span className="font-bold">Tài liệu bảo mật đã tự hủy theo quy định bảo vệ dữ liệu cá nhân</span>
+                      <span className="font-bold">Mã xem tài liệu đã hết hiệu lực</span>
                       <span className="text-[11px] text-[#B91C1C]">
-                        Mã token truy cập một lần (One-Time Token) đã bị tiêu hủy vĩnh viễn khỏi Redis sau khi hoàn tất lượt xem đầu tiên. Mọi nỗ lực truy cập lại đều bị máy chủ từ chối với mã phản hồi HTTP 410 GONE để chống sao chép và bảo vệ quyền riêng tư công dân.
+                        Tài liệu dùng mã xem một lần. Khi đã xem hoặc hết hạn, mã đó không thể dùng lại.
                       </span>
                     </div>
                   </div>
@@ -1434,7 +1441,7 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
 
                 {/* KHUNG HIỂN THỊ HÌNH ẢNH THẬT ĐÃ GIẢI MÃ TỪ MINIO KÈM WATERMARK */}
                 {showVaultScan && vaultImageBlobUrl && (
-                  <div className="relative p-3 rounded-2xl bg-[#0F172A] border-2 border-[#0F2942] shadow-2xl overflow-hidden select-none animate-fadeIn flex flex-col items-center">
+                  <div ref={vaultPreview} className="relative p-3 rounded-2xl bg-[#0F172A] border-2 border-[#0F2942] shadow-2xl overflow-hidden select-none animate-fadeIn flex flex-col items-center">
                     <div className="w-full text-center text-xs text-white py-1.5 font-bold flex items-center justify-between px-2 bg-slate-800/80 rounded-t-xl mb-2">
                       <span className="flex items-center gap-1.5 text-[#57DFFE]">
                         <ShieldCheck className="w-4 h-4 text-[#10B981]" />
