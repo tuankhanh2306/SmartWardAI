@@ -1,0 +1,17 @@
+flowchart TD
+    Login["Cổng đăng nhập cán bộ"] --> Desk{"Phạm vi tài khoản"}
+    Desk -->|TTPVHCC| Forms["Bàn Hồ sơ TTHC"]
+    Desk -->|UBND| Incidents["Bàn Sự cố địa bàn"]
+    Desk -->|ALL_DESKS| Select["Chọn bàn nghiệp vụ"]
+    Select --> Forms
+    Select --> Incidents
+    Forms --> Open["Mở hồ sơ cùng địa bàn"]
+    Forms --> HITL["Câu hỏi cần rà soát"]
+    Open --> Review{"Cần bổ sung?"}
+    Review -->|Có| Request["Lưu nội dung yêu cầu bổ sung"]
+    Request --> Citizen["Người dân bổ sung trên cùng mã"]
+    Citizen --> Reopen["Cán bộ mở hồ sơ Vừa bổ sung"]
+    Reopen --> Stop["Điểm kết thúc demo Web"]
+    Review -->|Thẩm định tiếp| Official["Mở nhóm thao tác tiếp nhận chính thức"]
+    Official --> Authority["Ký hoặc ủy quyền theo thẩm quyền của thủ tục"]
+    Incidents --> Triage["Tiếp nhận và xử lý phản ánh theo địa bàn"]

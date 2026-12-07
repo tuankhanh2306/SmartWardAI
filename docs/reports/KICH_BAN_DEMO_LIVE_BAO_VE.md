@@ -1,4 +1,24 @@
 # SMARTWARD AI — KỊCH BẢN TRÌNH DIỄN THỰC CHIẾN (LIVE DEMO SCRIPT)
+
+## Demo chính trên Web — một hồ sơ khai sinh xuyên suốt
+
+Trong khoảng 4 phút, trình bày cách SmartWard AI giúp người dân chuẩn bị hồ sơ và bổ sung theo yêu cầu của cán bộ. Dùng dữ liệu giả lập cho người dân và hai tài khoản thử tại phường Long Xuyên. Tách ba phiên thao tác bằng các hồ sơ trình duyệt riêng.
+
+| Bước | Thao tác | Bằng chứng cần chỉ ra |
+| --- | --- | --- |
+| 1 | Từ **Thủ tục**, tìm `TTHC-HT-01`, chọn **Chuẩn bị hồ sơ**, điền TK-KS và bấm **Kiểm tra tờ khai**. | Điền cả ngày cấp, ngày sinh và tên sản phụ trên Giấy chứng sinh, cùng nơi cư trú của người mẹ. |
+| 2 | Chọn **Gửi để kiểm tra trước**, sau đó mở **Hồ sơ của tôi**. | Máy chủ cấp một mã với trạng thái `PENDING`. |
+| 3 | Ở bàn TTPVHCC, đăng nhập tài khoản thử `CC-AG-8942`, mở đúng hồ sơ và ghi yêu cầu bổ sung số Giấy chứng sinh. | Trạng thái `SUPPLEMENT_REQUIRED` sau khi API lưu thành công. |
+| 4 | Ở phiên người dân, tra cứu hồ sơ và sửa số Giấy chứng sinh từ `GCS-2026-0001` thành `GCS-2026-0002`. | Cùng mã hồ sơ, trạng thái `SUPPLEMENTED`. |
+| 5 | Ở bàn TTPVHCC, chọn **Vừa bổ sung**, mở lại hồ sơ và chỉ ra giá trị mới. Dừng phần trình diễn hồ sơ tại đây. | Số Giấy chứng sinh mới xuất hiện trên hồ sơ cũ. |
+| 6 | Đăng nhập tài khoản thử `CC-AG-1001` và mở bàn UBND. | Hiển thị bàn sự cố. API danh sách hồ sơ và API hàng đợi rà soát trả `403` cho tài khoản này. |
+
+**Khi hội đồng hỏi về hai bàn.** Cả hai tài khoản vào cùng cổng cán bộ. Backend xét phạm vi bàn và địa bàn trước khi trả dữ liệu. Người có quyền `ALL_DESKS` được chọn bàn. Hồ sơ demo được gửi để kiểm tra trước. Tiếp nhận chính thức, thẩm định và ký thực hiện theo thẩm quyền của từng thủ tục.
+
+[Luồng hồ sơ](diagrams/04_seq_dossier_precheck_submit.mmd) · [Hàng đợi rà soát](diagrams/03_seq_legal_rag_hitl.mmd) · [Hai bàn cán bộ](diagrams/08_flow_officer_appraisal_signing.mmd)
+
+Phần dưới lưu kịch bản mở rộng của các mô-đun khác.
+
 **Phục vụ:** Báo cáo Đồ án Tốt nghiệp / Nghiệm thu Học kỳ Doanh nghiệp (HKDN)  
 **Thời lượng trình diễn khuyến nghị:** 5 – 7 phút  
 **Kiến trúc:** Mobile App (Expo SDK 52) ↔ Web Desktop (React 18 / Vite 6) ↔ Backend Spring Boot 3.3.5 / AI Sidecar  

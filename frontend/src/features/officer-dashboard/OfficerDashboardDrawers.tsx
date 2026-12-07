@@ -1381,24 +1381,11 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                   </div>
                 )}
 
-              {/* AI Vision Gate Verification Summary */}
-              <div className="p-3.5 rounded-2xl bg-[#F0FDFA] border border-[#99F6E4] flex items-center justify-between gap-3 text-xs text-[#0F766E]">
-                <div className="flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-[#0D9488] shrink-0" />
-                  <div>
-                    <span className="font-bold block">Chốt Chặn AI Thị Giác: Đã Xác Thực Trước Khi Nộp</span>
-                    <span className="text-[11px] text-[#0F766E]/90">
-                      Độ sắc nét:{' '}
-                      <strong>
-                        {typeof selectedDossier.details?.sharpnessScore === 'number'
-                          ? `${selectedDossier.details.sharpnessScore}/100`
-                          : 'Chưa đánh giá'}
-                      </strong>{' '}
-                      • Biểu mẫu <strong>{selectedDossier.formType}</strong>
-                    </span>
-                  </div>
-                </div>
-              </div>
+              {typeof selectedDossier.details?.sharpnessScore === 'number' && (
+                <p className="rounded-xl border border-teal-200 bg-teal-50 p-3 text-sm text-teal-900">
+                  Điểm độ sắc nét của ảnh: <strong>{selectedDossier.details.sharpnessScore}/100</strong>
+                </p>
+              )}
 
               {selectedDossier.officerFeedback && (
                 <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-slate-800">

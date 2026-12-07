@@ -337,7 +337,7 @@ export function useFormPrecheckWizard(params: {
         setSubmitError(
           firstInvalid?.errorMessage
             ? `Phát hiện lỗi tiền kiểm: ${firstInvalid.errorMessage}`
-            : 'Tờ khai còn mục chưa hợp lệ. Hệ thống đã đưa con trỏ đến trường cần chỉnh sửa.'
+            : (res.blockingDocumentMessage || 'Vui lòng kiểm tra lại thông tin tờ khai và giấy tờ đối chiếu.')
         );
         focusFirstInvalidPrecheckField(res.fieldValidations);
         setFormWizardStep(2);

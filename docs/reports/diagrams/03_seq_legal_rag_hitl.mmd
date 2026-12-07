@@ -1,0 +1,21 @@
+sequenceDiagram
+    actor Citizen as Người dân
+    participant API as API Legal RAG
+    participant Queue as Hàng đợi rà soát
+    actor HCC as TTPVHCC hoặc ALL_DESKS
+    actor UBND as UBND chỉ có quyền sự cố
+
+    Citizen->>API: Gửi câu hỏi thủ tục
+    API->>API: Truy xuất và kiểm tra độ tin cậy, nguồn
+    opt Trường hợp cần rà soát
+        API->>Queue: Ghi mục cần cán bộ rà soát
+        API-->>Citizen: Thông báo cần xác minh
+    end
+    HCC->>API: GET /rag/hitl-queue
+    API->>API: Kiểm tra tài khoản và quyền bàn hồ sơ
+    API->>Queue: Đọc danh sách theo phạm vi truy vấn
+    API-->>HCC: HTTP 200 và danh sách
+    HCC->>API: POST /rag/hitl-queue/{id}/resolve
+    API->>Queue: Lưu kết quả theo danh tính phiên đăng nhập
+    UBND->>API: Yêu cầu truy cập hàng đợi rà soát
+    API-->>UBND: HTTP 403
