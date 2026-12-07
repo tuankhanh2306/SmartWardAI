@@ -565,10 +565,12 @@ export const askLegalRag = async (
     }
 
     // 6.3. OFFLINE ABSTAIN MATCH (NEVER claim hitlQueued=true when offline)
+    const limitedCatalogDisclaimer =
+      `${mandatoryDisclaimer} (Chế độ dự phòng ngoại tuyến trên trình duyệt hiện chỉ tra cứu nhanh 13/40 thủ tục phổ biến; kết nối máy chủ để tra cứu đầy đủ 40 TTHC.)`;
     return {
       answer:
         decision.abstentionMessage ||
-        `Hiện đang tra cứu ngoại tuyến nên chưa tìm thấy hướng dẫn phù hợp tại UBND ${currentWardName}. Bà con vui lòng mô tả rõ hơn hoặc liên hệ trực tiếp Bộ phận Một cửa UBND ${currentWardName}.`,
+        `Hiện đang tra cứu ngoại tuyến trên danh mục rút gọn 13/40 thủ tục phổ biến nên chưa tìm thấy hướng dẫn phù hợp tại UBND ${currentWardName}. Bà con vui lòng kết nối máy chủ để tra cứu đủ 40 thủ tục hoặc liên hệ trực tiếp Bộ phận Một cửa UBND ${currentWardName}.`,
       abstained: true,
       needsClarification: false,
       hitlQueued: false,
@@ -577,7 +579,7 @@ export const askLegalRag = async (
       appliedThreshold: 0.60,
       responseTimeMs: 15.0,
       cached: false,
-      disclaimer: mandatoryDisclaimer,
+      disclaimer: limitedCatalogDisclaimer,
       citations: [],
       suggestions: decision.clarifyingSuggestions || [
         '👶 Đăng ký khai sinh',

@@ -53,6 +53,9 @@ public class RagQueryService {
     @Autowired(required = false)
     private vn.edu.uth.smartward.ward.WardRegistryService wardRegistryService;
 
+    @Autowired(required = false)
+    private ProcedureDataSeeder procedureDataSeeder;
+
     private final RagHitlQueueManager hitlQueueManager = new RagHitlQueueManager();
 
     public record WardOfficeInfo(String wardCode, String wardName, String officeAddress) {}
@@ -327,23 +330,29 @@ public class RagQueryService {
     private List<LegalChunkMatch> retrieveAndRerankChunks(String effectiveQuery, boolean includeOfficerScope,
                                                           String wardCode, int k, long[] stageTimings) {
         String pgVectorString = null;
+        String activeModelId = aiModelClient.getEmbeddingModelId();
+        boolean vectorModelAligned = procedureDataSeeder == null || procedureDataSeeder.isQueryModelAlignedWithClient(activeModelId);
         long embedStart = System.currentTimeMillis();
-        try {
-            float[] embedding = aiModelClient.generateEmbedding(effectiveQuery);
-            pgVectorString = aiModelClient.toPgVectorString(embedding);
-        } catch (Exception ex) {
-            log.warn("Query vectorization failed: {}. Continuing with hybrid keyword retrieval.", ex.getMessage());
+        if (!vectorModelAligned) {
+            log.warn("[RAG_VECTOR_SYNC_IN_PROGRESS] Target embedding '{}' is incomplete; active query model remains '{}'. Skipping incompatible vector query and relying on FTS + hybrid retrieval.",
+                    activeModelId, procedureDataSeeder.getActiveQueryEmbeddingModel());
+        } else {
+            try {
+                float[] embedding = aiModelClient.generateEmbedding(effectiveQuery);
+                pgVectorString = aiModelClient.toPgVectorString(embedding);
+            } catch (Exception ex) {
+                log.warn("Query vectorization failed: {}. Continuing with hybrid keyword retrieval.", ex.getMessage());
+            }
         }
         if (stageTimings != null && stageTimings.length >= 2) {
             stageTimings[0] = System.currentTimeMillis() - embedStart;
         }
 
         long retrievalStart = System.currentTimeMillis();
-        String activeModelId = aiModelClient.getEmbeddingModelId();
         int retrievalPoolSize = Math.max(k * 2, 6);
         List<LegalChunkMatch> vectorCandidates = Collections.emptyList();
 
-        if (pgVectorString != null) {
+        if (pgVectorString != null && vectorModelAligned) {
             try {
                 vectorCandidates = chunkRepository.findTopKSimilarChunksWithAcl(
                         pgVectorString, activeModelId, includeOfficerScope, wardCode, retrievalPoolSize);
@@ -388,11 +397,11 @@ public class RagQueryService {
         boolean isGrayZone = !candidateChunks.isEmpty() && maxSimilarity >= defaultThetaLower && !hasExternalAuth;
 
         if (isGrayZone) {
-            List<LegalChunkMatch> distinctProcs = extractDistinctProcedures(candidateChunks);
+            List<LegalChunkMatch> distinctProcs = deduplicateByNormalizedContent(extractDistinctProcedures(candidateChunks));
             if (distinctProcs.size() >= 2) {
                 double top1Score = distinctProcs.get(0).getSimilarityScore() != null ? distinctProcs.get(0).getSimilarityScore() : 0.0;
                 double top2Score = distinctProcs.get(1).getSimilarityScore() != null ? distinctProcs.get(1).getSimilarityScore() : 0.0;
-                if ((top1Score - top2Score) < 0.08) {
+                if (top1Score >= defaultThetaLower && top2Score >= defaultThetaLower && (top1Score - top2Score) < 0.08) {
                     log.info("[RAG_CLARIFY] Multi-candidate near-tie ({}) (top1={}={}, top2={}={}) — returning clarifying choices without queuing HITL.",
                             RagPromptAndCitationHelper.summarizeQueryForTimingLog(rawQuery),
                             distinctProcs.get(0).getProcedureCode(), String.format(Locale.US, "%.3f", top1Score),
@@ -465,6 +474,32 @@ public class RagQueryService {
                 a.getSimilarityScore() != null ? a.getSimilarityScore() : 0.0
         ));
         return list;
+    }
+
+    /**
+     * Suppresses near-tie disambiguation when two distinct procedure codes point to
+     * identical chunk content (e.g., shared legal-basis boilerplate or placeholder rows).
+     */
+    private static List<LegalChunkMatch> deduplicateByNormalizedContent(List<LegalChunkMatch> distinctProcs) {
+        if (distinctProcs == null || distinctProcs.size() <= 1) {
+            return distinctProcs == null ? Collections.emptyList() : distinctProcs;
+        }
+        Set<String> seenContents = new HashSet<>();
+        List<LegalChunkMatch> unique = new ArrayList<>();
+        for (LegalChunkMatch c : distinctProcs) {
+            if (c == null) continue;
+            String normalizedContent = normalizeContentForDedup(c.getContent());
+            if (!normalizedContent.isEmpty() && !seenContents.add(normalizedContent)) {
+                continue;
+            }
+            unique.add(c);
+        }
+        return unique;
+    }
+
+    private static String normalizeContentForDedup(String content) {
+        if (content == null) return "";
+        return content.toLowerCase(Locale.ROOT).replaceAll("\\s+", " ").trim();
     }
 
     private String generateGroundedAnswer(String rawQuery, String effectiveQuery,

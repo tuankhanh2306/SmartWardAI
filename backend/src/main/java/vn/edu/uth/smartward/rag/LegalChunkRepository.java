@@ -22,6 +22,23 @@ public interface LegalChunkRepository extends JpaRepository<LegalChunk, Long> {
 
     List<LegalChunk> findByEmbeddingIsNullOrEmbeddingModelNot(String embeddingModel);
 
+    long countByStatus(String status);
+
+    long countByStatusAndEmbeddingModel(String status, String embeddingModel);
+
+    @Query(value = """
+        SELECT c.embedding_model
+        FROM legal_chunks c
+        WHERE c.status = 'ACTIVE'
+          AND c.embedding IS NOT NULL
+          AND c.embedding_model IS NOT NULL
+          AND c.embedding_model <> 'fallback_zero_v1'
+        GROUP BY c.embedding_model
+        ORDER BY COUNT(*) DESC
+        LIMIT 1
+        """, nativeQuery = true)
+    Optional<String> findDominantActiveEmbeddingModel();
+
     /**
      * Top-K Cosine Similarity retrieval using pgvector HNSW index.
      * Distance (c.embedding <=> :embedding) is in range [0, 2].

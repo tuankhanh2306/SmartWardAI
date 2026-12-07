@@ -230,8 +230,8 @@ export function evaluateIntentDecision(
       noAccentQ.includes('cccd') || noAccentQ.includes('can cuoc');
     const abstentionMessage = isCccdQuery
       ? `Thủ tục cấp/đổi Thẻ căn cước (CCCD) thuộc thẩm quyền của Công an cấp huyện / Công an cấp xã (bộ phận Căn cước), không thuộc nhóm 40 thủ tục của UBND cấp xã tại ${wardName}. Bà con vui lòng liên hệ trực tiếp cơ quan Công an gần nhất.`
-      : `Hệ thống chưa tìm thấy hướng dẫn phù hợp trong bộ 40 thủ tục hành chính cấp xã tại ${wardName}. ` +
-        `Bà con vui lòng mô tả rõ hơn nhu cầu hoặc chọn đúng thủ tục bên dưới để được hướng dẫn chính xác.`;
+      : `Hiện ở chế độ dự phòng ngoại tuyến (hỗ trợ nhanh 13/40 thủ tục phổ biến), hệ thống chưa tìm thấy hướng dẫn phù hợp tại ${wardName}. ` +
+        `Bà con vui lòng kết nối máy chủ để tra cứu đủ 40 thủ tục hoặc chọn đúng thủ tục bên dưới.`;
 
     // Log phục vụ vòng lặp cải thiện liên tục (Bước 5)
     console.warn(`[INTENT_ABSTAIN] Query: "${query}" | S_max: ${maxScore} < ${FALLBACK_THRESHOLD}`);
@@ -249,8 +249,17 @@ export function evaluateIntentDecision(
     };
   }
 
-  // 2. Trường hợp Vùng xám mơ hồ (Ambiguous): Gap giữa Top 1 và Top 2 < FALLBACK_AMBIGUOUS_GAP (0.12)
-  if (top2 && secondScore >= FALLBACK_LOWER_BOUND && scoreGap < FALLBACK_AMBIGUOUS_GAP) {
+  // 2. Trường hợp Vùng xám mơ hồ (Ambiguous): chỉ hỏi làm rõ khi 2 thủ tục thật sự khác nhau, khác nội dung, và top2 >= FALLBACK_LOWER_BOUND
+  const top1RulesNorm = (top1.item.keyRules || []).join(' ').toLowerCase().replace(/\s+/g, ' ').trim();
+  const top2RulesNorm = (top2?.item.keyRules || []).join(' ').toLowerCase().replace(/\s+/g, ' ').trim();
+  const distinctContent = !top1RulesNorm || !top2RulesNorm || top1RulesNorm !== top2RulesNorm;
+  if (
+    top2 &&
+    top2.item.code !== top1.item.code &&
+    distinctContent &&
+    secondScore >= FALLBACK_LOWER_BOUND &&
+    scoreGap < FALLBACK_AMBIGUOUS_GAP
+  ) {
     const reason = `Khoảng cách điểm giữa 2 thủ tục đứng đầu quá hẹp (Gap = ${scoreGap} < ${FALLBACK_AMBIGUOUS_GAP}).`;
     const clarifyingQuestion =
       `Dạ, câu hỏi của bà con có thể liên quan đến các thủ tục sau tại ${wardName}:\n\n` +

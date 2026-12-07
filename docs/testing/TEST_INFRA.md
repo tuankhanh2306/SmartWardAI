@@ -119,9 +119,13 @@ node frontend/scripts/e2e/tier2/run_tier2_tests.mjs
 node frontend/scripts/e2e/tier3/run_tier3_tests.mjs
 node frontend/scripts/e2e/tier4/run_tier4_tests.mjs
 
-# 3. Chạy kiểm thử Backend JUnit:
-cd backend && .\mvnw.cmd test
+# 3. Chạy kiểm thử Backend JUnit (bắt buộc JDK 21; thêm -Dapi.version=1.44 khi dùng Docker Engine 29+):
+cd backend && .\mvnw.cmd test "-DargLine=-Dapi.version=1.44"
 
 # 4. Kiểm định bản build Production Frontend:
 cd frontend && npm.cmd run build
 ```
+
+> **Lưu ý Docker Engine 29+ (`API version >= 1.44`) & JDK 21:**
+> - Máy chạy **Docker Desktop Engine 29.x** từ chối các lời gọi API Docker `< 1.44` bằng HTTP `400 BadRequest`, khiến Testcontainers bỏ qua `RealDatabaseAndRedisBootSmokeTest`. Truyền `-DargLine=-Dapi.version=1.44` cho Maven Surefire để chạy thật PostgreSQL + Redis Testcontainers (`Skipped: 0`).
+> - Bắt buộc chạy Maven bằng **JDK 21** (ví dụ Eclipse Temurin 21), không dùng JDK 23.
