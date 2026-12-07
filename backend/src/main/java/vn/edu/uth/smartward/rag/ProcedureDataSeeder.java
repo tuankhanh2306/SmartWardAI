@@ -366,6 +366,10 @@ public class ProcedureDataSeeder implements CommandLineRunner {
                 attempted++;
                 try {
                     float[] emb = embedChunkWithRetry(c);
+                    String actualModelId = aiModelClient.getEmbeddingModelId();
+                    if (!"deterministic-mock-v1".equals(targetModelId) && "deterministic-mock-v1".equals(actualModelId)) {
+                        throw new IllegalStateException("Sidecar fell back to deterministic-mock-v1 while syncing " + targetModelId);
+                    }
                     if (emb == null || emb.length == 0) {
                         log.warn("Received empty embedding vector for chunk {}; keeping active query model unchanged.", c.getChunkCode());
                         abortedEarly = true;

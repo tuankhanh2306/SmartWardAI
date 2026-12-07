@@ -33,7 +33,7 @@ from enhanced_pipeline import VietnameseTextNormalizer, CLASSES
 from tts_normalizer import normalize_text_for_tts
 
 class TextInput(BaseModel):
-    text: str = Field(..., min_length=1, max_length=2000, description="Input text to process (max 2000 characters)")
+    text: str = Field(..., min_length=1, max_length=8000, description="Input text to process (max 8000 characters)")
 
 class EmbedResponse(BaseModel):
     embedding: list[float]

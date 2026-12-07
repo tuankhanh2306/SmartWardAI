@@ -244,6 +244,36 @@ public interface LegalChunkRepository extends JpaRepository<LegalChunk, Long> {
             @Param("topK") int topK
     );
 
+    @Query(value = """
+        SELECT c.id AS id,
+               c.chunk_code AS chunkCode,
+               c.chunk_type AS chunkType,
+               c.title AS title,
+               c.content AS content,
+               c.legal_reference AS legalReference,
+               p.procedure_code AS procedureCode,
+               p.procedure_name AS procedureName,
+               CAST(LEAST(0.95, 0.55 + ts_rank_cd(c.search_vector, plainto_tsquery('simple', :queryText))) AS DOUBLE PRECISION) AS similarityScore
+        FROM legal_chunks c
+        JOIN admin_procedures p ON c.procedure_id = p.id
+        WHERE c.status = 'ACTIVE'
+          AND p.status = 'ACTIVE'
+          AND c.effective_date <= CURRENT_DATE
+          AND c.chunk_type = 'LEGAL_BASIS'
+          AND p.procedure_code NOT IN ('TTHC-BT-05', 'TTHC-DC-01', 'TTHC-DC-02', 'TTHC-XD-01', 'TTHC-XD-02')
+          AND c.search_vector @@ plainto_tsquery('simple', :queryText)
+          AND (c.visibility_scope = 'PUBLIC' OR (:includeOfficerScope = TRUE AND c.visibility_scope = 'OFFICER_ONLY'))
+          AND (c.ward_code IS NULL OR :wardCode IS NULL OR :wardCode = '' OR UPPER(c.ward_code) = UPPER(:wardCode))
+        ORDER BY ts_rank_cd(c.search_vector, plainto_tsquery('simple', :queryText)) DESC
+        LIMIT :topK
+        """, nativeQuery = true)
+    List<LegalChunkMatch> findTopKLegalBasisByFullTextWithAcl(
+            @Param("queryText") String queryText,
+            @Param("includeOfficerScope") boolean includeOfficerScope,
+            @Param("wardCode") String wardCode,
+            @Param("topK") int topK
+    );
+
     /**
      * TASK-050: Scoped procedure chunk lookup enforcing identical ACTIVE, effective_date,
      * visibility_scope, and ward_code filters as vector & FTS retrieval.

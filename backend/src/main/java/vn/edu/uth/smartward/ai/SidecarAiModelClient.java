@@ -70,10 +70,14 @@ public class SidecarAiModelClient implements AiModelClient {
         }
 
         try {
+            String payload = text.trim();
+            if (payload.length() > 2000) {
+                payload = payload.substring(0, 2000);
+            }
             EmbedResponse response = restClient.post()
                     .uri("/embed")
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(new TextInput(text.trim()))
+                    .body(new TextInput(payload))
                     .retrieve()
                     .body(EmbedResponse.class);
 

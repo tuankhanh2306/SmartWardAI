@@ -5,6 +5,7 @@
 
 import { normalizeVietnameseText } from './angiangWards';
 import { DOMAIN_THRESHOLDS } from '../theme/tokens';
+import { SUPPORT_HOTLINE } from '../config/supportContact';
 import type { CoreFormType, ProcedureItem, RagAskResponse } from '../types/api.types';
 
 export type ProcedureFilterKey =
@@ -1406,5 +1407,5 @@ export function evaluateRagGuardrailState(response: RagAskResponse): {
 export function buildNoSuitableProcedureGuidance(wardName?: string, officeAddress?: string): string {
   const wardLabel = wardName && wardName.trim() ? wardName.trim() : 'UBND cấp xã/phường';
   const addrLabel = officeAddress && officeAddress.trim() ? ` (${officeAddress.trim()})` : '';
-  return `Nếu chưa thấy thủ tục phù hợp trong danh sách gợi ý, bà con vui lòng liên hệ trực tiếp Bộ phận Một cửa ${wardLabel}${addrLabel} hoặc Tổng đài 18001096 để được cán bộ hỗ trợ đúng nhu cầu nhé.`;
+  return `Nếu chưa thấy thủ tục phù hợp trong danh sách gợi ý, bà con vui lòng liên hệ trực tiếp Bộ phận Một cửa ${wardLabel}${addrLabel} hoặc Tổng đài ${SUPPORT_HOTLINE} để được cán bộ hỗ trợ đúng nhu cầu nhé.`;
 }

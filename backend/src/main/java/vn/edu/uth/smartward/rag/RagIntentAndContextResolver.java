@@ -2,7 +2,9 @@ package vn.edu.uth.smartward.rag;
 
 import vn.edu.uth.smartward.rag.dto.ConversationTurnDto;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -377,5 +379,27 @@ public final class RagIntentAndContextResolver {
                 || lower.contains("văn bản nào") || unaccent.contains("van ban nao")
                 || lower.contains("pháp lý") || unaccent.contains("phap ly")
                 || unaccent.matches(".*\\bluat\\b.*");
+    }
+
+    public static String extractCoreKeywordsForLegalBasisFts(String query) {
+        if (query == null || query.isBlank()) {
+            return "";
+        }
+        String cleaned = query.toLowerCase(Locale.ROOT)
+                .replaceAll("[\\p{Punct}]+", " ")
+                .replaceAll("\\b(căn cứ pháp lý|căn cứ|pháp lý|quy định|văn bản|điều khoản|ở đâu)\\b", " ");
+        Set<String> stopwords = Set.of(
+                "chính", "việc", "thực", "hiện", "thủ", "tục",
+                "là", "nào", "gì", "của", "về", "tại", "theo",
+                "những", "các", "được", "có", "không", "cho", "tôi", "hỏi", "xin", "biết"
+        );
+        List<String> kept = new ArrayList<>();
+        for (String token : cleaned.trim().split("\\s+")) {
+            if (token.isEmpty() || stopwords.contains(token)) {
+                continue;
+            }
+            kept.add(token);
+        }
+        return kept.size() >= 2 ? String.join(" ", kept) : "";
     }
 }

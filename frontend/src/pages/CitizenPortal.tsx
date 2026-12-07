@@ -10,6 +10,7 @@ import { useAccessibility } from '../context/AccessibilityContext';
 import { useVoiceInput } from '../hooks/useVoiceInput';
 import { PROCEDURES_CATALOG } from '../data/proceduresCatalog';
 import { normalizeVi, highlightMatchedText } from '../utils/highlightMatch';
+import { SUPPORT_HOTLINE } from '../config/supportContact';
 import {
   Send,
   Bot,
@@ -830,7 +831,7 @@ export const CitizenPortal: React.FC = () => {
       text:
         `Nếu chưa thấy thủ tục phù hợp trong danh sách gợi ý, bà con vui lòng liên hệ trực tiếp Bộ phận Một cửa ${currentWard.name}` +
         (currentWard.officeAddress ? ` (${currentWard.officeAddress})` : '') +
-        ` qua số điện thoại ${currentWard.phoneNumber} hoặc Tổng đài 18001096 để được cán bộ tiếp nhận và hướng dẫn đúng nhu cầu nhé.`,
+        ` qua số điện thoại ${currentWard.phoneNumber} hoặc Tổng đài ${SUPPORT_HOTLINE} để được cán bộ tiếp nhận và hướng dẫn đúng nhu cầu nhé.`,
       timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
     };
     setMessages((prev) => [...prev, botMsg]);

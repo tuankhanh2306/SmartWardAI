@@ -344,5 +344,26 @@ class RealDatabaseAndRedisBootSmokeTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.ragIndex.status").exists())
                 .andExpect(jsonPath("$.data.ragIndex.hasError").value(false));
+
+        // 9. Verify LEGAL_BASIS metadata_only storage and end-to-end FTS retrieval for natural Vietnamese legal queries
+        List<LegalChunk> activeLegalBasisChunks = legalChunkRepository.findAll().stream()
+                .filter(c -> "ACTIVE".equalsIgnoreCase(c.getStatus()) && "LEGAL_BASIS".equalsIgnoreCase(c.getChunkType()))
+                .toList();
+        assertThat(activeLegalBasisChunks).hasSizeGreaterThanOrEqualTo(35);
+        assertThat(activeLegalBasisChunks).allMatch(c -> c.getEmbedding() == null && "metadata_only".equals(c.getEmbeddingModel()));
+
+        String coreKhaiSinh = vn.edu.uth.smartward.rag.RagIntentAndContextResolver.extractCoreKeywordsForLegalBasisFts(
+                "Căn cứ pháp lý của thủ tục đăng ký khai sinh là văn bản nào?");
+        assertThat(coreKhaiSinh).isNotBlank();
+        List<vn.edu.uth.smartward.rag.LegalChunkMatch> ksLbHits =
+                legalChunkRepository.findTopKLegalBasisByFullTextWithAcl(coreKhaiSinh, false, null, 5);
+        assertThat(ksLbHits).anyMatch(m -> "LEGAL_BASIS".equals(m.getChunkType()) && "TTHC-HT-01".equals(m.getProcedureCode()));
+
+        String coreKetHon = vn.edu.uth.smartward.rag.RagIntentAndContextResolver.extractCoreKeywordsForLegalBasisFts(
+                "Căn cứ pháp lý của thủ tục đăng ký kết hôn là văn bản nào?");
+        assertThat(coreKetHon).isNotBlank();
+        List<vn.edu.uth.smartward.rag.LegalChunkMatch> khLbHits =
+                legalChunkRepository.findTopKLegalBasisByFullTextWithAcl(coreKetHon, false, null, 5);
+        assertThat(khLbHits).anyMatch(m -> "LEGAL_BASIS".equals(m.getChunkType()) && "TTHC-HT-02".equals(m.getProcedureCode()));
     }
 }

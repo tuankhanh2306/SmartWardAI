@@ -2,6 +2,7 @@ package vn.edu.uth.smartward.rag;
 
 import lombok.extern.slf4j.Slf4j;
 import vn.edu.uth.smartward.ai.GeminiAiClient;
+import vn.edu.uth.smartward.common.SupportContactConfig;
 import vn.edu.uth.smartward.rag.dto.LegalCitationDto;
 
 import java.util.*;
@@ -129,7 +130,7 @@ public final class RagPromptAndCitationHelper {
             String addrLabel = (officeAddress != null && !officeAddress.isBlank()) ? " (" + officeAddress + ")" : "";
             sb.append("Hệ thống SmartWard AI hiện chưa tìm thấy thông tin thủ tục tương ứng với câu hỏi của bà con trong thẩm quyền cấp xã. ");
             sb.append("Bà con vui lòng liên hệ trực tiếp Bộ phận Một cửa ").append(wardLabel).append(addrLabel)
-              .append(" hoặc Tổng đài 18001096 để được hỗ trợ chu đáo.");
+              .append(" hoặc Tổng đài ").append(SupportContactConfig.getActiveHotline()).append(" để được hỗ trợ chu đáo.");
         }
         return sb.toString();
     }
@@ -177,7 +178,7 @@ public final class RagPromptAndCitationHelper {
         String addrLabel = (officeAddress != null && !officeAddress.isBlank()) ? " (" + officeAddress + ")" : "";
         return "Hệ thống chưa tìm thấy thông tin thủ tục đủ độ tin cậy để trả lời chắc chắn cho câu hỏi này. "
                 + "Câu hỏi đã được ghi nhận để cán bộ bổ sung vào kho kiến thức; trong lúc chờ, bà con vui lòng liên hệ trực tiếp Bộ phận Một cửa "
-                + wardLabel + addrLabel + " hoặc Tổng đài 18001096 để được hỗ trợ chính xác.";
+                + wardLabel + addrLabel + " hoặc Tổng đài " + SupportContactConfig.getActiveHotline() + " để được hỗ trợ chính xác.";
     }
 
     static String resolveGrayZoneMessage(String query, LegalChunkMatch topCandidate, String wardName, String officeAddress) {
