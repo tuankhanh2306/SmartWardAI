@@ -117,4 +117,40 @@ class ProcedureDataSeederTest {
         verify(aiClient, never()).generateEmbedding(anyString());
         verify(chunkRepo, never()).findTopKSimilarChunksWithAcl(anyString(), any(), anyBoolean(), any(), anyInt());
     }
+
+    @Test
+    @DisplayName("LEGAL_BASIS chunks and 5 reference-only placeholders are excluded from vector embedding sync")
+    void legalBasisAndReferencePlaceholders_areExcludedFromVectorSync() {
+        AdminProcedureRepository procRepo = mock(AdminProcedureRepository.class);
+        LegalChunkRepository chunkRepo = mock(LegalChunkRepository.class);
+        AiModelClient aiClient = mock(AiModelClient.class);
+
+        AdminProcedure birthProc = AdminProcedure.builder().id(1L).procedureCode("TTHC-HT-01").procedureName("Khai sinh").build();
+        AdminProcedure landPlaceholder = AdminProcedure.builder().id(2L).procedureCode("TTHC-DC-01").procedureName("Biến động đất đai").build();
+
+        LegalChunk legalBasisChunk = LegalChunk.builder()
+                .id(10L).procedure(birthProc).chunkCode("TTHC-HT-01_V27_LEGAL_BASIS").chunkType("LEGAL_BASIS")
+                .title("Căn cứ pháp lý").content("Luật Hộ tịch").status("ACTIVE").build();
+        LegalChunk placeholderChunk = LegalChunk.builder()
+                .id(11L).procedure(landPlaceholder).chunkCode("TTHC-DC-01_V27_OVERVIEW").chunkType("OVERVIEW")
+                .title("Tổng quan").content("Đang chờ xác minh tại An Giang").status("ACTIVE").build();
+        LegalChunk activeOverview = LegalChunk.builder()
+                .id(12L).procedure(birthProc).chunkCode("TTHC-HT-01_V27_OVERVIEW").chunkType("OVERVIEW")
+                .title("Tổng quan khai sinh").content("Nộp tại Bộ phận Một cửa").status("ACTIVE").build();
+
+        when(aiClient.getEmbeddingModelId()).thenReturn("bkai_pho_bert_ft_v1");
+        when(aiClient.generateEmbedding(anyString())).thenReturn(new float[]{0.3f, 0.7f});
+        when(aiClient.toPgVectorString(any())).thenReturn("[0.3,0.7]");
+        when(chunkRepo.findByEmbeddingIsNullOrEmbeddingModelNot("bkai_pho_bert_ft_v1"))
+                .thenReturn(List.of(legalBasisChunk, placeholderChunk, activeOverview));
+
+        ProcedureDataSeeder seeder = new ProcedureDataSeeder(procRepo, chunkRepo, new ObjectMapper(), aiClient);
+        int synced = seeder.synchronizeEmbeddingModelOnStartup();
+
+        assertEquals(1, synced, "Only non-LEGAL_BASIS active chunk of real procedure should be embedded");
+        verify(aiClient, times(1)).generateEmbedding(anyString());
+        assertNull(legalBasisChunk.getEmbedding());
+        assertNull(placeholderChunk.getEmbedding());
+        assertEquals("bkai_pho_bert_ft_v1", activeOverview.getEmbeddingModel());
+    }
 }

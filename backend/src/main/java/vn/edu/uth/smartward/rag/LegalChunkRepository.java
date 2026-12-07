@@ -130,6 +130,8 @@ public interface LegalChunkRepository extends JpaRepository<LegalChunk, Long> {
           AND p.status = 'ACTIVE'
           AND c.effective_date <= CURRENT_DATE
           AND c.embedding IS NOT NULL
+          AND c.chunk_type <> 'LEGAL_BASIS'
+          AND p.procedure_code NOT IN ('TTHC-BT-05', 'TTHC-DC-01', 'TTHC-DC-02', 'TTHC-XD-01', 'TTHC-XD-02')
           AND (:embeddingModel IS NULL OR :embeddingModel = '' OR c.embedding_model = :embeddingModel)
           AND (c.visibility_scope = 'PUBLIC' OR (:includeOfficerScope = TRUE AND c.visibility_scope = 'OFFICER_ONLY'))
           AND (c.ward_code IS NULL OR :wardCode IS NULL OR :wardCode = '' OR UPPER(c.ward_code) = UPPER(:wardCode))

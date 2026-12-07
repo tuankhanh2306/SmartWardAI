@@ -274,7 +274,8 @@ class RagQueryServiceTest {
         assertTrue(response.isAbstained(), "Gray zone queries must abstain safely");
         assertTrue(response.getAbstentionReason().contains("Vùng xám nghi vấn"));
         assertTrue(response.getAnswer().contains("Đăng ký kết hôn"));
-        assertTrue(response.getAnswer().contains("Gợi ý: Hệ thống nhận thấy câu hỏi có thể liên quan đến thủ tục"));
+        assertTrue(response.getAnswer().contains("Mình hiểu bạn đang hỏi về Đăng ký kết hôn"));
+        assertTrue(response.getAnswer().contains("Nếu chưa đúng, hãy chọn thủ tục khác"));
         verify(aiModelClient, never()).generateChatResponse(anyString(), anyString());
     }
 

@@ -412,6 +412,71 @@ class RagGrayZoneUxTest {
         assertFalse(resp.isNeedsClarification(), "Identical chunk content across different procedures must NOT trigger fake near-tie clarify");
     }
 
+    @Test
+    @DisplayName("Mid-confidence query in [thetaLower, theta) explains best-guess procedure and provides alternative candidate chips")
+    void midConfidenceQuery_shouldAcknowledgeCandidateAndOfferAlternativeChips() {
+        when(redisRateLimiter.isAllowed(anyString())).thenReturn(true);
+        when(queryCacheService.getCachedResponse(anyString(), eq(RagAskResponse.class))).thenReturn(Optional.empty());
+        when(aiModelClient.generateEmbedding(anyString())).thenReturn(new float[768]);
+        when(aiModelClient.toPgVectorString(any())).thenReturn("[0.1]");
+
+        LegalChunkMatch top1 = mockChunk("TTHC-HT-01_V27_OVERVIEW", "TTHC-HT-01", "Đăng ký khai sinh", "Thủ tục khai sinh cho trẻ", "Luật Hộ tịch", 0.65);
+        LegalChunkMatch alt1 = mockChunk("TTHC-HT-04_V27_OVERVIEW", "TTHC-HT-04", "Cấp bản sao Trích lục hộ tịch", "Trích lục hộ tịch", "Luật Hộ tịch", 0.50);
+        when(chunkRepository.findTopKSimilarChunksWithAcl(anyString(), any(), anyBoolean(), any(), anyInt()))
+                .thenReturn(List.of(top1, alt1));
+
+        RagAskResponse resp = ragQueryService.askQuestion(
+                RagAskRequest.builder().question("Trẻ sinh ở nhà không có giấy chứng sinh bệnh viện xử lý sao?").wardName("Phường Rạch Giá").build(),
+                "127.0.0.1"
+        );
+
+        assertTrue(resp.isAbstained());
+        assertTrue(resp.isHitlQueued());
+        assertTrue(resp.getAnswer().contains("Mình hiểu bạn đang hỏi về Đăng ký khai sinh"), "Got: " + resp.getAnswer());
+        assertTrue(resp.getAnswer().contains("Nếu chưa đúng, hãy chọn thủ tục khác"), "Got: " + resp.getAnswer());
+        assertNotNull(resp.getSuggestions());
+        assertTrue(resp.getSuggestions().stream().anyMatch(s -> s.contains("Cấp bản sao Trích lục hộ tịch")),
+                "Should include alternative candidate chip");
+    }
+
+    @Test
+    @DisplayName("RagThresholdConfig resolves per-model thresholds when configured and falls back to 0.78/0.42 by default")
+    void ragThresholdConfig_resolvesPerModelThresholdsWithDefaultFallback() {
+        RagThresholdConfig cfg = new RagThresholdConfig();
+        RagThresholdConfig.ResolvedThresholds defaultResolved = cfg.resolve("bkai_pho_bert_ft_v1", 0.78, 0.42);
+        assertEquals(0.78, defaultResolved.theta(), 1e-6);
+        assertEquals(0.42, defaultResolved.thetaLower(), 1e-6);
+
+        RagThresholdConfig.ModelThreshold phoThreshold = new RagThresholdConfig.ModelThreshold();
+        phoThreshold.setTheta(0.52);
+        phoThreshold.setThetaLower(0.48);
+        cfg.getModelThresholds().put("bkai_pho_bert_ft_v1", phoThreshold);
+
+        RagThresholdConfig.ResolvedThresholds phoResolved = cfg.resolve("bkai_pho_bert_ft_v1", 0.78, 0.42);
+        assertEquals(0.52, phoResolved.theta(), 1e-6);
+        assertEquals(0.48, phoResolved.thetaLower(), 1e-6);
+
+        ReflectionTestUtils.setField(ragQueryService, "thresholdConfig", cfg);
+        when(redisRateLimiter.isAllowed(anyString())).thenReturn(true);
+        when(queryCacheService.getCachedResponse(anyString(), eq(RagAskResponse.class))).thenReturn(Optional.empty());
+        when(aiModelClient.getEmbeddingModelId()).thenReturn("bkai_pho_bert_ft_v1");
+        when(aiModelClient.generateEmbedding(anyString())).thenReturn(new float[768]);
+        when(aiModelClient.toPgVectorString(any())).thenReturn("[0.1]");
+        when(aiModelClient.generateChatResponse(anyString(), anyString())).thenReturn("Hướng dẫn đăng ký kết hôn tại UBND.");
+
+        LegalChunkMatch c1 = mockChunk("TTHC-HT-02_V27_OVERVIEW", "TTHC-HT-02", "Đăng ký kết hôn", "Nam 20 nữ 18", "Luật HNGĐ", 0.60);
+        when(chunkRepository.findTopKSimilarChunksWithAcl(anyString(), eq("bkai_pho_bert_ft_v1"), anyBoolean(), any(), anyInt()))
+                .thenReturn(List.of(c1));
+
+        RagAskResponse resp = ragQueryService.askQuestion(
+                RagAskRequest.builder().question("Đăng ký kết hôn lần đầu cần chuẩn bị gì?").build(),
+                "127.0.0.1"
+        );
+
+        assertFalse(resp.isAbstained(), "0.60 should PASS when model map configures theta=0.52");
+        assertEquals(0.52, resp.getAppliedThreshold(), 1e-6);
+    }
+
     private static LegalChunkMatch mockChunk(String chunkCode, String procCode, String procName, String content, String legalRef, double score) {
         return new LegalChunkMatch() {
             @Override public Long getId() { return 1L; }
