@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   AlertTriangle,
   Building2,
@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Clock,
   FilePlus2,
+  FileText,
   RefreshCw,
   Send,
   XCircle,
@@ -16,6 +17,7 @@ import {
   uploadVaultDocument,
   type DossierTrackingResponse,
 } from '../../api/client';
+import { SupplementImagePreview } from './SupplementImagePreview';
 import type { WardItem } from '../../data/anGiangWards';
 
 interface DossierNextActionCardProps {
@@ -23,6 +25,23 @@ interface DossierNextActionCardProps {
   handlingWard?: WardItem;
   trackingLast4Cccd?: string;
   onSupplementSubmitted?: (updated: DossierTrackingResponse) => void;
+}
+
+type SupplementAttachment = {
+  id: number;
+  file: File;
+  kind: 'image' | 'pdf';
+  token?: string;
+  uploadError?: string;
+};
+
+const ATTACHMENT_ACCEPT = '.png,.jpg,.jpeg,.pdf,image/png,image/jpeg,application/pdf';
+const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
+
+function attachmentKind(file: File): SupplementAttachment['kind'] | undefined {
+  if (file.type === 'application/pdf' || (!file.type && /\.pdf$/i.test(file.name))) return 'pdf';
+  if (['image/png', 'image/jpeg'].includes(file.type) || (!file.type && /\.(png|jpe?g)$/i.test(file.name))) return 'image';
+  return undefined;
 }
 
 /**
@@ -38,10 +57,14 @@ export const DossierNextActionCard: React.FC<DossierNextActionCardProps> = ({
 }) => {
   const [citizenNote, setCitizenNote] = useState<string>('');
   const [birthCertNumber, setBirthCertNumber] = useState<string>('');
-  const [uploadedDocs, setUploadedDocs] = useState<Array<{ token: string; name: string }>>([]);
-  const [uploadingDoc, setUploadingDoc] = useState<boolean>(false);
-  const [submitting, setSubmitting] = useState<boolean>(false);
+  const [attachments, setAttachments] = useState<SupplementAttachment[]>([]);
+  const [activeUploadId, setActiveUploadId] = useState<number>();
+  const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [fileSelectionError, setFileSelectionError] = useState<string | null>(null);
+  const [sentFiles, setSentFiles] = useState<{ count: number; round?: number | null }>();
+  const nextAttachmentId = useRef(0);
+  const submissionInFlight = useRef(false);
 
   const status = (trackingResult.status || 'PENDING').toUpperCase();
   const hasVerifiedSla = Boolean(
@@ -54,68 +77,102 @@ export const DossierNextActionCard: React.FC<DossierNextActionCardProps> = ({
     ? `Trung tâm Phục vụ hành chính công (TTPVHCC) ${handlingWard.name} (${handlingWard.officeAddress})`
     : `Trung tâm Phục vụ hành chính công đơn vị mã ${trackingResult.wardCode}`;
 
-  const handleAttachSupplementFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setUploadingDoc(true);
-    setSubmitError(null);
-    try {
-      const fd = new FormData();
-      fd.append('file', file);
-      fd.append('documentType', 'SUPPLEMENT_DOC');
-      const res = await uploadVaultDocument(fd);
-      const docRef = res.oneTimeToken || res.documentCode || res.documentId;
-      if (docRef) {
-        setUploadedDocs((prev) => [...prev, { token: docRef, name: file.name }]);
+  const selectAttachments = (event: React.ChangeEvent<HTMLInputElement>, replaceId?: number) => {
+    const files = Array.from(event.currentTarget.files || []);
+    event.currentTarget.value = '';
+    if (submissionInFlight.current || !files.length) return;
+
+    const selected: SupplementAttachment[] = [];
+    const errors: string[] = [];
+    for (const file of files) {
+      const kind = attachmentKind(file);
+      if (!kind) {
+        errors.push(file.name + ' không phải ảnh PNG, JPEG hoặc tệp PDF.');
+      } else if (!file.size || file.size > MAX_ATTACHMENT_BYTES) {
+        errors.push(file.name + ' phải có dung lượng lớn hơn 0 và tối đa 5 MB.');
+      } else {
+        selected.push({ id: ++nextAttachmentId.current, file, kind });
       }
-    } catch (err: any) {
-      setSubmitError(
-        err?.response?.data?.message || 'Không tải lên được tài liệu đính kèm. Bạn vẫn có thể gửi nội dung giải trình.'
-      );
-    } finally {
-      setUploadingDoc(false);
-      e.target.value = '';
     }
+    setFileSelectionError(errors.join(' ') || null);
+    if (!selected.length) return;
+
+    setSubmitError(null);
+    setAttachments((previous) => replaceId === undefined
+      ? [...previous, ...selected]
+      : previous.map((attachment) => attachment.id === replaceId ? selected[0] : attachment));
   };
 
-  const handleSupplementSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (submitting || uploadingDoc) return;
+  const handleSupplementSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (submissionInFlight.current) return;
+
     const cleanLast4 = (trackingLast4Cccd || '').trim().slice(-4);
     if (!/^\d{4}$/.test(cleanLast4)) {
-      setSubmitError('Vui lòng giữ đúng 4 số cuối CCCD ở khung tra cứu bên trái để xác thực gửi bổ sung.');
+      setSubmitError('Mở lại hồ sơ bằng mã hồ sơ và 4 số cuối CCCD để gửi bổ sung.');
       return;
     }
     const cleanNote = citizenNote.trim();
-    const updatedFields: Record<string, any> = {};
-    if (birthCertNumber.trim()) {
-      updatedFields.birthCertNumber = birthCertNumber.trim();
-    }
-    const additionalVaultDocIds = uploadedDocs.map((d) => d.token);
-
-    if (cleanNote.length < 5 && Object.keys(updatedFields).length === 0 && additionalVaultDocIds.length === 0) {
-      setSubmitError('Vui lòng nhập nội dung bổ sung (tối thiểu 5 ký tự) hoặc đính kèm tài liệu mới.');
+    const cleanBirthCertNumber = birthCertNumber.trim();
+    if (cleanNote.length < 5 && !cleanBirthCertNumber && !attachments.length) {
+      setSubmitError('Nhập ít nhất 5 ký tự giải trình, cập nhật số Giấy chứng sinh hoặc thêm giấy tờ.');
       return;
     }
 
+    submissionInFlight.current = true;
     setSubmitting(true);
     setSubmitError(null);
+    setFileSelectionError(null);
+    const additionalVaultDocIds: string[] = [];
+
     try {
+      for (const attachment of attachments) {
+        if (attachment.token) {
+          additionalVaultDocIds.push(attachment.token);
+          continue;
+        }
+
+        setActiveUploadId(attachment.id);
+        const payload = new FormData();
+        payload.append('file', attachment.file);
+        payload.append('documentType', 'SUPPLEMENT_DOC');
+        try {
+          const uploaded = await uploadVaultDocument(payload);
+          if (!uploaded.oneTimeToken) throw new Error('Máy chủ chưa xác nhận tệp.');
+          const token = uploaded.oneTimeToken;
+          additionalVaultDocIds.push(token);
+          setAttachments((previous) => previous.map((file) =>
+            file.id === attachment.id ? { ...file, token, uploadError: undefined } : file
+          ));
+        } catch (error: unknown) {
+          const message = (error as { response?: { data?: { message?: string } } })?.response?.data?.message
+            || 'Chưa tải được tệp. Hãy thử gửi lại hoặc đổi tệp.';
+          setAttachments((previous) => previous.map((file) =>
+            file.id === attachment.id ? { ...file, uploadError: message } : file
+          ));
+          setSubmitError('Hồ sơ chưa được gửi. Tệp đã chọn và nội dung bổ sung vẫn còn.');
+          return;
+        } finally {
+          setActiveUploadId(undefined);
+        }
+      }
+
       const updated = await submitDossierSupplement(trackingResult.dossierCode, {
         last4Cccd: cleanLast4,
         citizenNote: cleanNote || undefined,
-        updatedFields: Object.keys(updatedFields).length > 0 ? updatedFields : undefined,
-        additionalVaultDocIds: additionalVaultDocIds.length > 0 ? additionalVaultDocIds : undefined,
+        updatedFields: cleanBirthCertNumber ? { birthCertNumber: cleanBirthCertNumber } : undefined,
+        additionalVaultDocIds: additionalVaultDocIds.length ? additionalVaultDocIds : undefined,
       });
+      setSentFiles({ count: attachments.length, round: updated.supplementCount });
       setCitizenNote('');
       setBirthCertNumber('');
-      setUploadedDocs([]);
+      setAttachments([]);
       onSupplementSubmitted?.(updated);
-    } catch (err: any) {
-      setSubmitError(
-        err?.response?.data?.message || 'Không gửi được hồ sơ bổ sung lúc này. Vui lòng thử lại sau.'
-      );
+    } catch (error: unknown) {
+      const message = (error as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      setSubmitError(message || 'Chưa xác nhận được lượt gửi. Nội dung và tệp đã chọn vẫn còn để bạn thử lại.');
     } finally {
+      submissionInFlight.current = false;
       setSubmitting(false);
     }
   };
@@ -182,6 +239,7 @@ export const DossierNextActionCard: React.FC<DossierNextActionCardProps> = ({
                 type="text"
                 value={birthCertNumber}
                 onChange={(e) => setBirthCertNumber(e.target.value)}
+                disabled={submitting}
                 placeholder="VD: GCS-2026-0089"
                 className="h-9 px-3 rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] text-xs font-mono"
               />
@@ -197,34 +255,71 @@ export const DossierNextActionCard: React.FC<DossierNextActionCardProps> = ({
               rows={2}
               value={citizenNote}
               onChange={(e) => setCitizenNote(e.target.value)}
+              disabled={submitting}
               placeholder="VD: Đã bổ sung bản chụp Giấy chứng sinh rõ nét và cập nhật lại số hiệu..."
               className="w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] p-2.5 text-xs focus:outline-none focus:border-[#B90E23]"
             />
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-[#F1F5F9] text-[11px] font-bold text-[#334155] cursor-pointer">
-              {uploadingDoc ? (
-                <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#B90E23]" />
-              ) : (
-                <FilePlus2 className="w-3.5 h-3.5 text-[#B90E23]" />
-              )}
-              <span>{uploadingDoc ? 'Đang mã hóa tải lên...' : 'Đính kèm ảnh / giấy tờ bổ sung'}</span>
+          <fieldset className="flex min-w-0 flex-col gap-3 border-t border-slate-200 pt-3" disabled={submitting}>
+            <legend className="pr-2 text-sm font-semibold text-slate-900">Giấy tờ bổ sung</legend>
+            <p className="text-sm text-slate-600">PNG, JPEG hoặc PDF. Tối đa 5 MB mỗi tệp.</p>
+            <label className="inline-flex min-h-11 w-fit cursor-pointer items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 focus-within:ring-2 focus-within:ring-[#B90E23]">
+              <FilePlus2 aria-hidden="true" className="size-4 text-[#881320]" />
+              Thêm ảnh hoặc PDF
               <input
                 type="file"
-                accept="image/*,.pdf"
-                disabled={uploadingDoc || submitting}
-                onChange={handleAttachSupplementFile}
-                className="hidden"
+                accept={ATTACHMENT_ACCEPT}
+                multiple
+                onChange={selectAttachments}
+                className="sr-only"
               />
             </label>
-
-            {uploadedDocs.length > 0 && (
-              <span className="text-[11px] font-semibold text-[#065F46]">
-                Đã đính kèm {uploadedDocs.length} tệp ({uploadedDocs.map((d) => d.name).join(', ')})
-              </span>
+            {fileSelectionError && <p role="alert" className="break-words text-sm text-red-700">{fileSelectionError}</p>}
+            {attachments.length > 0 && (
+              <ul aria-label="Tệp đã chọn" className="flex flex-col gap-3">
+                {attachments.map((attachment) => (
+                  <li key={attachment.id} className="flex min-w-0 flex-col gap-2 rounded-lg border border-slate-200 p-3">
+                    <p className="break-words text-sm font-medium text-slate-900">{attachment.file.name}</p>
+                    {attachment.kind === 'image' ? (
+                      <SupplementImagePreview file={attachment.file} />
+                    ) : (
+                      <span className="flex items-center gap-2 text-sm text-slate-600"><FileText aria-hidden="true" className="size-4" />Tài liệu PDF</span>
+                    )}
+                    <p role="status" className={'break-words text-sm ' + (attachment.uploadError && activeUploadId !== attachment.id ? 'text-red-700' : 'text-slate-600')}>
+                      {activeUploadId === attachment.id ? 'Đang tải lên…'
+                        : attachment.token ? 'Đã tải lên · Chờ gửi hồ sơ'
+                        : attachment.uploadError || 'Đã chọn · Chưa gửi'}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="inline-flex min-h-10 cursor-pointer items-center rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 focus-within:ring-2 focus-within:ring-[#B90E23]">
+                        Đổi tệp
+                        <input
+                          type="file"
+                          aria-label={'Đổi tệp ' + attachment.file.name}
+                          accept={ATTACHMENT_ACCEPT}
+                          onChange={(event) => selectAttachments(event, attachment.id)}
+                          className="sr-only"
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        aria-label={'Bỏ tệp ' + attachment.file.name}
+                        onClick={() => {
+                          setAttachments((previous) => previous.filter((file) => file.id !== attachment.id));
+                          setSubmitError(null);
+                          setFileSelectionError(null);
+                        }}
+                        className="min-h-10 rounded-lg px-3 py-2 text-sm font-medium text-[#881320] hover:bg-rose-50 gov-focus-ring"
+                      >
+                        Bỏ tệp
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
             )}
-          </div>
+          </fieldset>
 
           {submitError && (
             <p role="alert" className="text-[11px] font-semibold text-[#DC2626] bg-[#FEF2F2] px-2.5 py-1.5 rounded-lg border border-[#FECACA]">
@@ -234,13 +329,13 @@ export const DossierNextActionCard: React.FC<DossierNextActionCardProps> = ({
 
           <button
             type="submit"
-            disabled={submitting || uploadingDoc}
+            disabled={submitting}
             className="w-full sm:w-auto self-end px-4 py-2 rounded-xl bg-[#B90E23] hover:bg-[#8F0A1B] text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
           >
             {submitting ? (
               <>
                 <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                <span>Đang gửi bổ sung...</span>
+                <span>{activeUploadId !== undefined ? 'Đang tải tệp…' : 'Đang gửi bổ sung…'}</span>
               </>
             ) : (
               <>
@@ -284,6 +379,12 @@ export const DossierNextActionCard: React.FC<DossierNextActionCardProps> = ({
             Bổ sung lúc: {suppTime}
           </span>
         </div>
+        <p className="break-words text-sm">
+          Mã hồ sơ <strong className="font-mono">{trackingResult.dossierCode}</strong>
+          {sentFiles && sentFiles.round === trackingResult.supplementCount && (
+            <span> · {sentFiles.count} tệp đã gửi</span>
+          )}
+        </p>
         <p className="text-xs leading-relaxed text-[#1E3A8A]">
           Nội dung và tài liệu bổ sung (lần {trackingResult.supplementCount || 1}) đã được chuyển tới{' '}
           <strong>{officeLabel}</strong> để cán bộ Một cửa xem xét lại. Lịch sử xử lý trước đó vẫn được lưu nguyên vẹn.
