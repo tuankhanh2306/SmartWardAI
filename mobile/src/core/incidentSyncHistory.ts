@@ -177,6 +177,14 @@ export interface LiveIncidentStatusMeta {
 
 export function getLiveIncidentStatusMeta(status?: string): LiveIncidentStatusMeta {
   const normalized = (status || '').trim().toUpperCase();
+  if (normalized === 'REJECTED') {
+    return {
+      label: 'Phản ánh bị từ chối',
+      bgColor: '#FEE2E2',
+      borderColor: '#FECACA',
+      textColor: '#991B1B',
+    };
+  }
   if (normalized === 'RESOLVED') {
     return {
       label: 'UBND đã hoàn tất',
@@ -194,7 +202,7 @@ export function getLiveIncidentStatusMeta(status?: string): LiveIncidentStatusMe
     };
   }
   return {
-    label: 'Chờ UBND xử lý',
+    label: 'Chờ tiếp nhận',
     bgColor: '#FEF3C7',
     borderColor: '#FCD34D',
     textColor: '#92400E',

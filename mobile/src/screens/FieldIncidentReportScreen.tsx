@@ -47,6 +47,7 @@ import {
   WifiOff,
 } from 'lucide-react-native';
 import { MobileIncidentMap } from '../components/MobileIncidentMap';
+import { IncidentLookupCard } from '../components/IncidentLookupCard';
 import { IncidentSyncHistoryList } from '../components/IncidentSyncHistoryList';
 import { trackCitizenIncident } from '../api/client';
 import { flushOfflineIncidentQueue } from '../api/offlineSyncManager';
@@ -668,6 +669,8 @@ export const FieldIncidentReportScreen: React.FC = () => {
       automaticallyAdjustKeyboardInsets
     >
       {/* Interactive Google Map with R = 25m Cluster Circle & Draggable Marker */}
+      <IncidentLookupCard />
+
       <MobileIncidentMap
         latitude={latitude}
         longitude={longitude}
@@ -681,7 +684,6 @@ export const FieldIncidentReportScreen: React.FC = () => {
         onLocationChange={(lat, lon, src) => {
           handleLocationChange(lat, lon, src);
         }}
-        wardName={currentWard.name}
       />
 
       {/* GPS Banner thông báo trạng thái + Nút mở cài đặt khi bị từ chối quyền */}
@@ -990,6 +992,10 @@ export const FieldIncidentReportScreen: React.FC = () => {
             >
               {outcome.message}
             </Text>
+            {outcome.mode === 'SUBMITTED_ONLINE' && outcome.response?.reportCode && (
+              <Text selectable style={{ color: COLORS.textPrimary, fontWeight: '700' }}>Mã phản ánh: {outcome.response.reportCode}</Text>
+            )}
+
           </View>
 
           {outcome.errors && outcome.errors.length > 1
@@ -1104,7 +1110,7 @@ export const FieldIncidentReportScreen: React.FC = () => {
           <View style={styles.offlineLeft}>
             <WifiOff size={15} color={COLORS.warningText} />
             <Text style={styles.offlineText}>
-              {offlineQueue.length} báo cáo đang chờ sóng 4G để gửi tự động
+              {offlineQueue.length} phản ánh chưa gửi. Bấm đồng bộ khi có mạng.
             </Text>
           </View>
           <Pressable

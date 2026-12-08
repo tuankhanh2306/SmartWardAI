@@ -105,9 +105,14 @@ export const CivicIncidentTab: React.FC<CivicIncidentTabProps> = (props) => {
     try {
       const tracked = await trackCitizenIncident(clean);
       setLookupResult(tracked);
-    } catch {
+    } catch (error) {
       setLookupResult(null);
-      setLookupError('Không tìm thấy mã sự cố này trên máy chủ. Vui lòng kiểm tra lại mã.');
+      const status = (error as { response?: { status?: number } })?.response?.status;
+      setLookupError(status === 404
+        ? 'Không tìm thấy mã phản ánh trên máy chủ đang kết nối.'
+        : status === 400
+          ? 'Mã phản ánh chưa đúng. Kiểm tra lại mã rồi thử lại.'
+          : 'Chưa tra cứu được trên máy chủ. Kiểm tra kết nối rồi thử lại.');
     } finally {
       setLookupLoading(false);
     }
@@ -674,7 +679,11 @@ export const CivicIncidentTab: React.FC<CivicIncidentTabProps> = (props) => {
                       </span>
                     </div>
                     <div className="flex items-center justify-between">
-                      <span className="text-[#475569]">Mã hồ sơ sự cố:</span>
+                      <span className="text-[#475569]">Mã phản ánh:</span>
+                      <strong className="font-mono text-[#9F0C1E]">{reportResult.reportId}</strong>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-[#475569]">Mã cụm sự cố:</span>
                       <strong className="font-mono text-[#9F0C1E]">{reportResult.clusterCode}</strong>
                     </div>
                     <div className="flex items-center justify-between">
@@ -779,13 +788,17 @@ export const CivicIncidentTab: React.FC<CivicIncidentTabProps> = (props) => {
                             ? 'bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0]'
                             : (lookupResult.status || '').toUpperCase() === 'IN_PROGRESS'
                             ? 'bg-[#EFF6FF] text-[#1E40AF] border border-[#BFDBFE]'
+                            : (lookupResult.status || '').toUpperCase() === 'REJECTED'
+                            ? 'bg-red-50 text-red-800 border border-red-200'
                             : 'bg-[#FFFBEB] text-[#92400E] border border-[#FDE68A]'
                         }`}
                       >
                         {(lookupResult.status || '').toUpperCase() === 'RESOLVED'
-                          ? 'Đã khắc phục xong'
+                          ? 'UBND đã hoàn tất'
                           : (lookupResult.status || '').toUpperCase() === 'IN_PROGRESS'
                           ? 'UBND đang xử lý'
+                          : (lookupResult.status || '').toUpperCase() === 'REJECTED'
+                          ? 'Phản ánh bị từ chối'
                           : 'Chờ tiếp nhận'}
                       </span>
                     </div>
@@ -859,7 +872,7 @@ export const CivicIncidentTab: React.FC<CivicIncidentTabProps> = (props) => {
                               }`}
                             >
                               {effectiveStatus === 'RESOLVED'
-                                ? 'Đã khắc phục xong'
+                                ? 'UBND đã hoàn tất'
                                 : effectiveStatus === 'IN_PROGRESS'
                                 ? 'UBND đang xử lý'
                                 : 'Chờ tiếp nhận'}
