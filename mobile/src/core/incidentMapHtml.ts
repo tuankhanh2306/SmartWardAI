@@ -3,7 +3,7 @@ export const incidentMapHtml = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'unsafe-inline' https://cdn.jsdelivr.net; img-src https://tile.openstreetmap.org data:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'unsafe-inline' https://cdn.jsdelivr.net; img-src https://tile.openstreetmap.org https://tile.openstreetmap.de data:">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous">
 <style>
 html,body,#map{margin:0;height:100%;background:#e2e8f0}
@@ -29,6 +29,7 @@ if (window.L) {
   const gpsDot = L.circleMarker([0, 0], {radius: 5, color: '#fff', fillColor: '#2563eb',
     fillOpacity: 1, interactive: false});
   let hasTiles = false;
+  let usingFallback = false;
   const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'
   });
@@ -37,7 +38,14 @@ if (window.L) {
     hasTiles = true;
   });
   tiles.on('load', () => {
-    if (!hasTiles) send({type: 'unavailable'});
+    if (hasTiles) return;
+    if (!usingFallback) {
+      usingFallback = true;
+      map.attributionControl.addAttribution('<a href="https://tile.openstreetmap.de/" target="_blank" rel="noopener">FOSSGIS</a>');
+      tiles.setUrl('https://tile.openstreetmap.de/{z}/{x}/{y}.png');
+      return;
+    }
+    send({type: 'unavailable'});
   });
 
   window.updateIncidentMap = ({latitude, longitude, userGpsLocation}) => {

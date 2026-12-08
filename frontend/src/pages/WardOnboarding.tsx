@@ -4,6 +4,7 @@ import { useWard } from '../context/WardContext';
 import { type WardItem } from '../data/anGiangWards';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import { addOpenStreetMapBasemap } from '../utils/openStreetMapBasemap';
 import {
   MapPin,
   Search,
@@ -24,6 +25,7 @@ export const WardOnboarding: React.FC = () => {
   const [selected, setSelected] = useState<WardItem>(currentWard);
 
   const mapContainerRef = useRef<HTMLDivElement>(null);
+  const [tilesUnavailable, setTilesUnavailable] = useState(false);
   const mapInstanceRef = useRef<L.Map | null>(null);
   const markerRef = useRef<L.Marker | null>(null);
 
@@ -40,22 +42,8 @@ export const WardOnboarding: React.FC = () => {
         preferCanvas: true,
       }).setView([selected.lat, selected.lon], 16);
 
-      const tileLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &bull; Dữ liệu GIS Hành chính An Giang 2026 (ODbL)',
-        maxZoom: 19,
-        keepBuffer: 4,
-      });
-
-      tileLayer.on('tileerror', (err: any) => {
-        const tile = err?.tile as HTMLImageElement | undefined;
-        const coords = err?.coords;
-        if (tile && coords && !tile.dataset.fallback) {
-          tile.dataset.fallback = '1';
-          tile.src = `https://a.basemaps.cartocdn.com/rastertiles/voyager/${coords.z}/${coords.x}/${coords.y}.png`;
-        }
-      });
-
-      tileLayer.addTo(map);
+      setTilesUnavailable(false);
+      addOpenStreetMapBasemap(map, setTilesUnavailable);
 
       L.control.zoom({ position: 'bottomright' }).addTo(map);
 
@@ -293,6 +281,11 @@ export const WardOnboarding: React.FC = () => {
           {/* Leaflet GPS Map Viewport */}
           <div className="w-full h-72 rounded-2xl border border-[#CBD5E1] overflow-hidden shadow-2xs relative bg-[#E2E8F0]">
             <div ref={mapContainerRef} className="w-full h-full" />
+            {tilesUnavailable && (
+              <p role="status" className="pointer-events-none absolute bottom-8 left-3 z-[1000] max-w-[calc(100%-4rem)] rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-950 shadow">
+                Nền bản đồ tạm thời không tải được. Các vị trí đã lưu vẫn hiển thị.
+              </p>
+            )}
 
             {/* Floating Top Badge on Map */}
             <div className="absolute top-3 left-3 z-20 max-w-[calc(100%-24px)] px-3 py-1.5 rounded-xl bg-white/95 backdrop-blur-md border border-[#CBD5E1] shadow-sm flex flex-wrap items-center gap-2 text-xs">

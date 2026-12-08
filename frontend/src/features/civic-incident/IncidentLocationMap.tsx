@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import { addOpenStreetMapBasemap } from '../../utils/openStreetMapBasemap';
 import { Compass, MapPin, AlertCircle } from 'lucide-react';
 
 export interface IncidentLocationMapProps {
@@ -64,16 +65,7 @@ export const IncidentLocationMap: React.FC<IncidentLocationMapProps> = ({
 
       L.control.zoom({ position: 'bottomright' }).addTo(map);
 
-      const tileLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors',
-        maxZoom: 19,
-        keepBuffer: 4,
-      });
-
-      tileLayer.on('tileerror', () => setTilesUnavailable(true));
-      tileLayer.on('tileload', () => setTilesUnavailable(false));
-
-      tileLayer.addTo(map);
+      addOpenStreetMapBasemap(map, setTilesUnavailable);
       leafletMapRef.current = map;
 
       const pinIcon = L.divIcon({
