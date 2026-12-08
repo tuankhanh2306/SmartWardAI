@@ -14,6 +14,7 @@ import type { RootTabParamList } from '../navigation/BottomTabNavigator';
 import {
   ActivityIndicator,
   Image,
+  KeyboardAvoidingView,
   Linking,
   Platform,
   Pressable,
@@ -23,6 +24,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import {
@@ -91,6 +93,8 @@ export const FieldIncidentReportScreen: React.FC = () => {
   const { currentWard } = useWard();
   const { typography, fontScaleMode } = useAccessibility();
   const responsive = useResponsivePhone(fontScaleMode);
+  const insets = useSafeAreaInsets();
+  const keyboardVerticalOffset = Platform.OS === 'ios' ? insets.top + 52 : 0;
   const [fromEmergencyNotice, setFromEmergencyNotice] = useState<boolean>(false);
 
   // GPS Coordinates & accuracy (MOB-4.6)
@@ -648,6 +652,11 @@ export const FieldIncidentReportScreen: React.FC = () => {
   };
 
   return (
+    <KeyboardAvoidingView
+      style={styles.screen}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      keyboardVerticalOffset={keyboardVerticalOffset}
+    >
     <ScrollView
       style={styles.screen}
       contentContainerStyle={[
@@ -655,6 +664,8 @@ export const FieldIncidentReportScreen: React.FC = () => {
         { paddingHorizontal: responsive.horizontalPadding },
       ]}
       keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="interactive"
+      automaticallyAdjustKeyboardInsets
     >
       {/* Interactive Google Map with R = 25m Cluster Circle & Draggable Marker */}
       <MobileIncidentMap
@@ -1133,6 +1144,7 @@ export const FieldIncidentReportScreen: React.FC = () => {
         }}
       />
     </ScrollView>
+    </KeyboardAvoidingView>
   );
 };
 
@@ -1143,7 +1155,7 @@ const styles = StyleSheet.create({
   },
   content: {
     paddingVertical: SPACING.md,
-    paddingBottom: SPACING.xxxl,
+    paddingBottom: 140,
     gap: SPACING.md,
   },
   mapCard: {

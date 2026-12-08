@@ -170,6 +170,7 @@ export const WardSelectorModal: React.FC<WardSelectorModalProps> = ({
           data={filteredWards}
           keyExtractor={(item) => item.code}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
           ItemSeparatorComponent={() => <View style={styles.separator} />}
           ListEmptyComponent={
             <View style={styles.emptyBox}>

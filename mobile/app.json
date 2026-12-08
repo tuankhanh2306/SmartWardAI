@@ -22,6 +22,7 @@
     },
     "android": {
       "package": "vn.edu.uth.smartward.mobile",
+      "softwareKeyboardLayoutMode": "resize",
       "config": {
         "googleMaps": {
           "apiKey": ""

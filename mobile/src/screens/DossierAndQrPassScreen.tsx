@@ -9,6 +9,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
   Platform,
   Pressable,
   RefreshControl,
@@ -18,6 +19,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRoute } from '@react-navigation/native';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
@@ -96,6 +98,8 @@ export const DossierAndQrPassScreen: React.FC<DossierAndQrPassScreenProps> = (pr
   const { currentWard } = useWard();
   const { typography, fontScaleMode } = useAccessibility();
   const responsive = useResponsivePhone(fontScaleMode);
+  const insets = useSafeAreaInsets();
+  const keyboardVerticalOffset = Platform.OS === 'ios' ? insets.top + 104 : 0;
 
   const [passes, setPasses] = useState<WalletQrPassRow[]>([]);
   const [refreshing, setRefreshing] = useState(false);
@@ -575,6 +579,11 @@ export const DossierAndQrPassScreen: React.FC<DossierAndQrPassScreenProps> = (pr
     : [];
 
   return (
+    <KeyboardAvoidingView
+      style={styles.screen}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      keyboardVerticalOffset={keyboardVerticalOffset}
+    >
     <ScrollView
       style={styles.screen}
       contentContainerStyle={[
@@ -582,6 +591,8 @@ export const DossierAndQrPassScreen: React.FC<DossierAndQrPassScreenProps> = (pr
         { paddingHorizontal: responsive.horizontalPadding },
       ]}
       keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="interactive"
+      automaticallyAdjustKeyboardInsets
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
@@ -1020,6 +1031,7 @@ export const DossierAndQrPassScreen: React.FC<DossierAndQrPassScreenProps> = (pr
         )}
       </View>
     </ScrollView>
+    </KeyboardAvoidingView>
   );
 };
 
@@ -1030,7 +1042,7 @@ const styles = StyleSheet.create({
   },
   content: {
     paddingVertical: SPACING.md,
-    paddingBottom: SPACING.xxxl,
+    paddingBottom: 140,
     gap: SPACING.md,
   },
   card: {
