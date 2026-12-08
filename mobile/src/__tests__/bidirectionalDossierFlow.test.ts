@@ -6,18 +6,12 @@ import {
   submitCitizenDossierSupplement,
 } from '../api/client';
 import {
-  splitOfficerDossierAttachments,
-  submitOfficerDossierDecision,
-  SUPPLEMENT_PRESET_CHIPS,
-} from '../core/officerAuditService';
-import {
   getAllWalletQrPasses,
   getRawMemoryWalletPassForTests,
   upsertWalletQrPass,
 } from '../storage/sqliteDb';
-import type { OfficerDossierDto } from '../types/api.types';
 
-describe('bidirectionalDossierFlow — Luồng hồ sơ hai chiều Web <-> Mobile', () => {
+describe('bidirectionalDossierFlow — Luồng hồ sơ hai chiều Web <-> Mobile (thuần Công dân trên Mobile)', () => {
   it('gửi bổ sung qua submitCitizenDossierSupplement đúng endpoint kèm idempotencyKey và tệp Vault', async () => {
     const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValueOnce({
       data: {
@@ -58,102 +52,8 @@ describe('bidirectionalDossierFlow — Luồng hồ sơ hai chiều Web <-> Mobi
     postSpy.mockRestore();
   });
 
-  it('tách rõ Tệp ban đầu và Tệp bổ sung bằng splitOfficerDossierAttachments không trùng lặp', () => {
-    const dossier: OfficerDossierDto = {
-      id: 101,
-      dossierCode: 'HS-20261208-LONGXUYEN-0002',
-      procedureCode: 'TTHC-HT-01',
-      procedureName: 'Đăng ký khai sinh',
-      wardCode: 'AG_P_LONGXUYEN',
-      citizenCccd: '********3490',
-      citizenName: 'NGUYỄN VĂN AN',
-      status: 'SUPPLEMENTED',
-      vaultDocIds: ['OTT_INIT_1', 'OTT_INIT_2', 'OTT_SUPP_1', 'OTT_SUPP_LEGACY'],
-      formData: {
-        attachedDocuments: [
-          {
-            documentCode: 'DOC_INIT_1',
-            oneTimeToken: 'OTT_INIT_1',
-            docRole: 'CCCD',
-            docLabel: 'CCCD người khai sinh',
-            pageIndex: 1,
-            verified: true,
-          },
-          {
-            documentCode: 'DOC_INIT_2',
-            oneTimeToken: 'OTT_INIT_2',
-            docRole: 'BIRTH_CERT',
-            docLabel: 'Giấy chứng sinh ban đầu',
-            pageIndex: 1,
-            verified: false,
-          },
-          {
-            documentCode: 'DOC_SUPP_1',
-            oneTimeToken: 'OTT_SUPP_1',
-            docRole: 'SUPPLEMENT_DOC',
-            docLabel: 'Giấy chứng sinh bổ sung rõ nét',
-            pageIndex: 1,
-            verified: true,
-          },
-        ],
-        supplementHistory: [
-          {
-            at: '2026-12-08T02:15:00Z',
-            citizenNote: 'Bổ sung ảnh giấy chứng sinh và mặt sau CCCD',
-            additionalVaultDocIds: ['OTT_SUPP_1', 'OTT_SUPP_LEGACY'],
-          },
-        ],
-      },
-      createdAt: '2026-12-08T01:00:00Z',
-      updatedAt: '2026-12-08T02:15:00Z',
-    };
-
-    const split = splitOfficerDossierAttachments(dossier);
-    expect(split.initialFiles.map((f) => f.token)).toEqual(['OTT_INIT_1', 'OTT_INIT_2']);
-    expect(split.supplementFiles.map((f) => f.token)).toEqual(['OTT_SUPP_1', 'OTT_SUPP_LEGACY']);
-    expect(split.supplementFiles[0].label).toContain('Giấy chứng sinh bổ sung');
-    expect(split.supplementFiles[1].label).toContain('Tệp bổ sung');
-  });
-
-  it('cán bộ gửi yêu cầu bổ sung kèm requestedItems chuẩn hóa giống Web', async () => {
-    const sampleDossier: OfficerDossierDto = {
-      id: 102,
-      dossierCode: 'HS-20261208-LONGXUYEN-0003',
-      procedureCode: 'TTHC-HT-01',
-      procedureName: 'Đăng ký khai sinh',
-      wardCode: 'AG_P_LONGXUYEN',
-      citizenCccd: '********9988',
-      citizenName: 'LÊ THỊ BÌNH',
-      status: 'PENDING',
-      formData: {},
-      createdAt: '2026-12-08T01:00:00Z',
-      updatedAt: '2026-12-08T01:00:00Z',
-    };
-
-    const reviewMock = vi.fn(async (_code: string, payload) => ({
-      ...sampleDossier,
-      status: payload.status,
-      officerFeedback: payload.officerFeedback,
-      requestedSupplementItems: payload.requestedItems,
-    }));
-
-    const selectedItems = [SUPPLEMENT_PRESET_CHIPS[0], SUPPLEMENT_PRESET_CHIPS[1]];
-    const updated = await submitOfficerDossierDecision(
-      sampleDossier,
-      'SUPPLEMENT_REQUIRED',
-      'Cần bổ sung bản chụp rõ nét 2 giấy tờ bên dưới.',
-      reviewMock,
-      { requestedItems: selectedItems }
-    );
-
-    expect(reviewMock).toHaveBeenCalledTimes(1);
-    const [, sentPayload] = reviewMock.mock.calls[0];
-    expect(sentPayload.status).toBe('SUPPLEMENT_REQUIRED');
-    expect(sentPayload.requestedItems).toEqual(selectedItems);
-    expect(updated.requestedSupplementItems).toEqual(selectedItems);
-  });
-
   it('lưu và đọc lại danh sách giấy tờ bổ sung + biên nhận trong sqliteDb (mã hóa PII nguyên vẹn)', async () => {
+    const requestedItem = 'Giấy chứng sinh bản chính / bản chụp rõ nét';
     await upsertWalletQrPass({
       dossier_code: 'HS-BIDIR-SQLITE-01',
       appointment_code: null,
@@ -170,7 +70,7 @@ describe('bidirectionalDossierFlow — Luồng hồ sơ hai chiều Web <-> Mobi
       sla_deadline: '2026-12-12',
       qr_payload: 'SW_DRAFT|HS-BIDIR-SQLITE-01|AG_P_LONGXUYEN',
       synced_at: Date.now(),
-      requested_supplement_items_json: JSON.stringify([SUPPLEMENT_PRESET_CHIPS[0]]),
+      requested_supplement_items_json: JSON.stringify([requestedItem]),
       supplement_count: 1,
       supplemented_at: '2026-12-08T03:00:00Z',
       official_receipt_no: 'BN-2026-8899',
@@ -189,7 +89,7 @@ describe('bidirectionalDossierFlow — Luồng hồ sơ hai chiều Web <-> Mobi
     expect(restored?.official_receipt_no).toBe('BN-2026-8899');
     expect(restored?.receipt_verified).toBe(1);
     expect(JSON.parse(restored?.requested_supplement_items_json || '[]')).toEqual([
-      SUPPLEMENT_PRESET_CHIPS[0],
+      requestedItem,
     ]);
   });
 

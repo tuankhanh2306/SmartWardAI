@@ -1,14 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { secureStoreMap, localAuthMocks } = vi.hoisted(() => ({
+const { secureStoreMap } = vi.hoisted(() => ({
   secureStoreMap: new Map<string, string>(),
-  localAuthMocks: {
-    hasHardwareAsync: vi.fn(async () => true),
-    isEnrolledAsync: vi.fn(async () => true),
-    supportedAuthenticationTypesAsync: vi.fn(async () => [1]),
-    authenticateAsync: vi.fn(async () => ({ success: true })),
-    AuthenticationType: { FINGERPRINT: 1, FACIAL_RECOGNITION: 2, IRIS: 3 },
-  },
 }));
 
 vi.mock('react-native', () => ({
@@ -26,14 +19,6 @@ vi.mock('expo-secure-store', () => ({
   }),
 }));
 
-vi.mock('expo-local-authentication', () => localAuthMocks);
-
-import {
-  authenticateOfficerWithBiometrics,
-  checkBiometricCapability,
-  isBiometricUnlockEnabled,
-  setBiometricUnlockEnabled,
-} from '../services/biometricAuth';
 import {
   buildSqlCipherPragmaKeyStatement,
   decryptWalletField,
@@ -49,40 +34,7 @@ import {
   upsertWalletQrPass,
 } from '../storage/sqliteDb';
 
-describe('TASK-043 Officer Biometric Unlock', () => {
-  beforeEach(() => {
-    secureStoreMap.clear();
-    localAuthMocks.hasHardwareAsync.mockResolvedValue(true);
-    localAuthMocks.isEnrolledAsync.mockResolvedValue(true);
-    localAuthMocks.supportedAuthenticationTypesAsync.mockResolvedValue([1]);
-    localAuthMocks.authenticateAsync.mockResolvedValue({ success: true });
-  });
-
-  it('detects fingerprint hardware and persists biometric toggle in SecureStore', async () => {
-    const cap = await checkBiometricCapability();
-    expect(cap.available).toBe(true);
-    expect(cap.label).toBe('Vân tay');
-
-    expect(await isBiometricUnlockEnabled()).toBe(false);
-    await setBiometricUnlockEnabled(true);
-    expect(await isBiometricUnlockEnabled()).toBe(true);
-  });
-
-  it('returns fallbackToPin=true when biometric verification fails or is cancelled', async () => {
-    localAuthMocks.authenticateAsync.mockResolvedValueOnce({ success: false });
-    const res = await authenticateOfficerWithBiometrics();
-    expect(res.success).toBe(false);
-    expect(res.fallbackToPin).toBe(true);
-  });
-
-  it('succeeds when biometric authentication passes', async () => {
-    const res = await authenticateOfficerWithBiometrics();
-    expect(res.success).toBe(true);
-    expect(res.fallbackToPin).toBe(false);
-  });
-});
-
-describe('TASK-025 SQLite / QR Pass Wallet Encryption', () => {
+describe('TASK-025 SQLite / QR Pass Wallet Encryption (Citizen Offline Storage)', () => {
   beforeEach(() => {
     secureStoreMap.clear();
     resetSqliteMasterKeyCacheForTests();
