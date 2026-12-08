@@ -3,8 +3,17 @@
  * Expo SDK 58 + TypeScript + Multi-Phone Responsive Preview Bar (Web) + Native SafeArea
  */
 
+import Constants from 'expo-constants';
 import React, { useEffect, useState } from 'react';
-import { NativeModules, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  NativeModules,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  TurboModuleRegistry,
+  View,
+} from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StatusBar } from 'expo-status-bar';
@@ -20,9 +29,38 @@ import { configureForegroundNotificationHandler } from './src/services/pushNotif
 import { initLocalDatabase } from './src/storage/sqliteDb';
 import { COLORS, RADIUS, SPACING } from './src/theme/tokens';
 
+function resolveRuntimeMetroUris(): Array<string | null | undefined> {
+  const candidates: Array<string | null | undefined> = [];
+  try {
+    candidates.push(
+      Constants?.expoConfig?.hostUri,
+      Constants?.expoGoConfig?.debuggerHost,
+      typeof Constants?.linkingUri === 'string' ? Constants.linkingUri : undefined,
+      Constants?.manifest2?.extra?.expoGo?.debuggerHost,
+      (Constants?.manifest as { debuggerHost?: string } | null | undefined)?.debuggerHost
+    );
+  } catch {
+    // Ignore when Constants is unavailable
+  }
+  try {
+    const sourceCode = TurboModuleRegistry.get<{
+      getConstants?: () => { scriptURL?: string };
+    }>('SourceCode');
+    candidates.push(sourceCode?.getConstants?.()?.scriptURL);
+  } catch {
+    // Ignore on platforms/tests without TurboModuleRegistry
+  }
+  const legacyUrl = (NativeModules as { SourceCode?: { scriptURL?: string } })?.SourceCode?.scriptURL;
+  candidates.push(legacyUrl);
+  return candidates;
+}
+
+const runtimeMetroUris = resolveRuntimeMetroUris();
+
 configureRuntimeApiBaseUrl({
   platformOs: Platform.OS,
-  scriptUrl: (NativeModules as { SourceCode?: { scriptURL?: string } })?.SourceCode?.scriptURL,
+  scriptUrl: runtimeMetroUris[runtimeMetroUris.length - 1],
+  candidateUris: runtimeMetroUris,
 });
 
 const queryClient = new QueryClient({

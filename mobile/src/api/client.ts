@@ -155,10 +155,16 @@ export const apiClient: AxiosInstance = axios.create({
 export function configureRuntimeApiBaseUrl(params: {
   platformOs?: string;
   scriptUrl?: string | null;
+  candidateUris?: Array<string | null | undefined>;
 }): string {
   runtimePlatformOs = params.platformOs || 'unknown';
   if (runtimePlatformOs !== 'web') {
-    const lanHost = extractLanHostFromExpoUri(params.scriptUrl);
+    const uris = [params.scriptUrl, ...(params.candidateUris ?? [])];
+    let lanHost: string | null = null;
+    for (const candidate of uris) {
+      lanHost = extractLanHostFromExpoUri(candidate);
+      if (lanHost) break;
+    }
     if (lanHost) {
       const envUrl = process.env.EXPO_PUBLIC_API_BASE_URL?.trim();
       if (envUrl) {
