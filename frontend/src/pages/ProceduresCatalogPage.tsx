@@ -650,6 +650,7 @@ export const ProceduresCatalogPage: React.FC = () => {
               setIsModalOpen(false);
               setSelectedProcedureForModal(null);
             }}
+            initialViewMode="BLANK"
             formType={getFormType(selectedProcedureForModal.code)}
             procedureCode={selectedProcedureForModal.code}
             procedureTitle={selectedProcedureForModal.name}

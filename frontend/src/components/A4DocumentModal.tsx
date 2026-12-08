@@ -1,13 +1,11 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
   X,
-  CheckCircle2,
   FileText,
   AlertTriangle,
   FileDown,
   Loader2,
   Check,
-  Eye,
 } from 'lucide-react';
 import { useWard } from '../context/WardContext';
 import { getA4TemplateByCode, type A4FormTemplate } from '../data/a4FormTemplates';
@@ -34,6 +32,7 @@ export interface A4DocumentModalProps {
   formType?: AdministrativeFormType;
   procedureCode?: string;
   procedureTitle?: string;
+  initialViewMode?: 'SAMPLE_FILLED' | 'BLANK';
   legalBasis?: string;
   marriageMode?: 'MARRIAGE_REGISTRATION' | 'MARITAL_STATUS_CONFIRMATION';
   initialData?: {
@@ -327,6 +326,7 @@ export const A4DocumentModal: React.FC<A4DocumentModalProps> = ({
   formType = 'GENERAL',
   procedureCode,
   procedureTitle,
+  initialViewMode = 'SAMPLE_FILLED',
   legalBasis,
   marriageMode = 'MARRIAGE_REGISTRATION',
   initialData = {},
@@ -336,7 +336,7 @@ export const A4DocumentModal: React.FC<A4DocumentModalProps> = ({
   const blankPrintableA4Ref = useRef<HTMLDivElement>(null);
 
   // View Mode: 'SAMPLE_FILLED' (On-screen guide with complete sample data for reference & AI OCR) vs 'BLANK' (Blank template)
-  const [viewMode, setViewMode] = useState<'SAMPLE_FILLED' | 'BLANK'>('SAMPLE_FILLED');
+  const [viewMode, setViewMode] = useState(initialViewMode);
 
   const [isExportingDocx, setIsExportingDocx] = useState(false);
   const [exportSuccess, setExportSuccess] = useState(false);
@@ -349,6 +349,17 @@ export const A4DocumentModal: React.FC<A4DocumentModalProps> = ({
       printableA4Ref.current.scrollTop = 0;
     }
   }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented) onClose();
+    };
+
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -2262,138 +2273,28 @@ export const A4DocumentModal: React.FC<A4DocumentModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-[1000] bg-black/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 md:p-6 overflow-hidden a4-print-overlay">
-      <div className="relative bg-white w-full max-w-4xl max-h-[94vh] rounded-2xl shadow-2xl flex flex-col my-auto a4-print-sheet border border-[#CBD5E1] overflow-hidden">
-        {/* Top Control Bar */}
-        <div className="no-print shrink-0 bg-[#00796B] text-white px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 border-b border-[#004D40]">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-white/20 text-white flex items-center justify-center font-bold text-xs shadow-xs">
-              A4
-            </div>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Xem mẫu A4"
+        className="relative bg-white w-full max-w-4xl max-h-[94dvh] rounded-xl shadow-2xl flex flex-col a4-print-sheet border border-slate-300 overflow-hidden"
+      >
+        <header className="no-print shrink-0 border-b border-slate-200 bg-white px-3 py-2 font-sans sm:px-5">
+          <div className="flex items-center justify-between gap-2">
             <div>
-              <div className="flex items-center gap-2">
-                <h3 className="font-extrabold text-sm sm:text-base text-white">
-                  Văn Bản Mẫu A4 Chuẩn Nghị Định 30/2020/NĐ-CP
-                </h3>
-                <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-800/80 text-teal-100 border border-teal-500/40">
-                  <CheckCircle2 className="w-3 h-3 text-emerald-300" />
-                  Chuẩn Cổng DVC Quốc Gia
-                </span>
-              </div>
-              <p className="text-xs text-teal-100 truncate max-w-xl">
-                {procedureTitle || (officialTemplate ? officialTemplate.title : 'Tờ khai hành chính cấp xã/phường')}
-              </p>
+              <h2 className="text-sm font-bold text-slate-900">Mẫu A4 tham khảo</h2>
+              {procedureCode && <p className="text-xs text-slate-600">{procedureCode}</p>}
             </div>
-          </div>
-
-          {/* Action Buttons & View Mode Controls */}
-          <div className="flex items-center flex-wrap gap-2">
-            {/* Mode Switcher: Xem Mẫu Điền Ví Dụ vs Xem Phôi Mẫu Trắng */}
-            <div className="flex items-center bg-teal-900/60 p-1 rounded-xl border border-teal-500/30 gap-1">
-              <button
-                type="button"
-                onClick={() => setViewMode('SAMPLE_FILLED')}
-                className={`px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
-                  viewMode === 'SAMPLE_FILLED'
-                    ? 'bg-white text-teal-900 shadow-sm'
-                    : 'text-teal-100 hover:text-white hover:bg-white/10'
-                }`}
-                title="Xem mẫu đã điền ví dụ đầy đủ thông tin chuẩn để tham khảo cách kê khai hoặc quét AI"
-              >
-                <Eye className="w-3.5 h-3.5 text-teal-600" />
-                <span>Mẫu ví dụ</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('BLANK')}
-                className={`px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
-                  viewMode === 'BLANK'
-                    ? 'bg-white text-teal-900 shadow-sm'
-                    : 'text-teal-100 hover:text-white hover:bg-white/10'
-                }`}
-                title="Xem trước phôi mẫu trắng (các dòng chấm để tự điền)"
-              >
-                <FileText className="w-3.5 h-3.5 text-slate-600" />
-                <span>Phôi trắng</span>
-              </button>
-            </div>
-
-            {/* Action 1: Tải Mẫu Word (.docx) -> LUÔN XUẤT PHÔI TRẮNG */}
-            <button
-              type="button"
-              onClick={handleDownloadDocx}
-              disabled={isExportingDocx}
-              className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 transition shadow-xs cursor-pointer active:scale-95 disabled:opacity-60"
-              title="Tải phôi mẫu trắng Word (.docx) chuẩn Nghị định 30/2020/NĐ-CP (chỉ có dòng chấm) để tự điền"
-            >
-              {isExportingDocx ? (
-                <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  <span>Đang Tạo Phôi Word...</span>
-                </>
-              ) : exportSuccess ? (
-                <>
-                  <Check className="w-3.5 h-3.5 text-emerald-200" />
-                  <span>Đã Tải Phôi Trắng (.docx)</span>
-                </>
-              ) : (
-                <>
-                  <FileDown className="w-3.5 h-3.5 text-emerald-200" />
-                  <span>Tải Word (.docx)</span>
-                </>
-              )}
-            </button>
-
-            {/* Action 2: Tải File PDF (.pdf) -> LUÔN XUẤT PHÔI TRẮNG */}
-            <button
-              type="button"
-              onClick={handleDownloadPdf}
-              disabled={isExportingPdf}
-              className="px-3 py-1.5 bg-sky-700 hover:bg-sky-800 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 transition shadow-xs cursor-pointer active:scale-95 disabled:opacity-60"
-              title="Tải phôi mẫu trắng PDF (.pdf) chuẩn pháp lý (chỉ có dòng chấm) để in ra hoặc tự điền"
-            >
-              {isExportingPdf ? (
-                <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  <span>Đang Tạo Phôi PDF...</span>
-                </>
-              ) : pdfExportSuccess ? (
-                <>
-                  <Check className="w-3.5 h-3.5 text-sky-200" />
-                  <span>Đã Tải Phôi Trắng (.pdf)</span>
-                </>
-              ) : (
-                <>
-                  <FileText className="w-3.5 h-3.5 text-sky-200" />
-                  <span>Tải PDF (.pdf)</span>
-                </>
-              )}
-            </button>
-
             <button
               type="button"
               onClick={onClose}
               aria-label="Đóng cửa sổ xem trước mẫu A4"
-              className="p-2 rounded-xl bg-white hover:bg-rose-50 text-slate-900 hover:text-[#B90E23] border border-white/90 shadow-xs transition cursor-pointer gov-focus-ring"
-              title="Đóng"
+              className="rounded-lg p-2 text-slate-700 hover:bg-slate-100 gov-focus-ring"
             >
-              <X className="w-5 h-5 stroke-[2.5]" />
+              <X className="h-5 w-5" />
             </button>
           </div>
-        </div>
-
-        {/* Citizen Guidance Bar */}
-        <div className="no-print shrink-0 bg-teal-50 border-b border-teal-200 px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3 text-xs text-teal-950">
-          <div className="flex items-center gap-2">
-            <span className="px-2 py-0.5 rounded-full bg-teal-700 text-white font-bold text-[10px] uppercase shrink-0">
-              {viewMode === 'SAMPLE_FILLED' ? 'Mẫu ví dụ chuẩn' : 'Phôi mẫu trắng'}
-            </span>
-            <span className="leading-tight">
-              {viewMode === 'SAMPLE_FILLED'
-                ? 'Bản ví dụ tham khảo. Khi tải Word/PDF, hệ thống tự xuất Phôi trắng để điền.'
-                : 'Phôi mẫu trắng chuẩn, đồng nhất 100% với bản tải Word và PDF.'}
-            </span>
-          </div>
-        </div>
+        </header>
 
         {/* Visible Scrollable Printable A4 Sheet Body */}
         <div
@@ -2401,9 +2302,11 @@ export const A4DocumentModal: React.FC<A4DocumentModalProps> = ({
           tabIndex={0}
           role="region"
           aria-label="Nội dung bản xem trước A4"
-          className="flex-1 overflow-y-auto focus:outline-none"
+          className="min-h-0 flex-1 overflow-auto bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-teal-700 sm:p-4"
         >
-          {renderDocumentContent(viewMode === 'BLANK')}
+          <div className="mx-auto max-w-[210mm] bg-white sm:shadow-sm">
+            {renderDocumentContent(viewMode === 'BLANK')}
+          </div>
 
           {/* Khung hướng dẫn Chú thích (1) -> (8) dành riêng cho giao diện Web (Tự động cắt bỏ khi xuất PDF/Word để gói gọn 1 trang A4) */}
           {resolvedCategory === 'CT01' && (
@@ -2447,6 +2350,7 @@ export const A4DocumentModal: React.FC<A4DocumentModalProps> = ({
         {/* Hidden off-screen A4 container used exclusively for rendering 100% BLANK PDF export */}
         <div
           ref={blankPrintableA4Ref}
+          aria-hidden="true"
           style={{
             position: 'fixed',
             left: '-9999px',
@@ -2460,19 +2364,80 @@ export const A4DocumentModal: React.FC<A4DocumentModalProps> = ({
           {renderDocumentContent(true)}
         </div>
 
-        {/* Bottom Actions */}
-        <div className="no-print bg-[#F8FAFC] px-6 py-3 border-t border-[#CBD5E1] flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs text-neutral-500 italic">
-            Chuẩn Nghị định 30/2020/NĐ-CP • File tải về là Phôi mẫu trắng.
-          </span>
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 rounded-xl text-xs font-bold transition cursor-pointer"
-          >
-            Đóng Lại
-          </button>
-        </div>
+        <footer className="no-print shrink-0 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-white px-3 py-2 font-sans sm:px-5">
+          <div role="group" aria-label="Chế độ xem" className="flex flex-wrap items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setViewMode('BLANK')}
+              aria-pressed={viewMode === 'BLANK'}
+              className="rounded-lg px-2.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 aria-pressed:bg-teal-100 aria-pressed:text-teal-950 gov-focus-ring"
+            >
+              Phôi trắng
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('SAMPLE_FILLED')}
+              aria-pressed={viewMode === 'SAMPLE_FILLED'}
+              className="rounded-lg px-2.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 aria-pressed:bg-teal-100 aria-pressed:text-teal-950 gov-focus-ring"
+            >
+              Mẫu ví dụ
+            </button>
+          </div>
+          <div role="group" aria-label="Tải phôi trắng" className="flex flex-wrap items-center gap-2">
+            {/* Action 1: Tải Mẫu Word (.docx) -> LUÔN XUẤT PHÔI TRẮNG */}
+            <button
+              type="button"
+              onClick={handleDownloadDocx}
+              disabled={isExportingDocx}
+              className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 transition shadow-xs cursor-pointer active:scale-95 disabled:opacity-60"
+              title="Tải phôi trắng định dạng Word để tự điền"
+            >
+              {isExportingDocx ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <span>Đang Tạo Phôi Word...</span>
+                </>
+              ) : exportSuccess ? (
+                <>
+                  <Check className="w-3.5 h-3.5 text-emerald-200" />
+                  <span>Đã Tải Phôi Trắng (.docx)</span>
+                </>
+              ) : (
+                <>
+                  <FileDown className="w-3.5 h-3.5 text-emerald-200" />
+                  <span>Tải Word (.docx)</span>
+                </>
+              )}
+            </button>
+
+            {/* Action 2: Tải File PDF (.pdf) -> LUÔN XUẤT PHÔI TRẮNG */}
+            <button
+              type="button"
+              onClick={handleDownloadPdf}
+              disabled={isExportingPdf}
+              className="px-3 py-1.5 bg-sky-700 hover:bg-sky-800 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 transition shadow-xs cursor-pointer active:scale-95 disabled:opacity-60"
+              title="Tải phôi trắng định dạng PDF để in"
+            >
+              {isExportingPdf ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <span>Đang Tạo Phôi PDF...</span>
+                </>
+              ) : pdfExportSuccess ? (
+                <>
+                  <Check className="w-3.5 h-3.5 text-sky-200" />
+                  <span>Đã Tải Phôi Trắng (.pdf)</span>
+                </>
+              ) : (
+                <>
+                  <FileText className="w-3.5 h-3.5 text-sky-200" />
+                  <span>Tải PDF (.pdf)</span>
+                </>
+              )}
+            </button>
+
+          </div>
+        </footer>
       </div>
     </div>
   );

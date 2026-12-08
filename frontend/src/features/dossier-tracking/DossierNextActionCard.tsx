@@ -102,8 +102,7 @@ export const DossierNextActionCard: React.FC<DossierNextActionCardProps> = ({
       : previous.map((attachment) => attachment.id === replaceId ? selected[0] : attachment));
   };
 
-  const handleSupplementSubmit = async (event: React.FormEvent) => {
-    event.preventDefault();
+  const runSupplementUploadAndSubmit = async () => {
     if (submissionInFlight.current) return;
 
     const cleanLast4 = (trackingLast4Cccd || '').trim().slice(-4);
@@ -145,11 +144,11 @@ export const DossierNextActionCard: React.FC<DossierNextActionCardProps> = ({
           ));
         } catch (error: unknown) {
           const message = (error as { response?: { data?: { message?: string } } })?.response?.data?.message
-            || 'Chưa tải được tệp. Hãy thử gửi lại hoặc đổi tệp.';
+            || `Không tải được tệp "${attachment.file.name}". Hãy bấm "Thử lại" hoặc đổi tệp.`;
           setAttachments((previous) => previous.map((file) =>
             file.id === attachment.id ? { ...file, uploadError: message } : file
           ));
-          setSubmitError('Hồ sơ chưa được gửi. Tệp đã chọn và nội dung bổ sung vẫn còn.');
+          setSubmitError(`Lỗi tải tệp "${attachment.file.name}". Hồ sơ chưa được gửi; tệp và nội dung bổ sung vẫn được giữ nguyên để bạn thử lại.`);
           return;
         } finally {
           setActiveUploadId(undefined);
@@ -175,6 +174,11 @@ export const DossierNextActionCard: React.FC<DossierNextActionCardProps> = ({
     }
   };
 
+  const handleSupplementSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
+    void runSupplementUploadAndSubmit();
+  };
+
   if (status === 'SUPPLEMENT_REQUIRED') {
     const requestedItems = Array.isArray(trackingResult.requestedSupplementItems)
       ? trackingResult.requestedSupplementItems.filter(Boolean)
@@ -188,7 +192,7 @@ export const DossierNextActionCard: React.FC<DossierNextActionCardProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="inline-flex items-center gap-2 text-base font-semibold text-amber-950">
             <AlertTriangle className="w-4 h-4 text-[#DC2626] shrink-0" />
-            <span>Cần bổ sung hồ sơ</span>
+            <span>Cần bổ sung</span>
           </span>
           <span className="text-[11px] font-mono font-semibold text-[#991B1B]">
             Cập nhật: {updatedStr}
@@ -290,6 +294,16 @@ export const DossierNextActionCard: React.FC<DossierNextActionCardProps> = ({
                         : attachment.uploadError || 'Đã chọn · Chưa gửi'}
                     </p>
                     <div className="flex flex-wrap items-center gap-2">
+                      {attachment.uploadError && !attachment.token && (
+                        <button
+                          type="button"
+                          onClick={() => void runSupplementUploadAndSubmit()}
+                          className="min-h-10 rounded-lg bg-[#B90E23] hover:bg-[#8F0A1B] px-3 py-2 text-sm font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer gov-focus-ring"
+                        >
+                          <RefreshCw aria-hidden="true" className="size-3.5" />
+                          Thử lại
+                        </button>
+                      )}
                       <label className="inline-flex min-h-10 cursor-pointer items-center rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 focus-within:ring-2 focus-within:ring-[#B90E23]">
                         Đổi tệp
                         <input

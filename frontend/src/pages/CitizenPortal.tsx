@@ -51,6 +51,7 @@ import {
   FileCheck2,
   FolderOpen,
   MessageSquare,
+  Search,
 } from 'lucide-react';
 
 interface ChatMessage {
@@ -1106,6 +1107,16 @@ export const CitizenPortal: React.FC = () => {
                   >
                     <FileCheck2 className="w-3.5 h-3.5 text-[#9F0C1E]" />
                     <span>Kiểm tra tờ khai</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    data-testid="citizen-track-supplement-btn"
+                    onClick={() => navigate('/citizen/form#tracking')}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#FECACA] bg-[#FEF2F2]/70 hover:bg-[#FEE2E2] text-[#9F0C1E] text-xs font-bold transition cursor-pointer gov-focus-ring"
+                  >
+                    <Search className="w-3.5 h-3.5 text-[#B90E23]" />
+                    <span>Tra cứu / Bổ sung hồ sơ</span>
                   </button>
 
                   <button

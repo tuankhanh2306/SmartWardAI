@@ -337,6 +337,21 @@ export function useFormPrecheckWizard(params: {
       });
       setPrecheckResult(res);
 
+      if (res.submissionId.startsWith('DRAFT_')) {
+        const firstInvalid = res.fieldValidations?.find((v) => !v.valid);
+        setVerifiedSnapshotHash(null);
+        setSubmitError(
+          firstInvalid?.errorMessage
+            ? `Phát hiện lỗi tiền kiểm cục bộ: ${firstInvalid.errorMessage}`
+            : 'Không thể kết nối hoặc xác thực với máy chủ UBND (chế độ ngoại tuyến / từ chối truy cập). Bản kiểm tra hiện tại chưa được máy chủ xác thực — vui lòng kiểm tra kết nối và thử lại.'
+        );
+        if (firstInvalid) {
+          focusFirstInvalidPrecheckField(res.fieldValidations);
+        }
+        setFormWizardStep(2);
+        return;
+      }
+
       if (!res.overallValid) {
         const firstInvalid = res.fieldValidations?.find((v) => !v.valid);
         setVerifiedSnapshotHash(null);
@@ -347,14 +362,6 @@ export function useFormPrecheckWizard(params: {
         );
         focusFirstInvalidPrecheckField(res.fieldValidations);
         setFormWizardStep(2);
-        return;
-      }
-
-      if (res.submissionId.startsWith('DRAFT_')) {
-        setVerifiedSnapshotHash(null);
-        setSubmitError(
-          'Thiết bị đang ở chế độ ngoại tuyến. Bản kiểm tra hiện tại chỉ là bản nháp nội bộ và chưa thể gửi chính thức lên UBND.'
-        );
         return;
       }
 

@@ -255,7 +255,7 @@ export const ProcedureSummaryCard: React.FC<ProcedureSummaryCardProps> = ({
                 className="px-2.5 py-1.5 rounded-lg border border-slate-300 hover:border-[#B90E23] hover:bg-[#FEF2F2] text-slate-700 hover:text-[#9F0C1E] text-xs font-semibold inline-flex items-center gap-1 transition cursor-pointer gov-focus-ring"
               >
                 <FileDown className="w-3.5 h-3.5" />
-                <span>Mẫu A4</span>
+                <span>Xem mẫu A4</span>
               </button>
               <button
                 type="button"
