@@ -225,6 +225,7 @@ export const reportIssue = async (data: {
   locationAccuracyM?: number;
   locationSource?: 'GPS' | 'PIN_DRAGGED' | 'MANUAL' | 'WARD_DEFAULT' | 'gps' | 'manual_pin' | 'address_geocode' | string;
   photoKeys?: string[];
+  idempotencyKey?: string;
 }): Promise<IssueReportResponse> => {
   const currentWardLabel = data.wardName || 'UBND cấp Xã/Phường';
   const targetWardCode = data.wardCode || 'AG_P_LONGXUYEN';
@@ -242,7 +243,7 @@ export const reportIssue = async (data: {
     const shortTitle = cleanTitle.length > 75 ? cleanTitle.slice(0, 72) + '...' : cleanTitle || 'Phản ánh sự cố hiện trường khẩn cấp';
     const nowTime = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
     saveLiveSubmittedIncident({
-      id: res.clusterCode || `INC-${Math.floor(1000 + Math.random() * 9000)}`,
+      id: res.clusterCode,
       wardCode: targetWardCode,
       wardName: currentWardLabel,
       reporterHomeWardName: data.reporterHomeWardName,
@@ -278,12 +279,16 @@ export const reportIssue = async (data: {
     locationAccuracyM: data.locationAccuracyM,
     locationSource: normalizedSource,
     photoKeys: data.photoKeys && data.photoKeys.length > 0 ? data.photoKeys.slice(0, 3) : undefined,
-  });
+  }, data.idempotencyKey ? { headers: { 'Idempotency-Key': data.idempotencyKey } } : undefined);
   const payload = resp.data?.data ?? resp.data;
+  if (typeof payload?.reportCode !== 'string' || !payload.reportCode.startsWith('RPT_') ||
+      typeof payload?.clusterCode !== 'string' || !payload.clusterCode.startsWith('CLUST_')) {
+    throw new Error('Máy chủ chưa xác nhận mã phản ánh.');
+  }
   const result: IssueReportResponse = {
-    reportId: String(payload.reportId ?? payload.reportCode ?? ('rep_' + Math.random().toString(36).substring(2, 9))),
-    clusterId: String(payload.clusterId ?? payload.clusterCode ?? 'clust-1'),
-    clusterCode: payload.clusterCode || 'CLUST-ROAD-001',
+    reportId: payload.reportCode,
+    clusterId: String(payload.clusterId ?? payload.clusterCode),
+    clusterCode: payload.clusterCode,
     category: payload.category || data.category,
     assignedAction: payload.newCluster ? 'NEW_CLUSTER_CREATED' : 'MERGED_INTO_EXISTING_CLUSTER',
     similarityWithClusterCentroid: Number(payload.similarityScore ?? 0.89),

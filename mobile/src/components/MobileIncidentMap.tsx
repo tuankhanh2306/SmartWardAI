@@ -1,14 +1,13 @@
-import React, { useEffect, useRef } from 'react';
-import {
-  Platform,
-  StyleSheet,
-  Text,
-  View,
-  Pressable,
-} from 'react-native';
-import Svg, { Circle, Line, Rect, Text as SvgText } from 'react-native-svg';
+/// <reference lib="dom" />
+
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Linking, Platform, StyleSheet, Text, View, Pressable } from 'react-native';
+import { WebView } from 'react-native-webview';
 import { AlertTriangle, Crosshair, MapPin } from 'lucide-react-native';
-import { COLORS, DOMAIN_THRESHOLDS } from '../theme/tokens';
+import { COLORS } from '../theme/tokens';
+import { incidentMapHtml } from '../core/incidentMapHtml';
+
+const MAP_SOURCE = { html: incidentMapHtml };
 
 export interface MobileIncidentMapProps {
   latitude: number;
@@ -19,25 +18,6 @@ export interface MobileIncidentMapProps {
   locating: boolean;
   onLocateGps: () => void;
   onLocationChange: (lat: number, lon: number, source: 'PIN_DRAGGED') => void;
-  wardName: string;
-}
-
-// Conditionally load react-native-maps only on native platforms
-let NativeMapView: any = null;
-let NativeMarker: any = null;
-let NativeCircle: any = null;
-let PROVIDER_GOOGLE: any = null;
-
-if (Platform.OS !== 'web') {
-  try {
-    const Maps = require('react-native-maps');
-    NativeMapView = Maps.default;
-    NativeMarker = Maps.Marker;
-    NativeCircle = Maps.Circle;
-    PROVIDER_GOOGLE = Maps.PROVIDER_GOOGLE;
-  } catch (err) {
-    console.warn('react-native-maps could not be loaded:', err);
-  }
 }
 
 export const MobileIncidentMap: React.FC<MobileIncidentMapProps> = ({
@@ -49,158 +29,95 @@ export const MobileIncidentMap: React.FC<MobileIncidentMapProps> = ({
   locating,
   onLocateGps,
   onLocationChange,
-  wardName,
 }) => {
-  const mapRef = useRef<any>(null);
-  const googleMapsKey = (process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY || '').trim();
-  const isNativeMapAvailable = Platform.OS !== 'web' && NativeMapView !== null;
+  const mapRef = useRef<WebView<unknown>>(null);
+  const frameRef = useRef<HTMLIFrameElement>(null);
+  const [ready, setReady] = useState(false);
+  const [tilesStatus, setTilesStatus] = useState<'loading' | 'available' | 'unavailable'>('loading');
+  const useNativeMap = Platform.OS !== 'web';
 
-  // Smoothly animate camera when coordinates change without locking user pan/zoom gestures
-  useEffect(() => {
-    if (isNativeMapAvailable && mapRef.current?.animateToRegion) {
-      try {
-        mapRef.current.animateToRegion(
-          {
-            latitude,
-            longitude,
-            latitudeDelta: 0.005,
-            longitudeDelta: 0.005,
-          },
-          320
-        );
-      } catch {
-        // Ignore animation error before map layout completes
+  const onMapMessage = useCallback((message: string) => {
+    try {
+      const event = JSON.parse(message);
+      if (event.type === 'ready') setReady(true);
+      if (event.type === 'tiles-loaded') setTilesStatus('available');
+      if (event.type === 'unavailable') setTilesStatus('unavailable');
+      if (event.type === 'picked' && Number.isFinite(event.latitude) && Number.isFinite(event.longitude)
+          && Math.abs(event.latitude) <= 90 && Math.abs(event.longitude) <= 180) {
+        onLocationChange(event.latitude, event.longitude, 'PIN_DRAGGED');
       }
+    } catch {
+      // Ignore messages outside the map event format.
     }
-  }, [isNativeMapAvailable, latitude, longitude]);
+  }, [onLocationChange]);
 
-  const handleMapTapOrLongPress = (e: any) => {
-    const coords = e?.nativeEvent?.coordinate;
-    if (coords && typeof coords.latitude === 'number' && typeof coords.longitude === 'number') {
-      onLocationChange(
-        Number(coords.latitude.toFixed(6)),
-        Number(coords.longitude.toFixed(6)),
-        'PIN_DRAGGED'
-      );
+  useEffect(() => {
+    if (useNativeMap) return;
+    const onFrameMessage = (event: MessageEvent) => {
+      if (event.source === frameRef.current?.contentWindow && typeof event.data === 'string') {
+        onMapMessage(event.data);
+      }
+    };
+    window.addEventListener('message', onFrameMessage);
+    return () => window.removeEventListener('message', onFrameMessage);
+  }, [onMapMessage, useNativeMap]);
+
+  useEffect(() => {
+    if (!ready) return;
+    const position = { latitude, longitude, userGpsLocation };
+    if (useNativeMap) {
+      mapRef.current?.injectJavaScript(`window.updateIncidentMap(${JSON.stringify(position)}); true;`);
+    } else {
+      frameRef.current?.contentWindow?.postMessage({ type: 'position', position }, '*');
     }
-  };
+  }, [ready, useNativeMap, latitude, longitude, userGpsLocation]);
+
+  useEffect(() => {
+    if (tilesStatus !== 'loading') return;
+    const timeout = setTimeout(() => setTilesStatus('unavailable'), 8000);
+    return () => clearTimeout(timeout);
+  }, [tilesStatus]);
 
   return (
     <View style={styles.mapCard}>
-      {/* Map display */}
       <View style={styles.mapVisualWrap}>
-        {isNativeMapAvailable ? (
-          <NativeMapView
+        {useNativeMap ? (
+          <WebView<unknown>
             ref={mapRef}
-            provider={googleMapsKey ? PROVIDER_GOOGLE : undefined}
+            source={MAP_SOURCE}
+            originWhitelist={['*']}
+            applicationNameForUserAgent="SmartWardAI-Mobile"
+            javaScriptEnabled
             style={styles.nativeMap}
-            initialRegion={{
-              latitude,
-              longitude,
-              latitudeDelta: 0.005,
-              longitudeDelta: 0.005,
+            onShouldStartLoadWithRequest={({ url }) => {
+              if (url === 'about:blank') return true;
+              if (url === 'https://www.openstreetmap.org/copyright') void Linking.openURL(url);
+              return false;
             }}
-            showsUserLocation={true}
-            showsMyLocationButton={false}
-            onPress={handleMapTapOrLongPress}
-            onLongPress={handleMapTapOrLongPress}
-          >
-            {/* User GPS Accuracy Circle (Blue) */}
-            {NativeCircle && userGpsLocation && (
-              <NativeCircle
-                center={{ latitude: userGpsLocation.lat, longitude: userGpsLocation.lon }}
-                radius={Math.max(5, Math.round(userGpsLocation.accuracy || 15))}
-                strokeColor="#2563EB"
-                fillColor="rgba(59, 130, 246, 0.14)"
-                strokeWidth={1.5}
-              />
-            )}
-
-            {/* R = 25m Spatial Clustering Circle */}
-            {NativeCircle && (
-              <NativeCircle
-                center={{ latitude, longitude }}
-                radius={DOMAIN_THRESHOLDS.gpsClusterRadiusMeters}
-                strokeColor={COLORS.primary}
-                fillColor="rgba(0, 121, 107, 0.16)"
-                strokeWidth={2}
-              />
-            )}
-
-            {/* Draggable Incident Red Pin */}
-            {NativeMarker && (
-              <NativeMarker
-                coordinate={{ latitude, longitude }}
-                draggable
-                onDragEnd={handleMapTapOrLongPress}
-                title="Vị trí sự cố"
-                description={`Địa bàn ${wardName} (Chạm/kéo để dời ghim)`}
-                pinColor={COLORS.citizenCrimson}
-              />
-            )}
-          </NativeMapView>
+            onError={() => setTilesStatus('unavailable')}
+            onMessage={({ nativeEvent }) => onMapMessage(nativeEvent.data)}
+          />
         ) : (
-          /* Web / Fallback SVG interactive pin simulator */
-          <Pressable
-            style={styles.svgFallbackWrap}
-            onPress={(e) => {
-              // Simulate small coordinate offset on tap for Web preview
-              const { locationX, locationY } = e.nativeEvent;
-              const deltaLat = (76 - locationY) * 0.00003;
-              const deltaLon = (locationX - 170) * 0.00003;
-              onLocationChange(
-                Number((latitude + deltaLat).toFixed(6)),
-                Number((longitude + deltaLon).toFixed(6)),
-                'PIN_DRAGGED'
-              );
-            }}
-          >
-            <Svg width="100%" height={165} viewBox="0 0 340 165">
-              <Rect x="0" y="0" width="340" height="165" fill="#E8F4F8" />
-              {/* Street grid */}
-              <Line x1="0" y1="42" x2="340" y2="42" stroke="#CBD5E1" strokeWidth="1" />
-              <Line x1="0" y1="120" x2="340" y2="120" stroke="#CBD5E1" strokeWidth="1" />
-              <Line x1="85" y1="0" x2="85" y2="165" stroke="#CBD5E1" strokeWidth="1" />
-              <Line x1="255" y1="0" x2="255" y2="165" stroke="#CBD5E1" strokeWidth="1" />
-              <Line x1="0" y1="82" x2="340" y2="82" stroke="#FFFFFF" strokeWidth="7" />
-              <Line x1="170" y1="0" x2="170" y2="165" stroke="#FFFFFF" strokeWidth="7" />
-
-              {/* R = 25m spatial circle */}
-              <Circle
-                cx="170"
-                cy="82"
-                r="48"
-                fill="rgba(0, 121, 107, 0.14)"
-                stroke={COLORS.primary}
-                strokeWidth="2"
-                strokeDasharray="5,4"
-              />
-              {/* Center Pin Indicator */}
-              <Circle cx="170" cy="82" r="10" fill="rgba(185, 14, 35, 0.22)" />
-              <Circle
-                cx="170"
-                cy="82"
-                r="5.5"
-                fill={COLORS.citizenCrimson}
-                stroke="#FFFFFF"
-                strokeWidth="2"
-              />
-              <SvgText
-                x="170"
-                y="148"
-                fill={COLORS.primary}
-                fontSize="11"
-                fontWeight="700"
-                textAnchor="middle"
-              >
-                Vòng gom cụm R = {DOMAIN_THRESHOLDS.gpsClusterRadiusMeters}m • Bấm để dời ghim
-              </SvgText>
-            </Svg>
-          </Pressable>
+          <iframe
+            ref={frameRef}
+            title="Bản đồ vị trí phản ánh"
+            sandbox="allow-scripts allow-popups"
+            srcDoc={incidentMapHtml}
+            style={{ width: '100%', height: '100%', border: 0 }}
+          />
+        )}
+        {tilesStatus !== 'available' && (
+          <View pointerEvents="none" style={styles.mapNotice}>
+            <Text style={styles.unconfirmedText}>
+              {tilesStatus === 'loading'
+                ? 'Đang tải bản đồ…'
+                : 'Nền bản đồ chưa khả dụng. Bạn vẫn có thể dùng GPS để báo vị trí.'}
+            </Text>
+          </View>
         )}
 
         {/* Warning banner when location is unconfirmed default ward center */}
-        {locationSource === 'WARD_DEFAULT' && (
+        {locationSource === 'WARD_DEFAULT' && tilesStatus === 'available' && (
           <View style={styles.unconfirmedBanner}>
             <AlertTriangle size={13} color="#92400E" />
             <Text style={styles.unconfirmedText}>
@@ -210,7 +127,7 @@ export const MobileIncidentMap: React.FC<MobileIncidentMapProps> = ({
         )}
 
         {/* Accuracy badge */}
-        <View style={styles.gpsBadge}>
+        <View pointerEvents="none" style={styles.gpsBadge}>
           <MapPin size={12} color={COLORS.primary} />
           <Text style={styles.gpsBadgeText}>
             {locationSource === 'PIN_DRAGGED'
@@ -265,9 +182,14 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
   },
-  svgFallbackWrap: {
-    width: '100%',
-    height: '100%',
+  mapNotice: {
+    position: 'absolute',
+    top: 12,
+    left: 12,
+    right: 46,
+    backgroundColor: '#FEF3C7',
+    borderRadius: 8,
+    padding: 8,
   },
   unconfirmedBanner: {
     position: 'absolute',

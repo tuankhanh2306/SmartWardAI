@@ -682,7 +682,11 @@ export async function submitCivicIncidentReport(
     apiPayload,
     config
   );
-  return unwrapData(resp.data);
+  const result = unwrapData(resp.data);
+  if (!result?.reportCode?.startsWith('RPT_') || !result?.clusterCode?.startsWith('CLUST_')) {
+    throw new Error('Máy chủ chưa xác nhận mã phản ánh.');
+  }
+  return result;
 }
 
 export async function fetchIssueClusters(params?: {

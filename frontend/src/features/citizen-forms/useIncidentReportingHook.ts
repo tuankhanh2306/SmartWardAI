@@ -9,6 +9,7 @@ import {
 import { AN_GIANG_WARDS, type WardItem } from '../../data/anGiangWards';
 import { resolveVerifiedJurisdiction, validateWardPoint } from '../../utils/geoUtils';
 import { civicIncidentSchema, extractZodFieldErrors } from '../../schemas/formValidation';
+import { generateSubmissionAttemptUuid } from './procedureFormMap';
 import {
   isValidVietnamesePhone,
   lookupPinAddress,
@@ -42,6 +43,8 @@ export function useIncidentReportingHook(
   const [gpsScanBanner, setGpsScanBanner] = useState<string | null>(null);
   const [gpsLoading, setGpsLoading] = useState(false);
   const [reportLoading, setReportLoading] = useState(false);
+  const sendingReport = useRef(false);
+  const reportAttempt = useRef<{ signature: string; idempotencyKey: string; photoKeys: string[] } | null>(null);
   const [reportResult, setReportResult] = useState<IssueReportResponse | null>(null);
   const [incidentPhotos, setIncidentPhotos] = useState<Array<{ file: File; previewUrl: string }>>([]);
 
@@ -309,6 +312,7 @@ export function useIncidentReportingHook(
   };
 
   const handleReport = async () => {
+    if (sendingReport.current) return;
     const parsed = civicIncidentSchema.safeParse({ category, photoCount: incidentPhotos.length, locationSource, latitude, longitude, description, reporterPhone });
     if (!parsed.success) {
       const errs = extractZodFieldErrors(parsed.error);
@@ -334,13 +338,22 @@ export function useIncidentReportingHook(
     const finalAddressText =
       addressText.trim() || `Tọa độ hiện trường: ${latitude.toFixed(5)}, ${longitude.toFixed(5)} (${targetWard.name})`;
 
+    const photos = incidentPhotos.slice(0, 3);
+    const signature = JSON.stringify([
+      targetWard.code, category, description.trim(), finalAddressText, cleanPhone,
+      latitude, longitude, locationSource, gpsAccuracy, photos.map((photo) => photo.previewUrl),
+    ]);
+    const attempt = reportAttempt.current?.signature === signature
+      ? reportAttempt.current
+      : { signature, idempotencyKey: generateSubmissionAttemptUuid(), photoKeys: [] };
+    reportAttempt.current = attempt;
+    sendingReport.current = true;
     setReportLoading(true);
     try {
-      const uploadedPhotoKeys: string[] = [];
-      for (const item of incidentPhotos.slice(0, 3)) {
+      for (const item of photos.slice(attempt.photoKeys.length)) {
         const uploaded = await uploadIncidentPhoto(item.file, targetWard.code);
         if (!uploaded?.photoKey) throw new Error('Ảnh hiện trường chưa tải lên thành công.');
-        uploadedPhotoKeys.push(uploaded.photoKey);
+        attempt.photoKeys.push(uploaded.photoKey);
       }
       const submittedCategory = category;
       const res = await reportIssue({
@@ -348,8 +361,9 @@ export function useIncidentReportingHook(
         rawDescription: description.trim(), reporterPhone: cleanPhone || undefined,
         wardCode: targetWard.code, wardName: targetWard.name, reporterHomeWardName: currentWard.name,
         urgency, locationAccuracyM: gpsAccuracy || undefined, locationSource,
-        photoKeys: uploadedPhotoKeys,
+        photoKeys: attempt.photoKeys, idempotencyKey: attempt.idempotencyKey,
       });
+      reportAttempt.current = null;
       setReportResult({
         ...res,
         category: res.category || submittedCategory,
@@ -362,6 +376,7 @@ export function useIncidentReportingHook(
     } catch {
       alert('Chưa gửi được phản ánh hoặc ảnh hiện trường. Vui lòng thử lại.');
     } finally {
+      sendingReport.current = false;
       setReportLoading(false);
     }
   };

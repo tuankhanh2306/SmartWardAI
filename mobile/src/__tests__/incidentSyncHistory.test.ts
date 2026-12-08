@@ -316,7 +316,8 @@ describe('TASK-055: Mobile Incident Sync History & Ordered Flush', () => {
   });
 
   it('Option A: tải tiến độ xử lý UBND từ /issues/track, gộp gọi trùng cụm, ẩn ghi chú INTERNAL và không lỗi khi rớt mạng', async () => {
-    expect(getLiveIncidentStatusMeta('OPEN').label).toBe('Chờ UBND xử lý');
+    expect(getLiveIncidentStatusMeta('OPEN').label).toBe('Chờ tiếp nhận');
+    expect(getLiveIncidentStatusMeta('REJECTED').label).toBe('Phản ánh bị từ chối');
     expect(getLiveIncidentStatusMeta('IN_PROGRESS').label).toBe('UBND đang xử lý');
     expect(getLiveIncidentStatusMeta('RESOLVED').label).toBe('UBND đã hoàn tất');
 

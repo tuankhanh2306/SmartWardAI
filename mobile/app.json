@@ -23,11 +23,6 @@
     "android": {
       "package": "vn.edu.uth.smartward.mobile",
       "softwareKeyboardLayoutMode": "resize",
-      "config": {
-        "googleMaps": {
-          "apiKey": ""
-        }
-      },
       "adaptiveIcon": {
         "backgroundColor": "#00796B"
       },
