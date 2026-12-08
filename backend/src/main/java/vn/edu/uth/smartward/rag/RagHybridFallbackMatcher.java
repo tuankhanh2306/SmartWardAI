@@ -5,6 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -58,71 +59,80 @@ final class RagHybridFallbackMatcher {
         if (query == null || query.isBlank() || procedureRepository == null || chunkRepository == null) {
             return Collections.emptyList();
         }
-        String matchedCode = matchProcedureCode(query.toLowerCase(Locale.ROOT));
-        if (matchedCode == null) {
+        HybridMatchSpec matchSpec = matchProcedureCodes(query);
+        if (matchSpec == null || matchSpec.procedureCodes().isEmpty()) {
             return Collections.emptyList();
         }
 
-        Optional<AdminProcedure> procOpt = procedureRepository.findByProcedureCode(matchedCode);
-        if (procOpt.isEmpty() && "TTHC-HT-13".equals(matchedCode)) {
-            procOpt = procedureRepository.findByProcedureCode("TTHC-HT-03");
-        }
-        if (procOpt.isEmpty()) {
-            return Collections.emptyList();
-        }
+        List<LegalChunkMatch> allMatches = new ArrayList<>();
+        List<String> codes = matchSpec.procedureCodes();
+        for (int idx = 0; idx < codes.size(); idx++) {
+            String matchedCode = codes.get(idx);
+            Optional<AdminProcedure> procOpt = procedureRepository.findByProcedureCode(matchedCode);
+            if (procOpt.isEmpty() && "TTHC-HT-13".equals(matchedCode)) {
+                procOpt = procedureRepository.findByProcedureCode("TTHC-HT-03");
+            }
+            if (procOpt.isEmpty()) {
+                continue;
+            }
 
-        AdminProcedure proc = procOpt.get();
-        if (proc.getStatus() != null && !"ACTIVE".equalsIgnoreCase(proc.getStatus().trim())) {
-            log.info("Hybrid Keyword Match skipped inactive procedure '{}' (status={})",
-                    proc.getProcedureCode(), proc.getStatus());
-            return Collections.emptyList();
-        }
+            AdminProcedure proc = procOpt.get();
+            if (proc.getStatus() != null && !"ACTIVE".equalsIgnoreCase(proc.getStatus().trim())) {
+                log.info("Hybrid Keyword Match skipped inactive procedure '{}' (status={})",
+                        proc.getProcedureCode(), proc.getStatus());
+                continue;
+            }
 
-        List<LegalChunk> scopedChunks = loadAndFilterScopedChunks(
-                chunkRepository, proc.getId(), includeOfficerScope, wardCode);
-        List<LegalChunk> rawAllChunks = chunkRepository.findByProcedureId(proc.getId());
+            List<LegalChunk> scopedChunks = loadAndFilterScopedChunks(
+                    chunkRepository, proc.getId(), includeOfficerScope, wardCode);
+            List<LegalChunk> rawAllChunks = chunkRepository.findByProcedureId(proc.getId());
 
-        // If chunks exist in DB for this procedure, but ALL were excluded by status/date/ACL/ward filters,
-        // strictly return empty rather than synthesizing an unscoped overview!
-        if (scopedChunks.isEmpty() && rawAllChunks != null && !rawAllChunks.isEmpty()) {
-            log.info("Hybrid Keyword Match excluded all {} chunks of '{}' due to scope/ACL/effectiveDate filters.",
-                    rawAllChunks.size(), proc.getProcedureCode());
-            return Collections.emptyList();
-        }
+            // If chunks exist in DB for this procedure, but ALL were excluded by status/date/ACL/ward filters,
+            // strictly return empty for this procedure rather than synthesizing an unscoped overview.
+            if (scopedChunks.isEmpty() && rawAllChunks != null && !rawAllChunks.isEmpty()) {
+                log.info("Hybrid Keyword Match excluded all {} chunks of '{}' due to scope/ACL/effectiveDate filters.",
+                        rawAllChunks.size(), proc.getProcedureCode());
+                continue;
+            }
 
-        double calibratedGrayScore = computeConservativeKeywordScore(query, proc);
-        log.info("Hybrid Keyword Match: mapped query '{}' to procedure '{}' ({}) with {} scoped chunks, score={}",
-                RagPromptAndCitationHelper.truncate(query, 40),
-                proc.getProcedureName(), proc.getProcedureCode(), scopedChunks.size(),
-                String.format(Locale.US, "%.3f", calibratedGrayScore));
+            double baseScore = computeConservativeKeywordScore(query, proc, matchSpec.broadFamily());
+            double calibratedGrayScore = matchSpec.broadFamily()
+                    ? Math.max(0.54, baseScore - (idx * 0.02))
+                    : baseScore;
+            log.info("Hybrid Keyword Match: mapped query '{}' to procedure '{}' ({}) with {} scoped chunks, score={}",
+                    RagPromptAndCitationHelper.truncate(query, 40),
+                    proc.getProcedureName(), proc.getProcedureCode(), scopedChunks.size(),
+                    String.format(Locale.US, "%.3f", calibratedGrayScore));
 
-        List<LegalChunkMatch> matches = new ArrayList<>();
-        if (!scopedChunks.isEmpty()) {
-            for (LegalChunk c : scopedChunks) {
-                matches.add(new SimpleLegalChunkMatch(
-                        c.getId(), c.getChunkCode(), c.getChunkType(), c.getTitle(),
-                        c.getContent(), c.getLegalReference(),
-                        proc.getProcedureCode(), proc.getProcedureName(), calibratedGrayScore
+            if (!scopedChunks.isEmpty()) {
+                List<LegalChunk> sortedChunks = new ArrayList<>(scopedChunks);
+                sortedChunks.sort(Comparator.comparingInt(c -> chunkTypePriority(c.getChunkType())));
+                for (LegalChunk c : sortedChunks) {
+                    allMatches.add(new SimpleLegalChunkMatch(
+                            c.getId(), c.getChunkCode(), c.getChunkType(), c.getTitle(),
+                            c.getContent(), c.getLegalReference(),
+                            proc.getProcedureCode(), proc.getProcedureName(), calibratedGrayScore
+                    ));
+                }
+            } else {
+                allMatches.add(new SimpleLegalChunkMatch(
+                        proc.getId(),
+                        proc.getProcedureCode() + "_CHUNK_001",
+                        "OVERVIEW",
+                        "Tổng quan " + proc.getProcedureName(),
+                        "Thủ tục: " + proc.getProcedureName()
+                                + ". Cơ quan giải quyết: " + (proc.getAgency() != null ? proc.getAgency() : "UBND cấp xã / phường")
+                                + ". Thời hạn giải quyết: " + (proc.getProcessingTime() != null ? proc.getProcessingTime() : "Theo quy định")
+                                + ". Lệ phí: " + (proc.getFee() != null ? proc.getFee() : "Miễn phí / theo quy định")
+                                + ". Thực hiện tại Bộ phận Tiếp nhận và Trả kết quả (Một cửa).",
+                        proc.getProcedureName(),
+                        proc.getProcedureCode(),
+                        proc.getProcedureName(),
+                        calibratedGrayScore
                 ));
             }
-        } else {
-            matches.add(new SimpleLegalChunkMatch(
-                    proc.getId(),
-                    proc.getProcedureCode() + "_CHUNK_001",
-                    "OVERVIEW",
-                    "Tổng quan " + proc.getProcedureName(),
-                    "Thủ tục: " + proc.getProcedureName()
-                            + ". Cơ quan giải quyết: " + (proc.getAgency() != null ? proc.getAgency() : "UBND cấp xã / phường")
-                            + ". Thời hạn giải quyết: " + (proc.getProcessingTime() != null ? proc.getProcessingTime() : "Theo quy định")
-                            + ". Lệ phí: " + (proc.getFee() != null ? proc.getFee() : "Miễn phí / theo quy định")
-                            + ". Thực hiện tại Bộ phận Tiếp nhận và Trả kết quả (Một cửa).",
-                    proc.getProcedureName(),
-                    proc.getProcedureCode(),
-                    proc.getProcedureName(),
-                    calibratedGrayScore
-            ));
         }
-        return matches;
+        return allMatches;
     }
 
     private static List<LegalChunk> loadAndFilterScopedChunks(LegalChunkRepository chunkRepository,
@@ -171,6 +181,13 @@ final class RagHybridFallbackMatcher {
      * bypassing the 0.78 legal abstention guardrail.
      */
     static double computeConservativeKeywordScore(String query, AdminProcedure proc) {
+        return computeConservativeKeywordScore(query, proc, false);
+    }
+
+    static double computeConservativeKeywordScore(String query, AdminProcedure proc, boolean broadFamily) {
+        if (broadFamily) {
+            return 0.58;
+        }
         String normQ = LegalChunkReranker.normalizeAscii(query);
         String normProc = LegalChunkReranker.normalizeAscii(
                 (proc.getProcedureName() != null ? proc.getProcedureName() : "") + " "
@@ -180,49 +197,85 @@ final class RagHybridFallbackMatcher {
             score += 0.10;
         }
         int matchedIntentTerms = 0;
-        for (String term : List.of("ho so", "giay to", "le phi", "thoi han", "bao lau", "noi nop", "o dau", "dieu kien")) {
+        for (String term : List.of(
+                "ho so", "giay to", "le phi", "thoi han", "bao lau", "noi nop", "o dau", "dieu kien",
+                "dang ky", "thu tuc", "huong", "nhan tien", "nhan tro cap", "hang thang", "muc huong")) {
             if (normQ.contains(term)) matchedIntentTerms++;
         }
         score += Math.min(0.06, matchedIntentTerms * 0.03);
-        if (normQ.split("\\s+").length <= 3 && !normProc.isBlank()) {
-            score = Math.min(score, 0.60);
+        if (normQ.split("\\s+").length <= 3 && matchedIntentTerms == 0 && !normProc.isBlank()) {
+            score = Math.min(score, 0.58);
         }
         return Math.max(0.54, Math.min(0.72, score));
     }
 
-    private static String matchProcedureCode(String lower) {
-        if (lower.contains("khai sinh") || lower.contains("giấy khai sinh") || lower.contains("chứng sinh") || lower.contains("sinh con") || lower.contains("mới sinh")) {
-            return "TTHC-HT-01";
-        } else if (lower.contains("kết hôn") || lower.contains("đăng ký kết hôn") || lower.contains("hôn thú") || lower.contains("giá thú") || lower.contains("lấy vợ") || lower.contains("lấy chồng")) {
-            return "TTHC-HT-02";
-        } else if (lower.contains("khai tử") || lower.contains("giấy chứng tử") || lower.contains("báo tử") || lower.contains("người mất") || lower.contains("người chết")) {
-            return "TTHC-HT-13";
-        } else if (lower.contains("trích lục") || lower.contains("bản sao trích lục") || lower.contains("xin lại khai sinh") || lower.contains("xin lại kết hôn")) {
-            return "TTHC-HT-04";
-        } else if (lower.contains("độc thân") || lower.contains("tình trạng hôn nhân") || lower.contains("chưa kết hôn")) {
-            return "TTHC-HT-11";
-        } else if (lower.contains("chứng thực chữ ký") || lower.contains("lăn tay") || lower.contains("điểm chỉ")) {
-            return "TTHC-CT-02";
-        } else if (lower.contains("sao y") || lower.contains("chứng thực bản sao") || lower.contains("chứng giấy")) {
-            return "TTHC-CT-01";
-        } else if (lower.contains("mai táng") || lower.contains("tiền mai táng") || lower.contains("chi phí mai táng") || lower.contains("chết có trợ cấp")) {
-            return "TTHC-BT-02";
-        } else if (lower.contains("tiền già") || lower.contains("trợ cấp người cao tuổi") || lower.contains("trợ cấp xã hội") || lower.contains("bảo trợ xã hội")) {
-            return "TTHC-BT-01";
-        } else if (lower.contains("ct01") || lower.contains("thường trú") || lower.contains("nhập hộ khẩu") || lower.contains("nhập khẩu")) {
-            return "TTHC-CR-01";
-        } else if (lower.contains("tạm trú") || lower.contains("đăng ký tạm trú")) {
-            return "TTHC-CR-03";
-        } else if (lower.contains("lưu trú") || lower.contains("thông báo lưu trú")) {
-            return "TTHC-CR-06";
-        } else if (lower.contains("tạm vắng") || lower.contains("khai báo tạm vắng")) {
-            return "TTHC-CR-07";
-        } else if (lower.contains("biến động đất") || lower.contains("sang tên đất") || lower.contains("chuyển nhượng quyền sử dụng") || lower.contains("tặng cho đất")) {
-            return "TTHC-DC-01";
-        } else if (lower.contains("sổ đỏ") || lower.contains("cấp sổ") || lower.contains("đăng ký đất đai")) {
-            return "TTHC-DC-02";
-        } else if (lower.contains("giấy phép xây dựng") || lower.contains("xin phép xây nhà") || lower.contains("xây dựng nhà ở")) {
-            return "TTHC-XD-01";
+    private record HybridMatchSpec(List<String> procedureCodes, boolean broadFamily) {}
+
+    private static int chunkTypePriority(String chunkType) {
+        if (chunkType == null) return 3;
+        return switch (chunkType.trim().toUpperCase(Locale.ROOT)) {
+            case "OVERVIEW" -> 0;
+            case "REQUIRED_DOCUMENTS", "REQUIRED_DOCS" -> 1;
+            case "PROCESS_STEP" -> 2;
+            case "LEGAL_BASIS" -> 4;
+            default -> 3;
+        };
+    }
+
+    private static HybridMatchSpec matchProcedureCodes(String query) {
+        String norm = LegalChunkReranker.normalizeAscii(query);
+        boolean isInsuranceOos = norm.contains("bao hiem")
+                || norm.matches(".*\\bbhxh\\b.*")
+                || norm.contains("that nghiep")
+                || norm.contains("thai san")
+                || norm.contains("om dau");
+
+        if (norm.contains("khai sinh") || norm.contains("chung sinh") || norm.contains("sinh con") || norm.contains("moi sinh")) {
+            return new HybridMatchSpec(List.of("TTHC-HT-01"), false);
+        } else if (norm.contains("ket hon") || norm.contains("hon thu") || norm.contains("gia thu") || norm.contains("lay vo") || norm.contains("lay chong")) {
+            return new HybridMatchSpec(List.of("TTHC-HT-02"), false);
+        } else if (norm.contains("khai tu") || norm.contains("giay chung tu") || norm.contains("bao tu") || norm.contains("nguoi mat") || norm.contains("nguoi chet")) {
+            return new HybridMatchSpec(List.of("TTHC-HT-13"), false);
+        } else if (norm.contains("trich luc") || norm.contains("xin lai khai sinh") || norm.contains("xin lai ket hon")) {
+            return new HybridMatchSpec(List.of("TTHC-HT-04"), false);
+        } else if (norm.contains("doc than") || norm.contains("tinh trang hon nhan") || norm.contains("chua ket hon")) {
+            return new HybridMatchSpec(List.of("TTHC-HT-11"), false);
+        } else if (norm.contains("chung thuc chu ky") || norm.contains("lan tay") || norm.contains("diem chi")) {
+            return new HybridMatchSpec(List.of("TTHC-CT-02"), false);
+        } else if (norm.contains("sao y") || norm.contains("chung thuc ban sao") || norm.contains("chung giay")) {
+            return new HybridMatchSpec(List.of("TTHC-CT-01"), false);
+        } else if (!isInsuranceOos && (norm.contains("mai tang") || norm.contains("chet co tro cap"))) {
+            return norm.contains("huu tri")
+                    ? new HybridMatchSpec(List.of("TTHC-BT-04", "TTHC-BT-02"), false)
+                    : new HybridMatchSpec(List.of("TTHC-BT-02", "TTHC-BT-04"), false);
+        } else if (!isInsuranceOos && (norm.contains("co so tro giup") || norm.contains("vao co so")
+                || norm.contains("nuoi duong tap trung") || norm.contains("dac biet kho khan"))) {
+            return new HybridMatchSpec(List.of("TTHC-BT-03", "TTHC-BT-01"), false);
+        } else if (!isInsuranceOos && (norm.contains("tien gia") || norm.contains("tro cap nguoi cao tuoi")
+                || norm.contains("tro cap xa hoi") || norm.contains("tro cap hang thang")
+                || norm.contains("tro cap huu tri") || norm.contains("huu tri")
+                || norm.contains("nguoi khuyet tat") || norm.contains("nhan tien")
+                || norm.contains("nhan tro cap") || norm.contains("tien tro cap")
+                || norm.contains("huong tro cap") || norm.contains("ho tro hang thang")
+                || norm.matches(".*\\bbtxh\\b.*") || norm.contains("tk-btxh"))) {
+            return new HybridMatchSpec(List.of("TTHC-BT-01"), false);
+        } else if (!isInsuranceOos && (norm.contains("bao tro") || norm.contains("tro giup xa hoi"))) {
+            return new HybridMatchSpec(List.of("TTHC-BT-01", "TTHC-BT-02", "TTHC-BT-03"), true);
+        } else if (norm.contains("ct01") || norm.contains("thuong tru") || norm.contains("nhap ho khau") || norm.contains("nhap khau")) {
+            return new HybridMatchSpec(List.of("TTHC-CR-01"), false);
+        } else if (norm.contains("tam tru")) {
+            return new HybridMatchSpec(List.of("TTHC-CR-03"), false);
+        } else if (norm.contains("luu tru")) {
+            return new HybridMatchSpec(List.of("TTHC-CR-06"), false);
+        } else if (norm.contains("tam vang")) {
+            return new HybridMatchSpec(List.of("TTHC-CR-07"), false);
+        } else if (norm.contains("bien dong dat") || norm.contains("sang ten dat")
+                || norm.contains("chuyen nhuong quyen su dung") || norm.contains("tang cho dat")) {
+            return new HybridMatchSpec(List.of("TTHC-DC-01"), false);
+        } else if (norm.contains("so do") || norm.contains("cap so") || norm.contains("dang ky dat dai")) {
+            return new HybridMatchSpec(List.of("TTHC-DC-02"), false);
+        } else if (norm.contains("giay phep xay dung") || norm.contains("xin phep xay nha") || norm.contains("xay dung nha o")) {
+            return new HybridMatchSpec(List.of("TTHC-XD-01"), false);
         }
         return null;
     }
