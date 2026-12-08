@@ -95,13 +95,15 @@ export const RoleGateway: React.FC = () => {
           return;
         }
         let targetCode = currentWard.code;
-        if (norm.startsWith('CB-') || norm.startsWith('CA-')) {
-          targetCode = norm.substring(3);
-          const w = allWards.find((x) => x.code === targetCode);
-          if (w && w.code !== currentWard.code) {
-            setWard(w);
+        const dashIdx = norm.indexOf('-');
+        const maybeWardCode = dashIdx > 0 ? norm.substring(dashIdx + 1) : '';
+        const matchedWard = allWards.find((x) => x.code === maybeWardCode);
+        if (matchedWard) {
+          targetCode = matchedWard.code;
+          if (matchedWard.code !== currentWard.code) {
+            setWard(matchedWard);
           }
-        } else {
+        } else if (norm.startsWith('CC-')) {
           targetCode = 'AG_P_LONGXUYEN';
         }
         navigate(`/officer/ward/${targetCode}`, { replace: true });
