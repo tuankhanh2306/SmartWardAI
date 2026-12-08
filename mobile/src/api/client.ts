@@ -215,6 +215,23 @@ export function isRagServerWarmedUp(): boolean {
   return ragServerWarmedUp;
 }
 
+/**
+ * Lightweight background TLS/container warmup (/health) called when Citizen opens the AI screen
+ * so cold-start latency is absorbed before the citizen sends their first question.
+ */
+export async function warmUpRagBackend(timeoutMs = 3500): Promise<boolean> {
+  if (isUnreachableIosDefaultUrl() || ragServerWarmedUp) {
+    return ragServerWarmedUp;
+  }
+  try {
+    await apiClient.get('/health', { timeout: timeoutMs });
+    markRagBackendSuccess();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function resolveRagRequestTimeoutMs(overrideMs?: number): number {
   if (typeof overrideMs === 'number' && overrideMs > 0) {
     return overrideMs;

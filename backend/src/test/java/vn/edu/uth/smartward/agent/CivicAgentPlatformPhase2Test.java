@@ -295,6 +295,21 @@ class CivicAgentPlatformPhase2Test {
         assertFalse(fallbackResp.isAbstained());
         assertEquals(1, fallbackResp.getSteps().size());
         assertTrue(fallbackResp.getAnswer().contains("Kết quả tra cứu RAG chuẩn"));
+
+        // Case C: Direct procedure question skips redundant LLM planner (0 planner LLM calls)
+        AiModelClient shouldNotBeCalledLlm = mock(AiModelClient.class);
+        CivicSupervisorAgent fastPathAgent = new CivicSupervisorAgent(registry, ragService, shouldNotBeCalledLlm, new ObjectMapper(), 3, 15000L);
+        AgentChatRequest directReq = AgentChatRequest.builder()
+                .message("Thủ tục đăng ký khai sinh cần giấy tờ gì?")
+                .build();
+        AgentExecutionContext directCtx = new AgentExecutionContext(
+                AgentRole.CITIZEN, null, null, "127.0.0.1", null, directReq.getMessage(), null, null,
+                System.currentTimeMillis() + 15000L
+        );
+        AgentChatResponse fastResp = fastPathAgent.chat(directReq, directCtx);
+        assertFalse(fastResp.isAbstained());
+        assertEquals(1, fastResp.getSteps().size());
+        verify(shouldNotBeCalledLlm, never()).generateChatResponse(anyString(), anyString());
     }
 
     @Test
