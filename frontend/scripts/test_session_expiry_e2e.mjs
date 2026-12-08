@@ -150,9 +150,9 @@ async function run() {
     });
 
     // =========================================================================
-    // SCENARIO 2: Citizen 30m Natural Expiry -> Logout -> CitizenGuard Bounce
+    // SCENARIO 2: Citizen 30m privacy refresh and continued public access
     // =========================================================================
-    await runScenario('2. Citizen 30m session expires at 0s, redirects to /, clears storage, and CitizenGuard blocks /citizen', async () => {
+    await runScenario('2. Citizen 30m privacy refresh clears sensitive drafts and keeps public access', async () => {
       const BASE_TIME = Date.UTC(2026, 10, 25, 3, 0, 0);
       const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
       const page = await context.newPage();
@@ -164,6 +164,7 @@ async function run() {
           localStorage.setItem('smartward_selected_ward_code', 'AG_P_LONGXUYEN');
           localStorage.setItem('smartward_user_role', 'citizen');
           localStorage.setItem('smartward_session_expires_at', String(t + 30 * 60 * 1000));
+          sessionStorage.setItem('smartward_form_session_pii_v1', 'synthetic personal draft');
         }
       }, BASE_TIME);
 
@@ -174,19 +175,19 @@ async function run() {
       await page.clock.fastForward(30 * 60 * 1000);
       await page.clock.runFor(2500);
 
-      await page.waitForURL((u) => u.pathname === '/', { timeout: 5000 });
+      await page.waitForFunction((initialExpiry) =>
+        Number(localStorage.getItem('smartward_session_expires_at')) > initialExpiry,
+        BASE_TIME + 30 * 60 * 1000
+      );
       const storageState = await page.evaluate(() => ({
         role: localStorage.getItem('smartward_user_role'),
-        expiresAt: localStorage.getItem('smartward_session_expires_at'),
+        draft: sessionStorage.getItem('smartward_form_session_pii_v1'),
       }));
-      assert(storageState.role === null && storageState.expiresAt === null, 'Expired citizen localStorage must be wiped');
+      assert(storageState.draft === null, 'Citizen privacy refresh must wipe sensitive session drafts');
+      assert(storageState.role === 'citizen', 'Citizen privacy refresh must preserve guest access');
 
-      const expiryBanner = page.locator('text=/Phiên làm việc 30 phút đã hết hạn/');
-      await expiryBanner.waitFor({ state: 'visible', timeout: 3000 });
-
-      // Attempting direct reload to /citizen must be blocked back to / by CitizenGuard
       await page.goto(`${baseUrl}/citizen`, { waitUntil: 'networkidle' });
-      assert(new URL(page.url()).pathname === '/', 'CitizenGuard must redirect unauthenticated /citizen back to /');
+      assert(new URL(page.url()).pathname === '/citizen', 'The public citizen portal must remain accessible');
 
       await context.close();
     });
@@ -194,7 +195,7 @@ async function run() {
     // =========================================================================
     // SCENARIO 3: Officer 15m Inactivity Lockout (Warning at <=60s + Auto Logout)
     // =========================================================================
-    await runScenario('3. OfficerGuard 15m inactivity timer warns at <=60s and locks session at 0s -> /', async () => {
+    await runScenario('3. OfficerGuard 15m inactivity timer warns at <=60s and redirects to /login at expiry', async () => {
       const BASE_TIME = Date.UTC(2026, 10, 25, 4, 0, 0);
       const token = makeFakeJwt({
         sub: 'CC-AG-8942',
@@ -260,11 +261,11 @@ async function run() {
       const officerWarning = page.locator('header').locator('text=/Cảnh báo khóa không hoạt động/');
       await officerWarning.waitFor({ state: 'visible', timeout: 3000 });
 
-      // Advance remaining 55s -> inactivity timeout -> auto logout to /
+      // Advance remaining 55s -> inactivity timeout -> staff login
       await page.clock.fastForward(55 * 1000);
       await page.clock.runFor(2000);
 
-      await page.waitForURL((u) => u.pathname === '/', { timeout: 5000 });
+      await page.waitForURL((u) => u.pathname === '/login', { timeout: 5000 });
       const tokAfter = await page.evaluate(() => sessionStorage.getItem('smartward_officer_token'));
       assert(tokAfter === null, 'Officer JWT must be cleared from sessionStorage on 15m inactivity lock');
 
@@ -343,13 +344,14 @@ async function run() {
       await page.clock.fastForward(12 * 1000);
       await page.clock.runFor(2000);
 
-      await page.waitForURL((u) => u.pathname === '/', { timeout: 5000 });
+      await page.waitForURL((u) => u.pathname === '/login', { timeout: 5000 });
       const jwtMsg = page.locator('text=/Phiên làm việc 8 giờ \\(JWT\\) đã hết hạn/');
       await jwtMsg.waitFor({ state: 'visible', timeout: 3000 });
 
-      // Attempting direct access back to /officer/ward/... must bounce to /
+      const expiredToken = await page.evaluate(() => sessionStorage.getItem('smartward_officer_token'));
+      assert(expiredToken === null, 'Officer JWT must be cleared after expiry');
       await page.goto(`${baseUrl}/officer/ward/AG_P_LONGXUYEN`, { waitUntil: 'networkidle' });
-      assert(new URL(page.url()).pathname === '/', 'OfficerGuard must bounce expired session back to /');
+      await page.getByRole('heading', { name: 'Khu Vực Dành Riêng Cho Cán Bộ Xã/Phường' }).waitFor({ state: 'visible' });
 
       await context.close();
     });
@@ -357,7 +359,7 @@ async function run() {
     // =========================================================================
     // SCENARIO 5: Admin 8-Hour JWT `exp` Expiry & AdminGuard Bounce
     // =========================================================================
-    await runScenario('5. AdminGuard enforces 8h JWT expiry on /admin and redirects to /', async () => {
+    await runScenario('5. AdminGuard enforces 8h JWT expiry on /admin and redirects to /login', async () => {
       const BASE_TIME = Date.UTC(2026, 10, 25, 6, 0, 0);
       const JWT_EXP_SEC = Math.floor(BASE_TIME / 1000) + 8 * 3600;
       const adminToken = makeFakeJwt({
@@ -424,12 +426,12 @@ async function run() {
       await page.clock.fastForward(12 * 1000);
       await page.clock.runFor(2000);
 
-      await page.waitForURL((u) => u.pathname === '/', { timeout: 5000 });
+      await page.waitForURL((u) => u.pathname === '/login', { timeout: 5000 });
       const tokAfter = await page.evaluate(() => sessionStorage.getItem('smartward_officer_token'));
       assert(tokAfter === null, 'Admin token must be wiped after 8h expiry');
 
       await page.goto(`${baseUrl}/admin`, { waitUntil: 'networkidle' });
-      assert(new URL(page.url()).pathname === '/', 'AdminGuard must bounce unauthenticated /admin back to /');
+      assert(new URL(page.url()).pathname === '/login', 'AdminGuard must redirect expired sessions to staff login');
 
       await context.close();
     });
