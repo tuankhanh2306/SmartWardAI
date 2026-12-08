@@ -7,6 +7,7 @@
  */
 
 import React from 'react';
+import { Platform } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import {
   BookOpen,
@@ -81,6 +82,7 @@ export const BottomTabNavigator: React.FC = () => {
       }}
       screenOptions={{
         headerShown: false,
+        tabBarHideOnKeyboard: Platform.OS === 'android',
         tabBarActiveTintColor: COLORS.citizenCrimson,
         tabBarInactiveTintColor: COLORS.textMuted,
         tabBarAllowFontScaling: false,

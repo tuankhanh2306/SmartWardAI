@@ -8,6 +8,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -17,6 +18,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import {
@@ -144,6 +146,8 @@ export const LegalRagChatScreen: React.FC = () => {
   const { currentWard } = useWard();
   const { typography, fontScaleMode, stopSpeaking } = useAccessibility();
   const responsive = useResponsivePhone(fontScaleMode);
+  const insets = useSafeAreaInsets();
+  const keyboardVerticalOffset = Platform.OS === 'ios' ? insets.top + 52 : 0;
 
   const chatScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const ragCacheRef = useRef<Map<string, RagSessionCacheEntry>>(new Map());
@@ -178,6 +182,16 @@ export const LegalRagChatScreen: React.FC = () => {
       stopSpeaking();
     };
   }, [navigation, stopSpeaking]);
+
+  // Keep latest messages visible above the soft keyboard when typing
+  useEffect(() => {
+    const sub = Keyboard.addListener('keyboardDidShow', () => {
+      setTimeout(() => {
+        chatScrollRef.current?.scrollToEnd({ animated: true });
+      }, 60);
+    });
+    return () => sub.remove();
+  }, []);
 
   // Sync 40 TTHC silently in background + warm up TLS/Railway container before first question
   useEffect(() => {
@@ -582,7 +596,8 @@ export const LegalRagChatScreen: React.FC = () => {
   return (
     <KeyboardAvoidingView
       style={styles.root}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      keyboardVerticalOffset={keyboardVerticalOffset}
     >
       {/* Compact 2-Mode Switcher + Clear Chat Button */}
       <View
@@ -663,6 +678,7 @@ export const LegalRagChatScreen: React.FC = () => {
               { paddingHorizontal: responsive.horizontalPadding },
             ]}
             keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="interactive"
           >
             {turns.length === 0 ? (
               <View style={styles.emptyWelcome}>
@@ -1113,6 +1129,11 @@ export const LegalRagChatScreen: React.FC = () => {
               placeholderTextColor={COLORS.textMuted}
               style={[styles.composerInput, typography.bodyMd]}
               returnKeyType="send"
+              onFocus={() => {
+                setTimeout(() => {
+                  chatScrollRef.current?.scrollToEnd({ animated: true });
+                }, 120);
+              }}
               onSubmitEditing={() => {
                 void handleAskQuestion(questionInput);
               }}
