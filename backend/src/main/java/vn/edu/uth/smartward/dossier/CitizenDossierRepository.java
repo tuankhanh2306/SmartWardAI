@@ -33,4 +33,19 @@ public interface CitizenDossierRepository extends JpaRepository<CitizenDossier, 
     List<CitizenDossier> findByStatusIgnoreCaseOrderByCreatedAtDesc(String status);
 
     List<CitizenDossier> findAllByOrderByCreatedAtDesc();
+
+    @Query(value = """
+            SELECT DISTINCT cd.ward_code
+            FROM citizen_dossiers cd
+            WHERE cd.vault_doc_ids IS NOT NULL
+              AND jsonb_typeof(cd.vault_doc_ids) = 'array'
+              AND EXISTS (
+                  SELECT 1
+                  FROM jsonb_array_elements_text(
+                      CASE WHEN jsonb_typeof(cd.vault_doc_ids) = 'array' THEN cd.vault_doc_ids ELSE '[]'::jsonb END
+                  ) AS elem(ref)
+                  WHERE elem.ref = :tokenRef OR elem.ref = :docCode
+              )
+            """, nativeQuery = true)
+    List<String> findDistinctWardCodesByVaultRef(@Param("tokenRef") String tokenRef, @Param("docCode") String docCode);
 }

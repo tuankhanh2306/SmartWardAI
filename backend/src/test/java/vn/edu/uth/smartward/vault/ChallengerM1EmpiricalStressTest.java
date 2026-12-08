@@ -13,11 +13,13 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 import vn.edu.uth.smartward.common.BusinessException;
 import vn.edu.uth.smartward.common.ErrorCode;
 import vn.edu.uth.smartward.security.Officer;
 import vn.edu.uth.smartward.security.OfficerAuthService;
+import vn.edu.uth.smartward.security.OfficerDeskAuthorization;
 import vn.edu.uth.smartward.security.OfficerRepository;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
@@ -26,6 +28,7 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.zip.CRC32;
@@ -336,20 +339,31 @@ class ChallengerM1EmpiricalStressTest {
 
         private ZeroTrustVaultService mockVaultService;
         private VaultController vaultController;
+        private MockHttpServletRequest authorizedRequest;
 
         @BeforeEach
         void setUp() {
             mockVaultService = mock(ZeroTrustVaultService.class);
             vaultController = new VaultController(mockVaultService);
+            authorizedRequest = new MockHttpServletRequest();
+            authorizedRequest.setAttribute("officerPrincipal", new OfficerAuthService.OfficerPrincipal(
+                    "CC-AG-8942",
+                    "Trần Quốc Bảo",
+                    "AG_P_LONGXUYEN",
+                    "OFFICER",
+                    "jti-magic-test",
+                    Instant.now().plusSeconds(3600).getEpochSecond(),
+                    false,
+                    OfficerDeskAuthorization.DESK_TTPVHCC_DOSSIER));
         }
 
         @Test
         @DisplayName("PDF magic bytes %PDF-1.4 (0x25 0x50 0x44 0x46) -> application/pdf and vault_document.pdf")
         void testPdf14MagicBytes_returnsApplicationPdf() {
             byte[] pdfBytes = new byte[]{0x25, 0x50, 0x44, 0x46, 0x2D, 0x31, 0x2E, 0x34, 0x0A, 0x25};
-            when(mockVaultService.consumeOneTimeDocument("OTT_pdf_test")).thenReturn(pdfBytes);
+            when(mockVaultService.consumeOneTimeDocument(eq("OTT_pdf_test"), any())).thenReturn(pdfBytes);
 
-            ResponseEntity<byte[]> response = vaultController.viewDocumentOnce("OTT_pdf_test");
+            ResponseEntity<byte[]> response = vaultController.viewDocumentOnce("OTT_pdf_test", authorizedRequest);
 
             assertEquals(HttpStatus.OK, response.getStatusCode());
             assertEquals(MediaType.APPLICATION_PDF, response.getHeaders().getContentType());
@@ -363,9 +377,9 @@ class ChallengerM1EmpiricalStressTest {
         @DisplayName("PDF magic bytes %PDF-2.0 (0x25 0x50 0x44 0x46) -> application/pdf and vault_document.pdf")
         void testPdf20MagicBytes_returnsApplicationPdf() {
             byte[] pdf2Bytes = new byte[]{0x25, 0x50, 0x44, 0x46, 0x2D, 0x32, 0x2E, 0x30, 0x0D, 0x0A};
-            when(mockVaultService.consumeOneTimeDocument("OTT_pdf2_test")).thenReturn(pdf2Bytes);
+            when(mockVaultService.consumeOneTimeDocument(eq("OTT_pdf2_test"), any())).thenReturn(pdf2Bytes);
 
-            ResponseEntity<byte[]> response = vaultController.viewDocumentOnce("OTT_pdf2_test");
+            ResponseEntity<byte[]> response = vaultController.viewDocumentOnce("OTT_pdf2_test", authorizedRequest);
 
             assertEquals(MediaType.APPLICATION_PDF, response.getHeaders().getContentType());
             assertEquals("inline; filename=\"vault_document.pdf\"", response.getHeaders().getFirst(HttpHeaders.CONTENT_DISPOSITION));
@@ -375,9 +389,9 @@ class ChallengerM1EmpiricalStressTest {
         @DisplayName("JPEG JFIF magic bytes (0xFF 0xD8 0xFF 0xE0) -> image/jpeg and vault_document.jpg")
         void testJpegJfifMagicBytes_returnsImageJpeg() {
             byte[] jpegJfif = new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46};
-            when(mockVaultService.consumeOneTimeDocument("OTT_jfif_test")).thenReturn(jpegJfif);
+            when(mockVaultService.consumeOneTimeDocument(eq("OTT_jfif_test"), any())).thenReturn(jpegJfif);
 
-            ResponseEntity<byte[]> response = vaultController.viewDocumentOnce("OTT_jfif_test");
+            ResponseEntity<byte[]> response = vaultController.viewDocumentOnce("OTT_jfif_test", authorizedRequest);
 
             assertEquals(HttpStatus.OK, response.getStatusCode());
             assertEquals(MediaType.IMAGE_JPEG, response.getHeaders().getContentType());
@@ -389,9 +403,9 @@ class ChallengerM1EmpiricalStressTest {
         @DisplayName("JPEG Exif magic bytes (0xFF 0xD8 0xFF 0xE1) -> image/jpeg and vault_document.jpg")
         void testJpegExifMagicBytes_returnsImageJpeg() {
             byte[] jpegExif = new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE1, 0x00, 0x22, 0x45, 0x78, 0x69, 0x66};
-            when(mockVaultService.consumeOneTimeDocument("OTT_exif_test")).thenReturn(jpegExif);
+            when(mockVaultService.consumeOneTimeDocument(eq("OTT_exif_test"), any())).thenReturn(jpegExif);
 
-            ResponseEntity<byte[]> response = vaultController.viewDocumentOnce("OTT_exif_test");
+            ResponseEntity<byte[]> response = vaultController.viewDocumentOnce("OTT_exif_test", authorizedRequest);
 
             assertEquals(MediaType.IMAGE_JPEG, response.getHeaders().getContentType());
             assertEquals("inline; filename=\"vault_document.jpg\"", response.getHeaders().getFirst(HttpHeaders.CONTENT_DISPOSITION));
@@ -401,9 +415,9 @@ class ChallengerM1EmpiricalStressTest {
         @DisplayName("Standard PNG magic bytes (0x89 0x50 0x4E 0x47) -> image/png and vault_document.png")
         void testPngMagicBytes_returnsImagePngDefault() {
             byte[] pngBytes = new byte[]{(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A};
-            when(mockVaultService.consumeOneTimeDocument("OTT_png_test")).thenReturn(pngBytes);
+            when(mockVaultService.consumeOneTimeDocument(eq("OTT_png_test"), any())).thenReturn(pngBytes);
 
-            ResponseEntity<byte[]> response = vaultController.viewDocumentOnce("OTT_png_test");
+            ResponseEntity<byte[]> response = vaultController.viewDocumentOnce("OTT_png_test", authorizedRequest);
 
             assertEquals(HttpStatus.OK, response.getStatusCode());
             assertEquals(MediaType.IMAGE_PNG, response.getHeaders().getContentType());
@@ -415,9 +429,9 @@ class ChallengerM1EmpiricalStressTest {
         @DisplayName("Unknown binary payload falls back to default image/png and vault_document.png")
         void testUnknownBinary_fallsBackToPng() {
             byte[] unknownBytes = new byte[]{0x01, 0x02, 0x03, 0x04, 0x05, 0x06};
-            when(mockVaultService.consumeOneTimeDocument("OTT_unknown_test")).thenReturn(unknownBytes);
+            when(mockVaultService.consumeOneTimeDocument(eq("OTT_unknown_test"), any())).thenReturn(unknownBytes);
 
-            ResponseEntity<byte[]> response = vaultController.viewDocumentOnce("OTT_unknown_test");
+            ResponseEntity<byte[]> response = vaultController.viewDocumentOnce("OTT_unknown_test", authorizedRequest);
 
             assertEquals(MediaType.IMAGE_PNG, response.getHeaders().getContentType());
             assertEquals("inline; filename=\"vault_document.png\"", response.getHeaders().getFirst(HttpHeaders.CONTENT_DISPOSITION));
@@ -427,9 +441,9 @@ class ChallengerM1EmpiricalStressTest {
         @DisplayName("Short payload (< 4 bytes) safely defaults to image/png without IndexOutOfBoundsException")
         void testShortPayload_safelyDefaultsToPng() {
             byte[] shortBytes = new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF}; // 3 bytes
-            when(mockVaultService.consumeOneTimeDocument("OTT_short_test")).thenReturn(shortBytes);
+            when(mockVaultService.consumeOneTimeDocument(eq("OTT_short_test"), any())).thenReturn(shortBytes);
 
-            ResponseEntity<byte[]> response = assertDoesNotThrow(() -> vaultController.viewDocumentOnce("OTT_short_test"));
+            ResponseEntity<byte[]> response = assertDoesNotThrow(() -> vaultController.viewDocumentOnce("OTT_short_test", authorizedRequest));
 
             assertEquals(MediaType.IMAGE_PNG, response.getHeaders().getContentType());
             assertEquals("inline; filename=\"vault_document.png\"", response.getHeaders().getFirst(HttpHeaders.CONTENT_DISPOSITION));
@@ -439,9 +453,9 @@ class ChallengerM1EmpiricalStressTest {
         @DisplayName("Empty decrypted bytes safely returns empty body with image/png default")
         void testEmptyPayload_safelyReturnsPng() {
             byte[] emptyBytes = new byte[0];
-            when(mockVaultService.consumeOneTimeDocument("OTT_empty_test")).thenReturn(emptyBytes);
+            when(mockVaultService.consumeOneTimeDocument(eq("OTT_empty_test"), any())).thenReturn(emptyBytes);
 
-            ResponseEntity<byte[]> response = assertDoesNotThrow(() -> vaultController.viewDocumentOnce("OTT_empty_test"));
+            ResponseEntity<byte[]> response = assertDoesNotThrow(() -> vaultController.viewDocumentOnce("OTT_empty_test", authorizedRequest));
 
             assertEquals(MediaType.IMAGE_PNG, response.getHeaders().getContentType());
             assertEquals(0, response.getBody().length);

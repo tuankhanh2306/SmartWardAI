@@ -39,6 +39,12 @@ public class VaultDocument {
     @Builder.Default
     private Boolean isViewed = false;
 
+    @Column(name = "dossier_code", length = 64)
+    private String dossierCode;
+
+    @Column(name = "ward_code", length = 64)
+    private String wardCode;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;

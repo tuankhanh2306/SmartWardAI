@@ -77,6 +77,7 @@ public class CitizenDossierService {
     private final vn.edu.uth.smartward.audit.AuditService auditService;
     private final vn.edu.uth.smartward.notification.PushNotificationService pushNotificationService;
     private final SigningDelegationService signingDelegationService;
+    private final vn.edu.uth.smartward.vault.ZeroTrustVaultService vaultService;
     private record CachedIdempotencyEntry(String payloadHash, DossierSubmissionResponse response) {}
     private static final int MAX_IDEMPOTENCY_CACHE_SIZE = 1000;
     private final Map<String, CachedIdempotencyEntry> idempotencyCache = new java.util.concurrent.ConcurrentHashMap<>();
@@ -91,7 +92,8 @@ public class CitizenDossierService {
                                  @Autowired(required = false) DossierEventRepository dossierEventRepository,
                                  @Autowired(required = false) vn.edu.uth.smartward.audit.AuditService auditService,
                                  @Autowired(required = false) vn.edu.uth.smartward.notification.PushNotificationService pushNotificationService,
-                                 @Autowired(required = false) SigningDelegationService signingDelegationService) {
+                                 @Autowired(required = false) SigningDelegationService signingDelegationService,
+                                 @Autowired(required = false) vn.edu.uth.smartward.vault.ZeroTrustVaultService vaultService) {
         this.dossierRepository = dossierRepository;
         this.procedureRepository = procedureRepository;
         this.objectMapper = objectMapper;
@@ -100,6 +102,18 @@ public class CitizenDossierService {
         this.auditService = auditService;
         this.pushNotificationService = pushNotificationService;
         this.signingDelegationService = signingDelegationService;
+        this.vaultService = vaultService;
+    }
+
+    public CitizenDossierService(CitizenDossierRepository dossierRepository,
+                                 AdminProcedureRepository procedureRepository,
+                                 ObjectMapper objectMapper,
+                                 RedisRateLimiter rateLimiter,
+                                 DossierEventRepository dossierEventRepository,
+                                 vn.edu.uth.smartward.audit.AuditService auditService,
+                                 vn.edu.uth.smartward.notification.PushNotificationService pushNotificationService,
+                                 SigningDelegationService signingDelegationService) {
+        this(dossierRepository, procedureRepository, objectMapper, rateLimiter, dossierEventRepository, auditService, pushNotificationService, signingDelegationService, null);
     }
 
     public CitizenDossierService(CitizenDossierRepository dossierRepository,
@@ -226,6 +240,10 @@ public class CitizenDossierService {
                 }
             }
             throw dupEx;
+        }
+
+        if (vaultService != null && req.vaultDocIds() != null && !req.vaultDocIds().isEmpty()) {
+            vaultService.bindDocumentsToDossier(req.vaultDocIds(), saved.getDossierCode(), saved.getWardCode());
         }
 
         log.info("Citizen dossier submitted successfully: dossierCode={}, procedure={}, ward={}",
@@ -597,6 +615,10 @@ public class CitizenDossierService {
 
         CitizenDossier saved = dossierRepository.save(dossier);
 
+        if (vaultService != null && !cleanNewDocs.isEmpty()) {
+            vaultService.bindDocumentsToDossier(cleanNewDocs, saved.getDossierCode(), saved.getWardCode());
+        }
+
         StringBuilder eventReason = new StringBuilder();
         eventReason.append("Công dân đã gửi bổ sung lần ").append(nextRound);
         if (!note.isEmpty()) {
@@ -959,6 +981,7 @@ public class CitizenDossierService {
         }
 
         CitizenDossier saved = dossierRepository.save(dossier);
+
         log.info("Officer updated dossier: code={}, fromStatus={}, toStatus={}, appointment={}",
                 saved.getDossierCode(), oldStatus, saved.getStatus(), saved.getAppointmentCode());
 
