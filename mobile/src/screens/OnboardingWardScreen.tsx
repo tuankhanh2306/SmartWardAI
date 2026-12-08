@@ -242,6 +242,7 @@ export const OnboardingWardScreen: React.FC = () => {
         data={wards}
         keyExtractor={(item) => item.code}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         ItemSeparatorComponent={() => <View style={styles.separator} />}
         renderItem={({ item }) => {
           const isCurrent = item.code === currentWard.code;

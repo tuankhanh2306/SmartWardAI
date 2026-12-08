@@ -12,6 +12,8 @@ import { emptyPaper, paperValues, type PaperDraft, type PaperForm } from '../cor
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   Share,
@@ -20,6 +22,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import * as DocumentPicker from 'expo-document-picker';
@@ -99,6 +102,8 @@ export const SmartFormPrecheckScreen: React.FC = () => {
   const { currentWard } = useWard();
   const { typography, fontScaleMode } = useAccessibility();
   const responsive = useResponsivePhone(fontScaleMode);
+  const insets = useSafeAreaInsets();
+  const keyboardVerticalOffset = Platform.OS === 'ios' ? insets.top + 104 : 0;
 
   const [sectionMode, setSectionMode] = useState<'form' | 'wallet'>('form');
   const [receiptActionNotice, setReceiptActionNotice] = useState<string | null>(null);
@@ -631,6 +636,11 @@ export const SmartFormPrecheckScreen: React.FC = () => {
       {sectionMode === 'wallet' ? (
         <DossierAndQrPassScreen />
       ) : (
+        <KeyboardAvoidingView
+          style={styles.screen}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          keyboardVerticalOffset={keyboardVerticalOffset}
+        >
         <ScrollView
           style={styles.screen}
           contentContainerStyle={[
@@ -638,6 +648,8 @@ export const SmartFormPrecheckScreen: React.FC = () => {
             { paddingHorizontal: responsive.horizontalPadding },
           ]}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
+          automaticallyAdjustKeyboardInsets
         >
       {/* MOB-3.1: 4-Form Segmented Control */}
       <View style={styles.segmentedTrack}>
@@ -1093,6 +1105,7 @@ export const SmartFormPrecheckScreen: React.FC = () => {
         }}
       />
         </ScrollView>
+        </KeyboardAvoidingView>
       )}
     </View>
   );
@@ -1204,7 +1217,7 @@ const styles = StyleSheet.create({
   },
   content: {
     paddingVertical: SPACING.md,
-    paddingBottom: SPACING.xxxl,
+    paddingBottom: 140,
     gap: SPACING.md,
   },
   segmentedTrack: {
