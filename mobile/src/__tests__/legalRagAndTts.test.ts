@@ -306,6 +306,26 @@ describe('legalRagAndTts — Chặng M2 (40 TTHC, Guardrail θ=0.78, Template Ex
       expect(
         syncStaleLanHostInApiUrl('https://api.smartward.vn/api/v1', '192.168.3.67')
       ).toBe('https://api.smartward.vn/api/v1');
+
+      // Bridgeless / Expo Go SDK 58: scriptUrl là undefined nhưng candidateUris chứa hostUri của Expo Constants
+      const prevEnvUrl = process.env.EXPO_PUBLIC_API_BASE_URL;
+      try {
+        process.env.EXPO_PUBLIC_API_BASE_URL = 'http://192.168.3.53:3000/api/v1';
+        resetRuntimeApiConfigForTests();
+        const healedUrl = configureRuntimeApiBaseUrl({
+          platformOs: 'android',
+          scriptUrl: undefined,
+          candidateUris: ['https://abc.exp.direct', '192.168.88.133:8081'],
+        });
+        expect(healedUrl).toBe('http://192.168.88.133:3000/api/v1');
+        expect(getApiBaseUrl()).toBe('http://192.168.88.133:3000/api/v1');
+      } finally {
+        if (prevEnvUrl === undefined) {
+          delete process.env.EXPO_PUBLIC_API_BASE_URL;
+        } else {
+          process.env.EXPO_PUBLIC_API_BASE_URL = prevEnvUrl;
+        }
+      }
     } finally {
       resetRuntimeApiConfigForTests();
     }
