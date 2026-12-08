@@ -120,6 +120,8 @@ interface QuickDossierItem {
   procedure: string;
   formType: 'CT01' | 'Khai sinh' | 'Kết hôn' | 'Bảo trợ';
   submittedAt: string;
+  createdAtIso?: string | null;
+  updatedAtIso?: string | null;
   status: 'PENDING' | 'VALID' | 'HAS_ERRORS';
   rawStatus?: string;
   procedureCode?: string;
@@ -371,10 +373,16 @@ export const PerWardDashboard: React.FC = () => {
     }
   };
 
-  // Dossier Tab Filter & Search
-  const [dossierFilter, setDossierFilter] = useState<
-    'ALL' | 'SUPPLEMENTED' | 'PENDING'
-  >('PENDING');
+  // Dossier Filters, Search & Sort
+  type DossierStatusFilter = 'PENDING' | 'SUPPLEMENTED' | 'SUPPLEMENT_REQUIRED' | 'IN_PROGRESS' | 'COMPLETED' | 'ALL';
+  type DossierTimeFilter = 'ALL' | 'TODAY' | 'LAST_7_DAYS' | 'LAST_30_DAYS';
+  type DossierFormTypeFilter = 'ALL' | QuickDossierItem['formType'];
+  type DossierSortMode = 'NEWEST' | 'OLDEST' | 'RECENTLY_UPDATED' | 'SUPPLEMENTED_FIRST' | 'SLA_ASC';
+
+  const [dossierFilter, setDossierFilter] = useState<DossierStatusFilter>('PENDING');
+  const [dossierTimeFilter, setDossierTimeFilter] = useState<DossierTimeFilter>('ALL');
+  const [dossierFormTypeFilter, setDossierFormTypeFilter] = useState<DossierFormTypeFilter>('ALL');
+  const [dossierSort, setDossierSort] = useState<DossierSortMode>('NEWEST');
   const [dossierSearch, setDossierSearch] = useState<string>('');
 
   // HITL Gray-Zone Queue State & Spatial Warm-up State
@@ -520,6 +528,8 @@ export const PerWardDashboard: React.FC = () => {
                 ' ' +
                 new Date(s.createdAt).toLocaleDateString('vi-VN')
               : 'Vừa nộp',
+            createdAtIso: s.createdAt ?? null,
+            updatedAtIso: s.updatedAt ?? s.supplementedAt ?? s.createdAt ?? null,
             status:
               s.status === 'APPROVED'
                 ? 'VALID'
@@ -578,29 +588,176 @@ export const PerWardDashboard: React.FC = () => {
     };
   }, [dossierReload, isDossierWorkspace, officerProfile.badgeId, ward.code, ward.name]);
 
-  // Filtered dossiers based on status & search (TASK-054: SUPPLEMENTED surfaced prominently + NEAR_DEADLINE)
+  const IN_PROGRESS_DOSSIER_STATUSES = useMemo(
+    () =>
+      new Set([
+        'APPROVED',
+        'OFFICIALLY_ACCEPTED',
+        'UNDER_APPRAISAL',
+        'PENDING_UBND_SIGNATURE',
+        'CENTER_SIGNED',
+        'TRANSFERRED_AWAITING_DECISION',
+        'READY_FOR_RETURN',
+      ]),
+    []
+  );
+
+  const dossierCounts = useMemo(() => {
+    const counts: Record<DossierStatusFilter, number> = {
+      PENDING: 0,
+      SUPPLEMENTED: 0,
+      SUPPLEMENT_REQUIRED: 0,
+      IN_PROGRESS: 0,
+      COMPLETED: 0,
+      ALL: dossiers.length,
+    };
+    for (const d of dossiers) {
+      const raw = (d.rawStatus || '').toUpperCase();
+      if (raw === 'PENDING' || raw === 'SUPPLEMENTED') counts.PENDING += 1;
+      if (raw === 'SUPPLEMENTED') counts.SUPPLEMENTED += 1;
+      if (raw === 'SUPPLEMENT_REQUIRED') counts.SUPPLEMENT_REQUIRED += 1;
+      if (IN_PROGRESS_DOSSIER_STATUSES.has(raw)) counts.IN_PROGRESS += 1;
+      if (raw === 'COMPLETED' || raw === 'REJECTED') counts.COMPLETED += 1;
+    }
+    return counts;
+  }, [dossiers, IN_PROGRESS_DOSSIER_STATUSES]);
+
+  const hasCustomDossierFilters =
+    dossierFilter !== 'PENDING' ||
+    dossierTimeFilter !== 'ALL' ||
+    dossierFormTypeFilter !== 'ALL' ||
+    dossierSort !== 'NEWEST' ||
+    dossierSearch.trim().length > 0;
+
+  const resetDossierFilters = () => {
+    setDossierFilter('PENDING');
+    setDossierTimeFilter('ALL');
+    setDossierFormTypeFilter('ALL');
+    setDossierSort('NEWEST');
+    setDossierSearch('');
+  };
+
+  // Filtered & sorted dossiers (status, time window, form type, search & sort mode)
   const filteredDossiers = useMemo(() => {
+    const parseTimestampMs = (iso?: string | null): number | null => {
+      if (!iso) return null;
+      const ms = Date.parse(iso);
+      return Number.isFinite(ms) ? ms : null;
+    };
+
+    const now = new Date();
+    const nowMs = now.getTime();
+    const q = dossierSearch.trim().toLowerCase();
+
     const matched = dossiers.filter((d) => {
-      const matchStatus =
-        dossierFilter === 'ALL'
-          ? true
-          : dossierFilter === 'SUPPLEMENTED'
-          ? (d.rawStatus || '').toUpperCase() === 'SUPPLEMENTED'
-          : d.rawStatus === 'PENDING' || d.rawStatus === 'SUPPLEMENTED';
+      const raw = (d.rawStatus || '').toUpperCase();
+      let matchStatus = false;
+      switch (dossierFilter) {
+        case 'ALL':
+          matchStatus = true;
+          break;
+        case 'SUPPLEMENTED':
+          matchStatus = raw === 'SUPPLEMENTED';
+          break;
+        case 'SUPPLEMENT_REQUIRED':
+          matchStatus = raw === 'SUPPLEMENT_REQUIRED';
+          break;
+        case 'IN_PROGRESS':
+          matchStatus = IN_PROGRESS_DOSSIER_STATUSES.has(raw);
+          break;
+        case 'COMPLETED':
+          matchStatus = raw === 'COMPLETED' || raw === 'REJECTED';
+          break;
+        case 'PENDING':
+        default:
+          matchStatus = raw === 'PENDING' || raw === 'SUPPLEMENTED';
+          break;
+      }
+
+      let matchTime = true;
+      if (dossierTimeFilter !== 'ALL') {
+        const refMs = parseTimestampMs(d.createdAtIso ?? d.updatedAtIso);
+        if (refMs === null) {
+          matchTime = false;
+        } else if (dossierTimeFilter === 'TODAY') {
+          const refDate = new Date(refMs);
+          matchTime =
+            refDate.getFullYear() === now.getFullYear() &&
+            refDate.getMonth() === now.getMonth() &&
+            refDate.getDate() === now.getDate();
+        } else if (dossierTimeFilter === 'LAST_7_DAYS') {
+          matchTime = nowMs - refMs <= 7 * 86_400_000;
+        } else if (dossierTimeFilter === 'LAST_30_DAYS') {
+          matchTime = nowMs - refMs <= 30 * 86_400_000;
+        }
+      }
+
+      const matchFormType =
+        dossierFormTypeFilter === 'ALL' || d.formType === dossierFormTypeFilter;
+
       const matchSearch =
-        !dossierSearch.trim() ||
-        d.citizenName.toLowerCase().includes(dossierSearch.toLowerCase()) ||
-        d.cccd.includes(dossierSearch.trim()) ||
-        d.id.toLowerCase().includes(dossierSearch.toLowerCase()) ||
-        d.procedure.toLowerCase().includes(dossierSearch.toLowerCase());
-      return matchStatus && matchSearch;
+        !q ||
+        d.citizenName.toLowerCase().includes(q) ||
+        d.cccd.toLowerCase().includes(q) ||
+        d.id.toLowerCase().includes(q) ||
+        d.procedure.toLowerCase().includes(q) ||
+        (d.procedureCode || '').toLowerCase().includes(q);
+
+      return matchStatus && matchTime && matchFormType && matchSearch;
     });
+
+    const getCreatedMs = (d: QuickDossierItem) => parseTimestampMs(d.createdAtIso) ?? 0;
+    const getUpdatedMs = (d: QuickDossierItem) =>
+      parseTimestampMs(d.updatedAtIso) ??
+      parseTimestampMs(d.supplementedAt) ??
+      parseTimestampMs(d.createdAtIso) ??
+      0;
+
     return [...matched].sort((a, b) => {
-      const aSupp = (a.rawStatus || '').toUpperCase() === 'SUPPLEMENTED' ? 1 : 0;
-      const bSupp = (b.rawStatus || '').toUpperCase() === 'SUPPLEMENTED' ? 1 : 0;
-      return bSupp - aSupp;
+      switch (dossierSort) {
+        case 'OLDEST': {
+          const diff = getCreatedMs(a) - getCreatedMs(b);
+          return diff !== 0 ? diff : a.id.localeCompare(b.id);
+        }
+        case 'RECENTLY_UPDATED': {
+          const uDiff = getUpdatedMs(b) - getUpdatedMs(a);
+          if (uDiff !== 0) return uDiff;
+          const cDiff = getCreatedMs(b) - getCreatedMs(a);
+          return cDiff !== 0 ? cDiff : b.id.localeCompare(a.id);
+        }
+        case 'SUPPLEMENTED_FIRST': {
+          const aSupp = (a.rawStatus || '').toUpperCase() === 'SUPPLEMENTED' ? 1 : 0;
+          const bSupp = (b.rawStatus || '').toUpperCase() === 'SUPPLEMENTED' ? 1 : 0;
+          if (bSupp !== aSupp) return bSupp - aSupp;
+          const uDiff = getUpdatedMs(b) - getUpdatedMs(a);
+          if (uDiff !== 0) return uDiff;
+          return b.id.localeCompare(a.id);
+        }
+        case 'SLA_ASC': {
+          const aSla = parseTimestampMs(a.slaDeadline);
+          const bSla = parseTimestampMs(b.slaDeadline);
+          if (aSla !== null && bSla !== null && aSla !== bSla) return aSla - bSla;
+          if (aSla !== null && bSla === null) return -1;
+          if (aSla === null && bSla !== null) return 1;
+          const cDiff = getCreatedMs(b) - getCreatedMs(a);
+          return cDiff !== 0 ? cDiff : b.id.localeCompare(a.id);
+        }
+        case 'NEWEST':
+        default: {
+          const cDiff = getCreatedMs(b) - getCreatedMs(a);
+          return cDiff !== 0 ? cDiff : b.id.localeCompare(a.id);
+        }
+      }
     });
-  }, [dossiers, dossierFilter, dossierSearch]);
+  }, [
+    dossiers,
+    dossierFilter,
+    dossierTimeFilter,
+    dossierFormTypeFilter,
+    dossierSort,
+    dossierSearch,
+    IN_PROGRESS_DOSSIER_STATUSES,
+  ]);
 
   const handleApproveDossier = async (dossierId: string) => {
     const target = dossiers.find((d) => d.id === dossierId);
@@ -2131,24 +2288,40 @@ export const PerWardDashboard: React.FC = () => {
 
               {/* Status Filter Pills */}
               <div className="flex flex-wrap items-center gap-2">
-                {(['PENDING', 'SUPPLEMENTED', 'ALL'] as const).map((st) => (
-                  <button
-                    key={st}
-                    type="button"
-                    onClick={() => setDossierFilter(st)}
-                    className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-extrabold transition cursor-pointer ${
-                      dossierFilter === st
-                        ? 'bg-[#B90E23] text-white shadow-xs'
-                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                    }`}
-                  >
-                    {st === 'ALL'
-                      ? `Tất cả (${dossiers.length})`
-                      : st === 'SUPPLEMENTED'
-                      ? `Vừa bổ sung (${dossiers.filter((d) => d.rawStatus === 'SUPPLEMENTED').length})`
-                      : `Cần kiểm tra (${dossiers.filter((d) => d.rawStatus === 'PENDING' || d.rawStatus === 'SUPPLEMENTED').length})`}
-                  </button>
-                ))}
+                {(
+                  [
+                    ...(['PENDING', 'SUPPLEMENTED', 'ALL'] as const),
+                    'SUPPLEMENT_REQUIRED',
+                    'IN_PROGRESS',
+                    'COMPLETED',
+                  ] as const
+                ).map((st) => {
+                  const labelMap: Record<DossierStatusFilter, string> = {
+                    PENDING: `Cần kiểm tra (${dossierCounts.PENDING})`,
+                    SUPPLEMENTED: `Vừa bổ sung (${dossierCounts.SUPPLEMENTED})`,
+                    SUPPLEMENT_REQUIRED: `Chờ bổ sung (${dossierCounts.SUPPLEMENT_REQUIRED})`,
+                    IN_PROGRESS: `Đang xử lý (${dossierCounts.IN_PROGRESS})`,
+                    COMPLETED: `Hoàn tất (${dossierCounts.COMPLETED})`,
+                    ALL: `Tất cả (${dossierCounts.ALL})`,
+                  };
+                  return (
+                    <button
+                      key={st}
+                      type="button"
+                      data-testid={`dossier-status-tab-${st.toLowerCase()}`}
+                      onClick={() => setDossierFilter(st)}
+                      className={`px-3 py-2 rounded-xl text-xs sm:text-sm font-extrabold transition cursor-pointer ${
+                        st === 'ALL' ? 'order-last' : ''
+                      } ${
+                        dossierFilter === st
+                          ? 'bg-[#B90E23] text-white shadow-xs'
+                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      }`}
+                    >
+                      {labelMap[st]}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
@@ -2158,25 +2331,88 @@ export const PerWardDashboard: React.FC = () => {
                 <button type="button" className="font-semibold underline" onClick={() => setDossierReload((revision) => revision + 1)}>Tải lại</button>
               </p>
             )}
-            {/* Search Bar */}
-            <div className="flex items-center gap-3 bg-slate-50 border border-slate-300 rounded-xl px-4 py-2.5">
-              <Search className="w-5 h-5 text-slate-400 shrink-0" />
-              <input
-                type="text"
-                value={dossierSearch}
-                onChange={(e) => setDossierSearch(e.target.value)}
-                placeholder="Tìm họ tên, số CCCD, mã hồ sơ hoặc loại thủ tục..."
-                className="w-full bg-transparent text-sm sm:text-base text-slate-800 font-medium focus:outline-none"
-              />
-              {dossierSearch && (
-                <button
-                  type="button"
-                  onClick={() => setDossierSearch('')}
-                  className="text-xs sm:text-sm text-slate-500 hover:text-slate-800 font-bold cursor-pointer"
-                >
-                  Xóa
-                </button>
-              )}
+            {/* Search & Filter / Sort Toolbar */}
+            <div className="flex flex-col gap-3">
+              <div className="flex items-center gap-3 bg-slate-50 border border-slate-300 rounded-xl px-4 py-2.5">
+                <Search className="w-5 h-5 text-slate-400 shrink-0" />
+                <input
+                  type="text"
+                  value={dossierSearch}
+                  onChange={(e) => setDossierSearch(e.target.value)}
+                  placeholder="Tìm họ tên, số CCCD, mã hồ sơ hoặc loại thủ tục..."
+                  className="w-full bg-transparent text-sm sm:text-base text-slate-800 font-medium focus:outline-none"
+                />
+                {dossierSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setDossierSearch('')}
+                    className="text-xs sm:text-sm text-slate-500 hover:text-slate-800 font-bold cursor-pointer"
+                  >
+                    Xóa
+                  </button>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <select
+                    aria-label="Lọc theo thời gian"
+                    data-testid="dossier-time-filter"
+                    value={dossierTimeFilter}
+                    onChange={(e) => setDossierTimeFilter(e.target.value as DossierTimeFilter)}
+                    className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-700 focus:outline-none focus:border-[#B90E23]"
+                  >
+                    <option value="ALL">Mọi thời gian</option>
+                    <option value="TODAY">Hôm nay</option>
+                    <option value="LAST_7_DAYS">7 ngày qua</option>
+                    <option value="LAST_30_DAYS">30 ngày qua</option>
+                  </select>
+
+                  <select
+                    aria-label="Lọc theo loại thủ tục"
+                    data-testid="dossier-type-filter"
+                    value={dossierFormTypeFilter}
+                    onChange={(e) => setDossierFormTypeFilter(e.target.value as DossierFormTypeFilter)}
+                    className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-700 focus:outline-none focus:border-[#B90E23]"
+                  >
+                    <option value="ALL">Tất cả thủ tục</option>
+                    <option value="Khai sinh">Khai sinh</option>
+                    <option value="Kết hôn">Kết hôn</option>
+                    <option value="Bảo trợ">Bảo trợ</option>
+                    <option value="CT01">CT01</option>
+                  </select>
+
+                  <select
+                    aria-label="Sắp xếp hồ sơ"
+                    data-testid="dossier-sort-select"
+                    value={dossierSort}
+                    onChange={(e) => setDossierSort(e.target.value as DossierSortMode)}
+                    className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-700 focus:outline-none focus:border-[#B90E23]"
+                  >
+                    <option value="NEWEST">Mới nhất trước</option>
+                    <option value="OLDEST">Cũ nhất trước</option>
+                    <option value="RECENTLY_UPDATED">Cập nhật gần nhất</option>
+                    <option value="SUPPLEMENTED_FIRST">Ưu tiên vừa bổ sung</option>
+                    <option value="SLA_ASC">Sắp đến hạn SLA</option>
+                  </select>
+                </div>
+
+                <div className="flex items-center gap-3 ml-auto">
+                  <span data-testid="dossier-filter-count" className="text-xs sm:text-sm font-semibold text-slate-600">
+                    Hiển thị {filteredDossiers.length} / {dossiers.length} hồ sơ
+                  </span>
+                  {hasCustomDossierFilters && (
+                    <button
+                      type="button"
+                      data-testid="dossier-reset-filters"
+                      onClick={resetDossierFilters}
+                      className="px-3 py-1.5 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-700 transition cursor-pointer"
+                    >
+                      Đặt lại bộ lọc
+                    </button>
+                  )}
+                </div>
+              </div>
             </div>
 
             {/* Dossiers Table */}
@@ -2201,6 +2437,12 @@ export const PerWardDashboard: React.FC = () => {
                       <td className="p-4 sm:p-5 font-mono font-extrabold text-[#750715] text-sm sm:text-base">
                         {d.id}
                         <span className="block text-xs font-sans text-slate-500 font-semibold">{d.submittedAt}</span>
+                        {d.updatedAtIso && d.updatedAtIso !== d.createdAtIso && (
+                          <span className="block text-[11px] font-sans text-blue-700 font-medium">
+                            Cập nhật: {new Date(d.updatedAtIso).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}{' '}
+                            {new Date(d.updatedAtIso).toLocaleDateString('vi-VN')}
+                          </span>
+                        )}
                       </td>
                       <td className="p-4 sm:p-5 font-extrabold text-base text-slate-900">
                         {d.citizenName}
