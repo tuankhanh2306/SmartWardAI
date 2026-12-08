@@ -161,6 +161,54 @@ class RealDatabaseAndRedisBootSmokeTest {
     }
 
     @Test
+    void rachGiaDeskMigrationSeparatesDossiersAndIncidents() throws Exception {
+        String ward = "AG_P_RACHGIA";
+        String dossierBadge = "CB-AG_P_RACHGIA";
+        String incidentBadge = "UB-AG_P_RACHGIA";
+        assertThat(jdbc.queryForObject("SELECT desk_scope FROM officers WHERE badge_id = ?", String.class, dossierBadge))
+                .isEqualTo("TTPVHCC_DOSSIER");
+        assertThat(jdbc.queryForObject("SELECT desk_scope FROM officers WHERE badge_id = ?", String.class, incidentBadge))
+                .isEqualTo("UBND_INCIDENT");
+        assertThat(jdbc.queryForObject("SELECT password_hash FROM officers WHERE badge_id = ?", String.class, incidentBadge))
+                .isEqualTo(OfficerAuthService.REVOKED_SEED_MARKER);
+
+        String dossierToken = loginWithPin(dossierBadge, "SmartWardDev2026!", ward);
+        String adminToken = loginWithPin("ADM-AG-0001", "SmartWardDev2026!", "AG_PROVINCE");
+        MvcResult issue = mockMvc.perform(post("/api/v1/admin/officers/{badge}/issue-pin", incidentBadge)
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andReturn();
+        String oneTimePin = objectMapper.readTree(issue.getResponse().getContentAsString()).path("data").path("oneTimePin").asText();
+        String newPin = "RachGia-test-9fpdz";
+        mockMvc.perform(post("/api/v1/auth/officer/change-pin").contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "badgeId", incidentBadge, "currentPin", oneTimePin, "newPin", newPin, "confirmPin", newPin))))
+                .andExpect(status().isOk());
+        String incidentToken = loginWithPin(incidentBadge, newPin, ward);
+
+        mockMvc.perform(get("/api/v1/dossiers/officer/list").param("wardCode", ward)
+                        .header("Authorization", "Bearer " + dossierToken))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/issues/officer/clusters").param("wardCode", ward)
+                        .header("Authorization", "Bearer " + dossierToken))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/issues/officer/clusters").param("wardCode", ward)
+                        .header("Authorization", "Bearer " + incidentToken))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/dossiers/officer/list").param("wardCode", ward)
+                        .header("Authorization", "Bearer " + incidentToken))
+                .andExpect(status().isForbidden());
+    }
+
+    private String loginWithPin(String badge, String pin, String ward) throws Exception {
+        MvcResult login = mockMvc.perform(post("/api/v1/auth/officer/login").contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("badgeId", badge, "pin", pin, "wardCode", ward))))
+                .andExpect(status().isOk())
+                .andReturn();
+        return objectMapper.readTree(login.getResponse().getContentAsString()).path("data").path("token").asText();
+    }
+
+    @Test
     @DisplayName("Full context boots against PostgreSQL + Redis, /api/v1/health returns UP, null SLA & HITL persist")
     void fullContextBootAndCorePersistence() throws Exception {
         // 1. Live /api/v1/health returns HTTP 200 & status UP
