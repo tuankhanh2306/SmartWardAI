@@ -119,6 +119,7 @@ services:
     mem_limit: 768m
     environment:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
+      SMARTWARD_CORS_ALLOWED_ORIGINS: ${SMARTWARD_CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:5173,https://*.trycloudflare.com}
       DB_HOST: postgres
       DB_PORT: 5432
       DB_NAME: ${POSTGRES_DB:-smartward_db}
