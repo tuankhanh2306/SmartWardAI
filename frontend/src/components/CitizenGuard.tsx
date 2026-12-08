@@ -9,14 +9,12 @@ interface CitizenGuardProps {
 }
 
 export const CitizenGuard: React.FC<CitizenGuardProps> = ({ children }) => {
-  const { role, isOfficer, isAdmin, officerProfile, enterAsCitizen } = useRole();
+  const { isOfficer, isAdmin, officerProfile, enterAsCitizen } = useRole();
   const { currentWard } = useWard();
   const navigate = useNavigate();
 
-  // If unauthenticated (no role chosen or session expired), redirect to gateway
-  if (!role) {
-    return <Navigate to="/" replace />;
-  }
+  // Citizens use the portal by default without needing to log in.
+  // Only block active Admin or Officer sessions from mixing into Citizen routes.
 
   // If currently an Admin, redirect or block crossover into Citizen routes
   if (isAdmin) {

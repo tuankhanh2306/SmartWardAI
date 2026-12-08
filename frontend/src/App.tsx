@@ -49,8 +49,17 @@ const AppContent: React.FC = () => {
       <div className="flex-1 flex flex-col min-w-0 w-full">
         <Suspense fallback={<RouteLoadingSpinner />}>
           <Routes>
-            {/* 1. Gateway Entry Point: Unauthenticated visits land here */}
-            <Route path="/" element={<RoleGateway />} />
+            {/* 1. Default Citizen Entry Point (no login required) + Dedicated Staff Login */}
+            <Route
+              path="/"
+              element={
+                <CitizenGuard>
+                  <CitizenPortal />
+                </CitizenGuard>
+              }
+            />
+            <Route path="/login" element={<RoleGateway />} />
+            <Route path="/gateway" element={<Navigate to="/login" replace />} />
 
             {/* 2. Common / Geographic Onboarding & Pre-login Emergency Help (TASK-061) */}
             <Route path="/onboarding" element={<WardOnboarding />} />

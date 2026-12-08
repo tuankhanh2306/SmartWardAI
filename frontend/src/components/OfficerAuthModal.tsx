@@ -12,7 +12,7 @@ interface OfficerAuthModalProps {
 }
 
 export const OfficerAuthModal: React.FC<OfficerAuthModalProps> = ({ isOpen, onClose, onSuccess }) => {
-  const { officerProfile, loginAsOfficer } = useRole();
+  const { officerProfile, loginAsOfficer, lastAuthError, clearLastAuthError } = useRole();
   const { currentWard } = useWard();
   const navigate = useNavigate();
   const location = useLocation();
@@ -36,6 +36,7 @@ export const OfficerAuthModal: React.FC<OfficerAuthModalProps> = ({ isOpen, onCl
       return;
     }
     setError(null);
+    clearLastAuthError();
     setIsSubmitting(true);
     try {
       const success = await loginAsOfficer(badgeId, pin);
@@ -53,6 +54,7 @@ export const OfficerAuthModal: React.FC<OfficerAuthModalProps> = ({ isOpen, onCl
 
   const handleQuickDemoLogin = async () => {
     setError(null);
+    clearLastAuthError();
     setIsSubmitting(true);
     try {
       const success = await loginAsOfficer('CC-AG-8942', '8942');
@@ -140,9 +142,9 @@ export const OfficerAuthModal: React.FC<OfficerAuthModalProps> = ({ isOpen, onCl
             />
           </div>
 
-          {error && (
-            <p className="text-xs font-semibold text-[#DC2626] bg-[#FEF2F2] p-2.5 rounded-xl border border-[#FCA5A5]">
-              {error}
+          {(lastAuthError || error) && (
+            <p role="alert" className="text-xs font-semibold text-[#DC2626] bg-[#FEF2F2] p-2.5 rounded-xl border border-[#FCA5A5]">
+              {lastAuthError || error}
             </p>
           )}
 

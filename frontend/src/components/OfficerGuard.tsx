@@ -31,9 +31,9 @@ export const OfficerGuard: React.FC<OfficerGuardProps> = ({ children }) => {
     );
   }
 
-  // If unauthenticated (no role or session expired), redirect to gateway
+  // If unauthenticated (no role or session expired), redirect to staff login
   if (!role) {
-    return <Navigate to="/" replace />;
+    return <Navigate to="/login" replace />;
   }
 
   // Requirement 2: Admin NEVER enters /officer/*; redirect Admin to /admin
@@ -94,7 +94,7 @@ export const OfficerGuard: React.FC<OfficerGuardProps> = ({ children }) => {
 
           <button
             type="button"
-            onClick={() => navigate('/')}
+            onClick={() => navigate('/login')}
             className="w-full sm:w-1/2 py-2.5 px-4 rounded-xl bg-[#0F2942] hover:bg-[#1E3A5F] text-white text-xs font-bold shadow-sm flex items-center justify-center gap-2 transition active:scale-95 cursor-pointer"
           >
             <KeyRound className="w-4 h-4 text-[#5EEAD4]" />

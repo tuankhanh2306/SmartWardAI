@@ -28,17 +28,19 @@ export const RoleGateway: React.FC = () => {
     role,
     isOfficer,
     isAdmin,
-    isCitizen,
     officerProfile,
     enterAsCitizen,
     loginOfficer,
     sessionMessage,
+    lastAuthError,
     clearSessionMessage,
+    clearLastAuthError,
   } = useRole();
   const { currentWard, setWard, allWards, totalWardsCount } = useWard();
   const navigate = useNavigate();
 
-  // If already authenticated and within session, redirect to corresponding role workspace
+  // If already authenticated as Officer or Admin, redirect straight to their workspace.
+  // Do NOT auto-redirect default citizens here so officers can reach /login cleanly.
   useEffect(() => {
     if (isAdmin) {
       navigate('/admin', { replace: true });
@@ -52,14 +54,11 @@ export const RoleGateway: React.FC = () => {
         setWard(w);
       }
       navigate(`/officer/ward/${targetCode}`, { replace: true });
-    } else if (isCitizen) {
-      navigate('/citizen', { replace: true });
     }
   }, [
     role,
     isAdmin,
     isOfficer,
-    isCitizen,
     officerProfile.wardCode,
     currentWard.code,
     allWards,
@@ -67,7 +66,7 @@ export const RoleGateway: React.FC = () => {
     navigate,
   ]);
 
-  const [mode, setMode] = useState<'citizen' | 'officer'>('citizen');
+  const [mode, setMode] = useState<'citizen' | 'officer'>('officer');
   const [badgeId, setBadgeId] = useState(`CB-${currentWard.code}`);
   const [pin, setPin] = useState('');
   const [officerError, setOfficerError] = useState<string | null>(null);
@@ -85,6 +84,7 @@ export const RoleGateway: React.FC = () => {
     }
     setFieldErrors({});
     setOfficerError(null);
+    clearLastAuthError();
     setIsLoggingIn(true);
     try {
       const ok = await loginOfficer(badgeId, pin);
@@ -405,7 +405,7 @@ export const RoleGateway: React.FC = () => {
                   className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-[#B90E23] via-[#C2410C] to-[#B45309] hover:from-[#9F0C1E] hover:to-[#9A3412] text-white font-bold text-xs sm:text-sm shadow-xs flex items-center justify-center gap-2 transition-all active:scale-[0.99] cursor-pointer gov-focus-ring"
                 >
                   <Sparkles className="w-4 h-4 text-amber-200 shrink-0" />
-                  <span>Đăng nhập với tư cách Người dân</span>
+                  <span>Vào Cổng Công Dân (Không cần đăng nhập)</span>
                   <ArrowRight className="w-4 h-4 text-amber-100 shrink-0" />
                 </button>
 
@@ -537,10 +537,10 @@ export const RoleGateway: React.FC = () => {
                     )}
                   </div>
 
-                  {officerError && (
-                    <div className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 flex items-start gap-2 text-red-800 text-[11px]">
+                  {(lastAuthError || officerError) && (
+                    <div role="alert" className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 flex items-start gap-2 text-red-800 text-[11px]">
                       <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-red-600" />
-                      <span>{officerError}</span>
+                      <span>{lastAuthError || officerError}</span>
                     </div>
                   )}
 

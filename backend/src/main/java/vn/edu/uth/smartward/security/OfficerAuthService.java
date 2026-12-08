@@ -358,6 +358,18 @@ public class OfficerAuthService {
             throw new BusinessException(ErrorCode.UNAUTHORIZED, "Tài khoản cán bộ đã bị vô hiệu hóa.");
         }
 
+        boolean lockedByIp = isRedisIpAuthLocked(normalizedBadge, effectiveIp);
+        boolean lockedGlobally = (stringRedisTemplate == null)
+                && officer.getLockedUntil() != null
+                && officer.getLockedUntil().isAfter(Instant.now());
+        if (lockedByIp || lockedGlobally) {
+            if (auditService != null) {
+                auditService.logAction(normalizedBadge, officer.getWardCode(), "PIN_CHANGE_LOCKED", "OFFICER", normalizedBadge, effectiveIp, null);
+            }
+            throw new BusinessException(ErrorCode.UNAUTHORIZED,
+                    "Tài khoản bị tạm khóa 15 phút do nhập sai thông tin 5 lần liên tiếp.");
+        }
+
         String storedHash = officer.getPasswordHash();
         if (isCompromisedOrRevokedHash(storedHash)) {
             throw new BusinessException(ErrorCode.UNAUTHORIZED, "Tài khoản chưa có mã PIN khởi tạo hợp lệ hoặc đã bị thu hồi.");
@@ -370,6 +382,7 @@ public class OfficerAuthService {
                 && passwordEncoder.matches(cleanCurrentPin, storedHash);
 
         if (!match) {
+            recordFailedAttempt(officer, normalizedBadge, effectiveIp);
             if (auditService != null) {
                 auditService.logAction(normalizedBadge, officer.getWardCode(), "PIN_CHANGE_FAILED", "OFFICER", normalizedBadge, effectiveIp, null);
             }
@@ -380,8 +393,7 @@ public class OfficerAuthService {
         officer.setPasswordHash(newHash);
         officer.setMustChangePin(false);
         officer.setPinExpiresAt(null);
-        officer.setFailedAttempts(0);
-        officer.setLockedUntil(null);
+        clearFailedAttempts(officer, normalizedBadge, effectiveIp);
         officerRepository.save(officer);
 
         if (auditService != null) {
