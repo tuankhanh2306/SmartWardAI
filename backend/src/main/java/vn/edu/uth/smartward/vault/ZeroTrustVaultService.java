@@ -6,8 +6,8 @@ import io.minio.MakeBucketArgs;
 import io.minio.MinioClient;
 import io.minio.PutObjectArgs;
 import io.minio.RemoveObjectArgs;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
@@ -15,6 +15,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import vn.edu.uth.smartward.common.BusinessException;
 import vn.edu.uth.smartward.common.ErrorCode;
+import vn.edu.uth.smartward.dossier.CitizenDossierRepository;
+import vn.edu.uth.smartward.security.OfficerAuthService;
+import vn.edu.uth.smartward.security.OfficerDeskAuthorization;
 import vn.edu.uth.smartward.vault.dto.VaultUploadResponse;
 
 import javax.crypto.Cipher;
@@ -31,7 +34,9 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -45,13 +50,33 @@ import java.util.UUID;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class ZeroTrustVaultService {
 
     private final MinioClient minioClient;
     private final ImageWatermarkService watermarkService;
     private final StringRedisTemplate stringRedisTemplate;
     private final VaultDocumentRepository documentRepository;
+    private final CitizenDossierRepository citizenDossierRepository;
+
+    @Autowired
+    public ZeroTrustVaultService(MinioClient minioClient,
+                                 ImageWatermarkService watermarkService,
+                                 StringRedisTemplate stringRedisTemplate,
+                                 VaultDocumentRepository documentRepository,
+                                 @Autowired(required = false) CitizenDossierRepository citizenDossierRepository) {
+        this.minioClient = minioClient;
+        this.watermarkService = watermarkService;
+        this.stringRedisTemplate = stringRedisTemplate;
+        this.documentRepository = documentRepository;
+        this.citizenDossierRepository = citizenDossierRepository;
+    }
+
+    public ZeroTrustVaultService(MinioClient minioClient,
+                                 ImageWatermarkService watermarkService,
+                                 StringRedisTemplate stringRedisTemplate,
+                                 VaultDocumentRepository documentRepository) {
+        this(minioClient, watermarkService, stringRedisTemplate, documentRepository, null);
+    }
 
     @Value("${smartward.vault.bucket-name:smartward-vault}")
     private String bucketName;
@@ -204,16 +229,80 @@ public class ZeroTrustVaultService {
     }
 
     /**
-     * Consumes One-Time Token safely:
-     * Verify token -> Download & Decrypt -> Mark viewed & Delete token ONLY AFTER SUCCESS.
-     * Intermediate failures (MinIO outage, network drop, decryption error) preserve the token so the officer can retry.
-     * Subsequent attempts after a successful view strictly throw HTTP 410 GONE.
-     *
-     * @param oneTimeToken single-use access token
-     * @return decrypted, watermarked image bytes for viewing
+     * Links uploaded Vault documents (identified by DOC_* or OTT_*) to the owning dossier and ward.
+     * Existing bindings to another dossier are never overwritten.
+     */
+    @Transactional
+    public void bindDocumentsToDossier(Collection<String> vaultRefs, String dossierCode, String wardCode) {
+        if (vaultRefs == null || vaultRefs.isEmpty()
+                || dossierCode == null || dossierCode.isBlank()
+                || wardCode == null || wardCode.isBlank()) {
+            return;
+        }
+        String cleanDossierCode = dossierCode.trim();
+        String cleanWardCode = wardCode.trim();
+        for (String rawRef : vaultRefs) {
+            if (rawRef == null || rawRef.isBlank()) {
+                continue;
+            }
+            String ref = rawRef.trim();
+            Optional<VaultDocument> docOpt = ref.startsWith("DOC_")
+                    ? documentRepository.findByDocumentCode(ref)
+                    : documentRepository.findByOneTimeToken(sha256Hex(ref));
+            if (docOpt.isEmpty() && !ref.startsWith("DOC_") && stringRedisTemplate != null) {
+                try {
+                    String mappedCode = stringRedisTemplate.opsForValue().get(REDIS_TOKEN_PREFIX + ref);
+                    if (mappedCode != null && !mappedCode.isBlank()) {
+                        docOpt = documentRepository.findByDocumentCode(mappedCode.trim());
+                    }
+                } catch (Exception ex) {
+                    log.debug("Unable to resolve vault ref from Redis during dossier binding: {}", ex.getMessage());
+                }
+            }
+            if (docOpt.isEmpty()) {
+                continue;
+            }
+            VaultDocument doc = docOpt.get();
+            if (doc.getDossierCode() != null && !doc.getDossierCode().isBlank()
+                    && !doc.getDossierCode().equalsIgnoreCase(cleanDossierCode)) {
+                log.warn("Refusing to rebind vault document [{}] already owned by dossier [{}] to [{}]",
+                        doc.getDocumentCode(), doc.getDossierCode(), cleanDossierCode);
+                continue;
+            }
+            boolean changed = !cleanDossierCode.equals(doc.getDossierCode()) || !cleanWardCode.equals(doc.getWardCode());
+            if (changed) {
+                doc.setDossierCode(cleanDossierCode);
+                doc.setWardCode(cleanWardCode);
+                documentRepository.save(doc);
+            }
+        }
+    }
+
+    /**
+     * Consumes One-Time Token safely with strict pre-consumption desk + ward authorization:
+     * 1. Verify OfficerPrincipal belongs to TTPVHCC_DOSSIER or ALL_DESKS (401/403 before touching lock or token).
+     * 2. Resolve document & verify linked dossier ward ownership (fail-closed if unlinked/ambiguous or wrong ward).
+     * 3. Download & decrypt -> Mark viewed & Delete token ONLY AFTER SUCCESS.
+     */
+    @Transactional
+    public byte[] consumeOneTimeDocument(String oneTimeToken, OfficerAuthService.OfficerPrincipal principal) {
+        if (principal == null) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED,
+                    "Yêu cầu xác thực cán bộ Một cửa (TTPVHCC) để xem tài liệu hồ sơ.");
+        }
+        OfficerDeskAuthorization.requireDossierDesk(principal);
+        return consumeOneTimeDocumentInternal(oneTimeToken, principal);
+    }
+
+    /**
+     * Internal / unit-level token consumption entry point without officer scope check.
      */
     @Transactional
     public byte[] consumeOneTimeDocument(String oneTimeToken) {
+        return consumeOneTimeDocumentInternal(oneTimeToken, null);
+    }
+
+    private byte[] consumeOneTimeDocumentInternal(String oneTimeToken, OfficerAuthService.OfficerPrincipal principal) {
         if (oneTimeToken == null || oneTimeToken.isBlank()) {
             throw new BusinessException(ErrorCode.INVALID_REQUEST, "Mã token truy cập không hợp lệ.");
         }
@@ -261,7 +350,8 @@ public class ZeroTrustVaultService {
                 if (docOpt.isPresent()) {
                     VaultDocument doc = docOpt.get();
                     if (Boolean.TRUE.equals(doc.getIsViewed()) || doc.getExpiresAt().isBefore(OffsetDateTime.now())) {
-                        log.warn("Access denied for token {}: already consumed or expired", oneTimeToken);
+                        log.warn("Access denied for token {}: already consumed or expired",
+                                vn.edu.uth.smartward.common.FilenameUtils.maskToken(cleanToken));
                         throw new BusinessException(ErrorCode.TOKEN_EXPIRED_OR_CONSUMED,
                                 "Liên kết truy cập tài liệu đã hết hạn hoặc đã được sử dụng một lần theo quy định bảo vệ dữ liệu cá nhân.");
                     }
@@ -282,13 +372,18 @@ public class ZeroTrustVaultService {
                         "Liên kết truy cập tài liệu đã được sử dụng một lần theo quy định bảo vệ dữ liệu cá nhân.");
             }
 
-            // 3. Download Ciphertext from MinIO (failures here must NOT burn the token)
+            // 3. Enforce dossier ward ownership BEFORE downloading or consuming the token
+            if (principal != null) {
+                verifyOfficerWardOwnership(document, cleanToken, principal);
+            }
+
+            // 4. Download Ciphertext from MinIO (failures here must NOT burn the token)
             byte[] encryptedBytes = downloadFromMinio(document.getMinioObjectPath());
 
-            // 4. Decrypt AES-256-GCM Ciphertext (failures here must NOT burn the token)
+            // 5. Decrypt AES-256-GCM Ciphertext (failures here must NOT burn the token)
             byte[] decryptedBytes = decryptAesGcm(encryptedBytes);
 
-            // 5. SUCCESS: Atomically mark viewed and delete token from Redis ONLY after download + decrypt succeed
+            // 6. SUCCESS: Atomically mark viewed and delete token from Redis ONLY after download + decrypt succeed
             int updatedRows = documentRepository.markAsViewedAtomically(docCode);
             if (updatedRows == 0) {
                 throw new BusinessException(ErrorCode.TOKEN_EXPIRED_OR_CONSUMED,
@@ -312,6 +407,37 @@ public class ZeroTrustVaultService {
                     log.warn("Failed to release vault lock: {}", ex.getMessage());
                 }
             }
+        }
+    }
+
+    private void verifyOfficerWardOwnership(VaultDocument document,
+                                            String cleanToken,
+                                            OfficerAuthService.OfficerPrincipal principal) {
+        String ownerWardCode = document.getWardCode() != null ? document.getWardCode().trim() : "";
+        if (ownerWardCode.isEmpty() && citizenDossierRepository != null) {
+            List<String> linkedWards = citizenDossierRepository.findDistinctWardCodesByVaultRef(cleanToken, document.getDocumentCode());
+            if (linkedWards != null && linkedWards.size() == 1 && linkedWards.get(0) != null) {
+                ownerWardCode = linkedWards.get(0).trim();
+            } else if (linkedWards != null && linkedWards.size() > 1) {
+                throw new BusinessException(ErrorCode.FORBIDDEN,
+                        "Tài liệu có liên kết địa bàn không rõ ràng. Từ chối truy cập để bảo vệ dữ liệu.");
+            }
+        }
+
+        if (ownerWardCode.isEmpty()) {
+            log.warn("Fail-closed Vault denial for docCode='{}': no linked dossier ward found for officer='{}'",
+                    document.getDocumentCode(), principal.badgeId());
+            throw new BusinessException(ErrorCode.FORBIDDEN,
+                    "Không thể xác minh phạm vi địa bàn của tài liệu đính kèm trong hồ sơ. Từ chối truy cập để bảo vệ dữ liệu.");
+        }
+
+        String officerWard = principal.wardCode() != null ? principal.wardCode().trim() : "";
+        if (officerWard.isEmpty() || !ownerWardCode.equalsIgnoreCase(officerWard)) {
+            log.warn("SEC-09 Vault cross-ward denial: officer='{}' (ward='{}') attempted to view doc='{}' (ward='{}')",
+                    principal.badgeId(), officerWard, document.getDocumentCode(), ownerWardCode);
+            throw new BusinessException(ErrorCode.FORBIDDEN,
+                    "Tài liệu thuộc hồ sơ của đơn vị khác (" + ownerWardCode + "). Cán bộ "
+                            + principal.badgeId() + " không có quyền truy xuất.");
         }
     }
 

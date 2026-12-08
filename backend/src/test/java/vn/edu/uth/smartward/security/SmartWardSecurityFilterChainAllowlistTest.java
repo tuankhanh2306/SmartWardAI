@@ -616,7 +616,7 @@ class SmartWardSecurityFilterChainAllowlistTest {
     @DisplayName("GET /api/v1/vault/view/{token} requires ROLE_OFFICER: anonymous -> 401, ADMIN -> 403, mustChangePin -> 403, OFFICER -> 200")
     void vaultViewEndpoint_requiresOfficerRole_blocksAnonymous401AndAdmin403() throws Exception {
         byte[] fakePng = new byte[]{(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A};
-        when(vaultService.consumeOneTimeDocument("OTT_test_secure")).thenReturn(fakePng);
+        when(vaultService.consumeOneTimeDocument(org.mockito.ArgumentMatchers.eq("OTT_test_secure"), any())).thenReturn(fakePng);
 
         mockMvc.perform(get("/api/v1/vault/view/OTT_test_secure"))
                 .andExpect(status().isUnauthorized())

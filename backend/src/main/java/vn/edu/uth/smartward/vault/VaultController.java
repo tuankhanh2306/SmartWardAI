@@ -125,23 +125,51 @@ public class VaultController {
         return null;
     }
 
+    private OfficerAuthService.OfficerPrincipal resolveOfficerPrincipal(HttpServletRequest request) {
+        if (request == null) {
+            return null;
+        }
+        Object attr = request.getAttribute("officerPrincipal");
+        if (attr instanceof OfficerAuthService.OfficerPrincipal principal && principal.badgeId() != null && !principal.badgeId().isBlank()) {
+            return principal;
+        }
+        if (officerAuthService != null) {
+            return officerAuthService.tryVerifyToken(request.getHeader("Authorization")).orElse(null);
+        }
+        return null;
+    }
+
     @GetMapping("/view/{token}")
     @Operation(
             summary = "Xem tài liệu một lần duy nhất (One-Time View Link)",
             description = "Truy xuất tài liệu từ MinIO, giải mã AES-256 và chỉ xóa vĩnh viễn token khỏi Redis sau khi đọc và giải mã thành công. " +
+                          "Kiểm tra quyền bàn hồ sơ (TTPVHCC_DOSSIER / ALL_DESKS) và phạm vi địa bàn của hồ sơ liên kết trước khi tiêu thụ token. " +
                           "Lần truy cập thứ hai trở đi sẽ bị chặn và trả về HTTP 410 GONE nhằm hạn chế lưu trữ và ngăn ngừa tái sử dụng liên kết."
     )
     @ApiResponses(value = {
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Truy xuất và giải mã thành công (Token bị hủy ngay lập tức)"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401", description = "Chưa xác thực cán bộ TTPVHCC"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403", description = "Sai bàn nghiệp vụ hoặc khác địa bàn hồ sơ"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "410", description = "Token đã hết hạn hoặc đã bị tiêu thụ một lần trước đó")
     })
     public ResponseEntity<byte[]> viewDocumentOnce(
             @Parameter(description = "Mã token xem 1 lần (bắt đầu bằng OTT_)", required = true)
-            @PathVariable("token") String token) {
+            @PathVariable("token") String token,
+            HttpServletRequest request) {
 
-        log.info("Requesting one-time view for token: {}", vn.edu.uth.smartward.common.FilenameUtils.maskToken(token));
+        OfficerAuthService.OfficerPrincipal principal = resolveOfficerPrincipal(request);
+        if (principal == null) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED,
+                    "Yêu cầu xác thực cán bộ Một cửa (TTPVHCC) để xem tài liệu hồ sơ.");
+        }
+        vn.edu.uth.smartward.security.OfficerDeskAuthorization.requireDossierDesk(principal);
 
-        byte[] decryptedBytes = vaultService.consumeOneTimeDocument(token);
+        log.info("Requesting one-time view for token: {} by officer={} (ward={})",
+                vn.edu.uth.smartward.common.FilenameUtils.maskToken(token),
+                principal.badgeId(),
+                principal.wardCode());
+
+        byte[] decryptedBytes = vaultService.consumeOneTimeDocument(token, principal);
 
         MediaType mediaType = MediaType.IMAGE_PNG;
         String filename = "vault_document.png";

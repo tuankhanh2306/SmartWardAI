@@ -15,11 +15,16 @@ import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.test.util.ReflectionTestUtils;
 import vn.edu.uth.smartward.common.BusinessException;
 import vn.edu.uth.smartward.common.ErrorCode;
+import vn.edu.uth.smartward.dossier.CitizenDossierRepository;
+import vn.edu.uth.smartward.security.OfficerAuthService;
+import vn.edu.uth.smartward.security.OfficerDeskAuthorization;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -46,6 +51,9 @@ class ZeroTrustVaultServiceTest {
     @Mock
     private VaultDocumentRepository documentRepository;
 
+    @Mock
+    private CitizenDossierRepository citizenDossierRepository;
+
     private ZeroTrustVaultService vaultService;
 
     @BeforeEach
@@ -54,7 +62,8 @@ class ZeroTrustVaultServiceTest {
                 minioClient,
                 watermarkService,
                 stringRedisTemplate,
-                documentRepository
+                documentRepository,
+                citizenDossierRepository
         );
         ReflectionTestUtils.setField(vaultService, "bucketName", "smartward-vault");
         ReflectionTestUtils.setField(vaultService, "tokenTtlHours", 24);
@@ -320,5 +329,137 @@ class ZeroTrustVaultServiceTest {
         BusinessException missingKeyEx = assertThrows(BusinessException.class, () -> vaultService.decryptAesGcm(docV1Enc));
         assertEquals(ErrorCode.INTERNAL_SERVER_ERROR, missingKeyEx.getErrorCode());
         assertTrue(missingKeyEx.getMessage().contains("v1"));
+    }
+
+    @Test
+    void testConsumeWithPrincipal_deniesUnauthorizedAndPreservesTokenForScopedOfficerThen410() throws Exception {
+        String token = "OTT_scoped_doc_001";
+        String redisKey = "smartward:vault:token:" + token;
+        String docCode = "DOC_SCOPED_001";
+        byte[] plaintext = "Tài liệu khai sinh hợp lệ".getBytes(StandardCharsets.UTF_8);
+        byte[] ciphertext = vaultService.encryptAesGcm(plaintext);
+
+        VaultDocument boundDoc = VaultDocument.builder()
+                .documentCode(docCode)
+                .minioObjectPath("encrypted/" + docCode + ".enc")
+                .oneTimeToken(ZeroTrustVaultService.sha256Hex(token))
+                .dossierCode("HS-20261208-AGPLONGXUYEN-0001")
+                .wardCode("AG_P_LONGXUYEN")
+                .isViewed(false)
+                .expiresAt(OffsetDateTime.now().plusHours(12))
+                .build();
+
+        AtomicBoolean deleted = new AtomicBoolean(false);
+        when(stringRedisTemplate.opsForValue()).thenReturn(valueOperations);
+        lenient().when(valueOperations.get(redisKey)).thenAnswer(inv -> deleted.get() ? null : docCode);
+        lenient().when(stringRedisTemplate.delete(redisKey)).thenAnswer(inv -> {
+            deleted.set(true);
+            return true;
+        });
+        lenient().when(documentRepository.findByDocumentCode(docCode)).thenReturn(Optional.of(boundDoc));
+        lenient().when(documentRepository.markAsViewedAtomically(docCode)).thenAnswer(inv -> {
+            if (!Boolean.TRUE.equals(boundDoc.getIsViewed())) {
+                boundDoc.setIsViewed(true);
+                return 1;
+            }
+            return 0;
+        });
+        lenient().when(minioClient.getObject(any(GetObjectArgs.class))).thenAnswer(inv ->
+                new GetObjectResponse(null, "smartward-vault", null, boundDoc.getMinioObjectPath(), new ByteArrayInputStream(ciphertext)));
+
+        long exp = Instant.now().plusSeconds(3600).getEpochSecond();
+        OfficerAuthService.OfficerPrincipal ubndSameWard = new OfficerAuthService.OfficerPrincipal(
+                "CC-AG-1001", "UBND", "AG_P_LONGXUYEN", "OFFICER", "j1", exp, false, OfficerDeskAuthorization.DESK_UBND_INCIDENT);
+        OfficerAuthService.OfficerPrincipal admin = new OfficerAuthService.OfficerPrincipal(
+                "ADM-AG-0001", "Admin", "AG_PROVINCE", "ADMIN", "j2", exp, false, OfficerDeskAuthorization.DESK_ADMIN_READONLY);
+        OfficerAuthService.OfficerPrincipal allDesksOtherWard = new OfficerAuthService.OfficerPrincipal(
+                "CB-AG_P_BINHDUC", "Bình Đức", "AG_P_BINHDUC", "OFFICER", "j3", exp, false, OfficerDeskAuthorization.DESK_ALL);
+        OfficerAuthService.OfficerPrincipal hccSameWard = new OfficerAuthService.OfficerPrincipal(
+                "CC-AG-8942", "HCC", "AG_P_LONGXUYEN", "OFFICER", "j4", exp, false, OfficerDeskAuthorization.DESK_TTPVHCC_DOSSIER);
+
+        assertEquals(ErrorCode.UNAUTHORIZED, assertThrows(BusinessException.class,
+                () -> vaultService.consumeOneTimeDocument(token, null)).getErrorCode());
+        assertEquals(ErrorCode.FORBIDDEN, assertThrows(BusinessException.class,
+                () -> vaultService.consumeOneTimeDocument(token, ubndSameWard)).getErrorCode());
+        assertEquals(ErrorCode.FORBIDDEN, assertThrows(BusinessException.class,
+                () -> vaultService.consumeOneTimeDocument(token, admin)).getErrorCode());
+        assertEquals(ErrorCode.FORBIDDEN, assertThrows(BusinessException.class,
+                () -> vaultService.consumeOneTimeDocument(token, allDesksOtherWard)).getErrorCode());
+
+        // None of the denied requests may download or consume the token
+        verify(minioClient, never()).getObject(any(GetObjectArgs.class));
+        assertFalse(deleted.get());
+        assertFalse(Boolean.TRUE.equals(boundDoc.getIsViewed()));
+
+        // Scoped HCC officer succeeds on first legitimate view, then second view returns 410 Gone
+        assertArrayEquals(plaintext, vaultService.consumeOneTimeDocument(token, hccSameWard));
+        assertTrue(deleted.get());
+        assertTrue(Boolean.TRUE.equals(boundDoc.getIsViewed()));
+
+        when(documentRepository.findByOneTimeToken(ZeroTrustVaultService.sha256Hex(token))).thenReturn(Optional.of(boundDoc));
+        assertEquals(ErrorCode.TOKEN_EXPIRED_OR_CONSUMED, assertThrows(BusinessException.class,
+                () -> vaultService.consumeOneTimeDocument(token, hccSameWard)).getErrorCode());
+    }
+
+    @Test
+    void testConsumeWithPrincipal_legacyLookupAllowedSameWard_andUnlinkedFailClosed() throws Exception {
+        String token = "OTT_legacy_doc_001";
+        String redisKey = "smartward:vault:token:" + token;
+        String docCode = "DOC_LEGACY_001";
+        byte[] plaintext = "Legacy watermarked bytes".getBytes(StandardCharsets.UTF_8);
+        byte[] ciphertext = vaultService.encryptAesGcm(plaintext);
+
+        VaultDocument legacyDoc = VaultDocument.builder()
+                .documentCode(docCode)
+                .minioObjectPath("encrypted/" + docCode + ".enc")
+                .oneTimeToken(ZeroTrustVaultService.sha256Hex(token))
+                .dossierCode(null)
+                .wardCode(null)
+                .isViewed(false)
+                .expiresAt(OffsetDateTime.now().plusHours(12))
+                .build();
+
+        when(stringRedisTemplate.opsForValue()).thenReturn(valueOperations);
+        when(valueOperations.get(redisKey)).thenReturn(docCode);
+        when(documentRepository.findByDocumentCode(docCode)).thenReturn(Optional.of(legacyDoc));
+
+        long exp = Instant.now().plusSeconds(3600).getEpochSecond();
+        OfficerAuthService.OfficerPrincipal allDesksSameWard = new OfficerAuthService.OfficerPrincipal(
+                "CB-AG_P_LONGXUYEN", "AllDesks", "AG_P_LONGXUYEN", "OFFICER", "j5", exp, false, OfficerDeskAuthorization.DESK_ALL);
+
+        // 1. Unlinked doc (no dossier link anywhere) fails closed 403 and preserves token
+        when(citizenDossierRepository.findDistinctWardCodesByVaultRef(token, docCode)).thenReturn(List.of());
+        assertEquals(ErrorCode.FORBIDDEN, assertThrows(BusinessException.class,
+                () -> vaultService.consumeOneTimeDocument(token, allDesksSameWard)).getErrorCode());
+        verify(minioClient, never()).getObject(any(GetObjectArgs.class));
+
+        // 2. Legacy linked doc via dossier JSONB resolves unique ward -> ALL_DESKS same ward succeeds
+        when(citizenDossierRepository.findDistinctWardCodesByVaultRef(token, docCode)).thenReturn(List.of("AG_P_LONGXUYEN"));
+        when(minioClient.getObject(any(GetObjectArgs.class))).thenReturn(
+                new GetObjectResponse(null, "smartward-vault", null, legacyDoc.getMinioObjectPath(), new ByteArrayInputStream(ciphertext)));
+        when(documentRepository.markAsViewedAtomically(docCode)).thenReturn(1);
+
+        assertArrayEquals(plaintext, vaultService.consumeOneTimeDocument(token, allDesksSameWard));
+    }
+
+    @Test
+    void testBindDocumentsToDossier_supportsOttAndDocRefsWithoutOverwritingOtherDossier() {
+        String ottRef = "OTT_bind_test_1";
+        VaultDocument docByOtt = VaultDocument.builder().documentCode("DOC_1").oneTimeToken(ZeroTrustVaultService.sha256Hex(ottRef)).build();
+        VaultDocument alreadyOwned = VaultDocument.builder().documentCode("DOC_2").dossierCode("HS-OTHER").wardCode("AG_P_BINHDUC").build();
+
+        when(documentRepository.findByOneTimeToken(ZeroTrustVaultService.sha256Hex(ottRef))).thenReturn(Optional.of(docByOtt));
+        when(documentRepository.findByDocumentCode("DOC_2")).thenReturn(Optional.of(alreadyOwned));
+
+        vaultService.bindDocumentsToDossier(List.of(ottRef, "DOC_2"), "HS-20261208-AGPLONGXUYEN-0001", "AG_P_LONGXUYEN");
+
+        assertEquals("HS-20261208-AGPLONGXUYEN-0001", docByOtt.getDossierCode());
+        assertEquals("AG_P_LONGXUYEN", docByOtt.getWardCode());
+        verify(documentRepository).save(docByOtt);
+
+        // Must never overwrite already-bound document of another dossier
+        assertEquals("HS-OTHER", alreadyOwned.getDossierCode());
+        assertEquals("AG_P_BINHDUC", alreadyOwned.getWardCode());
+        verify(documentRepository, never()).save(alreadyOwned);
     }
 }
