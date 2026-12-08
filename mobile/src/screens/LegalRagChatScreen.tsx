@@ -40,6 +40,7 @@ import {
   fetchProcedures,
   isTimeoutError,
   resetRagBackendCircuit,
+  warmUpRagBackend,
 } from '../api/client';
 import { AgentActionCardsMobile } from '../components/AgentActionCardsMobile';
 import { TemplateDownloadBar } from '../components/TemplateDownloadBar';
@@ -93,6 +94,7 @@ interface RagTurn {
   idempotencyKey?: string;
   question: string;
   pending?: boolean;
+  upgradingOnline?: boolean;
   response?: RagAskResponse;
   fiveParts?: FivePartLegalAnswer;
   responseSource?: 'online' | 'offline' | 'cache';
@@ -108,12 +110,16 @@ interface RagSessionCacheEntry {
   expiresAt: number;
 }
 
-function formatLatencyBadge(
+  function formatLatencyBadge(
   source?: 'online' | 'offline' | 'cache',
   latencyMs?: number,
-  fallbackReason?: 'timeout' | 'offline'
+  fallbackReason?: 'timeout' | 'offline',
+  upgradingOnline?: boolean
 ): string {
   const safeMs = Math.max(1, latencyMs ?? 1);
+  if (upgradingOnline) {
+    return `Hiển thị nhanh • ${safeMs}ms • Đang đối chiếu AI trực tuyến…`;
+  }
   if (source === 'online') {
     const timeLabel = safeMs >= 1000 ? `${(safeMs / 1000).toFixed(1)}s` : `${safeMs}ms`;
     return `Trực tuyến • ${timeLabel}`;
@@ -173,8 +179,9 @@ export const LegalRagChatScreen: React.FC = () => {
     };
   }, [navigation, stopSpeaking]);
 
-  // Sync 40 TTHC silently in background (Online -> SQLite -> Bundled 40)
+  // Sync 40 TTHC silently in background + warm up TLS/Railway container before first question
   useEffect(() => {
+    void warmUpRagBackend();
     let mounted = true;
     (async () => {
       try {
@@ -364,16 +371,41 @@ export const LegalRagChatScreen: React.FC = () => {
         });
       }
 
-      setIsAsking(true);
+      // Fast Path C (Stale-While-Revalidate): For confident local 40-TTHC matches, show instant
+      // structured guidance (< 20ms) immediately and seamlessly upgrade with online AI answer.
+      const instantPreview = !options?.forceOnline
+        ? evaluateOfflineLegalRag(cleanQ, currentWard.name, currentWard.officeAddress)
+        : null;
+      const hasConfidentLocalPreview = Boolean(
+        instantPreview &&
+          !instantPreview.abstained &&
+          !instantPreview.needsClarification &&
+          instantPreview.fiveParts
+      );
+
+      setIsAsking(!hasConfidentLocalPreview);
       setTurns((prev) => [
         ...prev,
-        {
-          id: turnId,
-          idempotencyKey,
-          question: cleanQ,
-          pending: true,
-          createdAt,
-        },
+        hasConfidentLocalPreview && instantPreview
+          ? {
+              id: turnId,
+              idempotencyKey,
+              question: cleanQ,
+              pending: false,
+              upgradingOnline: true,
+              response: instantPreview,
+              fiveParts: instantPreview.fiveParts,
+              responseSource: 'offline',
+              latencyMs: Math.max(1, Date.now() - startedAt),
+              createdAt,
+            }
+          : {
+              id: turnId,
+              idempotencyKey,
+              question: cleanQ,
+              pending: true,
+              createdAt,
+            },
       ]);
       setTimeout(() => {
         chatScrollRef.current?.scrollToEnd({ animated: true });
@@ -420,6 +452,7 @@ export const LegalRagChatScreen: React.FC = () => {
               ? {
                   ...t,
                   pending: false,
+                  upgradingOnline: false,
                   response: onlineResp,
                   fiveParts,
                   responseSource: 'online',
@@ -429,6 +462,25 @@ export const LegalRagChatScreen: React.FC = () => {
           )
         );
       } catch (err) {
+        if (hasConfidentLocalPreview && instantPreview) {
+          storeRagSessionCache(
+            cacheKey,
+            { response: instantPreview, fiveParts: instantPreview.fiveParts, source: 'offline' },
+            RAG_OFFLINE_CACHE_TTL_MS
+          );
+          setTurns((prev) =>
+            prev.map((t) =>
+              t.id === turnId
+                ? {
+                    ...t,
+                    upgradingOnline: false,
+                    fallbackReason: isTimeoutError(err) ? 'timeout' : 'offline',
+                  }
+                : t
+            )
+          );
+          return;
+        }
         const localStarted = Date.now();
         const offlineResp = evaluateOfflineLegalRag(
           cleanQ,
@@ -1017,7 +1069,7 @@ export const LegalRagChatScreen: React.FC = () => {
 
                       <View style={styles.cardFooterMeta}>
                         <Text style={[styles.latencyMetaText, typography.captionSm]}>
-                          {formatLatencyBadge(turn.responseSource, turn.latencyMs, turn.fallbackReason)}
+                          {formatLatencyBadge(turn.responseSource, turn.latencyMs, turn.fallbackReason, turn.upgradingOnline)}
                         </Text>
                         {turn.responseSource === 'offline' && !isGreeting && !isClarifying ? (
                           <Pressable

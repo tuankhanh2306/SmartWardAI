@@ -36,7 +36,9 @@ interface RoleContextType {
   sessionSecondsLeft: number;
   sessionWarningActive: boolean;
   sessionMessage: string | null;
+  lastAuthError: string | null;
   clearSessionMessage: () => void;
+  clearLastAuthError: () => void;
   extendSession: () => void;
   hydrateSessionFromServer: () => Promise<UserRole>;
   enterAsCitizen: (redirectPath?: string) => void;
@@ -292,24 +294,16 @@ export const RoleProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         return 'officer';
       }
 
-      const savedRole = localStorage.getItem(ROLE_STORAGE_KEY);
-      if (savedRole === 'citizen' || savedRole === 'CITIZEN') {
-        const expiresAtStr = localStorage.getItem(SESSION_EXPIRES_KEY);
-        if (!expiresAtStr) return null;
-        const expiresAt = parseInt(expiresAtStr, 10);
-        if (isNaN(expiresAt) || Date.now() >= expiresAt) {
-          localStorage.removeItem(ROLE_STORAGE_KEY);
-          localStorage.removeItem(SESSION_EXPIRES_KEY);
-          return null;
-        }
-        return 'citizen';
+      // Default to Citizen without login so non-tech-savvy citizens can use the portal immediately
+      localStorage.setItem(ROLE_STORAGE_KEY, 'citizen');
+      const expiresAtStr = localStorage.getItem(SESSION_EXPIRES_KEY);
+      const expiresAt = expiresAtStr ? parseInt(expiresAtStr, 10) : NaN;
+      if (isNaN(expiresAt) || Date.now() >= expiresAt) {
+        localStorage.setItem(SESSION_EXPIRES_KEY, String(Date.now() + SESSION_TIMEOUT_MS));
       }
-
-      // If localStorage had 'officer' or 'admin' without a token in sessionStorage, wipe it
-      localStorage.removeItem(ROLE_STORAGE_KEY);
-      return null;
+      return 'citizen';
     } catch {
-      return null;
+      return 'citizen';
     }
   });
 
@@ -332,10 +326,12 @@ export const RoleProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   });
 
   const [sessionMessage, setSessionMessage] = useState<string | null>(null);
+  const [lastAuthError, setLastAuthError] = useState<string | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [citizenProfile] = useState<CitizenProfile>(DEFAULT_CITIZEN_PROFILE);
 
   const clearSessionMessage = () => setSessionMessage(null);
+  const clearLastAuthError = () => setLastAuthError(null);
 
   const wipeLocalSessionStorage = useCallback(() => {
     clearOfficerSessionToken();
@@ -345,13 +341,17 @@ export const RoleProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     localStorage.removeItem(SESSION_EXPIRES_KEY);
   }, []);
 
-  // Requirement 6: Logout calls POST /api/v1/auth/officer/logout (best-effort) and always clears client session
+  // Requirement 6: Logout calls POST /api/v1/auth/officer/logout (best-effort), resets role to default citizen, and opens /login for staff re-auth
   const logout = useCallback(
     (reason?: string) => {
       const token = getOfficerSessionToken();
+      const wasStaff = Boolean(token);
       wipeLocalSessionStorage();
-      setRoleState(null);
-      setSessionSecondsLeft(0);
+      const nextCitizenExpires = Date.now() + SESSION_TIMEOUT_MS;
+      localStorage.setItem(ROLE_STORAGE_KEY, 'citizen');
+      localStorage.setItem(SESSION_EXPIRES_KEY, String(nextCitizenExpires));
+      setRoleState('citizen');
+      setSessionSecondsLeft(Math.floor(SESSION_TIMEOUT_MS / 1000));
       if (reason) {
         setSessionMessage(reason);
       }
@@ -363,14 +363,30 @@ export const RoleProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           // Best-effort network call; local session is already wiped
         });
       }
-      navigate('/', { replace: true });
+      navigate(wasStaff ? '/login' : '/citizen', { replace: true });
     },
     [navigate, wipeLocalSessionStorage]
   );
 
   const logoutToCitizen = useCallback(() => {
-    logout();
-  }, [logout]);
+    const token = getOfficerSessionToken();
+    wipeLocalSessionStorage();
+    const nextCitizenExpires = Date.now() + SESSION_TIMEOUT_MS;
+    localStorage.setItem(ROLE_STORAGE_KEY, 'citizen');
+    localStorage.setItem(SESSION_EXPIRES_KEY, String(nextCitizenExpires));
+    setRoleState('citizen');
+    setSessionSecondsLeft(Math.floor(SESSION_TIMEOUT_MS / 1000));
+    setSessionMessage(null);
+    if (token) {
+      fetch(getAuthEndpoint('/auth/officer/logout'), {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      }).catch(() => {
+        // Best-effort network call
+      });
+    }
+    navigate('/citizen', { replace: true });
+  }, [navigate, wipeLocalSessionStorage]);
 
   const applyOfficerSession = useCallback(
     (profile: OfficerProfile, token: string) => {
@@ -488,12 +504,14 @@ export const RoleProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     navigate(redirectPath || '/citizen', { replace: true });
   };
 
-  // Login as Officer or Admin
+  // Login as Officer or Admin (preserves exact backend lockout / PIN expiry message in lastAuthError)
   const loginOfficer = async (badgeId?: string, pin?: string): Promise<boolean> => {
     const normalizedBadge = (badgeId || '').trim().toUpperCase();
     const cleanPin = (pin || '').trim();
+    setLastAuthError(null);
 
     if (!normalizedBadge || !cleanPin) {
+      setLastAuthError('Vui lòng nhập đầy đủ mã công chức và mã PIN.');
       return false;
     }
 
@@ -517,14 +535,20 @@ export const RoleProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
             deskScope: data.deskScope,
             mustChangePin: data.mustChangePin,
           });
+          setLastAuthError(null);
           applyOfficerSession(newProfile, data.token);
           return true;
         }
-      } else if (res.status === 401 || res.status === 403) {
+      } else if (res.status === 401 || res.status === 403 || res.status === 429) {
+        const errJson = await res.json().catch(() => null);
+        setLastAuthError(
+          errJson?.message || 'Mã thẻ hoặc mã PIN không chính xác.'
+        );
         return false;
       }
     } catch (err) {
       console.warn('Backend authentication server unreachable:', err);
+      setLastAuthError('Không thể kết nối máy chủ xác thực. Vui lòng thử lại.');
     }
 
     return false;
@@ -705,11 +729,12 @@ export const RoleProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         return;
       }
 
-      // Citizen 5-minute sliding countdown
+      // Citizen 30-minute privacy refresh (clears local PII drafts without forcing login)
       const expiresAtStr = localStorage.getItem(SESSION_EXPIRES_KEY);
       if (!expiresAtStr) {
-        clearInterval(checkInterval);
-        logout('Phiên làm việc đã kết thúc. Vui lòng chọn lại vai trò tại Cổng vào.');
+        const renewed = now + SESSION_TIMEOUT_MS;
+        localStorage.setItem(SESSION_EXPIRES_KEY, String(renewed));
+        setSessionSecondsLeft(Math.floor(SESSION_TIMEOUT_MS / 1000));
         return;
       }
 
@@ -718,8 +743,19 @@ export const RoleProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       setSessionSecondsLeft(remainingSeconds);
 
       if (remainingSeconds <= 0) {
-        clearInterval(checkInterval);
-        logout('Phiên làm việc 30 phút đã hết hạn để đảm bảo an toàn thông tin. Vui lòng chọn lại vai trò tại Cổng vào.');
+        try {
+          Object.keys(sessionStorage).forEach((k) => {
+            if (k.startsWith('smartward_draft') || k.includes('pii')) {
+              sessionStorage.removeItem(k);
+            }
+          });
+        } catch {
+          // ignore storage access errors
+        }
+        const renewed = now + SESSION_TIMEOUT_MS;
+        localStorage.setItem(SESSION_EXPIRES_KEY, String(renewed));
+        setSessionSecondsLeft(Math.floor(SESSION_TIMEOUT_MS / 1000));
+        setSessionMessage('Đã làm mới phiên làm việc 30 phút để bảo vệ dữ liệu cá nhân trên thiết bị.');
       }
     }, 1000);
 
@@ -754,7 +790,9 @@ export const RoleProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         sessionSecondsLeft,
         sessionWarningActive,
         sessionMessage,
+        lastAuthError,
         clearSessionMessage,
+        clearLastAuthError,
         extendSession,
         hydrateSessionFromServer,
         enterAsCitizen,

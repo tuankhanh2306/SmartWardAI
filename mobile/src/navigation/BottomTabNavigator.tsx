@@ -11,11 +11,13 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import {
   BookOpen,
   FileCheck2,
+  FolderCheck,
   MapPin,
   PhoneCall,
 } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccessibility } from '../context/AccessibilityContext';
+import { DossierAndQrPassScreen } from '../screens/DossierAndQrPassScreen';
 import { EmergencyHelpScreen } from '../screens/EmergencyHelpScreen';
 import { FieldIncidentReportScreen } from '../screens/FieldIncidentReportScreen';
 import { LegalRagChatScreen } from '../screens/LegalRagChatScreen';
@@ -44,6 +46,13 @@ export type RootTabParamList = {
       }
     | undefined;
   SmartFormTab: { initialFormType?: CoreFormType; initialDraft?: InitialFormDraft } | undefined;
+  MyDossiersTab:
+    | {
+        prefillDossierCode?: string;
+        prefillLast4Cccd?: string;
+        autoTrack?: boolean;
+      }
+    | undefined;
   EmergencyTab:
     | {
         initialLat?: number;
@@ -84,7 +93,7 @@ export const BottomTabNavigator: React.FC = () => {
           paddingTop: 6,
         },
         tabBarLabelStyle: {
-          fontSize: responsive.isTinyPhone ? 11 : 12,
+          fontSize: responsive.isTinyPhone ? 9.5 : 10.5,
           fontWeight: '700',
         },
       }}
@@ -103,6 +112,14 @@ export const BottomTabNavigator: React.FC = () => {
         options={{
           title: 'Tờ khai',
           tabBarIcon: ({ color }) => <FileCheck2 size={20} color={color} />,
+        }}
+      />
+      <Tab.Screen
+        name="MyDossiersTab"
+        component={DossierAndQrPassScreen}
+        options={{
+          title: 'Hồ sơ của tôi',
+          tabBarIcon: ({ color }) => <FolderCheck size={20} color={color} />,
         }}
       />
       <Tab.Screen

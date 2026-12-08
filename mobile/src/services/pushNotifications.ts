@@ -8,15 +8,11 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import appConfig from '../../app.json';
 import {
-  registerOfficerPushToken,
   registerPushDevice,
-  unregisterOfficerPushToken,
   unregisterPushDevice,
 } from '../api/client';
-import { extractUrgentAlertClusterCode } from '../core/officerIncidentUtils';
 
 const STORAGE_PUSH_TOKEN_KEY = 'smartward_expo_push_token_v1';
-const STORAGE_OFFICER_PUSH_TOKEN_KEY = 'smartward_officer_expo_push_token_v1';
 const STORAGE_PUSH_ENABLED_KEY = 'smartward_push_notifications_enabled_v1';
 
 export type PushErrorCode = 'DENIED' | 'MISSING_PROJECT_ID' | 'UNSUPPORTED' | 'TOKEN_ERROR';
@@ -235,131 +231,4 @@ export async function isPushNotificationsEnabled(): Promise<boolean> {
   } catch {
     return false;
   }
-}
-
-/**
- * TASK-080: Registers an authenticated on-duty UBND incident officer's device token
- * against POST /api/v1/issues/officer/push-token.
- */
-export async function registerOfficerIncidentPushSubscription(params?: {
-  deviceLabel?: string;
-  onDuty?: boolean;
-  projectIdOverride?: string | null;
-}): Promise<PushRegistrationOutcome> {
-  const { token, permissionStatus, errorCode, errorMessage } = await requestExpoPushToken({
-    projectIdOverride: params?.projectIdOverride,
-  });
-  if (!token) {
-    if (permissionStatus === 'denied') {
-      return {
-        ok: false,
-        permissionStatus: 'denied',
-        errorCode: errorCode || 'DENIED',
-        message: errorMessage || 'Cán bộ chưa cấp quyền thông báo cho ứng dụng.',
-      };
-    }
-    return {
-      ok: false,
-      permissionStatus: 'unsupported',
-      errorCode: errorCode || 'UNSUPPORTED',
-      message: errorMessage || 'Thiết bị hiện tại chưa hỗ trợ Expo Push Token thật.',
-    };
-  }
-
-  const platform: 'ios' | 'android' | 'web' =
-    Platform.OS === 'ios' ? 'ios' : Platform.OS === 'android' ? 'android' : 'web';
-
-  try {
-    await registerOfficerPushToken({
-      expoPushToken: token,
-      platform,
-      deviceLabel: params?.deviceLabel,
-      onDuty: params?.onDuty ?? true,
-    });
-    await AsyncStorage.setItem(STORAGE_OFFICER_PUSH_TOKEN_KEY, token);
-  } catch (err: unknown) {
-    const serverMsg =
-      (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
-      (err instanceof Error ? err.message : '');
-    return {
-      ok: false,
-      permissionStatus: 'granted',
-      errorCode: 'TOKEN_ERROR',
-      message: serverMsg
-        ? `Không gửi được mã thiết bị lên máy chủ: ${serverMsg}`
-        : 'Không gửi được mã thiết bị lên máy chủ.',
-    };
-  }
-
-  return {
-    ok: true,
-    token,
-    permissionStatus: 'granted',
-    message: 'Đã bật nhận cảnh báo khẩn bàn sự cố UBND trên thiết bị này.',
-  };
-}
-
-export async function unregisterOfficerIncidentPushSubscription(): Promise<void> {
-  try {
-    const saved =
-      (await AsyncStorage.getItem(STORAGE_OFFICER_PUSH_TOKEN_KEY)) ||
-      (await AsyncStorage.getItem(STORAGE_PUSH_TOKEN_KEY));
-    if (saved) {
-      await unregisterOfficerPushToken(saved);
-    }
-    await AsyncStorage.removeItem(STORAGE_OFFICER_PUSH_TOKEN_KEY);
-  } catch {
-    // Do not block officer logout if push unregister fails
-  }
-}
-
-/**
- * Listens for notification taps carrying { type: 'URGENT_INCIDENT_ALERT', clusterCode }
- * and routes the officer straight to that incident detail screen.
- */
-export function subscribeUrgentIncidentNotificationTap(
-  onOpenClusterCode: (clusterCode: string) => void
-): () => void {
-  let active = true;
-  let subscription: { remove?: () => void } | null = null;
-
-  void loadExpoNotificationsModule().then((Notifications) => {
-    if (!active || !Notifications) return;
-
-    if (typeof Notifications.getLastNotificationResponseAsync === 'function') {
-      void Notifications.getLastNotificationResponseAsync()
-        .then((resp) => {
-          if (!active || !resp) return;
-          const rawData = resp.notification?.request?.content?.data as
-            | Record<string, unknown>
-            | undefined;
-          const code = extractUrgentAlertClusterCode(rawData);
-          if (code) {
-            onOpenClusterCode(code);
-          }
-        })
-        .catch(() => {});
-    }
-
-    if (typeof Notifications.addNotificationResponseReceivedListener === 'function') {
-      subscription = Notifications.addNotificationResponseReceivedListener((resp) => {
-        const rawData = resp.notification?.request?.content?.data as
-          | Record<string, unknown>
-          | undefined;
-        const code = extractUrgentAlertClusterCode(rawData);
-        if (code) {
-          onOpenClusterCode(code);
-        }
-      });
-    }
-  });
-
-  return () => {
-    active = false;
-    try {
-      subscription?.remove?.();
-    } catch {
-      // ignore cleanup errors
-    }
-  };
 }

@@ -7,7 +7,7 @@
 
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { ChevronDown, Landmark, ShieldCheck, Type } from 'lucide-react-native';
+import { ChevronDown, Landmark, Type } from 'lucide-react-native';
 import { useAccessibility } from '../context/AccessibilityContext';
 import { useWard } from '../context/WardContext';
 import { useResponsivePhone } from '../theme/responsive';
@@ -15,12 +15,10 @@ import { COLORS, MIN_TOUCH_TARGET, RADIUS, SPACING } from '../theme/tokens';
 
 export interface PersistentCivicHeaderProps {
   onOpenWardSelector: () => void;
-  onOpenOfficerDesk?: () => void;
 }
 
 export const PersistentCivicHeader: React.FC<PersistentCivicHeaderProps> = ({
   onOpenWardSelector,
-  onOpenOfficerDesk,
 }) => {
   const { currentWard } = useWard();
   const { fontScaleMode, cycleFontMode } = useAccessibility();
@@ -60,17 +58,6 @@ export const PersistentCivicHeader: React.FC<PersistentCivicHeaderProps> = ({
           <Type size={14} color={COLORS.citizenGoldSoft} />
           <Text style={styles.fontScalerText}>{fontScaleMode}</Text>
         </Pressable>
-
-        {onOpenOfficerDesk ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Mở Bàn Cán Bộ Một Cửa"
-            onPress={onOpenOfficerDesk}
-            style={({ pressed }) => [styles.officerIconBtn, pressed && styles.pressed]}
-          >
-            <ShieldCheck size={16} color={COLORS.citizenGoldLight} />
-          </Pressable>
-        ) : null}
       </View>
     </View>
   );

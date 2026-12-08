@@ -4,28 +4,19 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, NativeModules, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { NativeModules, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StatusBar } from 'expo-status-bar';
-import { ArrowLeft, LogOut } from 'lucide-react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { configureRuntimeApiBaseUrl } from './src/api/client';
 import { PersistentCivicHeader } from './src/components/PersistentCivicHeader';
 import { WardSelectorModal } from './src/components/WardSelectorModal';
 import { AccessibilityProvider } from './src/context/AccessibilityContext';
-import { OfficerAuthProvider, useOfficerAuth } from './src/context/OfficerAuthContext';
 import { useWard, WardProvider } from './src/context/WardContext';
-import { resolveMobileEntryView, type MobileAppRole } from './src/core/mobileRoleGuard';
 import { BottomTabNavigator } from './src/navigation/BottomTabNavigator';
-import { MobileRoleGatewayScreen } from './src/screens/MobileRoleGatewayScreen';
-import { OfficerMobileAuditScreen } from './src/screens/OfficerMobileAuditScreen';
 import { OnboardingWardScreen } from './src/screens/OnboardingWardScreen';
-import {
-  configureForegroundNotificationHandler,
-  subscribeUrgentIncidentNotificationTap,
-  unregisterOfficerIncidentPushSubscription,
-} from './src/services/pushNotifications';
+import { configureForegroundNotificationHandler } from './src/services/pushNotifications';
 import { initLocalDatabase } from './src/storage/sqliteDb';
 import { COLORS, RADIUS, SPACING } from './src/theme/tokens';
 
@@ -60,122 +51,22 @@ const WEB_PHONE_PRESETS: Array<{
 
 const AppShell: React.FC = () => {
   const { hasCompletedOnboarding } = useWard();
-  const {
-    isAuthenticated: isOfficerAuthenticated,
-    isBiometricLocked,
-    isRestoring: isRestoringOfficerAuth,
-    logout: logoutOfficer,
-  } = useOfficerAuth();
-  const [selectedRole, setSelectedRole] = useState<MobileAppRole>(null);
   const [wardModalVisible, setWardModalVisible] = useState(false);
-  const [pendingAlertClusterCode, setPendingAlertClusterCode] = useState<string | null>(null);
 
   useEffect(() => {
     void initLocalDatabase();
     void configureForegroundNotificationHandler();
   }, []);
 
-  useEffect(() => {
-    return subscribeUrgentIncidentNotificationTap((clusterCode) => {
-      setPendingAlertClusterCode(clusterCode);
-      setSelectedRole('OFFICER');
-    });
-  }, []);
-
-  const entryView = resolveMobileEntryView({
-    isRestoringOfficerAuth,
-    isOfficerAuthenticated,
-    isBiometricLocked,
-    selectedRole,
-    hasCompletedOnboarding,
-  });
-
-  if (entryView === 'RESTORING') {
-    return (
-      <SafeAreaView style={styles.restoringRoot} edges={['top', 'bottom', 'left', 'right']}>
-        <ActivityIndicator size="large" color={COLORS.citizenCrimson} />
-        <Text style={styles.restoringText}>Đang kiểm tra phiên đăng nhập...</Text>
-      </SafeAreaView>
-    );
-  }
-
-  if (entryView === 'ROLE_GATEWAY') {
-    return (
-      <MobileRoleGatewayScreen
-        onSelectCitizen={() => setSelectedRole('CITIZEN')}
-        onSelectOfficer={() => setSelectedRole('OFFICER')}
-      />
-    );
-  }
-
-  if (entryView === 'OFFICER_LOGIN' || entryView === 'OFFICER_WORKSPACE') {
-    const isLockedToOfficer = entryView === 'OFFICER_WORKSPACE';
-    return (
-      <SafeAreaView style={styles.officerModalRoot} edges={['top', 'bottom', 'left', 'right']}>
-        <View style={styles.officerModalHeader}>
-          {isLockedToOfficer ? (
-            <View style={styles.officerHeaderTitleWrap}>
-              <Text style={styles.officerModalTitle} numberOfLines={1}>
-                Bàn Cán Bộ • Chế độ công vụ
-              </Text>
-              <Text style={styles.officerHeaderSub} numberOfLines={1}>
-                Đăng xuất nếu muốn chuyển sang Người dân
-              </Text>
-            </View>
-          ) : (
-            <View style={styles.officerHeaderLeft}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Quay lại màn hình chọn vai trò"
-                onPress={() => setSelectedRole(null)}
-                style={styles.officerBackBtn}
-              >
-                <ArrowLeft size={16} color={COLORS.onPrimary} />
-                <Text style={styles.officerBackBtnText}>Đổi vai trò</Text>
-              </Pressable>
-              <Text style={styles.officerModalTitle} numberOfLines={1}>
-                Đăng nhập Cán bộ
-              </Text>
-            </View>
-          )}
-          {isLockedToOfficer ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Đăng xuất phiên Cán bộ"
-              onPress={() => {
-                setPendingAlertClusterCode(null);
-                void unregisterOfficerIncidentPushSubscription().finally(() => {
-                  void logoutOfficer().finally(() => setSelectedRole(null));
-                });
-              }}
-              style={styles.officerLogoutTopBtn}
-            >
-              <LogOut size={15} color={COLORS.onPrimary} />
-              <Text style={styles.officerLogoutTopText}>Đăng xuất</Text>
-            </Pressable>
-          ) : null}
-        </View>
-        <OfficerMobileAuditScreen
-          onLoggedOut={() => {
-            setPendingAlertClusterCode(null);
-            setSelectedRole(null);
-          }}
-          pendingAlertClusterCode={pendingAlertClusterCode}
-          onPendingAlertHandled={() => setPendingAlertClusterCode(null)}
-        />
-      </SafeAreaView>
-    );
-  }
-
-  if (entryView === 'CITIZEN_ONBOARDING') {
-    return <OnboardingWardScreen onBackToRoleGateway={() => setSelectedRole(null)} />;
+  // Mobile is strictly Citizen-only (no Officer login or Officer desk on mobile).
+  if (!hasCompletedOnboarding) {
+    return <OnboardingWardScreen />;
   }
 
   return (
     <SafeAreaView style={styles.root} edges={['top', 'left', 'right']}>
       <PersistentCivicHeader
         onOpenWardSelector={() => setWardModalVisible(true)}
-        onOpenOfficerDesk={() => setSelectedRole(null)}
       />
       <View style={styles.navigatorWrap}>
         <NavigationContainer>
@@ -198,10 +89,8 @@ export default function App() {
       <QueryClientProvider client={queryClient}>
         <AccessibilityProvider>
           <WardProvider>
-            <OfficerAuthProvider>
-              <StatusBar style="light" />
-              <AppShell />
-            </OfficerAuthProvider>
+            <StatusBar style="light" />
+            <AppShell />
           </WardProvider>
         </AccessibilityProvider>
       </QueryClientProvider>

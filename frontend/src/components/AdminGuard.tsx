@@ -28,7 +28,7 @@ export const AdminGuard: React.FC<AdminGuardProps> = ({ children }) => {
   }
 
   if (!role) {
-    return <Navigate to="/" replace />;
+    return <Navigate to="/login" replace />;
   }
 
   if (isAdmin) {
@@ -44,10 +44,10 @@ export const AdminGuard: React.FC<AdminGuardProps> = ({ children }) => {
   }
 
   if (isCitizen) {
-    return <Navigate to="/citizen" replace />;
+    return <Navigate to="/login" replace />;
   }
 
-  return <Navigate to="/" replace />;
+  return <Navigate to="/login" replace />;
 };
 
 export default AdminGuard;

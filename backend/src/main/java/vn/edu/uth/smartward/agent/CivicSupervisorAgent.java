@@ -429,10 +429,12 @@ public class CivicSupervisorAgent {
         if (!llmPlannerEnabled || aiModelClient == null || aiModelClient instanceof DeterministicMockAiClient) {
             return deterministic;
         }
-        // Skip LLM planner entirely for greetings, ambiguous consultation, or short/vague queries (0 wasted LLM calls)
+        // Skip LLM planner entirely for greetings, ambiguous consultation, short/vague queries,
+        // or direct single-procedure lookups (saves 1 full external LLM round-trip ~2-4s).
         if (RagIntentAndContextResolver.isShortOrVagueQuery(ctx.originalMessage())
                 || RagIntentAndContextResolver.isGreetingOrSmallTalk(ctx.originalMessage())
-                || RagIntentAndContextResolver.isAmbiguousConsultation(ctx.originalMessage())) {
+                || RagIntentAndContextResolver.isAmbiguousConsultation(ctx.originalMessage())
+                || isDirectProcedureLookupQuery(ctx.originalMessage())) {
             return deterministic;
         }
         // Only consult external LLM planner if deterministic router produced default single RAG fallback
@@ -666,6 +668,28 @@ public class CivicSupervisorAgent {
                 || lower.contains("cụm sự cố")
                 || lower.contains("điểm sự cố")
                 || lower.contains("báo cáo vận hành");
+    }
+
+    private boolean isDirectProcedureLookupQuery(String message) {
+        if (message == null || message.isBlank()) return false;
+        String lower = message.toLowerCase(Locale.ROOT);
+        return lower.contains("khai sinh")
+                || lower.contains("kết hôn")
+                || lower.contains("tình trạng hôn nhân")
+                || lower.contains("độc thân")
+                || lower.contains("khai tử")
+                || lower.contains("thường trú")
+                || lower.contains("tạm trú")
+                || lower.contains("bảo trợ")
+                || lower.contains("trợ cấp")
+                || lower.contains("hưu trí")
+                || lower.contains("chứng thực")
+                || lower.contains("đất đai")
+                || lower.contains("giấy tờ")
+                || lower.contains("lệ phí")
+                || lower.contains("bao lâu")
+                || lower.contains("tthc-")
+                || lower.contains("ct01");
     }
 
     private boolean isLegalGuidanceIntent(String message) {

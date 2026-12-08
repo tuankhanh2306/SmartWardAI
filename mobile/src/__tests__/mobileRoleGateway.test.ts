@@ -1,89 +1,29 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-  canSwitchToCitizenMode,
+  isOfficerLoginSupportedOnMobile,
   resolveMobileEntryView,
 } from '../core/mobileRoleGuard';
 
-describe('Mobile Role Gateway & Strict Officer Isolation Guard', () => {
-  it('hiển thị màn hình chọn vai trò (Người dân / Cán bộ) trước khi vào ứng dụng khi chưa đăng nhập', () => {
-    expect(
-      resolveMobileEntryView({
-        isRestoringOfficerAuth: false,
-        isOfficerAuthenticated: false,
-        isBiometricLocked: false,
-        selectedRole: null,
-        hasCompletedOnboarding: true,
-      })
-    ).toBe('ROLE_GATEWAY');
+describe('Mobile Citizen-Only Entry Guard (No Officer Login on Mobile)', () => {
+  it('luôn trả về luồng Công dân (chọn xã lần đầu hoặc vào thẳng 5 tab) và không hỗ trợ đăng nhập cán bộ trên Mobile', () => {
+    expect(isOfficerLoginSupportedOnMobile()).toBe(false);
+    expect(resolveMobileEntryView({ hasCompletedOnboarding: false })).toBe('CITIZEN_ONBOARDING');
+    expect(resolveMobileEntryView({ hasCompletedOnboarding: true })).toBe('CITIZEN_TABS');
   });
 
-  it('khóa chặt Cán bộ trong Bàn Cán Bộ khi đang đăng nhập — không cho vào giao diện Người dân / Báo cáo sự cố', () => {
-    expect(canSwitchToCitizenMode(true, false)).toBe(false);
-    expect(canSwitchToCitizenMode(false, true)).toBe(false);
+  it('App.tsx và PersistentCivicHeader.tsx không chứa cổng chọn vai trò hay nút đăng nhập Cán bộ', () => {
+    const appSrc = readFileSync(resolve(__dirname, '../../App.tsx'), 'utf8');
+    const headerSrc = readFileSync(
+      resolve(__dirname, '../components/PersistentCivicHeader.tsx'),
+      'utf8'
+    );
 
-    // Dù selectedRole từng là CITIZEN hay null, phiên Cán bộ đang hoạt động luôn khóa trong OFFICER_WORKSPACE
-    expect(
-      resolveMobileEntryView({
-        isRestoringOfficerAuth: false,
-        isOfficerAuthenticated: true,
-        isBiometricLocked: false,
-        selectedRole: 'CITIZEN',
-        hasCompletedOnboarding: true,
-      })
-    ).toBe('OFFICER_WORKSPACE');
-
-    expect(
-      resolveMobileEntryView({
-        isRestoringOfficerAuth: false,
-        isOfficerAuthenticated: false,
-        isBiometricLocked: true,
-        selectedRole: 'CITIZEN',
-        hasCompletedOnboarding: true,
-      })
-    ).toBe('OFFICER_WORKSPACE');
-  });
-
-  it('chỉ sau khi Cán bộ đăng xuất mới quay lại màn hình chọn vai trò và được chọn Người dân', () => {
-    expect(canSwitchToCitizenMode(false, false)).toBe(true);
-
-    expect(
-      resolveMobileEntryView({
-        isRestoringOfficerAuth: false,
-        isOfficerAuthenticated: false,
-        isBiometricLocked: false,
-        selectedRole: null,
-        hasCompletedOnboarding: true,
-      })
-    ).toBe('ROLE_GATEWAY');
-
-    expect(
-      resolveMobileEntryView({
-        isRestoringOfficerAuth: false,
-        isOfficerAuthenticated: false,
-        isBiometricLocked: false,
-        selectedRole: 'CITIZEN',
-        hasCompletedOnboarding: true,
-      })
-    ).toBe('CITIZEN_TABS');
-
-    expect(
-      resolveMobileEntryView({
-        isRestoringOfficerAuth: false,
-        isOfficerAuthenticated: false,
-        isBiometricLocked: false,
-        selectedRole: 'CITIZEN',
-        hasCompletedOnboarding: false,
-      })
-    ).toBe('CITIZEN_ONBOARDING');
-
-    expect(
-      resolveMobileEntryView({
-        isRestoringOfficerAuth: false,
-        isOfficerAuthenticated: false,
-        isBiometricLocked: false,
-        selectedRole: 'OFFICER',
-        hasCompletedOnboarding: true,
-      })
-    ).toBe('OFFICER_LOGIN');
+    expect(appSrc).not.toContain('OfficerMobileAuditScreen');
+    expect(appSrc).not.toContain('MobileRoleGatewayScreen');
+    expect(appSrc).not.toContain('OfficerAuthProvider');
+    expect(headerSrc).not.toContain('onOpenOfficerDesk');
+    expect(headerSrc).not.toContain('Mở Bàn Cán Bộ');
   });
 });

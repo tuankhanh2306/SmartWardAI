@@ -530,6 +530,34 @@ public class CitizenDossierService {
             throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, genericNotFoundMsg);
         }
 
+        String cleanIdempKey = (req != null && req.idempotencyKey() != null && !req.idempotencyKey().isBlank())
+                ? req.idempotencyKey().trim()
+                : null;
+
+        com.fasterxml.jackson.databind.node.ObjectNode formObj;
+        try {
+            JsonNode parsed = (dossier.getFormData() != null && !dossier.getFormData().isBlank())
+                    ? objectMapper.readTree(dossier.getFormData())
+                    : objectMapper.createObjectNode();
+            formObj = (parsed != null && parsed.isObject())
+                    ? (com.fasterxml.jackson.databind.node.ObjectNode) parsed
+                    : objectMapper.createObjectNode();
+        } catch (Exception e) {
+            formObj = objectMapper.createObjectNode();
+        }
+
+        if (cleanIdempKey != null && formObj.has("supplementHistory") && formObj.get("supplementHistory").isArray()) {
+            for (JsonNode roundEntry : formObj.get("supplementHistory")) {
+                if (cleanIdempKey.equals(roundEntry.path("idempotencyKey").asText(""))) {
+                    log.info("Returning idempotent supplement response for dossierCode={}, key={}", cleanCode, cleanIdempKey);
+                    List<DossierEvent> existingTimeline = (dossierEventRepository != null)
+                            ? dossierEventRepository.findByDossierCodeOrderByCreatedAtAsc(cleanCode)
+                            : java.util.Collections.emptyList();
+                    return buildTrackingResponse(dossier, existingTimeline);
+                }
+            }
+        }
+
         String currentStatus = dossier.getStatus() != null ? dossier.getStatus().trim().toUpperCase() : "PENDING";
         if (!"SUPPLEMENT_REQUIRED".equals(currentStatus)) {
             throw new BusinessException(ErrorCode.CONFLICT,
@@ -572,17 +600,6 @@ public class CitizenDossierService {
         Instant now = Instant.now();
 
         // Non-destructive update to formData JSON: preserve existing fields & append supplementHistory entry
-        com.fasterxml.jackson.databind.node.ObjectNode formObj;
-        try {
-            JsonNode parsed = (dossier.getFormData() != null && !dossier.getFormData().isBlank())
-                    ? objectMapper.readTree(dossier.getFormData())
-                    : objectMapper.createObjectNode();
-            formObj = (parsed != null && parsed.isObject())
-                    ? (com.fasterxml.jackson.databind.node.ObjectNode) parsed
-                    : objectMapper.createObjectNode();
-        } catch (Exception e) {
-            formObj = objectMapper.createObjectNode();
-        }
         for (Map.Entry<String, Object> entry : safeUpdatedFields.entrySet()) {
             formObj.set(entry.getKey(), objectMapper.valueToTree(entry.getValue()));
         }
@@ -592,11 +609,17 @@ public class CitizenDossierService {
         com.fasterxml.jackson.databind.node.ObjectNode roundNode = objectMapper.createObjectNode();
         roundNode.put("round", nextRound);
         roundNode.put("submittedAt", now.toString());
+        if (cleanIdempKey != null) {
+            roundNode.put("idempotencyKey", cleanIdempKey);
+        }
         if (!note.isEmpty()) {
             roundNode.put("citizenNote", note);
         }
         if (!safeUpdatedFields.isEmpty()) {
             roundNode.set("updatedKeys", objectMapper.valueToTree(safeUpdatedFields.keySet()));
+        }
+        if (!cleanNewDocs.isEmpty()) {
+            roundNode.set("additionalVaultDocIds", objectMapper.valueToTree(cleanNewDocs));
         }
         roundNode.put("additionalDocCount", cleanNewDocs.size());
         historyArr.add(roundNode);

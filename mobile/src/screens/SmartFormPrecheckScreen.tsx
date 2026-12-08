@@ -14,22 +14,27 @@ import {
   ActivityIndicator,
   Pressable,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
-import { useRoute, type RouteProp } from '@react-navigation/native';
+import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
+import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import {
   AlertTriangle,
   Camera,
   CheckCircle2,
+  Copy,
   FileCheck2,
   FileUp,
   Mail,
   QrCode,
+  Search,
+  Share2,
   ShieldCheck,
 } from 'lucide-react-native';
 import { BirthDocumentCaptureCard } from '../components/BirthDocumentCaptureCard';
@@ -62,7 +67,7 @@ import {
   type SelectedAttachment,
 } from '../core/dossierSubmitter';
 import { formatDateToDmy, formatDmyDateInput } from '../core/formValidators';
-import { formatMobileSlaDeadline } from '../core/qrPassPdfExporter';
+import { exportQrPassToPdf, formatMobileSlaDeadline } from '../core/qrPassPdfExporter';
 import {
   evaluateDocumentVisionGate,
   resizeImageForUpload,
@@ -90,11 +95,13 @@ const FORM_TABS: Array<{ key: CoreFormType; label: string }> = [
 
 export const SmartFormPrecheckScreen: React.FC = () => {
   const route = useRoute<RouteProp<RootTabParamList, 'SmartFormTab'>>();
+  const navigation = useNavigation<BottomTabNavigationProp<RootTabParamList>>();
   const { currentWard } = useWard();
   const { typography, fontScaleMode } = useAccessibility();
   const responsive = useResponsivePhone(fontScaleMode);
 
   const [sectionMode, setSectionMode] = useState<'form' | 'wallet'>('form');
+  const [receiptActionNotice, setReceiptActionNotice] = useState<string | null>(null);
   const [formType, setFormType] = useState<CoreFormType>('CT01');
   const [scannerVisible, setScannerVisible] = useState(false);
 
@@ -497,7 +504,60 @@ export const SmartFormPrecheckScreen: React.FC = () => {
       }
     }
     setSubmitResult(res);
+    setReceiptActionNotice(null);
     setIsSubmitting(false);
+  };
+
+  const handleCopyDossierCode = async (dossierCode: string) => {
+    try {
+      const navObj = (globalThis as { navigator?: { clipboard?: { writeText?: (text: string) => Promise<void> } } }).navigator;
+      if (navObj?.clipboard?.writeText) {
+        await navObj.clipboard.writeText(dossierCode);
+        setReceiptActionNotice(`Đã sao chép mã hồ sơ: ${dossierCode}`);
+        return;
+      }
+      await Share.share({ message: dossierCode, title: `Mã hồ sơ ${dossierCode}` });
+      setReceiptActionNotice(`Đã mở chia sẻ / sao chép mã: ${dossierCode}`);
+    } catch {
+      setReceiptActionNotice(`Mã hồ sơ của bạn là ${dossierCode}. Hãy lưu lại để tra cứu trên Web hoặc Mobile.`);
+    }
+  };
+
+  const handleSaveOrShareConfirmation = async (res: DossierPipelineResult) => {
+    if (res.walletRow) {
+      const pdfRes = await exportQrPassToPdf(res.walletRow);
+      if (pdfRes.success) {
+        setReceiptActionNotice(pdfRes.message);
+        return;
+      }
+    }
+    try {
+      await Share.share({
+        title: `Phiếu xác nhận gửi sơ duyệt ${res.dossierCode || ''}`.trim(),
+        message: [
+          'PHIẾU XÁC NHẬN GỬI YÊU CẦU SƠ DUYỆT',
+          `Mã hồ sơ: ${res.dossierCode || ''}`,
+          `Đơn vị tiếp nhận: ${currentWard.name}`,
+          `Trạng thái: Đã gửi yêu cầu sơ duyệt (chờ tiếp nhận chính thức)`,
+          'Mở lại trên thiết bị khác: vào Hồ sơ của tôi → Tra cứu / Bổ sung hồ sơ, nhập mã hồ sơ và 4 số cuối CCCD.',
+        ].join('\n'),
+      });
+    } catch {
+      setReceiptActionNotice('Không thể chia sẻ phiếu xác nhận lúc này.');
+    }
+  };
+
+  const handleOpenTrackMyDossier = (res: DossierPipelineResult) => {
+    const cleanLast4 = citizenCccd.replace(/\D/g, '').slice(-4);
+    try {
+      navigation.navigate('MyDossiersTab', {
+        prefillDossierCode: res.dossierCode,
+        prefillLast4Cccd: cleanLast4.length === 4 ? cleanLast4 : undefined,
+        autoTrack: Boolean(res.dossierCode && cleanLast4.length === 4),
+      });
+    } catch {
+      setSectionMode('wallet');
+    }
   };
 
   const hasBlockingPage = capturedPages.some(
@@ -885,9 +945,17 @@ export const SmartFormPrecheckScreen: React.FC = () => {
                 submitResult.success ? styles.textOk : styles.textErr,
               ]}
             >
-              {submitResult.message}
+              {submitResult.success && submitResult.stage !== 'EXTERNAL_CHANNEL_GUIDED'
+                ? 'Đã gửi yêu cầu sơ duyệt'
+                : submitResult.message}
             </Text>
           </View>
+
+          {submitResult.success && submitResult.stage !== 'EXTERNAL_CHANNEL_GUIDED' ? (
+            <Text style={styles.dossierSubNotice}>
+              Yêu cầu sơ duyệt đã được ghi nhận trên hệ thống (chưa phải biên nhận tiếp nhận chính thức). Để mở lại trên thiết bị khác (Web hoặc Mobile), vào &quot;Hồ sơ của tôi → Tra cứu / Bổ sung hồ sơ&quot; và nhập Mã hồ sơ cùng 4 số cuối CCCD. Số biên nhận hoặc phiếu hẹn sẽ hiển thị sau khi cán bộ tiếp nhận chính thức.
+            </Text>
+          ) : null}
 
           {submitResult.dossierCode ? (
             <Text style={styles.dossierCodeText}>
@@ -909,15 +977,54 @@ export const SmartFormPrecheckScreen: React.FC = () => {
             </Text>
           ))}
 
-          {submitResult.success && submitResult.stage !== 'EXTERNAL_CHANNEL_GUIDED' ? (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => setSectionMode('wallet')}
-              style={styles.openWalletBtn}
-            >
-              <QrCode size={15} color={COLORS.onPrimary} />
-              <Text style={styles.openWalletBtnText}>Mở Mã Bản Nháp &amp; Ví QR →</Text>
-            </Pressable>
+          {submitResult.success && submitResult.stage !== 'EXTERNAL_CHANNEL_GUIDED' && submitResult.dossierCode ? (
+            <View style={styles.receiptActionGroup}>
+              <View style={styles.receiptActionRow}>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    void handleCopyDossierCode(submitResult.dossierCode!);
+                  }}
+                  style={({ pressed }) => [styles.receiptSecondaryBtn, pressed && styles.pressed]}
+                >
+                  <Copy size={14} color={COLORS.primary} />
+                  <Text style={styles.receiptSecondaryBtnText}>Sao chép mã</Text>
+                </Pressable>
+
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    void handleSaveOrShareConfirmation(submitResult);
+                  }}
+                  style={({ pressed }) => [styles.receiptSecondaryBtn, pressed && styles.pressed]}
+                >
+                  <Share2 size={14} color={COLORS.primary} />
+                  <Text style={styles.receiptSecondaryBtnText}>Lưu / Chia sẻ phiếu xác nhận</Text>
+                </Pressable>
+              </View>
+
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => handleOpenTrackMyDossier(submitResult)}
+                style={({ pressed }) => [styles.openWalletBtn, pressed && styles.pressed]}
+              >
+                <Search size={15} color={COLORS.onPrimary} />
+                <Text style={styles.openWalletBtnText}>Tra cứu hồ sơ</Text>
+              </Pressable>
+
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setSectionMode('wallet')}
+                style={({ pressed }) => [styles.receiptWalletLinkBtn, pressed && styles.pressed]}
+              >
+                <QrCode size={14} color={COLORS.primary} />
+                <Text style={styles.receiptSecondaryBtnText}>Mở Mã Bản Nháp &amp; Ví QR →</Text>
+              </Pressable>
+
+              {receiptActionNotice ? (
+                <Text style={styles.receiptActionNoticeText}>{receiptActionNotice}</Text>
+              ) : null}
+            </View>
           ) : null}
         </View>
       ) : null}
@@ -1041,6 +1148,55 @@ const styles = StyleSheet.create({
     color: COLORS.onPrimary,
     fontSize: 13,
     fontWeight: '800',
+  },
+  dossierSubNotice: {
+    color: COLORS.textSecondary,
+    fontSize: 12,
+    lineHeight: 17,
+  },
+  receiptActionGroup: {
+    marginTop: 6,
+    gap: 8,
+  },
+  receiptActionRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  receiptSecondaryBtn: {
+    flex: 1,
+    minWidth: 135,
+    minHeight: 38,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: COLORS.primaryBorder,
+    backgroundColor: COLORS.card,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 10,
+    gap: 6,
+  },
+  receiptSecondaryBtnText: {
+    color: COLORS.primary,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  receiptWalletLinkBtn: {
+    minHeight: 36,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.primarySubtle,
+    borderWidth: 1,
+    borderColor: COLORS.primaryBorder,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  receiptActionNoticeText: {
+    color: COLORS.primary,
+    fontSize: 11.5,
+    fontWeight: '600',
   },
   screen: {
     flex: 1,

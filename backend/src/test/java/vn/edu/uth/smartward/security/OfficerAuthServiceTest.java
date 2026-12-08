@@ -362,6 +362,48 @@ class OfficerAuthServiceTest {
 
     @Test
     @SuppressWarnings("unchecked")
+    void testRedisIpLockout_appliesToChangePinWithoutLockingOutCounterIp() {
+        AuditService auditService = mock(AuditService.class);
+        StringRedisTemplate mockRedis = mock(StringRedisTemplate.class);
+        ValueOperations<String, String> mockOps = mock(ValueOperations.class);
+        Map<String, Integer> counters = new ConcurrentHashMap<>();
+        when(mockRedis.opsForValue()).thenReturn(mockOps);
+        when(mockOps.get(anyString())).thenAnswer(inv -> {
+            Integer v = counters.get(inv.<String>getArgument(0));
+            return v != null ? String.valueOf(v) : null;
+        });
+        when(mockOps.increment(anyString())).thenAnswer(inv -> {
+            String key = inv.getArgument(0);
+            int next = counters.merge(key, 1, Integer::sum);
+            return (long) next;
+        });
+
+        OfficerAuthService svc = new OfficerAuthService(new ObjectMapper(), mockRedis, officerRepository, auditService);
+        ReflectionTestUtils.setField(svc, "jwtSecret", TEST_JWT_SECRET);
+        ReflectionTestUtils.setField(svc, "tokenTtlHours", 8);
+
+        // Attacker IP brute-forces currentPin via /change-pin 5 times
+        for (int i = 0; i < 5; i++) {
+            assertThrows(BusinessException.class, () ->
+                    svc.changePin("CC-AG-8942", "WrongPin!", "NewStrongPin123", "NewStrongPin123", null, "198.51.100.42"));
+        }
+
+        // 6th attempt from attacker IP is locked on BOTH /change-pin and /login
+        BusinessException changeLockEx = assertThrows(BusinessException.class, () ->
+                svc.changePin("CC-AG-8942", OFFICER_PIN, "NewStrongPin123", "NewStrongPin123", null, "198.51.100.42"));
+        assertTrue(changeLockEx.getMessage().contains("15 phút"));
+        verify(auditService).logAction("CC-AG-8942", "AG_P_LONGXUYEN", "PIN_CHANGE_LOCKED", "OFFICER", "CC-AG-8942", "198.51.100.42", null);
+
+        assertThrows(BusinessException.class, () ->
+                svc.authenticate("CC-AG-8942", OFFICER_PIN, null, "198.51.100.42"));
+
+        // Legitimate counter IP at TTPVHCC can still log in and change PIN cleanly
+        OfficerAuthService.LoginResponse counterLogin = svc.authenticate("CC-AG-8942", OFFICER_PIN, null, "10.0.1.25");
+        assertNotNull(counterLogin.token());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
     void testRevokedTokenIds_isStrictlyBoundedAgainstMemoryGrowth() {
         Set<String> revokedSet = (Set<String>) ReflectionTestUtils.getField(officerAuthService, "revokedTokenIds");
         assertNotNull(revokedSet);

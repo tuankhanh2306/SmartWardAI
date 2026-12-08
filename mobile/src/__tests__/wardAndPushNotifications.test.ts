@@ -49,30 +49,16 @@ vi.mock('../api/client', () => ({
     mockPost('/notifications/unregister-device', { expoPushToken: token });
     return { unregistered: true };
   }),
-  registerOfficerPushToken: vi.fn(async (req: unknown) => {
-    mockPost('/issues/officer/push-token', req);
-    return {
-      registered: true,
-      deviceId: 100,
-      platform: 'android',
-      updatedAt: new Date().toISOString(),
-    };
-  }),
-  unregisterOfficerPushToken: vi.fn(async (token: string) => {
-    mockPost('/issues/officer/push-token/unregister', { expoPushToken: token });
-    return { unregistered: true };
-  }),
 }));
 
 import {
   disablePushNotifications,
   isPushNotificationsEnabled,
   registerDossierPushSubscription,
-  registerOfficerIncidentPushSubscription,
   resolveExpoEasProjectId,
 } from '../services/pushNotifications';
 
-describe('TASK-023 Mobile Push Notifications', () => {
+describe('TASK-023 Mobile Push Notifications (Citizen Dossier Updates)', () => {
   beforeEach(() => {
     mockPost.mockReset();
     mockGet.mockReset();
@@ -111,38 +97,9 @@ describe('TASK-023 Mobile Push Notifications', () => {
     expect(await isPushNotificationsEnabled()).toBe(false);
   });
 
-  it('TASK-080: passes explicit EAS projectId when configured and surfaces MISSING_PROJECT_ID when unlinked', async () => {
-    mockGetExpoPushTokenAsync.mockClear();
-
+  it('resolves explicit EAS projectId when configured', () => {
     expect(resolveExpoEasProjectId('11111111-2222-3333-4444-555555555555', null)).toBe(
       '11111111-2222-3333-4444-555555555555'
     );
-
-    const linkedRes = await registerOfficerIncidentPushSubscription({
-      deviceLabel: 'iPhone Khai',
-      onDuty: true,
-      projectIdOverride: '11111111-2222-3333-4444-555555555555',
-    });
-    expect(linkedRes.ok).toBe(true);
-    expect(mockGetExpoPushTokenAsync).toHaveBeenCalledWith({
-      projectId: '11111111-2222-3333-4444-555555555555',
-    });
-    expect(mockPost).toHaveBeenCalledWith(
-      '/issues/officer/push-token',
-      expect.objectContaining({
-        expoPushToken: 'ExponentPushToken[mobileUnitTest01]',
-        onDuty: true,
-      })
-    );
-
-    mockGetExpoPushTokenAsync.mockRejectedValueOnce(new Error('No "projectId" found'));
-    const missingProjectRes = await registerOfficerIncidentPushSubscription({
-      deviceLabel: 'iPhone Chưa Link',
-      onDuty: true,
-      projectIdOverride: null,
-    });
-    expect(missingProjectRes.ok).toBe(false);
-    expect(missingProjectRes.errorCode).toBe('MISSING_PROJECT_ID');
-    expect(missingProjectRes.message).toContain('eas init');
   });
 });

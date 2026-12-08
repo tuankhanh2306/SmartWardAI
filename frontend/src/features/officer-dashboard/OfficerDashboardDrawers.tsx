@@ -1389,45 +1389,72 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                   </button>
                 </div>
 
-                {/* TASK-058: Labeled multi-attachment list separating durable documentCode from 1-time view token */}
-                {Array.isArray(selectedDossier.attachments) && selectedDossier.attachments.length > 0 && (
-                  <div className="flex flex-col gap-1.5">
-                    {selectedDossier.attachments.map((att: any, idx: number) => {
-                      const token = att.oneTimeToken || '';
-                      const isUsed = Boolean(token && consumedVaultTokens[token]);
-                      return (
-                        <div
-                          key={`${att.documentCode || idx}_${idx}`}
-                          className="p-2.5 rounded-xl bg-white border border-[#CBD5E1] flex items-center justify-between gap-2 text-xs"
-                        >
-                          <div className="min-w-0">
-                            <span className="font-bold text-[#0F2942] block break-words">
-                              {att.docLabel || `Ảnh giấy tờ #${idx + 1}`} {att.pageIndex > 0 && <>· Trang {att.pageIndex}</>}
-                              {att.verified === false ? ' (Tham khảo)' : ''}
-                            </span>
-                            {att.documentCode && (
-                              <span className="text-[11px] text-slate-600 font-mono block break-words">
-                                Mã tài liệu: {att.documentCode}
-                              </span>
-                            )}
-                          </div>
-                          <button
-                            type="button"
-                            disabled={vaultLoading || isUsed || !token}
-                            onClick={() => handleOpenVaultDocument(token)}
-                            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold shrink-0 transition ${
-                              isUsed || !token
-                                ? 'bg-[#E2E8F0] text-[#64748B] cursor-not-allowed'
-                                : 'bg-[#0F2942] hover:bg-[#1E3A5F] text-white cursor-pointer'
-                            }`}
-                          >
-                            {isUsed ? 'Đã xem (410 Gone)' : 'Mở trang (1 lần)'}
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
+                {/* Labeled multi-attachment list grouped into Tệp ban đầu vs Tệp bổ sung */}
+                {Array.isArray(selectedDossier.attachments) && selectedDossier.attachments.length > 0 && (() => {
+                  const allAttachments = selectedDossier.attachments as Array<any>;
+                  const initialAttachments = allAttachments.filter(
+                    (att) => att.group !== 'SUPPLEMENT' && String(att.docRole || '').toUpperCase() !== 'SUPPLEMENT_DOC'
+                  );
+                  const supplementAttachments = allAttachments.filter(
+                    (att) => att.group === 'SUPPLEMENT' || String(att.docRole || '').toUpperCase() === 'SUPPLEMENT_DOC'
+                  );
+
+                  const renderAttachmentGroup = (
+                    heading: string,
+                    items: Array<any>,
+                    accentClass: string
+                  ) => {
+                    if (items.length === 0) return null;
+                    return (
+                      <div className="flex flex-col gap-1.5">
+                        <span className={`text-xs font-bold ${accentClass}`}>
+                          {heading} ({items.length})
+                        </span>
+                        {items.map((att: any, idx: number) => {
+                          const token = att.oneTimeToken || '';
+                          const isUsed = Boolean(token && consumedVaultTokens[token]);
+                          return (
+                            <div
+                              key={`${heading}_${att.documentCode || idx}_${idx}`}
+                              className="p-2.5 rounded-xl bg-white border border-[#CBD5E1] flex items-center justify-between gap-2 text-xs"
+                            >
+                              <div className="min-w-0">
+                                <span className="font-bold text-[#0F2942] block break-words">
+                                  {att.docLabel || `Ảnh giấy tờ #${idx + 1}`} {att.pageIndex > 0 && <>· Trang {att.pageIndex}</>}
+                                  {att.verified === false ? ' (Tham khảo)' : ''}
+                                </span>
+                                {att.documentCode && (
+                                  <span className="text-[11px] text-slate-600 font-mono block break-words">
+                                    Mã tài liệu: {att.documentCode}
+                                  </span>
+                                )}
+                              </div>
+                              <button
+                                type="button"
+                                disabled={vaultLoading || isUsed || !token}
+                                onClick={() => handleOpenVaultDocument(token)}
+                                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold shrink-0 transition ${
+                                  isUsed || !token
+                                    ? 'bg-[#E2E8F0] text-[#64748B] cursor-not-allowed'
+                                    : 'bg-[#0F2942] hover:bg-[#1E3A5F] text-white cursor-pointer'
+                                }`}
+                              >
+                                {isUsed ? 'Đã xem (410 Gone)' : 'Mở trang (1 lần)'}
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    );
+                  };
+
+                  return (
+                    <div className="flex flex-col gap-3">
+                      {renderAttachmentGroup('Tệp ban đầu', initialAttachments, 'text-[#0F2942]')}
+                      {renderAttachmentGroup('Tệp bổ sung', supplementAttachments, 'text-[#6D28D9]')}
+                    </div>
+                  );
+                })()}
 
                 {/* BANNER ĐỎ CẢNH BÁO TỰ HỦY TÀI LIỆU MỘT LẦN (HTTP 410 GONE) */}
                 {(vaultStatus === 'CONSUMED_410' || (vaultTokenConsumed && !showVaultScan)) && (

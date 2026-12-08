@@ -209,7 +209,7 @@ export interface FormImagePrecheckResponse {
 // 3. Zero-Trust Document Vault (Module 4 — Decree 13/2023/ND-CP)
 // ============================================================================
 
-export type VaultDocumentType = 'CT01_FORM' | 'CCCD_FRONT' | 'BIRTH_CERT' | 'MARRIAGE_FORM' | 'SOCIAL_ASSISTANCE_FORM';
+export type VaultDocumentType = 'CT01_FORM' | 'CCCD_FRONT' | 'BIRTH_CERT' | 'MARRIAGE_FORM' | 'SOCIAL_ASSISTANCE_FORM' | 'SUPPLEMENT_DOC';
 
 export interface VaultUploadResponse {
   docId: string;
@@ -306,6 +306,17 @@ export interface DossierTrackingResponse {
   receiptVerifiedAt?: string | null;
   qrKind?: 'SW_DRAFT' | 'SW_RECEIPT' | string;
   receiptVerified?: boolean;
+  requestedSupplementItems?: string[] | null;
+  supplementedAt?: string | null;
+  supplementCount?: number;
+}
+
+export interface SubmitDossierSupplementRequest {
+  last4Cccd: string;
+  citizenNote?: string;
+  updatedFields?: Record<string, unknown>;
+  additionalVaultDocIds?: string[];
+  idempotencyKey?: string;
 }
 
 export interface OfficerDossierDto {
@@ -342,6 +353,7 @@ export interface OfficerReviewRequest {
   reviewStatus?: string;
   feedbackReason?: string;
   appointmentCode?: string;
+  requestedItems?: string[];
   receivingAgency?: string;
   officialReceiptNo?: string;
 }

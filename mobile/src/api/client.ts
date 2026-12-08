@@ -18,6 +18,7 @@ import type {
   DossierSubmissionResponse,
   DossierTrackingRequest,
   DossierTrackingResponse,
+  SubmitDossierSupplementRequest,
   FormImagePrecheckResponse,
   HitlGrayZoneItemDto,
   IncidentPhotoUploadResponse,
@@ -212,6 +213,23 @@ export function resetRagBackendCircuit(): void {
 
 export function isRagServerWarmedUp(): boolean {
   return ragServerWarmedUp;
+}
+
+/**
+ * Lightweight background TLS/container warmup (/health) called when Citizen opens the AI screen
+ * so cold-start latency is absorbed before the citizen sends their first question.
+ */
+export async function warmUpRagBackend(timeoutMs = 3500): Promise<boolean> {
+  if (isUnreachableIosDefaultUrl() || ragServerWarmedUp) {
+    return ragServerWarmedUp;
+  }
+  try {
+    await apiClient.get('/health', { timeout: timeoutMs });
+    markRagBackendSuccess();
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function resolveRagRequestTimeoutMs(overrideMs?: number): number {
@@ -572,6 +590,24 @@ export async function trackCitizenDossier(
     dossierCode: request.dossierCode.trim(),
     last4Cccd: request.last4Cccd.trim(),
   });
+  return unwrapData(resp.data);
+}
+
+export async function submitCitizenDossierSupplement(
+  dossierCode: string,
+  request: SubmitDossierSupplementRequest
+): Promise<DossierTrackingResponse> {
+  const safeCode = encodeURIComponent(dossierCode.trim());
+  const resp = await apiClient.post<ApiResponse<DossierTrackingResponse>>(
+    `/dossiers/${safeCode}/supplement`,
+    {
+      last4Cccd: request.last4Cccd.trim(),
+      citizenNote: request.citizenNote?.trim() || undefined,
+      updatedFields: request.updatedFields,
+      additionalVaultDocIds: request.additionalVaultDocIds,
+      idempotencyKey: request.idempotencyKey,
+    }
+  );
   return unwrapData(resp.data);
 }
 
