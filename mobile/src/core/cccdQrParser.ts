@@ -50,13 +50,13 @@ export function parseCccdQrString(rawQr: string): QrParseResult {
     return { valid: false, error: 'Dữ liệu mã QR trống hoặc không đúng định dạng chuỗi.' };
   }
 
-  const cleanQr = rawQr.trim();
+  const cleanQr = rawQr.replace(/^\uFEFF/, '').trim();
   const parts = cleanQr.split('|');
 
-  if (parts.length < 6 || parts.length > 7) {
+  if (parts.length < 6) {
     return {
       valid: false,
-      error: `Cấu trúc mã QR không hợp lệ: Yêu cầu 6-7 trường ngăn cách bởi ký tự '|', nhận được ${parts.length} trường.`,
+      error: `Cấu trúc mã QR không hợp lệ: Yêu cầu tối thiểu 6-7 trường ngăn cách bởi ký tự '|', nhận được ${parts.length} trường.`,
     };
   }
 
@@ -76,12 +76,15 @@ export function parseCccdQrString(rawQr: string): QrParseResult {
     };
   }
 
-  // 2. Parse Date of Birth into yyyy-MM-dd
+  // 2. Parse Date of Birth into yyyy-MM-dd (supports DDMMYYYY, DDMMYY, DD/MM/YYYY)
   let dateOfBirth = '';
   if (/^\d{8}$/.test(dobRaw)) {
     const day = dobRaw.slice(0, 2);
     const month = dobRaw.slice(2, 4);
     const year = dobRaw.slice(4, 8);
+    dateOfBirth = `${year}-${month}-${day}`;
+  } else if (/^\d{2}\/\d{2}\/\d{4}$/.test(dobRaw)) {
+    const [day, month, year] = dobRaw.split('/');
     dateOfBirth = `${year}-${month}-${day}`;
   } else if (/^\d{6}$/.test(dobRaw)) {
     const day = dobRaw.slice(0, 2);
@@ -105,16 +108,17 @@ export function parseCccdQrString(rawQr: string): QrParseResult {
       : 'Nam';
 
   // 4. Parse Issue Date into yyyy-MM-dd
+  const issueDigits = issueDateRaw.replace(/[\/\-.\s]/g, '');
   let issueDate = '';
-  if (/^\d{8}$/.test(issueDateRaw)) {
-    const day = issueDateRaw.slice(0, 2);
-    const month = issueDateRaw.slice(2, 4);
-    const year = issueDateRaw.slice(4, 8);
+  if (/^\d{8}$/.test(issueDigits)) {
+    const day = issueDigits.slice(0, 2);
+    const month = issueDigits.slice(2, 4);
+    const year = issueDigits.slice(4, 8);
     issueDate = `${year}-${month}-${day}`;
-  } else if (/^\d{6}$/.test(issueDateRaw)) {
-    const day = issueDateRaw.slice(0, 2);
-    const month = issueDateRaw.slice(2, 4);
-    const yy = parseInt(issueDateRaw.slice(4, 6), 10);
+  } else if (/^\d{6}$/.test(issueDigits)) {
+    const day = issueDigits.slice(0, 2);
+    const month = issueDigits.slice(2, 4);
+    const yy = parseInt(issueDigits.slice(4, 6), 10);
     const year = yy <= 40 ? 2000 + yy : 1900 + yy;
     issueDate = `${year}-${month}-${day}`;
   }

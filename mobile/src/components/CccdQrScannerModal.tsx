@@ -19,7 +19,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import { QrCode, Sparkles, X } from 'lucide-react-native';
+import { Flashlight, QrCode, Sparkles, X, ZoomIn } from 'lucide-react-native';
 import { parseCccdQrString, type DecodedCccdQr } from '../core/cccdQrParser';
 import { COLORS, MIN_TOUCH_TARGET, RADIUS, SPACING } from '../theme/tokens';
 
@@ -39,6 +39,8 @@ export const CccdQrScannerModal: React.FC<CccdQrScannerModalProps> = ({
 }) => {
   const [permission, requestPermission] = useCameraPermissions();
   const [scanError, setScanError] = useState<string | null>(null);
+  const [torchEnabled, setTorchEnabled] = useState(false);
+  const [zoomLevel, setZoomLevel] = useState<number>(0.12);
   const hasScannedRef = useRef(false);
   const laserAnim = useRef(new Animated.Value(0)).current;
 
@@ -46,7 +48,12 @@ export const CccdQrScannerModal: React.FC<CccdQrScannerModalProps> = ({
     if (!visible) {
       hasScannedRef.current = false;
       setScanError(null);
+      setTorchEnabled(false);
       return;
+    }
+
+    if (Platform.OS !== 'web' && permission && !permission.granted && permission.canAskAgain) {
+      void requestPermission();
     }
 
     const loop = Animated.loop(
@@ -133,6 +140,9 @@ export const CccdQrScannerModal: React.FC<CccdQrScannerModalProps> = ({
             <CameraView
               style={StyleSheet.absoluteFill}
               facing="back"
+              autofocus="on"
+              enableTorch={torchEnabled}
+              zoom={zoomLevel}
               barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
               onBarcodeScanned={({ data }) => {
                 if (data) handleRawQr(data);
@@ -174,12 +184,65 @@ export const CccdQrScannerModal: React.FC<CccdQrScannerModalProps> = ({
               />
             </View>
             <Text style={styles.hintText}>
-              Đưa mã QR góc phải thẻ CCCD vào khung ngắm
+              Giữ thẻ cách camera 15–20cm, đưa mã QR góc phải vào khung ngắm
             </Text>
           </View>
         </View>
 
         <View style={styles.footer}>
+          {canUseLiveCamera ? (
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setTorchEnabled((v) => !v)}
+                style={({ pressed }) => [
+                  {
+                    flex: 1,
+                    minHeight: 40,
+                    borderRadius: RADIUS.md,
+                    borderWidth: 1,
+                    borderColor: torchEnabled ? '#FDE047' : 'rgba(255,255,255,0.28)',
+                    backgroundColor: torchEnabled ? 'rgba(253,224,71,0.18)' : 'rgba(255,255,255,0.08)',
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 6,
+                  },
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Flashlight size={15} color={torchEnabled ? '#FDE047' : COLORS.onPrimary} />
+                <Text style={{ color: COLORS.onPrimary, fontSize: 12.5, fontWeight: '700' }}>
+                  {torchEnabled ? 'Tắt đèn Flash' : 'Bật đèn Flash'}
+                </Text>
+              </Pressable>
+
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setZoomLevel((z) => (z < 0.08 ? 0.12 : z < 0.2 ? 0.24 : 0))}
+                style={({ pressed }) => [
+                  {
+                    flex: 1,
+                    minHeight: 40,
+                    borderRadius: RADIUS.md,
+                    borderWidth: 1,
+                    borderColor: 'rgba(255,255,255,0.28)',
+                    backgroundColor: 'rgba(255,255,255,0.08)',
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 6,
+                  },
+                  pressed && styles.pressed,
+                ]}
+              >
+                <ZoomIn size={15} color={COLORS.onPrimary} />
+                <Text style={{ color: COLORS.onPrimary, fontSize: 12.5, fontWeight: '700' }}>
+                  {zoomLevel < 0.08 ? 'Zoom 1x' : zoomLevel < 0.2 ? 'Zoom 1.5x' : 'Zoom 2x'}
+                </Text>
+              </Pressable>
+            </View>
+          ) : null}
           {scanError ? <Text style={styles.errorText}>{scanError}</Text> : null}
           <Pressable
             accessibilityRole="button"
