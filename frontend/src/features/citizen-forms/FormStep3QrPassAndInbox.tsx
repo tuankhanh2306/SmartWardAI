@@ -10,6 +10,7 @@ import {
   type LiveFormDossier,
 } from '../../api/client';
 import type { WardItem } from '../../data/anGiangWards';
+import { PROCEDURES_CATALOG } from '../../data/proceduresCatalog';
 
 interface FormStep3QrPassAndInboxProps {
   currentWard: WardItem;
@@ -48,6 +49,18 @@ export const FormStep3QrPassAndInbox: React.FC<FormStep3QrPassAndInboxProps> = (
       targetDossier.officialReceiptNo &&
       targetDossier.receivingAgency
   );
+  const receiptDossierCode = submittedDossier?.dossierCode || targetDossier?.id || '';
+  const receiptProcCode = submittedDossier?.procedureCode || targetDossier?.procedure || '';
+  const receiptProcName =
+    PROCEDURES_CATALOG.find((p) => p.code.toUpperCase() === receiptProcCode.trim().toUpperCase())?.name ||
+    receiptProcCode;
+  const receiptSubmittedDate = submittedDossier?.createdAt
+    ? new Date(submittedDossier.createdAt).toLocaleString('vi-VN')
+    : targetDossier?.submittedAt || new Date().toLocaleString('vi-VN');
+  const receiptTrackingUrl =
+    typeof window !== 'undefined' && receiptDossierCode
+      ? `${window.location.origin}/citizen/form?code=${encodeURIComponent(receiptDossierCode)}#tracking`
+      : `/citizen/form?code=${encodeURIComponent(receiptDossierCode)}#tracking`;
   const handleManualRefresh = async () => {
     if (trackingDossierCode && trackingLast4Cccd) {
       try {
@@ -191,15 +204,15 @@ export const FormStep3QrPassAndInbox: React.FC<FormStep3QrPassAndInboxProps> = (
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              <div><span className="text-[10px] text-[#64748B] block">Họ và tên công dân:</span><strong className="text-[#0F172A]">{targetDossier.citizenName}</strong></div>
-              <div><span className="text-[10px] text-[#64748B] block">Mã hồ sơ sơ duyệt:</span><strong className="font-mono text-[#9F0C1E]">{targetDossier.id}</strong></div>
-              <div><span className="text-[10px] text-[#64748B] block">Biểu mẫu & Thủ tục:</span><strong className="text-[#0F172A]">{targetDossier.formType} • {targetDossier.procedure}</strong></div>
-              <div><span className="text-[10px] text-[#64748B] block">Cán bộ duyệt sơ bộ:</span><strong className="text-[#065F46]">{targetDossier.reviewedBy || 'Chưa có thông tin'}</strong></div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+              <div><span className="text-[10px] text-[#64748B] block">Mã hồ sơ:</span><strong className="font-mono text-[#9F0C1E]">{receiptDossierCode}</strong></div>
+              <div><span className="text-[10px] text-[#64748B] block">Ngày gửi:</span><strong className="text-[#0F172A]">{receiptSubmittedDate}</strong></div>
+              <div className="sm:col-span-2"><span className="text-[10px] text-[#64748B] block">Tên thủ tục:</span><strong className="text-[#0F172A]">{receiptProcName}</strong></div>
+              <div className="sm:col-span-2"><span className="text-[10px] text-[#64748B] block">Đường dẫn tra cứu:</span><code className="font-mono text-[11px] text-[#0F2942] break-all">{receiptTrackingUrl}</code></div>
             </div>
 
             <div className="p-2.5 rounded-lg bg-[#ECFDF5] border border-[#A7F3D0] text-[11px] text-[#065F46] leading-relaxed">
-              <strong>Hướng dẫn khi đến Bộ phận Một cửa:</strong> Bà con xuất trình Mã QR này (trên điện thoại hoặc bản PDF tải về) kèm <strong>Bản chính CCCD</strong> và giấy tờ gốc liên quan để ký nhận trực tiếp, không phải xếp hàng viết lại tờ khai.
+              <strong>Lưu ý:</strong> Dùng <strong>Mã hồ sơ</strong> và <strong>4 số cuối CCCD</strong> tại đường dẫn trên để theo dõi tiến độ hoặc bổ sung giấy tờ trên thiết bị khác.
             </div>
           </div>
 
@@ -210,7 +223,7 @@ export const FormStep3QrPassAndInbox: React.FC<FormStep3QrPassAndInboxProps> = (
             className="w-full py-2.5 px-4 rounded-xl bg-[#B90E23] hover:bg-[#8F0A1B] text-white text-xs font-bold flex items-center justify-center gap-2 transition cursor-pointer shadow-xs disabled:opacity-60"
           >
             <FileDown className="w-4 h-4 text-amber-100" />
-            <span>{isExportingQrPass ? 'Đang tạo file PDF Phiếu Hẹn...' : 'Tải Phiếu Hẹn Có Mã QR (.pdf) Về Máy'}</span>
+            <span>{isExportingQrPass ? 'Đang tạo phiếu xác nhận (.pdf)...' : 'Tải phiếu xác nhận (.pdf)'}</span>
           </button>
         </div>
       )}

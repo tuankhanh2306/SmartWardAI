@@ -49,24 +49,12 @@ export const DossierTrackingTab: React.FC<DossierTrackingTabProps> = (props) => 
 
   const lookup = (
     <div className="lg:col-span-6 lg:col-start-1 lg:row-start-1 p-4 sm:p-6 rounded-2xl bg-white border border-slate-200/80 shadow-[0_6px_28px_rgba(15,23,42,0.05)] flex flex-col gap-5">
-      {myDossiers.length > 0 && (
-        <div className="flex flex-col gap-2 border-b border-slate-200 pb-4">
-          <h2 className="text-base font-semibold text-slate-900">Hồ sơ đã lưu trên thiết bị này</h2>
-          {myDossiers.slice(0, 3).map((dossier) => (
-            <button
-              key={dossier.id}
-              type="button"
-              disabled={trackingLoading}
-              onClick={() => onOpenRecentDossier(dossier)}
-              className="flex min-h-11 flex-wrap items-center justify-between gap-1 rounded-lg border border-slate-200 px-3 py-2 text-left text-sm text-slate-800 transition-colors hover:bg-slate-50 disabled:opacity-60 gov-focus-ring"
-            >
-              <span className="font-medium">{dossier.formType}</span>
-              <span className="font-mono text-xs text-[#9F0C1E]">{dossier.id}</span>
-            </button>
-          ))}
-        </div>
-      )}
-      <h2 className="text-base font-semibold text-slate-900">Tra cứu bằng mã hồ sơ</h2>
+      <div className="flex flex-col gap-1">
+        <h2 className="text-base font-semibold text-slate-900">Tra cứu &amp; Bổ sung bằng mã hồ sơ</h2>
+        <p className="text-xs text-slate-600">
+          Nhập trực tiếp mã hồ sơ và 4 số cuối CCCD để theo dõi hoặc bổ sung giấy tờ từ bất kỳ thiết bị nào (không cần đăng nhập).
+        </p>
+      </div>
       <form onSubmit={handleTrackDossier} className="flex flex-col gap-4">
         <div className="flex flex-col gap-1.5">
           <label htmlFor="tracking-dossier-code" className="text-xs font-bold text-[#334155] flex items-center justify-between">
@@ -155,6 +143,23 @@ export const DossierTrackingTab: React.FC<DossierTrackingTabProps> = (props) => 
         </button>
       </form>
 
+      {myDossiers.length > 0 && (
+        <div className="flex flex-col gap-2 border-t border-slate-200 pt-4">
+          <h3 className="text-sm font-semibold text-slate-700">Mở nhanh hồ sơ gần đây trên thiết bị này</h3>
+          {myDossiers.slice(0, 3).map((dossier) => (
+            <button
+              key={dossier.id}
+              type="button"
+              disabled={trackingLoading}
+              onClick={() => onOpenRecentDossier(dossier)}
+              className="flex min-h-11 flex-wrap items-center justify-between gap-1 rounded-lg border border-slate-200 px-3 py-2 text-left text-sm text-slate-800 transition-colors hover:bg-slate-50 disabled:opacity-60 gov-focus-ring"
+            >
+              <span className="font-medium">{dossier.formType}</span>
+              <span className="font-mono text-xs text-[#9F0C1E]">{dossier.id}</span>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
   const result = (

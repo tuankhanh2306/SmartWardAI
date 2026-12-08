@@ -1,12 +1,15 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
+  Check,
   CheckCircle2,
   ChevronLeft,
   Clock,
+  Copy,
   FileDown,
   RefreshCw,
+  Search,
   Send,
   ShieldCheck,
   Volume2,
@@ -44,6 +47,8 @@ interface FormStep3PrecheckReportProps {
   onSubmitDossier: () => void;
   onOpenPrintModal: () => void;
   onOpenTrackingTab: () => void;
+  onDownloadReceipt?: () => void;
+  isExportingReceipt?: boolean;
 }
 
 export const FormStep3PrecheckReport: React.FC<FormStep3PrecheckReportProps> = ({
@@ -60,7 +65,31 @@ export const FormStep3PrecheckReport: React.FC<FormStep3PrecheckReportProps> = (
   onSubmitDossier,
   onOpenPrintModal,
   onOpenTrackingTab,
+  onDownloadReceipt,
+  isExportingReceipt = false,
 }) => {
+  const [copiedCode, setCopiedCode] = useState(false);
+
+  const handleCopyCode = async (code: string) => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(code);
+      } else {
+        const el = document.createElement('textarea');
+        el.value = code;
+        el.style.position = 'fixed';
+        el.style.opacity = '0';
+        document.body.appendChild(el);
+        el.select();
+        document.execCommand('copy');
+        document.body.removeChild(el);
+      }
+      setCopiedCode(true);
+      setTimeout(() => setCopiedCode(false), 2000);
+    } catch {
+      setCopiedCode(false);
+    }
+  };
   const procMeta = PROCEDURES_CATALOG.find(
     (p) => p.code.toUpperCase() === canonicalProcedureCode.trim().toUpperCase()
   );
@@ -75,7 +104,7 @@ export const FormStep3PrecheckReport: React.FC<FormStep3PrecheckReportProps> = (
   );
   const submittedHeadline = isOfficiallyAccepted
     ? 'Đã tiếp nhận chính thức'
-    : 'Đã gửi để kiểm tra trước';
+    : 'Đã gửi sơ duyệt';
 
   return (
   <>
@@ -221,7 +250,7 @@ export const FormStep3PrecheckReport: React.FC<FormStep3PrecheckReportProps> = (
             <div className="flex items-start gap-2.5">
               <AlertCircle className="w-5 h-5 text-[#DC2626] shrink-0 mt-0.5" />
               <div className="flex flex-col gap-0.5">
-                <span className="font-extrabold text-sm text-[#7F1D1D]">Chưa Xác Nhận Được Kết Quả Gửi</span>
+                <span className="font-extrabold text-sm text-[#7F1D1D]">Chưa xác nhận gửi</span>
                 <p className="leading-relaxed">{submitError}</p>
               </div>
             </div>
@@ -349,7 +378,7 @@ export const FormStep3PrecheckReport: React.FC<FormStep3PrecheckReportProps> = (
               <span className="text-[11px]">
                 {isOfficiallyAccepted
                   ? `${submittedDossier.receivingAgency} đã xác nhận tiếp nhận với số biên nhận ${submittedDossier.officialReceiptNo}.`
-                  : `SmartWard đã ghi nhận yêu cầu kiểm tra trước cho ${currentWard.name} (chưa phải biên nhận tiếp nhận chính thức).`}
+                  : 'Lưu mã này để xem tiến độ và bổ sung giấy tờ trên thiết bị khác.'}
               </span>
             </div>
           </div>
@@ -365,16 +394,24 @@ export const FormStep3PrecheckReport: React.FC<FormStep3PrecheckReportProps> = (
           </span>
         </div>
         <div className="p-3 rounded-xl bg-white/80 border border-slate-200 flex flex-col gap-1.5 text-xs">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-[#64748B]">
-              {isOfficiallyAccepted ? 'Mã hồ sơ & Số biên nhận:' : 'Mã bản nháp SmartWard:'}
+              {isOfficiallyAccepted ? 'Mã hồ sơ & Số biên nhận:' : 'Mã hồ sơ:'}
             </span>
-            <code className="font-mono font-bold text-[#0F2942] bg-[#E2E8F0] px-2 py-0.5 rounded text-xs">
+            <code
+              data-testid="submitted-dossier-code"
+              className="font-mono font-bold text-[#0F2942] bg-[#E2E8F0] px-2.5 py-1 rounded text-sm"
+            >
               {isOfficiallyAccepted && submittedDossier.officialReceiptNo
                 ? `${submittedDossier.dossierCode} • ${submittedDossier.officialReceiptNo}`
                 : submittedDossier.dossierCode}
             </code>
           </div>
+          {!isOfficiallyAccepted && (
+            <p className="text-[11px] font-medium text-[#78350F] bg-[#FEF3C7]/60 px-2.5 py-1.5 rounded-lg border border-[#FDE68A]">
+              Lưu mã này để xem tiến độ và bổ sung giấy tờ trên thiết bị khác.
+            </p>
+          )}
           {submittedDossier.receivingAgency && (
             <div className="flex items-center justify-between">
               <span className="text-[#64748B]">Cơ quan tiếp nhận:</span>
@@ -394,14 +431,33 @@ export const FormStep3PrecheckReport: React.FC<FormStep3PrecheckReportProps> = (
             </span>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={onOpenTrackingTab}
-          className="w-full py-2.5 rounded-xl bg-[#B90E23] hover:bg-[#8F0A1B] text-white text-xs font-bold transition flex items-center justify-center gap-2 cursor-pointer shadow-xs"
-        >
-          <Clock className="w-4 h-4" />
-          <span>Xem hồ sơ của tôi</span>
-        </button>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <button
+            type="button"
+            onClick={() => void handleCopyCode(submittedDossier.dossierCode)}
+            className="w-full py-2.5 px-3 rounded-xl bg-white hover:bg-slate-50 text-[#0F2942] border border-[#CBD5E1] text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer gov-focus-ring"
+          >
+            {copiedCode ? <Check className="w-4 h-4 text-[#16A34A]" /> : <Copy className="w-4 h-4 text-[#0F2942]" />}
+            <span>{copiedCode ? 'Đã sao chép' : 'Sao chép mã'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={onDownloadReceipt}
+            disabled={!onDownloadReceipt || isExportingReceipt}
+            className="w-full py-2.5 px-3 rounded-xl bg-white hover:bg-slate-50 text-[#750715] border border-[#CBD5E1] text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 gov-focus-ring"
+          >
+            <FileDown className="w-4 h-4 text-[#B90E23]" />
+            <span>{isExportingReceipt ? 'Đang tải phiếu…' : 'Tải phiếu xác nhận'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={onOpenTrackingTab}
+            className="w-full py-2.5 px-3 rounded-xl bg-[#B90E23] hover:bg-[#8F0A1B] text-white text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer shadow-xs gov-focus-ring"
+          >
+            <Search className="w-4 h-4" />
+            <span>Tra cứu hồ sơ</span>
+          </button>
+        </div>
       </div>
     )}
   </>

@@ -62,6 +62,13 @@ export const FormAndIssueReporting: React.FC = () => {
   const tracking = useDossierTrackingHook(setMyDossiers);
   const incident = useIncidentReportingHook(currentWard, activeTab, setMyIncidents);
 
+  const urlCodeParam = searchParams.get('code')?.trim().toUpperCase();
+  useEffect(() => {
+    if (urlCodeParam) {
+      tracking.setTrackingDossierCode(urlCodeParam);
+    }
+  }, [urlCodeParam]);
+
   const urlProc = searchParams.get('procedure')?.trim().toUpperCase();
   const mappedFromProc = resolveSupportedFormTypeByProcedure(urlProc);
   const urlType = searchParams.get('type')?.toUpperCase();
@@ -277,15 +284,17 @@ export const FormAndIssueReporting: React.FC = () => {
                   onEditStep2={() => wizard.setFormWizardStep(2)}
                   onSubmitDossier={() => void wizard.handleSubmitDossier()}
                   onOpenPrintModal={() => wizard.setShowPrintModal(true)}
+                  onDownloadReceipt={() => void wizard.handleDownloadQrPassPdf()}
+                  isExportingReceipt={wizard.isExportingQrPass}
                   onOpenTrackingTab={() => {
                     switchTab('tracking');
                     void tracking.handleTrackDossier();
                   }}
                 />
                 {(wizard.submittedDossier || emailNotifications.length > 0) && (
-                  <details className="rounded-xl border border-slate-200 bg-white p-4">
+                  <details open={Boolean(wizard.submittedDossier)} className="rounded-xl border border-slate-200 bg-white p-4">
                     <summary className="cursor-pointer rounded text-sm font-medium text-slate-800 gov-focus-ring">
-                      Mã QR và thông báo hồ sơ
+                      Phiếu xác nhận, mã QR và thông báo hồ sơ
                     </summary>
                     <div className="mt-4">
                       <FormStep3QrPassAndInbox
