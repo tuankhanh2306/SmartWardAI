@@ -125,10 +125,11 @@ public class LegalChunkReranker {
             double boost = 0.0;
 
             if (baseSim >= MIN_BASE_SIM_FOR_BOOST) {
-                // 1. Procedure name & chunk title token overlap (up to +0.045)
+                // 1. Procedure name & chunk title token overlap (up to +0.045, exact normalized tokens)
                 String headerText = normalizeAscii((m.getProcedureName() != null ? m.getProcedureName() : "") + " " + (m.getTitle() != null ? m.getTitle() : ""));
                 if (!queryTokens.isEmpty() && !headerText.isBlank()) {
-                    long matched = queryTokens.stream().filter(headerText::contains).count();
+                    Set<String> headerTokens = new HashSet<>(Arrays.asList(headerText.split("[^a-z0-9-]+")));
+                    long matched = queryTokens.stream().filter(headerTokens::contains).count();
                     double overlapRatio = (double) matched / queryTokens.size();
                     boost += Math.min(0.045, overlapRatio * 0.055);
                 }
@@ -185,7 +186,11 @@ public class LegalChunkReranker {
     }
 
     private Set<String> extractMeaningfulTokens(String normText) {
-        Set<String> stop = Set.of("toi", "muon", "lam", "can", "gi", "nhu", "the", "nao", "cho", "hoi", "ve", "thu", "tuc", "cua", "tai", "o", "dau", "va", "co", "khong", "duoc", "la", "bao", "nhieu");
+        Set<String> stop = Set.of(
+                "toi", "muon", "lam", "can", "gi", "nhu", "the", "nao", "cho", "hoi", "ve",
+                "thu", "tuc", "cua", "tai", "o", "dau", "va", "co", "khong", "duoc", "la",
+                "bao", "nhieu", "giay", "to", "ho", "so"
+        );
         Set<String> tokens = new LinkedHashSet<>();
         for (String t : normText.split("[^a-z0-9-]+")) {
             if (t.length() >= 2 && !stop.contains(t)) {

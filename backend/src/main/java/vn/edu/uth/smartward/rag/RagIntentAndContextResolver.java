@@ -31,7 +31,8 @@ public final class RagIntentAndContextResolver {
             "khai tử", "chứng tử", "báo tử", "người mất",
             "thường trú", "tạm trú", "ct01", "cư trú", "nhập khẩu", "hộ khẩu",
             "chứng thực", "sao y", "công chứng", "chữ ký",
-            "độc thân", "tình trạng hôn nhân", "trích lục", "bảo trợ", "mai táng"
+            "độc thân", "tình trạng hôn nhân", "trích lục", "bảo trợ", "mai táng",
+            "trợ cấp", "hưu trí xã hội", "tiền già", "btxh"
     );
 
     private static final List<String> PROCEDURE_LIST_PATTERNS = List.of(
@@ -272,7 +273,10 @@ public final class RagIntentAndContextResolver {
 
     static String extractProcedureFromText(String text) {
         if (text == null || text.isBlank()) return null;
-        if (text.contains("chưa nhận diện rõ")
+        String lowerCheck = text.toLowerCase(Locale.ROOT);
+        if (lowerCheck.contains("mình chưa chắc")
+                || lowerCheck.contains("có phải bạn hỏi về")
+                || text.contains("chưa nhận diện rõ")
                 || text.contains("nằm ngoài thẩm quyền")
                 || text.contains("chưa tìm thấy thông tin")) {
             return null;

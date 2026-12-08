@@ -172,11 +172,40 @@ public class RagQueryService {
             List<LegalChunkMatch> hybridMatches = RagHybridFallbackMatcher.tryHybridProcedureKeywordMatch(
                     effectiveQuery, procedureRepository, chunkRepository, includeOfficerScope, resolvedWard.wardCode());
             if (!hybridMatches.isEmpty()) {
-                double hybridMax = computeMaxSimilarity(hybridMatches);
-                if (candidateChunks.isEmpty() || hybridMax > maxSimilarity) {
-                    candidateChunks = hybridMatches;
-                    maxSimilarity = hybridMax;
+                Set<String> matchedCodes = new HashSet<>();
+                for (LegalChunkMatch hm : hybridMatches) {
+                    if (hm != null && hm.getProcedureCode() != null && !hm.getProcedureCode().isBlank()) {
+                        matchedCodes.add(hm.getProcedureCode().trim().toUpperCase(Locale.ROOT));
+                    }
                 }
+                Map<String, Double> bestMatchingVectorScores = new HashMap<>();
+                for (LegalChunkMatch vc : candidateChunks) {
+                    if (vc == null || vc.getProcedureCode() == null) continue;
+                    String vcCode = vc.getProcedureCode().trim().toUpperCase(Locale.ROOT);
+                    if (matchedCodes.contains(vcCode)) {
+                        double sc = vc.getSimilarityScore() != null ? vc.getSimilarityScore() : 0.0;
+                        bestMatchingVectorScores.merge(vcCode, sc, Math::max);
+                    }
+                }
+
+                List<LegalChunkMatch> mergedHybrid = new ArrayList<>(hybridMatches.size());
+                for (LegalChunkMatch hm : hybridMatches) {
+                    if (hm == null) continue;
+                    String hmCode = hm.getProcedureCode() != null ? hm.getProcedureCode().trim().toUpperCase(Locale.ROOT) : "";
+                    double hmScore = hm.getSimilarityScore() != null ? hm.getSimilarityScore() : 0.0;
+                    double boostedScore = Math.max(hmScore, bestMatchingVectorScores.getOrDefault(hmCode, 0.0));
+                    if (boostedScore > hmScore) {
+                        mergedHybrid.add(new RagHybridFallbackMatcher.SimpleLegalChunkMatch(
+                                hm.getId(), hm.getChunkCode(), hm.getChunkType(), hm.getTitle(),
+                                hm.getContent(), hm.getLegalReference(), hm.getProcedureCode(),
+                                hm.getProcedureName(), boostedScore
+                        ));
+                    } else {
+                        mergedHybrid.add(hm);
+                    }
+                }
+                candidateChunks = mergedHybrid;
+                maxSimilarity = computeMaxSimilarity(candidateChunks);
             }
         }
         long hybridMs = System.currentTimeMillis() - hybridStart;
