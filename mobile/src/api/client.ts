@@ -18,6 +18,7 @@ import type {
   DossierSubmissionResponse,
   DossierTrackingRequest,
   DossierTrackingResponse,
+  SubmitDossierSupplementRequest,
   FormImagePrecheckResponse,
   HitlGrayZoneItemDto,
   IncidentPhotoUploadResponse,
@@ -572,6 +573,24 @@ export async function trackCitizenDossier(
     dossierCode: request.dossierCode.trim(),
     last4Cccd: request.last4Cccd.trim(),
   });
+  return unwrapData(resp.data);
+}
+
+export async function submitCitizenDossierSupplement(
+  dossierCode: string,
+  request: SubmitDossierSupplementRequest
+): Promise<DossierTrackingResponse> {
+  const safeCode = encodeURIComponent(dossierCode.trim());
+  const resp = await apiClient.post<ApiResponse<DossierTrackingResponse>>(
+    `/dossiers/${safeCode}/supplement`,
+    {
+      last4Cccd: request.last4Cccd.trim(),
+      citizenNote: request.citizenNote?.trim() || undefined,
+      updatedFields: request.updatedFields,
+      additionalVaultDocIds: request.additionalVaultDocIds,
+      idempotencyKey: request.idempotencyKey,
+    }
+  );
   return unwrapData(resp.data);
 }
 

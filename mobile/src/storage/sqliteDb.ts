@@ -46,6 +46,12 @@ export interface WalletQrPassRow {
   sla_deadline: string | null;
   qr_payload: string; // 'SMARTWARD_PASS|HS-...|LH-...|AG_P_LONGXUYEN'
   synced_at: number;
+  requested_supplement_items_json?: string | null;
+  supplement_count?: number;
+  supplemented_at?: string | null;
+  official_receipt_no?: string | null;
+  receiving_agency?: string | null;
+  receipt_verified?: number;
 }
 
 export interface OfflineIncidentQueueRow {
@@ -106,7 +112,13 @@ export const SQLITE_SCHEMA_STATEMENTS = [
     officer_feedback  TEXT,
     sla_deadline      TEXT,
     qr_payload        TEXT NOT NULL,
-    synced_at         INTEGER NOT NULL
+    synced_at         INTEGER NOT NULL,
+    requested_supplement_items_json TEXT,
+    supplement_count  INTEGER DEFAULT 0,
+    supplemented_at   TEXT,
+    official_receipt_no TEXT,
+    receiving_agency  TEXT,
+    receipt_verified  INTEGER DEFAULT 0
   );`,
   `CREATE TABLE IF NOT EXISTS offline_incident_queue (
     local_id          TEXT PRIMARY KEY NOT NULL,
@@ -174,6 +186,21 @@ async function getDatabase(): Promise<MinimalSQLiteDatabase | null> {
         await db.execAsync("ALTER TABLE offline_incident_queue ADD COLUMN photo_uris_json TEXT DEFAULT '[]';");
       } catch {
         // Column already exists on fresh or migrated DB
+      }
+      const walletPassMigrations = [
+        'ALTER TABLE wallet_qr_passes ADD COLUMN requested_supplement_items_json TEXT;',
+        'ALTER TABLE wallet_qr_passes ADD COLUMN supplement_count INTEGER DEFAULT 0;',
+        'ALTER TABLE wallet_qr_passes ADD COLUMN supplemented_at TEXT;',
+        'ALTER TABLE wallet_qr_passes ADD COLUMN official_receipt_no TEXT;',
+        'ALTER TABLE wallet_qr_passes ADD COLUMN receiving_agency TEXT;',
+        'ALTER TABLE wallet_qr_passes ADD COLUMN receipt_verified INTEGER DEFAULT 0;',
+      ];
+      for (const ddl of walletPassMigrations) {
+        try {
+          await db.execAsync(ddl);
+        } catch {
+          // Column already exists on fresh or migrated DB
+        }
       }
       dbInstance = db as unknown as MinimalSQLiteDatabase;
       return dbInstance;
@@ -300,6 +327,12 @@ export async function upsertWalletQrPass(row: WalletQrPassRow): Promise<void> {
     citizen_email: encEmail,
     officer_feedback: encFeedback,
     qr_payload: encQrPayload ?? '',
+    requested_supplement_items_json: row.requested_supplement_items_json ?? null,
+    supplement_count: row.supplement_count ?? 0,
+    supplemented_at: row.supplemented_at ?? null,
+    official_receipt_no: row.official_receipt_no ?? null,
+    receiving_agency: row.receiving_agency ?? null,
+    receipt_verified: row.receipt_verified ?? 0,
   };
 
   const db = await getDatabase();
@@ -308,8 +341,9 @@ export async function upsertWalletQrPass(row: WalletQrPassRow): Promise<void> {
       `INSERT OR REPLACE INTO wallet_qr_passes
         (dossier_code, appointment_code, procedure_code, procedure_name, ward_code, ward_name,
          citizen_name, citizen_cccd_mask, citizen_last4, citizen_email, status, officer_feedback,
-         sla_deadline, qr_payload, synced_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         sla_deadline, qr_payload, synced_at, requested_supplement_items_json, supplement_count,
+         supplemented_at, official_receipt_no, receiving_agency, receipt_verified)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       encryptedRow.dossier_code,
       encryptedRow.appointment_code,
       encryptedRow.procedure_code,
@@ -324,7 +358,13 @@ export async function upsertWalletQrPass(row: WalletQrPassRow): Promise<void> {
       encryptedRow.officer_feedback,
       encryptedRow.sla_deadline,
       encryptedRow.qr_payload,
-      encryptedRow.synced_at
+      encryptedRow.synced_at,
+      encryptedRow.requested_supplement_items_json,
+      encryptedRow.supplement_count,
+      encryptedRow.supplemented_at,
+      encryptedRow.official_receipt_no,
+      encryptedRow.receiving_agency,
+      encryptedRow.receipt_verified
     );
   } else {
     memoryWalletPasses.set(encryptedRow.dossier_code, encryptedRow);

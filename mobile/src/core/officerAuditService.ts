@@ -26,6 +26,120 @@ export type OfficerDossierFilter =
   | 'APPROVED'
   | 'SUPPLEMENT_REQUIRED';
 
+export const SUPPLEMENT_PRESET_CHIPS = [
+  'Giấy chứng sinh bản chính / bản chụp rõ nét',
+  'Ảnh chụp CCCD rõ nét 2 mặt',
+  'Giấy chứng nhận kết hôn',
+  'Chỉnh sửa thông tin tờ khai',
+  'Giấy tờ chứng minh nơi cư trú',
+] as const;
+
+export interface OfficerVaultAttachmentItem {
+  token: string;
+  documentCode: string;
+  label: string;
+  pageIndex: number;
+  verified?: boolean;
+  group: 'INITIAL' | 'SUPPLEMENT';
+  supplementRound?: number;
+}
+
+export function splitOfficerDossierAttachments(dossier: OfficerDossierDto): {
+  initialFiles: OfficerVaultAttachmentItem[];
+  supplementFiles: OfficerVaultAttachmentItem[];
+} {
+  const formData = (dossier.formData || {}) as Record<string, unknown>;
+  const rawMeta = Array.isArray(formData.attachedDocuments)
+    ? (formData.attachedDocuments as Array<{
+        documentCode?: string;
+        oneTimeToken?: string;
+        docRole?: string;
+        docLabel?: string;
+        pageIndex?: number;
+        verified?: boolean;
+        supplementRound?: number;
+      }>)
+    : [];
+  const rawSuppHistory = Array.isArray(formData.supplementHistory)
+    ? (formData.supplementHistory as Array<{
+        additionalVaultDocIds?: unknown;
+      }>)
+    : [];
+
+  const supplementTokenRound = new Map<string, number>();
+  rawSuppHistory.forEach((entry, roundIdx) => {
+    const ids = Array.isArray(entry?.additionalVaultDocIds) ? entry.additionalVaultDocIds : [];
+    ids.forEach((id) => {
+      const clean = String(id || '').trim();
+      if (clean && !supplementTokenRound.has(clean)) {
+        supplementTokenRound.set(clean, roundIdx + 1);
+      }
+    });
+  });
+
+  const tokens = Array.isArray(dossier.vaultDocIds) ? dossier.vaultDocIds : [];
+  const seenKeys = new Set<string>();
+  const initialFiles: OfficerVaultAttachmentItem[] = [];
+  const supplementFiles: OfficerVaultAttachmentItem[] = [];
+
+  const pushUnique = (item: OfficerVaultAttachmentItem) => {
+    const key = (item.token || item.documentCode || `${item.group}_${item.label}_${item.pageIndex}`).trim();
+    if (!key || seenKeys.has(key)) return;
+    seenKeys.add(key);
+    if (item.group === 'SUPPLEMENT') {
+      supplementFiles.push(item);
+    } else {
+      initialFiles.push(item);
+    }
+  };
+
+  rawMeta.forEach((m, idx) => {
+    const token = String(m.oneTimeToken || tokens[idx] || '').trim();
+    const docRole = String(m.docRole || '').trim().toUpperCase();
+    const isSupp =
+      docRole === 'SUPPLEMENT_DOC' ||
+      (token.length > 0 && supplementTokenRound.has(token));
+    const supplementRound =
+      typeof m.supplementRound === 'number'
+        ? m.supplementRound
+        : token
+        ? supplementTokenRound.get(token)
+        : undefined;
+
+    pushUnique({
+      token,
+      documentCode: String(m.documentCode || `LEGACY_${idx + 1}`),
+      label: String(
+        m.docLabel || (isSupp ? `Tệp bổ sung #${supplementFiles.length + 1}` : `Ảnh giấy tờ #${idx + 1}`)
+      ),
+      pageIndex: Number(m.pageIndex) > 0 ? Number(m.pageIndex) : idx + 1,
+      verified: typeof m.verified === 'boolean' ? m.verified : undefined,
+      group: isSupp ? 'SUPPLEMENT' : 'INITIAL',
+      supplementRound,
+    });
+  });
+
+  tokens.forEach((rawToken, idx) => {
+    const token = String(rawToken || '').trim();
+    if (!token || seenKeys.has(token)) return;
+    const isSupp = supplementTokenRound.has(token);
+    const supplementRound = supplementTokenRound.get(token);
+    pushUnique({
+      token,
+      documentCode: token.startsWith('DOC_') ? token : `LEGACY_${idx + 1}`,
+      label: isSupp
+        ? `Tệp bổ sung${supplementRound ? ` (Lượt ${supplementRound})` : ''} #${supplementFiles.length + 1}`
+        : `Ảnh giấy tờ #${initialFiles.length + 1}`,
+      pageIndex: idx + 1,
+      verified: undefined,
+      group: isSupp ? 'SUPPLEMENT' : 'INITIAL',
+      supplementRound,
+    });
+  });
+
+  return { initialFiles, supplementFiles };
+}
+
 export interface OfficerDossierStatusMeta {
   label: string;
   bgColor: string;
@@ -280,7 +394,7 @@ export async function submitOfficerDossierDecision(
   decision: OfficerReviewRequest['status'],
   officerFeedback: string,
   reviewApi: typeof reviewOfficerDossier = reviewOfficerDossier,
-  extra?: { receivingAgency?: string; officialReceiptNo?: string }
+  extra?: { receivingAgency?: string; officialReceiptNo?: string; requestedItems?: string[] }
 ): Promise<OfficerDossierDto> {
   const appointmentCode =
     decision === 'APPROVED' || decision === 'OFFICIALLY_ACCEPTED'
@@ -300,10 +414,16 @@ export async function submitOfficerDossierDecision(
     REJECTED: 'Hồ sơ chưa đủ điều kiện tiếp nhận theo quy định.',
   };
 
+  const requestedItems =
+    decision === 'SUPPLEMENT_REQUIRED' && Array.isArray(extra?.requestedItems)
+      ? extra!.requestedItems.map((item) => item.trim()).filter(Boolean)
+      : undefined;
+
   const payload: OfficerReviewRequest = {
     status: decision,
     officerFeedback: officerFeedback.trim() || defaultFeedbackMap[decision] || 'Đã cập nhật trạng thái hồ sơ.',
     appointmentCode,
+    requestedItems: requestedItems && requestedItems.length > 0 ? requestedItems : undefined,
     receivingAgency: extra?.receivingAgency,
     officialReceiptNo: extra?.officialReceiptNo,
   };

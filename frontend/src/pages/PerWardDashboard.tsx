@@ -145,6 +145,7 @@ interface QuickDossierItem {
     docLabel: string;
     pageIndex?: number;
     verified?: boolean;
+    group?: 'INITIAL' | 'SUPPLEMENT';
   }>;
   details?: {
     dob?: string;
@@ -496,16 +497,33 @@ export const PerWardDashboard: React.FC = () => {
           const vaultDocIdsList = Array.isArray(s.vaultDocIds) ? s.vaultDocIds : [];
           const vaultToken = vaultDocIdsList.length > 0 ? vaultDocIdsList[0] : undefined;
           const fd = (s.formData as Record<string, any>) || {};
+          const rawSuppHistory = Array.isArray(fd.supplementHistory) ? fd.supplementHistory : [];
+          const supplementTokenSet = new Set<string>();
+          rawSuppHistory.forEach((entry: any) => {
+            if (Array.isArray(entry?.additionalVaultDocIds)) {
+              entry.additionalVaultDocIds.forEach((id: unknown) => {
+                const clean = String(id || '').trim();
+                if (clean) supplementTokenSet.add(clean);
+              });
+            }
+          });
           const rawAttachments = Array.isArray(fd.attachedDocuments) ? fd.attachedDocuments : [];
           const labeledAttachments: NonNullable<QuickDossierItem['attachments']> =
-            rawAttachments.map((item: any, idx: number) => ({
-              documentCode: String(item.documentCode || ''),
-              oneTimeToken: String(item.oneTimeToken || vaultDocIdsList[idx] || ''),
-              docRole: item.docRole ? String(item.docRole) : undefined,
-              docLabel: String(item.docLabel || 'Tài liệu đính kèm ' + (idx + 1)),
-              pageIndex: Number(item.pageIndex) > 0 ? Number(item.pageIndex) : undefined,
-              verified: typeof item.verified === 'boolean' ? item.verified : undefined,
-            }));
+            rawAttachments.map((item: any, idx: number) => {
+              const token = String(item.oneTimeToken || vaultDocIdsList[idx] || '');
+              const docRole = item.docRole ? String(item.docRole) : undefined;
+              const isSupplement =
+                docRole?.toUpperCase() === 'SUPPLEMENT_DOC' || supplementTokenSet.has(token);
+              return {
+                documentCode: String(item.documentCode || ''),
+                oneTimeToken: token,
+                docRole,
+                docLabel: String(item.docLabel || (isSupplement ? 'Tệp bổ sung #' + (idx + 1) : 'Tài liệu đính kèm ' + (idx + 1))),
+                pageIndex: Number(item.pageIndex) > 0 ? Number(item.pageIndex) : undefined,
+                verified: typeof item.verified === 'boolean' ? item.verified : undefined,
+                group: isSupplement ? 'SUPPLEMENT' : 'INITIAL',
+              };
+            });
           const listedReferences = new Set(labeledAttachments.flatMap((item) => [item.documentCode, item.oneTimeToken]));
           const attachments = [
             ...labeledAttachments,
@@ -513,7 +531,8 @@ export const PerWardDashboard: React.FC = () => {
               listedReferences.has(reference) ? [] : [{
                 documentCode: reference.startsWith('DOC_') ? reference : '',
                 oneTimeToken: reference,
-                docLabel: 'Tài liệu đính kèm ' + (index + 1),
+                docLabel: supplementTokenSet.has(reference) ? 'Tệp bổ sung #' + (index + 1) : 'Tài liệu đính kèm ' + (index + 1),
+                group: (supplementTokenSet.has(reference) ? 'SUPPLEMENT' : 'INITIAL') as 'INITIAL' | 'SUPPLEMENT',
               }]
             ),
           ];
@@ -2299,7 +2318,7 @@ export const PerWardDashboard: React.FC = () => {
                   const labelMap: Record<DossierStatusFilter, string> = {
                     PENDING: `Cần kiểm tra (${dossierCounts.PENDING})`,
                     SUPPLEMENTED: `Vừa bổ sung (${dossierCounts.SUPPLEMENTED})`,
-                    SUPPLEMENT_REQUIRED: `Chờ bổ sung (${dossierCounts.SUPPLEMENT_REQUIRED})`,
+                    SUPPLEMENT_REQUIRED: `Cần bổ sung (${dossierCounts.SUPPLEMENT_REQUIRED})`,
                     IN_PROGRESS: `Đang xử lý (${dossierCounts.IN_PROGRESS})`,
                     COMPLETED: `Hoàn tất (${dossierCounts.COMPLETED})`,
                     ALL: `Tất cả (${dossierCounts.ALL})`,
@@ -2465,7 +2484,7 @@ export const PerWardDashboard: React.FC = () => {
                           </span>
                         ) : d.status === 'HAS_ERRORS' ? (
                           <span className="px-3 py-1.5 rounded-full text-xs sm:text-sm font-extrabold bg-red-100 text-red-800 border border-red-300 inline-flex items-center gap-1.5">
-                            <AlertTriangle className="w-4 h-4 text-red-700" /> {d.rawStatus === 'SUPPLEMENT_REQUIRED' ? 'Chờ bổ sung' : 'Đã từ chối'}
+                            <AlertTriangle className="w-4 h-4 text-red-700" /> {d.rawStatus === 'SUPPLEMENT_REQUIRED' ? 'Cần bổ sung' : 'Đã từ chối'}
                           </span>
                         ) : (
                           <span className="px-3 py-1.5 rounded-full text-xs sm:text-sm font-extrabold bg-amber-100 text-amber-900 border border-amber-300 inline-flex items-center gap-1.5">

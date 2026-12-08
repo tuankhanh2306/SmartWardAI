@@ -86,7 +86,9 @@ import {
   lookupDossierByScannedCounterQr,
   resolveWardNameByCode,
   sanitizeOfficerDossierForDisplay,
+  splitOfficerDossierAttachments,
   submitOfficerDossierDecision,
+  SUPPLEMENT_PRESET_CHIPS,
   type OfficerDossierFilter,
 } from '../core/officerAuditService';
 import { useResponsivePhone } from '../theme/responsive';
@@ -184,6 +186,8 @@ export const OfficerMobileAuditScreen: React.FC<OfficerMobileAuditScreenProps> =
   const [scanNotice, setScanNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [selectedDossier, setSelectedDossier] = useState<OfficerDossierDto | null>(null);
   const [feedbackInput, setFeedbackInput] = useState('');
+  const [selectedSupplementItems, setSelectedSupplementItems] = useState<string[]>([]);
+  const [customSupplementItem, setCustomSupplementItem] = useState('');
   const [receivingAgencyInput, setReceivingAgencyInput] = useState(
     `Trung tâm Phục vụ Hành chính công ${currentWard.name}`
   );
@@ -196,7 +200,19 @@ export const OfficerMobileAuditScreen: React.FC<OfficerMobileAuditScreenProps> =
         `Trung tâm Phục vụ Hành chính công ${currentWard.name}`
     );
     setOfficialReceiptNoInput(selectedDossier?.officialReceiptNo || '');
-  }, [selectedDossier?.dossierCode, selectedDossier?.receivingAgency, selectedDossier?.officialReceiptNo, currentWard.name]);
+    setSelectedSupplementItems(
+      Array.isArray(selectedDossier?.requestedSupplementItems)
+        ? selectedDossier.requestedSupplementItems.filter(Boolean)
+        : []
+    );
+    setCustomSupplementItem('');
+  }, [
+    selectedDossier?.dossierCode,
+    selectedDossier?.receivingAgency,
+    selectedDossier?.officialReceiptNo,
+    selectedDossier?.requestedSupplementItems,
+    currentWard.name,
+  ]);
 
   // Tab 2: Field Incidents (Triage Clusters + Phase 1 Detail Sheet + TASK-080 Urgent Alerts)
   const [clusters, setClusters] = useState<IssueClusterDto[]>([]);
@@ -467,12 +483,24 @@ export const OfficerMobileAuditScreen: React.FC<OfficerMobileAuditScreenProps> =
     setReviewing(true);
     setScanNotice(null);
     try {
+      const mergedRequestedItems =
+        decision === 'SUPPLEMENT_REQUIRED'
+          ? Array.from(
+              new Set([
+                ...selectedSupplementItems.map((item) => item.trim()).filter(Boolean),
+                ...(customSupplementItem.trim() ? [customSupplementItem.trim()] : []),
+              ])
+            )
+          : undefined;
       const updated = await submitOfficerDossierDecision(
         selectedDossier,
         decision,
         feedbackInput,
         undefined,
-        extra
+        {
+          ...extra,
+          requestedItems: mergedRequestedItems,
+        }
       );
       setSelectedDossier(updated);
       setDossiers((prev) =>
@@ -1467,72 +1495,74 @@ export const OfficerMobileAuditScreen: React.FC<OfficerMobileAuditScreenProps> =
                 </View>
               ) : null}
 
-              {/* TASK-058: Labeled Multi-Attachment Zero-Trust Vault View (separates durable documentCode from 1-time token; backward-compatible with legacy dossiers) */}
+              {/* Labeled Multi-Attachment Zero-Trust Vault View split into Tệp ban đầu & Tệp bổ sung */}
               {(() => {
-                const rawMeta = Array.isArray(selectedFormData.attachedDocuments)
-                  ? (selectedFormData.attachedDocuments as Array<{
-                      documentCode?: string;
-                      oneTimeToken?: string;
-                      docRole?: string;
-                      docLabel?: string;
-                      pageIndex?: number;
-                      verified?: boolean;
-                    }>)
-                  : [];
-                const tokens = selectedDossier.vaultDocIds || [];
-                const items =
-                  rawMeta.length > 0
-                    ? rawMeta.map((m, idx) => ({
-                        token: m.oneTimeToken || tokens[idx] || '',
-                        documentCode: m.documentCode || `LEGACY_${idx + 1}`,
-                        label: m.docLabel || `Ảnh giấy tờ #${idx + 1}`,
-                        pageIndex: m.pageIndex || idx + 1,
-                        verified: m.verified,
-                      }))
-                    : tokens.map((token, idx) => ({
-                        token,
-                        documentCode: `LEGACY_${idx + 1}`,
-                        label: `Ảnh giấy tờ #${idx + 1} (hồ sơ cũ)`,
-                        pageIndex: idx + 1,
-                        verified: undefined,
-                      }));
+                const { initialFiles, supplementFiles } = splitOfficerDossierAttachments(selectedDossier);
+                if (initialFiles.length === 0 && supplementFiles.length === 0) return null;
 
-                if (items.length === 0) return null;
-                return (
-                  <View style={styles.vaultList}>
-                    {items.map((att, idx) => {
-                      const used = Boolean(att.token && consumedTokens[att.token]);
-                      return (
-                        <Pressable
-                          key={`${att.documentCode}_${idx}`}
-                          accessibilityRole="button"
-                          disabled={!att.token}
-                          onPress={() => {
-                            if (att.token) setActiveVaultToken(att.token);
-                          }}
-                          style={[styles.vaultBtn, used && styles.vaultBtnUsed]}
-                        >
-                          <Eye
-                            size={15}
-                            color={used ? COLORS.errorAccent : COLORS.citizenCrimson}
-                          />
-                          <View style={styles.flex1}>
-                            <Text
-                              style={[styles.vaultBtnText, used && styles.textErr]}
-                              numberOfLines={1}
+                const renderVaultGroup = (
+                  groupTitle: string,
+                  list: typeof initialFiles,
+                  isSupplementGroup: boolean
+                ) => {
+                  if (list.length === 0) return null;
+                  return (
+                    <View style={styles.vaultGroupWrap}>
+                      <Text
+                        style={[
+                          styles.vaultGroupHeading,
+                          isSupplementGroup && styles.vaultGroupHeadingSupp,
+                        ]}
+                      >
+                        {groupTitle} ({list.length})
+                      </Text>
+                      <View style={styles.vaultList}>
+                        {list.map((att, idx) => {
+                          const used = Boolean(att.token && consumedTokens[att.token]);
+                          return (
+                            <Pressable
+                              key={`${att.group}_${att.documentCode}_${idx}`}
+                              accessibilityRole="button"
+                              disabled={!att.token}
+                              onPress={() => {
+                                if (att.token) setActiveVaultToken(att.token);
+                              }}
+                              style={[
+                                styles.vaultBtn,
+                                isSupplementGroup && styles.vaultBtnSupp,
+                                used && styles.vaultBtnUsed,
+                              ]}
                             >
-                              {att.label} · Trang {att.pageIndex}
-                              {att.verified === false ? ' (Tham khảo)' : ''}
-                            </Text>
-                            <Text style={styles.dossierRowProc} numberOfLines={1}>
-                              {used
-                                ? `Mã lưu: ${att.documentCode} • Quyền xem 1 lần đã tự hủy (410 Gone)`
-                                : `Mã lưu: ${att.documentCode} • Bấm mở ảnh Watermark (1 lần)`}
-                            </Text>
-                          </View>
-                        </Pressable>
-                      );
-                    })}
+                              <Eye
+                                size={15}
+                                color={used ? COLORS.errorAccent : COLORS.citizenCrimson}
+                              />
+                              <View style={styles.flex1}>
+                                <Text
+                                  style={[styles.vaultBtnText, used && styles.textErr]}
+                                  numberOfLines={1}
+                                >
+                                  {att.label} · Trang {att.pageIndex}
+                                  {att.verified === false ? ' (Tham khảo)' : ''}
+                                </Text>
+                                <Text style={styles.dossierRowProc} numberOfLines={1}>
+                                  {used
+                                    ? `Mã lưu: ${att.documentCode} • Quyền xem 1 lần đã tự hủy (410 Gone)`
+                                    : `Mã lưu: ${att.documentCode} • Bấm mở ảnh Watermark (1 lần)`}
+                                </Text>
+                              </View>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                    </View>
+                  );
+                };
+
+                return (
+                  <View style={styles.vaultGroupsContainer}>
+                    {renderVaultGroup('Tệp ban đầu', initialFiles, false)}
+                    {renderVaultGroup('Tệp bổ sung', supplementFiles, true)}
                   </View>
                 );
               })()}
@@ -1546,6 +1576,48 @@ export const OfficerMobileAuditScreen: React.FC<OfficerMobileAuditScreenProps> =
                   placeholderTextColor={COLORS.textMuted}
                   multiline
                   style={[styles.input, styles.multiline, typography.bodyMd]}
+                />
+              </View>
+
+              <View style={styles.field}>
+                <Text style={styles.label}>Giấy tờ hoặc thông tin cần bổ sung (nếu yêu cầu bổ sung)</Text>
+                <View style={styles.suppPresetWrap}>
+                  {SUPPLEMENT_PRESET_CHIPS.map((chip) => {
+                    const active = selectedSupplementItems.includes(chip);
+                    return (
+                      <Pressable
+                        key={chip}
+                        accessibilityRole="button"
+                        disabled={reviewing}
+                        onPress={() =>
+                          setSelectedSupplementItems((prev) =>
+                            prev.includes(chip) ? prev.filter((x) => x !== chip) : [...prev, chip]
+                          )
+                        }
+                        style={[
+                          styles.suppPresetChip,
+                          active && styles.suppPresetChipActive,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.suppPresetChipText,
+                            active && styles.suppPresetChipTextActive,
+                          ]}
+                        >
+                          {active ? '✓ ' : '+ '}
+                          {chip}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+                <TextInput
+                  value={customSupplementItem}
+                  onChangeText={setCustomSupplementItem}
+                  placeholder="Thêm giấy tờ yêu cầu khác (không bắt buộc)..."
+                  placeholderTextColor={COLORS.textMuted}
+                  style={[styles.input, typography.bodyMd]}
                 />
               </View>
 
@@ -2674,6 +2746,16 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '800',
   },
+  vaultGroupsContainer: { gap: 10 },
+  vaultGroupWrap: { gap: 6 },
+  vaultGroupHeading: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: COLORS.primary,
+  },
+  vaultGroupHeadingSupp: {
+    color: '#6D28D9',
+  },
   vaultList: { gap: 6 },
   vaultBtn: {
     minHeight: 42,
@@ -2686,11 +2768,41 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
+  vaultBtnSupp: {
+    backgroundColor: '#F5F3FF',
+    borderColor: '#C4B5FD',
+  },
   vaultBtnUsed: {
     backgroundColor: COLORS.errorBg,
     borderColor: COLORS.errorBorder,
   },
   vaultBtnText: { color: '#8F0A1B', fontSize: 12.5, fontWeight: '700', flex: 1 },
+  suppPresetWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginBottom: 4,
+  },
+  suppPresetChip: {
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: RADIUS.full,
+    borderWidth: 1,
+    borderColor: COLORS.borderDefault,
+    backgroundColor: COLORS.canvas,
+  },
+  suppPresetChipActive: {
+    backgroundColor: '#FEF2F2',
+    borderColor: '#DC2626',
+  },
+  suppPresetChipText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.textSecondary,
+  },
+  suppPresetChipTextActive: {
+    color: '#991B1B',
+  },
   decisionRow: { flexDirection: 'row', gap: SPACING.sm },
   supplementBtn: {
     flex: 1,

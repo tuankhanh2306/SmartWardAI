@@ -167,6 +167,9 @@ export async function syncWalletQrPassesFromServer(): Promise<{
 
       const appointmentCode = remote.appointmentCode || pass.appointment_code;
       const qrPayload = walletQrForTracking(remote, appointmentCode, pass.ward_code);
+      const requestedItems = Array.isArray(remote.requestedSupplementItems)
+        ? JSON.stringify(remote.requestedSupplementItems)
+        : pass.requested_supplement_items_json ?? null;
 
       await upsertWalletQrPass({
         ...pass,
@@ -176,6 +179,15 @@ export async function syncWalletQrPassesFromServer(): Promise<{
         sla_deadline: remote.slaDeadline || pass.sla_deadline,
         qr_payload: qrPayload,
         synced_at: Date.now(),
+        requested_supplement_items_json: requestedItems,
+        supplement_count: remote.supplementCount ?? pass.supplement_count ?? 0,
+        supplemented_at: remote.supplementedAt ?? pass.supplemented_at ?? null,
+        official_receipt_no: remote.officialReceiptNo ?? pass.official_receipt_no ?? null,
+        receiving_agency: remote.receivingAgency ?? pass.receiving_agency ?? null,
+        receipt_verified:
+          typeof remote.receiptVerified === 'boolean'
+            ? (remote.receiptVerified ? 1 : 0)
+            : (pass.receipt_verified ?? 0),
       });
       updated += 1;
     } catch {

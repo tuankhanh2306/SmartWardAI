@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Building2,
@@ -17,6 +17,7 @@ import {
   uploadVaultDocument,
   type DossierTrackingResponse,
 } from '../../api/client';
+import { trackDossier } from '../../api/modules/dossier.api';
 import { SupplementImagePreview } from './SupplementImagePreview';
 import type { WardItem } from '../../data/anGiangWards';
 
@@ -64,8 +65,13 @@ export const DossierNextActionCard: React.FC<DossierNextActionCardProps> = ({
   const [fileSelectionError, setFileSelectionError] = useState<string | null>(null);
   const nextAttachmentId = useRef(0);
   const submissionInFlight = useRef(false);
+  const supplementIdempotencyKeyRef = useRef<string | null>(null);
 
   const status = (trackingResult.status || 'PENDING').toUpperCase();
+
+  useEffect(() => {
+    supplementIdempotencyKeyRef.current = null;
+  }, [trackingResult.dossierCode, status]);
   const hasVerifiedSla = Boolean(
     trackingResult.slaDeadline && !Number.isNaN(new Date(trackingResult.slaDeadline).getTime())
   );
@@ -155,19 +161,41 @@ export const DossierNextActionCard: React.FC<DossierNextActionCardProps> = ({
         }
       }
 
+      if (!supplementIdempotencyKeyRef.current) {
+        supplementIdempotencyKeyRef.current = `WEB-SUP-${trackingResult.dossierCode}-${Date.now()}-${Math.random()
+          .toString(36)
+          .slice(2, 8)}`;
+      }
+
       const updated = await submitDossierSupplement(trackingResult.dossierCode, {
         last4Cccd: cleanLast4,
         citizenNote: cleanNote || undefined,
         updatedFields: cleanBirthCertNumber ? { birthCertNumber: cleanBirthCertNumber } : undefined,
         additionalVaultDocIds: additionalVaultDocIds.length ? additionalVaultDocIds : undefined,
+        idempotencyKey: supplementIdempotencyKeyRef.current,
       });
+      supplementIdempotencyKeyRef.current = null;
       setCitizenNote('');
       setBirthCertNumber('');
       setAttachments([]);
       onSupplementSubmitted?.(updated);
     } catch (error: unknown) {
-      const message = (error as { response?: { data?: { message?: string } } })?.response?.data?.message;
-      setSubmitError(message || 'Chưa xác nhận được lượt gửi. Nội dung và tệp đã chọn vẫn còn để bạn thử lại.');
+      const errResponse = (error as { response?: { status?: number; data?: { message?: string } } })?.response;
+      const message = errResponse?.data?.message;
+      if (errResponse?.status === 409) {
+        setSubmitError(
+          message || 'Cán bộ vừa cập nhật trạng thái hồ sơ. Hệ thống đang tải lại trạng thái mới nhất…'
+        );
+        try {
+          const latest = await trackDossier(trackingResult.dossierCode, cleanLast4);
+          supplementIdempotencyKeyRef.current = null;
+          onSupplementSubmitted?.(latest);
+        } catch {
+          // Keep warning banner if follow-up refresh fails offline
+        }
+      } else {
+        setSubmitError(message || 'Chưa xác nhận được lượt gửi. Nội dung và tệp đã chọn vẫn còn để bạn thử lại.');
+      }
     } finally {
       submissionInFlight.current = false;
       setSubmitting(false);
