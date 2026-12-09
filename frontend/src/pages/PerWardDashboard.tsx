@@ -601,10 +601,19 @@ export const PerWardDashboard: React.FC = () => {
     void loadDossiers().finally(() => {
       if (mounted) setDossierLoading(false);
     });
-    const interval = window.setInterval(loadDossiers, 15000);
+    const pollDossiers = () => {
+      if (document.hidden) return;
+      void loadDossiers();
+    };
+    const onDossierVisibilityChange = () => {
+      if (!document.hidden) void loadDossiers();
+    };
+    const interval = window.setInterval(pollDossiers, 15000);
+    document.addEventListener('visibilitychange', onDossierVisibilityChange);
     return () => {
       mounted = false;
       window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onDossierVisibilityChange);
     };
   }, [dossierReload, isDossierWorkspace, officerProfile.badgeId, ward.code, ward.name]);
 
@@ -1390,14 +1399,25 @@ export const PerWardDashboard: React.FC = () => {
     };
 
     void syncServerClusters();
-    const pollTimer = window.setInterval(syncServerClusters, 12000);
-    const onFocusSync = () => syncServerClusters();
+    const pollClusters = () => {
+      if (document.hidden) return;
+      void syncServerClusters();
+    };
+    const onVisibilitySync = () => {
+      if (!document.hidden) void syncServerClusters();
+    };
+    const pollTimer = window.setInterval(pollClusters, 12000);
+    const onFocusSync = () => {
+      if (!document.hidden) void syncServerClusters();
+    };
     window.addEventListener('focus', onFocusSync);
+    document.addEventListener('visibilitychange', onVisibilitySync);
 
     return () => {
       mounted = false;
       window.clearInterval(pollTimer);
       window.removeEventListener('focus', onFocusSync);
+      document.removeEventListener('visibilitychange', onVisibilitySync);
     };
   }, [ward.code, ward.name, ward.province, isOfficer, isIncidentWorkspace, officerProfile.badgeId]);
 
