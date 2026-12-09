@@ -86,6 +86,15 @@ public class LegalChunk {
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
 
+    public boolean hasMetadataOnlyIndex() {
+        return embedding == null && "metadata_only".equals(embeddingModel);
+    }
+
+    public void markMetadataOnly() {
+        embedding = null;
+        embeddingModel = "metadata_only";
+    }
+
     public boolean isActivePublicCatalogChunk() {
         return "ACTIVE".equalsIgnoreCase(status) && "PUBLIC".equalsIgnoreCase(visibilityScope) && wardCode == null;
     }

@@ -235,8 +235,7 @@ public class ProcedureDataSeeder implements CommandLineRunner {
 
                                 if (skipVectorForChunk) {
                                     // LEGAL_BASIS stored as metadata only & reference-only placeholders stay out of vector index
-                                    chunk.setEmbedding(null);
-                                    chunk.setEmbeddingModel("metadata_only");
+                                    chunk.markMetadataOnly();
                                 } else if (cNode.has("embedding") && !cNode.path("embedding").asText().isBlank()) {
                                     chunk.setEmbedding(cNode.path("embedding").asText());
                                     chunk.setEmbeddingModel("bkai_pho_bert_ft_v1");

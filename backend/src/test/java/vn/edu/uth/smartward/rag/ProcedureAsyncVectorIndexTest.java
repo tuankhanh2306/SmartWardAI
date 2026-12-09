@@ -285,6 +285,10 @@ class ProcedureAsyncVectorIndexTest {
         assertEquals("INDEXED", sampleProc.getIndexStatus());
         assertNull(v2.getIndexError());
         assertEquals(2, calls.get());
+        LegalChunk legalBasis = chunkStore.stream()
+                .filter(chunk -> "LEGAL_BASIS".equals(chunk.getChunkType()))
+                .findFirst().orElseThrow();
+        assertTrue(legalBasis.hasMetadataOnlyIndex());
         verify(queryCacheService, atLeastOnce()).clearAllRagCache();
     }
 

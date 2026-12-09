@@ -423,7 +423,7 @@ class ProcedureGovernanceServiceTest {
         assertEquals("Miễn phí 0 đồng khi nộp trực tuyến qua Cổng DVC An Giang", sampleProc.getFee());
 
         // Verify ONLY the 1 changed chunk (OVERVIEW which includes thoi_han_le_phi) triggered generateEmbeddingResult!
-        // The other 3 chunks (PROCESS_STEP, REQUIRED_DOCUMENTS, LEGAL_BASIS) had identical content_hash and were skipped!
+        // The two unchanged vector sections are skipped, and LEGAL_BASIS remains metadata-only.
         verify(aiModelClient, times(1)).generateEmbeddingResult(anyString());
         verify(queryCacheService, times(1)).clearAllRagCache();
 
@@ -433,6 +433,10 @@ class ProcedureGovernanceServiceTest {
                 .findFirst().orElseThrow();
         assertThat(updatedOverview.getContent()).contains("Miễn phí 0 đồng khi nộp trực tuyến qua Cổng DVC An Giang");
         assertEquals("[0.9, 0.8, 0.7]", updatedOverview.getEmbedding());
+        LegalChunk legalBasis = chunkStore.stream()
+                .filter(chunk -> "LEGAL_BASIS".equals(chunk.getChunkType()))
+                .findFirst().orElseThrow();
+        assertTrue(legalBasis.hasMetadataOnlyIndex());
 
         // Verify AuditLog recorded beforeSnapshot and afterSnapshot
         AuditLog approveLog = auditStore.stream()

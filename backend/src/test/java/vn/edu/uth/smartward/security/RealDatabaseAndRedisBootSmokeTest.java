@@ -303,8 +303,11 @@ class RealDatabaseAndRedisBootSmokeTest {
 
         // 6. Real PostgreSQL pgvector update on legal_chunks.embedding succeeds without PSQLException
         List<LegalChunk> chunks = legalChunkRepository.findAll();
-        assertThat(chunks).isNotEmpty();
-        LegalChunk targetChunk = chunks.get(0);
+        LegalChunk targetChunk = chunks.stream()
+                .filter(c -> "ACTIVE".equals(c.getStatus()) && "OVERVIEW".equals(c.getChunkType()))
+                .filter(c -> c.getEmbedding() != null)
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("Expected an active overview with a vector"));
         String vec768 = "[" + String.join(",", Collections.nCopies(768, "0.01")) + "]";
         targetChunk.setEmbedding(vec768);
         legalChunkRepository.saveAndFlush(targetChunk);
