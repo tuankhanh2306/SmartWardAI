@@ -77,7 +77,7 @@ export const OfficerAuthModal: React.FC<OfficerAuthModalProps> = ({ isOpen, onCl
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed top-0 left-0 w-screen h-screen z-[9999] overflow-y-auto flex items-center justify-center p-4 sm:p-6 bg-black/60 backdrop-blur-sm animate-fadeIn"
+      className="fixed inset-0 h-[100dvh] z-[9999] overflow-y-auto flex items-center justify-center p-4 sm:p-6 bg-black/60 backdrop-blur-sm animate-fadeIn"
       style={{ margin: 0 }}
     >
       <div className="relative w-full max-w-md my-auto rounded-2xl bg-white border border-[#CBD5E1] shadow-2xl p-5 sm:p-6 overflow-hidden">

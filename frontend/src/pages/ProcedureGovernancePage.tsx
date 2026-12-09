@@ -683,7 +683,7 @@ export const ProcedureGovernancePage: React.FC = () => {
   );
 
   return (
-    <main className="min-h-[calc(100vh-4rem)] bg-[#F8FAFC] p-3 sm:p-6 lg:p-8">
+    <main className="min-h-[calc(100dvh-4rem)] bg-[#F8FAFC] p-3 sm:p-6 lg:p-8">
       <div className="max-w-7xl mx-auto flex flex-col gap-5">
         {/* Top Header Bar */}
         <div className="bg-white rounded-2xl border border-[#E2E8F0] p-4 sm:p-5 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-4">

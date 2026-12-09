@@ -156,7 +156,7 @@ export const WardOnboarding: React.FC = () => {
   };
 
   return (
-    <div className="flex flex-col w-full min-h-[calc(100vh-64px)] bg-[#F8FAFC]">
+    <div className="flex flex-col w-full min-h-[calc(100dvh-64px)] bg-[#F8FAFC]">
       {/* Compact Top Banner Header */}
       <section className="w-full bg-white px-4 md:px-8 py-4 border-b border-[#E2E8F0]">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-3">

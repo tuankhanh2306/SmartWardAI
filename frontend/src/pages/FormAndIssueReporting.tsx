@@ -170,7 +170,7 @@ export const FormAndIssueReporting: React.FC = () => {
     : procedure?.name.replace(/^Thủ tục /i, '') || 'Chuẩn bị tờ khai';
 
   return (
-    <main className="bg-slate-50 min-h-[calc(100vh-4rem)] px-4 py-5 sm:px-6 sm:py-8">
+    <main className="bg-slate-50 min-h-[calc(100dvh-4rem)] px-4 py-5 sm:px-6 sm:py-8">
       <div className="flex flex-col w-full max-w-5xl mx-auto gap-5">
         <header className="border-b border-slate-200 pb-4">
           {activeTab === 'form' && (
