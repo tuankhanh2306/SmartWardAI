@@ -80,12 +80,12 @@ smartward:
     embedding-provider: ${EMBEDDING_PROVIDER:sidecar}
     gemini:
       api-key: ${GEMINI_API_KEY:mock-key-for-local-testing}
-      model: ${GEMINI_MODEL:gemini-2.5-flash}
+      model: ${GEMINI_MODEL:gemini-3.5-flash-lite}
       embedding-model: ${GEMINI_EMBEDDING_MODEL:gemini-embedding-001}
       embedding-dim: 768
       max-output-tokens: ${GEMINI_MAX_OUTPUT_TOKENS:8192}
       timeout-seconds: ${GEMINI_TIMEOUT_SECONDS:45}
-      thinking-budget: ${GEMINI_THINKING_BUDGET:0}
+      thinking-budget: ${GEMINI_THINKING_BUDGET:-1}
     rag:
       default-threshold: ${RAG_DEFAULT_THRESHOLD:0.78}
       theta-lower: ${RAG_THETA_LOWER:0.42}
