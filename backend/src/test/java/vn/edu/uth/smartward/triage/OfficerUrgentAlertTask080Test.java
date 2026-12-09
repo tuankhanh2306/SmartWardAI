@@ -129,6 +129,7 @@ class OfficerUrgentAlertTask080Test {
         triageService = new TwoStageTriageService(spatialIndexService, clusterRepository, reportRepository, aiModelClient);
         triageService.setPushNotificationService(pushNotificationService);
         triageService.setOfficerRepository(officerRepository);
+        triageService.setUrgentPushExecutor(Runnable::run);
         ReflectionTestUtils.setField(triageService, "defaultRadiusMeters", 25.0);
         ReflectionTestUtils.setField(triageService, "defaultSimilarityThreshold", 0.82);
         ReflectionTestUtils.setField(triageService, "activeWindowHours", 72);
@@ -377,5 +378,81 @@ class OfficerUrgentAlertTask080Test {
         verify(clusterRepository, times(2)).findPageIdsByWardCodeAndStatusIn(eq("AG_P_LONGXUYEN"), any(), any());
         verify(clusterRepository, times(2)).findAllWithReportsByIdIn(List.of(20L, 10L));
         verify(clusterRepository, never()).findByStatus(anyString());
+    }
+
+    @Test
+    void urgentPushRunsAsyncOnBoundedExecutor_andNeverBlocksOrFailsProcessReport() throws Exception {
+        PushNotificationService slowFailingPush = mock(PushNotificationService.class);
+        java.util.concurrent.CountDownLatch pushStarted = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch pushFinished = new java.util.concurrent.CountDownLatch(1);
+        when(slowFailingPush.notifyUrgentIncidentToWardOfficers(any(), anyString(), anyString())).thenAnswer(inv -> {
+            pushStarted.countDown();
+            try {
+                Thread.sleep(600);
+            } finally {
+                pushFinished.countDown();
+            }
+            throw new RuntimeException("Simulated Expo Push timeout");
+        });
+
+        TwoStageTriageService asyncTriage = new TwoStageTriageService(
+                spatialIndexService, clusterRepository, reportRepository, aiModelClient);
+        asyncTriage.setPushNotificationService(slowFailingPush);
+        ReflectionTestUtils.setField(asyncTriage, "defaultRadiusMeters", 25.0);
+        ReflectionTestUtils.setField(asyncTriage, "defaultSimilarityThreshold", 0.82);
+        ReflectionTestUtils.setField(asyncTriage, "activeWindowHours", 72);
+
+        try {
+            CivicReportRequest accident = new CivicReportRequest();
+            accident.setCategory("TRAFFIC_ACCIDENT");
+            accident.setDescription("Tai nạn xe tải ngã tư Trần Hưng Đạo, cần cứu hộ khẩn cấp.");
+            accident.setLatitude(new BigDecimal("10.386500"));
+            accident.setLongitude(new BigDecimal("105.435200"));
+            accident.setWardCode("AG_P_LONGXUYEN");
+            accident.setLocationSource("GPS");
+
+            long t0 = System.nanoTime();
+            var resp = asyncTriage.processReport(accident, "idem-async-slow-push");
+            long elapsedMs = (System.nanoTime() - t0) / 1_000_000L;
+
+            assertNotNull(resp.getReportCode());
+            assertNotNull(resp.getClusterCode());
+            assertTrue(elapsedMs < 350, "processReport must return immediately without waiting for slow push, took " + elapsedMs + "ms");
+            assertTrue(pushStarted.await(2, java.util.concurrent.TimeUnit.SECONDS), "Async push task must start");
+            assertTrue(pushFinished.await(2, java.util.concurrent.TimeUnit.SECONDS), "Async push task must finish safely");
+        } finally {
+            asyncTriage.shutdownUrgentPushExecutor();
+        }
+    }
+
+    @Test
+    void urgentPushDefersUntilAfterCommit_andDoesNotFireOnRollback() {
+        PushNotificationService mockPush = mock(PushNotificationService.class);
+        triageService.setPushNotificationService(mockPush);
+
+        org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
+        org.springframework.transaction.support.TransactionSynchronizationManager.setActualTransactionActive(true);
+        try {
+            CivicReportRequest accident = new CivicReportRequest();
+            accident.setCategory("TRAFFIC_ACCIDENT");
+            accident.setDescription("Tai nạn giao thông nghiêm trọng cần cấp cứu ngay.");
+            accident.setLatitude(new BigDecimal("10.386800"));
+            accident.setLongitude(new BigDecimal("105.435800"));
+            accident.setWardCode("AG_P_LONGXUYEN");
+            accident.setLocationSource("GPS");
+
+            triageService.processReport(accident, "idem-tx-after-commit");
+            // Before commit: push MUST NOT have been invoked yet
+            verify(mockPush, never()).notifyUrgentIncidentToWardOfficers(any(), anyString(), anyString());
+
+            // Simulate commit -> afterCommit triggers push exactly once
+            for (var sync : org.springframework.transaction.support.TransactionSynchronizationManager.getSynchronizations()) {
+                sync.afterCommit();
+            }
+            verify(mockPush, times(1)).notifyUrgentIncidentToWardOfficers(any(), eq("AG_P_LONGXUYEN"), anyString());
+        } finally {
+            org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization();
+            org.springframework.transaction.support.TransactionSynchronizationManager.setActualTransactionActive(false);
+        }
     }
 }

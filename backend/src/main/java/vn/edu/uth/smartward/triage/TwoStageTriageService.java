@@ -1,6 +1,7 @@
 package vn.edu.uth.smartward.triage;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -9,6 +10,8 @@ import org.springframework.context.event.EventListener;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import vn.edu.uth.smartward.ai.AiModelClient;
 import vn.edu.uth.smartward.common.BusinessException;
 import vn.edu.uth.smartward.common.ErrorCode;
@@ -26,6 +29,12 @@ import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Two-Stage Spatial-Semantic Incident Triage Engine.
@@ -97,6 +106,34 @@ public class TwoStageTriageService {
 
     @Autowired(required = false)
     private vn.edu.uth.smartward.security.OfficerRepository officerRepository;
+
+    private static final int URGENT_PUSH_MAX_THREADS = 2;
+    private static final int URGENT_PUSH_QUEUE_CAPACITY = 32;
+    private static final AtomicInteger URGENT_PUSH_THREAD_SEQ = new AtomicInteger(1);
+
+    private final ExecutorService defaultUrgentPushExecutor = new ThreadPoolExecutor(
+            1,
+            URGENT_PUSH_MAX_THREADS,
+            60L,
+            TimeUnit.SECONDS,
+            new LinkedBlockingQueue<>(URGENT_PUSH_QUEUE_CAPACITY),
+            r -> {
+                Thread t = new Thread(r, "urgent-push-" + URGENT_PUSH_THREAD_SEQ.getAndIncrement());
+                t.setDaemon(true);
+                return t;
+            },
+            (r, executor) -> log.warn("Urgent officer push queue full (cap={}), dropping overflow dispatch", URGENT_PUSH_QUEUE_CAPACITY)
+    );
+    private Executor urgentPushExecutor = defaultUrgentPushExecutor;
+
+    void setUrgentPushExecutor(Executor urgentPushExecutor) {
+        this.urgentPushExecutor = urgentPushExecutor != null ? urgentPushExecutor : defaultUrgentPushExecutor;
+    }
+
+    @PreDestroy
+    void shutdownUrgentPushExecutor() {
+        defaultUrgentPushExecutor.shutdownNow();
+    }
 
     void setPushNotificationService(vn.edu.uth.smartward.notification.PushNotificationService pushNotificationService) {
         this.pushNotificationService = pushNotificationService;
@@ -691,7 +728,35 @@ public class TwoStageTriageService {
                     cluster.getCenterLongitude().doubleValue());
         }
         if (targetWard != null && !targetWard.isBlank()) {
-            pushNotificationService.notifyUrgentIncidentToWardOfficers(cluster, targetWard, urgencyReason);
+            // Detached-safe snapshot so background thread never touches JPA proxies after commit
+            final IssueCluster clusterSnapshot = IssueCluster.builder()
+                    .clusterCode(cluster.getClusterCode())
+                    .wardCode(targetWard)
+                    .category(cluster.getCategory())
+                    .title(cluster.getTitle())
+                    .build();
+            final vn.edu.uth.smartward.notification.PushNotificationService pushService = this.pushNotificationService;
+            final String resolvedWard = targetWard;
+            final Runnable dispatchTask = () -> urgentPushExecutor.execute(() -> {
+                try {
+                    pushService.notifyUrgentIncidentToWardOfficers(clusterSnapshot, resolvedWard, urgencyReason);
+                } catch (Exception ex) {
+                    log.warn("Async urgent officer push failed for cluster={}: {}",
+                            clusterSnapshot.getClusterCode(), ex.getMessage());
+                }
+            });
+
+            if (TransactionSynchronizationManager.isSynchronizationActive()
+                    && TransactionSynchronizationManager.isActualTransactionActive()) {
+                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                    @Override
+                    public void afterCommit() {
+                        dispatchTask.run();
+                    }
+                });
+            } else {
+                dispatchTask.run();
+            }
         }
     }
 
