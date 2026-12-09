@@ -505,6 +505,13 @@ export const CivicIncidentTab: React.FC<CivicIncidentTabProps> = (props) => {
                 </div>
               )}
 
+              {incidentErrors?.submit && (
+                <div role="alert" className="p-3 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-[#991B1B] text-xs font-semibold flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 text-[#B90E23] shrink-0" />
+                  <span>{incidentErrors.submit}</span>
+                </div>
+              )}
+
               {/* Submit Button */}
               <div className="pt-1 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <span className="text-xs text-[#475569] font-medium">

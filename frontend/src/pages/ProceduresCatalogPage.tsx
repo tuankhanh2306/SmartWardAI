@@ -275,7 +275,7 @@ export const ProceduresCatalogPage: React.FC = () => {
   }, [searchFocused, searchTerm, procedures]);
 
   return (
-    <main className="bg-[#F5F6F8] min-h-[calc(100vh-4rem)] px-3 sm:px-6 lg:px-8 py-4 sm:py-6 flex flex-col justify-start relative">
+    <main className="bg-[#F5F6F8] min-h-[calc(100dvh-4rem)] px-3 sm:px-6 lg:px-8 py-4 sm:py-6 flex flex-col justify-start relative">
       <div className="max-w-6xl mx-auto w-full flex flex-col gap-6 relative z-10">
         {/* Top Civic Office Hours Meta Line (like BCA Portal) */}
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 px-1">

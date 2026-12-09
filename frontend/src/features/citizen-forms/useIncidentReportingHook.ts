@@ -325,14 +325,20 @@ export function useIncidentReportingHook(
     setPhoneError(null);
     const cleanPhone = reporterPhone.replace(/[\s.\-()]/g, '');
     if (!resolvedJurisdiction.canAutoRoute || !resolvedJurisdiction.ward) {
-      alert('Chưa xác định được xã/phường phụ trách (dữ liệu tọa độ "unverified" hoặc ngoài vùng). Vui lòng chọn đơn vị tiếp nhận thủ công trước khi gửi!');
+      setIncidentErrors((prev) => ({
+        ...prev,
+        locationSource: 'Chưa xác định được xã/phường phụ trách (tọa độ chưa xác thực hoặc ngoài địa bàn). Vui lòng chọn đơn vị tiếp nhận thủ công rồi bấm gửi lại.',
+      }));
       manualWardSelectRef.current?.focus();
       return;
     }
     const targetWard: WardItem = resolvedJurisdiction.ward;
     const geoValidation = validateWardPoint(latitude, longitude, targetWard.code);
     if (!geoValidation.valid) {
-      alert(`Vị trí phản ánh không hợp lệ [${geoValidation.errorCode}]: ${geoValidation.message}`);
+      setIncidentErrors((prev) => ({
+        ...prev,
+        locationSource: `Vị trí phản ánh không hợp lệ [${geoValidation.errorCode}]: ${geoValidation.message} Vui lòng chạm lại đúng vị trí trên bản đồ.`,
+      }));
       return;
     }
     const finalAddressText =
@@ -374,7 +380,10 @@ export function useIncidentReportingHook(
       setIncidentPhotos([]);
       setMyIncidents(getLiveSubmittedIncidents());
     } catch {
-      alert('Chưa gửi được phản ánh hoặc ảnh hiện trường. Vui lòng thử lại.');
+      setIncidentErrors((prev) => ({
+        ...prev,
+        submit: 'Chưa gửi được phản ánh hoặc ảnh hiện trường. Vui lòng kiểm tra kết nối mạng và bấm gửi lại (dữ liệu đã nhập vẫn được giữ nguyên).',
+      }));
     } finally {
       sendingReport.current = false;
       setReportLoading(false);

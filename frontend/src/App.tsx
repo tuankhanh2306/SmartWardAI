@@ -18,6 +18,7 @@ const PerWardDashboard = lazy(() => import('./pages/PerWardDashboard'));
 const ProcedureGovernancePage = lazy(() => import('./pages/ProcedureGovernancePage'));
 const AdminWardReadOnlyPage = lazy(() => import('./pages/AdminWardReadOnlyPage'));
 const EmergencyHelpPage = lazy(() => import('./pages/EmergencyHelpPage'));
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 
 const RouteLoadingSpinner: React.FC = () => (
   <div className="flex-1 flex flex-col items-center justify-center min-h-[60vh] gap-3">
@@ -41,12 +42,18 @@ const AppContent: React.FC = () => {
   const { role, isOfficer, isAdmin } = useRole();
 
   return (
-    <div className={`min-h-screen w-full overflow-x-clip ${!isOfficer && !isAdmin && role ? 'bg-[#F8FAFC]' : 'bg-[#F8FAFC]'} font-sans text-[#0F172A] antialiased flex flex-col selection:bg-[#0F2942] selection:text-white`}>
+    <div className={`min-h-[100dvh] w-full overflow-x-clip ${!isOfficer && !isAdmin && role ? 'bg-[#F8FAFC]' : 'bg-[#F8FAFC]'} font-sans text-[#0F172A] antialiased flex flex-col selection:bg-[#0F2942] selection:text-white`}>
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[10000] focus:px-4 focus:py-2 focus:rounded-lg focus:bg-[#B90E23] focus:text-white focus:text-sm focus:font-bold focus:shadow-lg"
+      >
+        Bỏ qua điều hướng, tới nội dung chính
+      </a>
       {/* Global Sticky Administrative Header (Rendered when user has active session) */}
       <Header />
 
       {/* Content Viewport — Natural Document Flow beneath sticky header */}
-      <div className="flex-1 flex flex-col min-w-0 w-full">
+      <div id="main-content" tabIndex={-1} className="flex-1 flex flex-col min-w-0 w-full focus:outline-none">
         <Suspense fallback={<RouteLoadingSpinner />}>
           <Routes>
             {/* 1. Default Citizen Entry Point (no login required) + Dedicated Staff Login */}
@@ -167,8 +174,8 @@ const AppContent: React.FC = () => {
               }
             />
 
-            {/* 6. Catch-all fallback -> Return to Gateway */}
-            <Route path="*" element={<Navigate to="/" replace />} />
+            {/* 6. Catch-all 404 page */}
+            <Route path="*" element={<NotFoundPage />} />
           </Routes>
         </Suspense>
       </div>
