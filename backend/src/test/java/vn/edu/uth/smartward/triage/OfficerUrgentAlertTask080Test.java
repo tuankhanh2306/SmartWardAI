@@ -328,4 +328,54 @@ class OfficerUrgentAlertTask080Test {
         assertEquals(2, deliveryLogs.size());
         assertTrue(deliveryLogs.get(1).getTitle().contains(UrgentIncidentAlertHelper.REASON_STORM_FLOOD_COLLAPSE));
     }
+
+    @Test
+    void getOfficerClusters_paginatesIdsFirstAndPreservesPageOrderWithReportsAndWardScope() {
+        IssueCluster older = IssueCluster.builder()
+                .id(10L).clusterCode("CLUST-OLD").wardCode("AG_P_LONGXUYEN").category("ROAD_DAMAGE")
+                .title("Cụm cũ").status("OPEN").reportCount(1)
+                .centerLatitude(new BigDecimal("10.381000")).centerLongitude(new BigDecimal("105.431000"))
+                .firstReportedAt(java.time.OffsetDateTime.now().minusHours(5))
+                .lastReportedAt(java.time.OffsetDateTime.now().minusHours(5))
+                .build();
+        CivicReport rOld = CivicReport.builder()
+                .id(101L).reportCode("RPT-OLD").cluster(older).category("ROAD_DAMAGE")
+                .description("Mô tả cũ").status("SUBMITTED").build();
+        older.setReports(List.of(rOld));
+
+        IssueCluster newer = IssueCluster.builder()
+                .id(20L).clusterCode("CLUST-NEW").wardCode("AG_P_LONGXUYEN").category("TRAFFIC_ACCIDENT")
+                .title("Cụm mới").status("OPEN").reportCount(1)
+                .centerLatitude(new BigDecimal("10.386000")).centerLongitude(new BigDecimal("105.436000"))
+                .firstReportedAt(java.time.OffsetDateTime.now().minusMinutes(10))
+                .lastReportedAt(java.time.OffsetDateTime.now().minusMinutes(10))
+                .build();
+        CivicReport rNew = CivicReport.builder()
+                .id(201L).reportCode("RPT-NEW").cluster(newer).category("TRAFFIC_ACCIDENT")
+                .description("Mô tả mới").status("SUBMITTED").build();
+        newer.setReports(List.of(rNew));
+
+        // Step 1 returns page IDs ordered newest -> oldest [20, 10]
+        when(clusterRepository.findPageIdsByWardCodeAndStatusIn(eq("AG_P_LONGXUYEN"), any(), any()))
+                .thenReturn(List.of(20L, 10L));
+        // Step 2 (IN query) returns rows in scrambled DB order [10, 20]
+        when(clusterRepository.findAllWithReportsByIdIn(List.of(20L, 10L)))
+                .thenReturn(List.of(older, newer));
+
+        var results = triageService.getOfficerClusters("ALL", null, "AG_P_LONGXUYEN");
+        assertEquals(2, results.size());
+        assertEquals("CLUST-NEW", results.get(0).getClusterCode(), "Must restore pageIds DESC order");
+        assertEquals("CLUST-OLD", results.get(1).getClusterCode());
+        assertEquals(1, results.get(0).getReports().size(), "Reports must be loaded with cluster");
+        assertEquals("RPT-NEW", results.get(0).getReports().get(0).getReportCode());
+
+        // Category filter keeps only matching category without dropping ward scope
+        var filtered = triageService.getOfficerClusters("ALL", "TRAFFIC_ACCIDENT", "AG_P_LONGXUYEN");
+        assertEquals(1, filtered.size());
+        assertEquals("CLUST-NEW", filtered.get(0).getClusterCode());
+
+        verify(clusterRepository, times(2)).findPageIdsByWardCodeAndStatusIn(eq("AG_P_LONGXUYEN"), any(), any());
+        verify(clusterRepository, times(2)).findAllWithReportsByIdIn(List.of(20L, 10L));
+        verify(clusterRepository, never()).findByStatus(anyString());
+    }
 }

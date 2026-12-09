@@ -546,20 +546,37 @@ public class TwoStageTriageService {
             List<String> targetStatuses = "ALL".equals(effectiveStatus)
                     ? List.of("OPEN", "IN_PROGRESS", "RESOLVED")
                     : List.of(effectiveStatus);
-            List<IssueCluster> wardScoped = clusterRepository
-                    .findByWardCodeIgnoreCaseAndStatusInOrderByLastReportedAtDesc(
-                            cleanOfficerWard,
-                            targetStatuses,
-                            org.springframework.data.domain.PageRequest.of(0, OFFICER_CLUSTER_PAGE_LIMIT)
-                    );
-            if (wardScoped != null && !wardScoped.isEmpty()) {
-                List<IssueCluster> filtered = (category != null && !category.isBlank())
-                        ? wardScoped.stream()
-                                .filter(c -> normalizeCategory(c.getCategory())
-                                        .equalsIgnoreCase(normalizeCategory(category)))
-                                .toList()
-                        : wardScoped;
-                return filtered.stream().map(this::toClusterDto).toList();
+            List<Long> pageIds = clusterRepository.findPageIdsByWardCodeAndStatusIn(
+                    cleanOfficerWard,
+                    targetStatuses,
+                    org.springframework.data.domain.PageRequest.of(0, OFFICER_CLUSTER_PAGE_LIMIT)
+            );
+            if (pageIds != null && !pageIds.isEmpty()) {
+                List<IssueCluster> loaded = clusterRepository.findAllWithReportsByIdIn(pageIds);
+                Map<Long, IssueCluster> byId = new HashMap<>();
+                if (loaded != null) {
+                    for (IssueCluster c : loaded) {
+                        if (c != null && c.getId() != null) {
+                            byId.put(c.getId(), c);
+                        }
+                    }
+                }
+                List<IssueCluster> wardScoped = new ArrayList<>(pageIds.size());
+                for (Long id : pageIds) {
+                    IssueCluster c = byId.get(id);
+                    if (c != null) {
+                        wardScoped.add(c);
+                    }
+                }
+                if (!wardScoped.isEmpty()) {
+                    List<IssueCluster> filtered = (category != null && !category.isBlank())
+                            ? wardScoped.stream()
+                                    .filter(c -> normalizeCategory(c.getCategory())
+                                            .equalsIgnoreCase(normalizeCategory(category)))
+                                    .toList()
+                            : wardScoped;
+                    return filtered.stream().map(this::toClusterDto).toList();
+                }
             }
         }
 

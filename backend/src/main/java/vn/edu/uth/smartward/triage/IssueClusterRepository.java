@@ -3,6 +3,8 @@ package vn.edu.uth.smartward.triage;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.Collection;
@@ -20,9 +22,20 @@ public interface IssueClusterRepository extends JpaRepository<IssueCluster, Long
     @EntityGraph(attributePaths = {"reports"})
     List<IssueCluster> findByStatus(String status);
 
+    @Query("""
+            SELECT c.id FROM IssueCluster c
+            WHERE UPPER(c.wardCode) = UPPER(:wardCode)
+              AND UPPER(c.status) IN :statuses
+            ORDER BY c.lastReportedAt DESC, c.id DESC
+            """)
+    List<Long> findPageIdsByWardCodeAndStatusIn(
+            @Param("wardCode") String wardCode,
+            @Param("statuses") Collection<String> statuses,
+            Pageable pageable);
+
     @EntityGraph(attributePaths = {"reports"})
-    List<IssueCluster> findByWardCodeIgnoreCaseAndStatusInOrderByLastReportedAtDesc(
-            String wardCode, Collection<String> statuses, Pageable pageable);
+    @Query("SELECT DISTINCT c FROM IssueCluster c WHERE c.id IN :ids")
+    List<IssueCluster> findAllWithReportsByIdIn(@Param("ids") Collection<Long> ids);
 
     List<IssueCluster> findByStatusOrderByLastReportedAtDesc(String status, Pageable pageable);
 }
