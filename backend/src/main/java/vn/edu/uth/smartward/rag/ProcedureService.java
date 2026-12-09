@@ -147,15 +147,25 @@ public class ProcedureService {
                 : "bkai_pho_bert_ft_v1";
 
         for (LegalChunk chunk : targetChunks) {
-            String embedText = chunkingService.prepareTextForEmbedding(chunk);
             String currentHash = sha256Hex(chunk.getContent());
             boolean hashChanged = chunk.getContentHash() == null || !chunk.getContentHash().equals(currentHash);
+            String chunkProcedureCode = chunk.getProcedure() != null ? chunk.getProcedure().getProcedureCode() : procedureCode;
+            if (ProcedureDataSeeder.isVectorIndexingExcluded(chunkProcedureCode, chunk.getChunkType())) {
+                if (hashChanged || !chunk.hasMetadataOnlyIndex()) {
+                    chunk.setContentHash(currentHash);
+                    chunk.markMetadataOnly();
+                    chunkRepository.save(chunk);
+                }
+                skipped++;
+                continue;
+            }
             boolean modelMismatched = !activeModelId.equals(chunk.getEmbeddingModel());
             boolean missingEmbedding = chunk.getEmbedding() == null;
 
             if (forceAll || hashChanged || modelMismatched || missingEmbedding) {
                 if (aiModelClient != null) {
                     try {
+                        String embedText = chunkingService.prepareTextForEmbedding(chunk);
                         AiModelClient.EmbeddingResult embResult = aiModelClient.generateEmbeddingResult(embedText);
                         chunk.setEmbedding(aiModelClient.toPgVectorString(embResult.vector()));
                         chunk.setEmbeddingModel(embResult.modelId());

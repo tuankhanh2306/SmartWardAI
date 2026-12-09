@@ -190,6 +190,7 @@ public class ProcedureVectorIndexWorker {
         for (Map.Entry<String, String> entry : sectionMap.entrySet()) {
             idx++;
             String chunkType = entry.getKey();
+            boolean metadataOnly = ProcedureDataSeeder.isVectorIndexingExcluded(proc.getProcedureCode(), chunkType);
             String textContent = entry.getValue();
             String newHash = ProcedureGovernanceService.sha256Hex(textContent);
 
@@ -207,7 +208,8 @@ public class ProcedureVectorIndexWorker {
                 String existingHash = existing.getContentHash() != null
                         ? existing.getContentHash()
                         : ProcedureGovernanceService.sha256Hex(existing.getContent());
-                if (newHash.equals(existingHash) && existing.getEmbedding() != null) {
+                if (newHash.equals(existingHash)
+                        && (metadataOnly ? existing.hasMetadataOnlyIndex() : existing.getEmbedding() != null)) {
                     continue;
                 }
 
@@ -223,7 +225,7 @@ public class ProcedureVectorIndexWorker {
                         .contentHash(newHash)
                         .build();
 
-                if (aiModelClient != null) {
+                if (!metadataOnly && aiModelClient != null) {
                     Optional<AiModelClient.EmbeddingResult> embOpt = generateEmbeddingWithRetry(candidate, errors);
                     if (embOpt.isPresent()) {
                         AiModelClient.EmbeddingResult emb = embOpt.get();
@@ -244,6 +246,7 @@ public class ProcedureVectorIndexWorker {
                     existing.setContentHash(newHash);
                     existing.setHeaderPath(headerPath);
                     existing.setSectionName(chunkType);
+                    if (metadataOnly) existing.markMetadataOnly();
                     chunkRepository.save(existing);
                 }
             } else {
@@ -261,7 +264,7 @@ public class ProcedureVectorIndexWorker {
                         .status("ACTIVE")
                         .build();
 
-                if (aiModelClient != null) {
+                if (!metadataOnly && aiModelClient != null) {
                     Optional<AiModelClient.EmbeddingResult> embOpt = generateEmbeddingWithRetry(created, errors);
                     if (embOpt.isPresent()) {
                         AiModelClient.EmbeddingResult emb = embOpt.get();
@@ -272,6 +275,7 @@ public class ProcedureVectorIndexWorker {
                         allSucceeded = false;
                     }
                 } else {
+                    if (metadataOnly) created.markMetadataOnly();
                     chunkRepository.save(created);
                 }
             }

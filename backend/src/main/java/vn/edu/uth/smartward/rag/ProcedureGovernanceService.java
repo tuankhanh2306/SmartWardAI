@@ -774,6 +774,7 @@ public class ProcedureGovernanceService {
         for (Map.Entry<String, String> entry : sectionMap.entrySet()) {
             idx++;
             String chunkType = entry.getKey();
+            boolean metadataOnly = ProcedureDataSeeder.isVectorIndexingExcluded(proc.getProcedureCode(), chunkType);
             String textContent = entry.getValue();
             String newHash = sha256Hex(textContent);
 
@@ -789,7 +790,7 @@ public class ProcedureGovernanceService {
                         ? existing.getContentHash()
                         : sha256Hex(existing.getContent());
 
-                if (newHash.equals(existingHash)) {
+                if (newHash.equals(existingHash) && (!metadataOnly || existing.hasMetadataOnlyIndex())) {
                     // Unchanged section -> skip embedding call completely!
                     log.debug("Chunk {} ({}) unchanged (hash={}), skipping re-embedding", existing.getChunkCode(), chunkType, newHash);
                     continue;
@@ -811,7 +812,7 @@ public class ProcedureGovernanceService {
                         .contentHash(newHash)
                         .build();
 
-                if (aiModelClient != null) {
+                if (!metadataOnly && aiModelClient != null) {
                     try {
                         String embedText = chunkingService.prepareTextForEmbedding(candidate);
                         AiModelClient.EmbeddingResult emb = aiModelClient.generateEmbeddingResult(embedText);
@@ -834,6 +835,7 @@ public class ProcedureGovernanceService {
                     existing.setContentHash(newHash);
                     existing.setHeaderPath(headerPath);
                     existing.setSectionName(chunkType);
+                    if (metadataOnly) existing.markMetadataOnly();
                     chunkRepository.save(existing);
                 }
             } else {
@@ -855,7 +857,7 @@ public class ProcedureGovernanceService {
                         .status("ACTIVE")
                         .build();
 
-                if (aiModelClient != null) {
+                if (!metadataOnly && aiModelClient != null) {
                     try {
                         String embedText = chunkingService.prepareTextForEmbedding(created);
                         AiModelClient.EmbeddingResult emb = aiModelClient.generateEmbeddingResult(embedText);
@@ -867,6 +869,7 @@ public class ProcedureGovernanceService {
                         log.warn("Embedding failed for new chunk {}: {}", chunkCode, e.getMessage());
                     }
                 } else {
+                    if (metadataOnly) created.markMetadataOnly();
                     chunkRepository.save(created);
                 }
             }
