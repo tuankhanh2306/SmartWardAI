@@ -9,7 +9,6 @@ import {
 } from 'lucide-react';
 import { useWard } from '../context/WardContext';
 import { getA4TemplateByCode, type A4FormTemplate } from '../data/a4FormTemplates';
-import { exportA4TemplateToDocx } from '../utils/docxExporter';
 import { exportElementToPdf } from '../utils/pdfExporter';
 
 export type AdministrativeFormType =
@@ -473,6 +472,7 @@ export const A4DocumentModal: React.FC<A4DocumentModalProps> = ({
   const handleDownloadDocx = async () => {
     try {
       setIsExportingDocx(true);
+      const { exportA4TemplateToDocx } = await import('../utils/docxExporter');
       await exportA4TemplateToDocx(effectiveTemplate, currentWard.name, {});
       setExportSuccess(true);
       setTimeout(() => setExportSuccess(false), 3000);
