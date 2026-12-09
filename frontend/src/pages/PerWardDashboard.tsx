@@ -34,6 +34,7 @@ import {
 } from '../api/client';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import { addOpenStreetMapBasemap } from '../utils/openStreetMapBasemap';
 import {
   MapPin,
   AlertTriangle,
@@ -975,6 +976,7 @@ export const PerWardDashboard: React.FC = () => {
   }, [statusFilter, pageSize, searchKeyword]);
 
   const mapContainerRef = useRef<HTMLDivElement>(null);
+  const [tilesUnavailable, setTilesUnavailable] = useState(false);
   const mapInstanceRef = useRef<L.Map | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
 
@@ -999,23 +1001,8 @@ export const PerWardDashboard: React.FC = () => {
 
       L.control.zoom({ position: 'bottomright' }).addTo(map);
 
-      const tileLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &bull; Dữ liệu GIS Hành chính An Giang 2026 (ODbL)',
-        maxZoom: 19,
-        keepBuffer: 4,
-      });
-
-      // Automatically fall back to CartoDB Voyager CDN if any tile request fails
-      tileLayer.on('tileerror', (err: any) => {
-        const tile = err?.tile as HTMLImageElement | undefined;
-        const coords = err?.coords;
-        if (tile && coords && !tile.dataset.fallback) {
-          tile.dataset.fallback = '1';
-          tile.src = `https://a.basemaps.cartocdn.com/rastertiles/voyager/${coords.z}/${coords.x}/${coords.y}.png`;
-        }
-      });
-
-      tileLayer.addTo(map);
+      setTilesUnavailable(false);
+      addOpenStreetMapBasemap(map, setTilesUnavailable);
       const markersLayer = L.layerGroup().addTo(map);
 
       mapInstanceRef.current = map;
@@ -2570,6 +2557,11 @@ export const PerWardDashboard: React.FC = () => {
             </div>
             <div className="w-full h-[520px] rounded-2xl overflow-hidden border-2 border-slate-200 relative z-1 shadow-inner bg-slate-100">
               <div ref={mapContainerRef} className="w-full h-full" />
+              {tilesUnavailable && (
+                <p role="status" className="pointer-events-none absolute bottom-8 left-3 z-[1000] max-w-[calc(100%-4rem)] rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-950 shadow">
+                  Nền bản đồ tạm thời không tải được. Các vị trí đã lưu vẫn hiển thị.
+                </p>
+              )}
             </div>
           </div>
         )}

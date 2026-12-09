@@ -91,7 +91,9 @@ export const MobileIncidentMap: React.FC<MobileIncidentMapProps> = ({
             style={styles.nativeMap}
             onShouldStartLoadWithRequest={({ url }) => {
               if (url === 'about:blank') return true;
-              if (url === 'https://www.openstreetmap.org/copyright') void Linking.openURL(url);
+              if (url === 'https://www.openstreetmap.org/copyright' || url === 'https://tile.openstreetmap.de/') {
+                void Linking.openURL(url);
+              }
               return false;
             }}
             onError={() => setTilesStatus('unavailable')}
