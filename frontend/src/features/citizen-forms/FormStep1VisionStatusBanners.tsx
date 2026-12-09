@@ -161,7 +161,7 @@ export const FormStep1VisionStatusBanners: React.FC<FormStep1VisionStatusBanners
       )}
 
       {ocrError && !isOcrProcessing && (
-        <div className="p-3.5 rounded-xl bg-[#FEF2F2] border border-[#FECACA] flex items-start gap-2.5 text-xs text-[#991B1B]">
+        <div role="alert" className="p-3.5 rounded-xl bg-[#FEF2F2] border border-[#FECACA] flex items-start gap-2.5 text-xs text-[#991B1B]">
           <AlertCircle className="w-4 h-4 text-[#991B1B] shrink-0 mt-0.5" />
           <div className="flex flex-col gap-0.5">
             <span className="font-bold">Chưa thể sử dụng ảnh này để trích xuất tự động</span>

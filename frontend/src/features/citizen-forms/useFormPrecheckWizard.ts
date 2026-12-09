@@ -494,7 +494,8 @@ export function useFormPrecheckWizard(params: {
           ocr.visionGateResult.qualityStatus === 'NOT_EVALUATED' ||
           !ocr.visionGateResult.templateMatched)
       ) {
-        alert('Ảnh tải lên ở Bước 1 chưa đạt chuẩn chất lượng. Vui lòng kiểm tra lại ảnh trước khi nhập tờ khai.');
+        ocr.setOcrError('Ảnh tải lên ở Bước 1 chưa đạt chuẩn chất lượng. Vui lòng chụp lại ảnh rõ nét hoặc chọn chế độ "Nhập tay" trước khi sang Bước 2.');
+        setFormWizardStep(1);
         return;
       }
       setFormWizardStep(2);

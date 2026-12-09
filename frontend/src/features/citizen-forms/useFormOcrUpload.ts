@@ -92,11 +92,15 @@ export function useFormOcrUpload(
       lowerName.endsWith('.docx') ||
       lowerName.endsWith('.pdf');
     if (!isSupported) {
-      alert('Vui lòng chọn tệp hình ảnh (PNG, JPG, JPEG, WEBP), tệp PDF hoặc tệp Word (.docx) tờ khai đã điền.');
+      setOcrSuccess(false);
+      setOcrError('Định dạng tệp chưa được hỗ trợ. Vui lòng chọn ảnh (PNG, JPG, JPEG, WEBP), tệp PDF hoặc tệp Word (.docx).');
+      if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
     if (file.size > 5 * 1024 * 1024) {
-      alert('Tệp vượt quá 5MB. Vui lòng chọn tệp nhỏ hơn.');
+      setOcrSuccess(false);
+      setOcrError('Tệp vượt quá giới hạn 5MB. Vui lòng nén nhỏ tệp hoặc chụp lại ảnh rồi tải lên lại.');
+      if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
 
@@ -216,7 +220,7 @@ export function useFormOcrUpload(
   return {
     inputMode, setInputMode,
     selectedFile, previewUrl, isDragging,
-    isOcrProcessing, ocrSuccess, setOcrSuccess, setOcrConfidence, ocrError, ocrDetails,
+    isOcrProcessing, ocrSuccess, setOcrSuccess, setOcrConfidence, ocrError, setOcrError, ocrDetails,
     visionGateResult, canvasCheckedLocally,
     vaultDocInfo, isVaultUploading, vaultUploadError, vaultOfflineNote,
     fileInputRef,
