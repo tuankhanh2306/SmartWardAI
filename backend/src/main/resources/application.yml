@@ -47,6 +47,12 @@ smartward:
     default-threshold: ${RAG_DEFAULT_THRESHOLD:0.78}
     theta-lower: ${RAG_THETA_LOWER:0.42}
     top-k: ${RAG_TOP_K:3}
+    cache:
+      max-redis-memory-ratio: ${RAG_CACHE_MAX_REDIS_MEMORY_RATIO:0.65}
+      max-entry-bytes: ${RAG_CACHE_MAX_ENTRY_BYTES:32768}
+      max-entries: ${RAG_CACHE_MAX_ENTRIES:1000}
+      evict-batch-size: ${RAG_CACHE_EVICT_BATCH_SIZE:16}
+      memory-probe-interval-ms: ${RAG_CACHE_MEMORY_PROBE_INTERVAL_MS:2000}
     model-thresholds:
       # Tạm thời cho PhoBERT local (bkai_pho_bert_ft_v1), chờ đo trên holdout thật (real-holdout-30.json).
       # Các model khác (vd. Gemini) giữ nguyên fallback default-threshold/theta-lower (0.78 / 0.42).
