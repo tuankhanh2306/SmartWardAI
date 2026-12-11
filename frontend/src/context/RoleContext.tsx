@@ -605,7 +605,14 @@ export const RoleProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       });
 
       if (res.ok) {
-        setOfficerProfile((prev) => ({ ...prev, mustChangePin: false }));
+        if (token && token === getOfficerSessionToken() && officerProfile.badgeId === normalizedBadge) {
+          const renewed = await loginOfficer(normalizedBadge, cleanNewPin);
+          if (!renewed && token === getOfficerSessionToken()) {
+            const message = 'Đổi mã PIN thành công. Vui lòng đăng nhập lại bằng mã PIN mới.';
+            logout(message);
+            return { success: true, message };
+          }
+        }
         return {
           success: true,
           message: 'Đổi mã PIN thành công. Vui lòng ghi nhớ mã PIN mới.',

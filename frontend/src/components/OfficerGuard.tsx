@@ -3,6 +3,7 @@ import { useRole } from '../context/RoleContext';
 import { useWard } from '../context/WardContext';
 import { useNavigate, Navigate } from 'react-router-dom';
 import { ShieldAlert, ArrowLeft, KeyRound, CheckCircle2 } from 'lucide-react';
+import ChangePinModal from './ChangePinModal';
 
 interface OfficerGuardProps {
   children: React.ReactNode;
@@ -16,9 +17,10 @@ interface OfficerGuardProps {
  * - Citizen -> Blocked with explanation
  */
 export const OfficerGuard: React.FC<OfficerGuardProps> = ({ children }) => {
-  const { role, isOfficer, isAdmin, isHydratingSession } = useRole();
+  const { role, isOfficer, isAdmin, isHydratingSession, officerProfile, logout } = useRole();
   const { currentWard } = useWard();
   const navigate = useNavigate();
+  const [changePinOpen, setChangePinOpen] = React.useState(false);
 
   if (isHydratingSession) {
     return (
@@ -43,6 +45,27 @@ export const OfficerGuard: React.FC<OfficerGuardProps> = ({ children }) => {
 
   // If commune officer with active session, allow access
   if (isOfficer) {
+    if (officerProfile.mustChangePin) {
+      return (
+        <div className="mx-auto max-w-lg p-6">
+          <h1 className="text-xl font-bold text-slate-900">Đổi mã PIN công vụ</h1>
+          <p className="mt-2 text-sm text-slate-600">Đổi mã PIN tạm để mở trang tác nghiệp.</p>
+          <div className="mt-4 flex flex-wrap gap-3">
+            <button
+              type="button"
+              className="rounded-lg bg-[#0F2942] px-4 py-2 text-sm font-semibold text-white"
+              onClick={() => setChangePinOpen(true)}
+            >
+              Đổi mã PIN
+            </button>
+            <button type="button" className="px-4 py-2 text-sm font-semibold text-slate-700" onClick={() => logout()}>
+              Đăng xuất
+            </button>
+          </div>
+          <ChangePinModal isOpen={changePinOpen} onClose={() => setChangePinOpen(false)} />
+        </div>
+      );
+    }
     return <>{children}</>;
   }
 

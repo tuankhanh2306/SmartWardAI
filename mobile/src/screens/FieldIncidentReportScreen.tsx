@@ -980,22 +980,25 @@ export const FieldIncidentReportScreen: React.FC = () => {
             ) : (
               <CheckCircle2 size={16} color={COLORS.successText} />
             )}
-            <Text
-              style={[
-                styles.resultText,
-                outcome.mode === 'VALIDATION_FAILED'
-                  ? styles.textErr
-                  : outcome.mode === 'QUEUED_OFFLINE'
-                  ? styles.textWarn
-                  : styles.textOk,
-              ]}
-            >
-              {outcome.message}
-            </Text>
-            {outcome.mode === 'SUBMITTED_ONLINE' && outcome.response?.reportCode && (
-              <Text selectable style={{ color: COLORS.textPrimary, fontWeight: '700' }}>Mã phản ánh: {outcome.response.reportCode}</Text>
-            )}
-
+            <View style={styles.resultContent}>
+              <Text
+                style={[
+                  styles.resultText,
+                  outcome.mode === 'VALIDATION_FAILED'
+                    ? styles.textErr
+                    : outcome.mode === 'QUEUED_OFFLINE'
+                    ? styles.textWarn
+                    : styles.textOk,
+                ]}
+              >
+                {outcome.message}
+              </Text>
+              {outcome.mode === 'SUBMITTED_ONLINE' && outcome.response?.reportCode && (
+                <Text selectable style={styles.resultReportCode}>
+                  Mã phản ánh: {outcome.response.reportCode}
+                </Text>
+              )}
+            </View>
           </View>
 
           {outcome.errors && outcome.errors.length > 1
@@ -1339,10 +1342,11 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: 7,
   },
+  resultContent: { flex: 1, minWidth: 0, gap: 4 },
+  resultReportCode: { color: COLORS.textPrimary, fontWeight: '700' },
   resultText: {
     fontSize: 13,
     fontWeight: '700',
-    flex: 1,
     lineHeight: 19,
   },
   subErrText: {
