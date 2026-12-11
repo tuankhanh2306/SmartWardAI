@@ -101,6 +101,64 @@ async function run() {
   };
 
   try {
+    await runScenario('Incident details are centered on desktop and phone, with a separate photo lightbox', async () => {
+      const context = await browser.newContext();
+      try {
+        const page = await context.newPage();
+        const wardCode = 'AG_P_RACHGIA';
+        const profile = { badgeId: 'UB-AG_P_RACHGIA', fullName: 'Cán bộ thử nghiệm', role: 'OFFICER', wardCode, deskScope: 'UBND_INCIDENT' };
+        const clusterCode = 'CLUST-TEST-CENTER';
+        const photoKey = 'test-incident.png';
+        const incident = { clusterCode, wardCode, category: 'ROAD_DAMAGE', title: 'Hư hỏng mặt đường', status: 'OPEN', photoUrls: [photoKey] };
+        const mockPhoto = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+o1YcAAAAASUVORK5CYII=', 'base64');
+
+        await page.route('**/api/v1/**', (route) => {
+          const pathname = new URL(route.request().url()).pathname;
+          if (pathname.endsWith(`/issues/officer/photos/${photoKey}`)) {
+            return route.fulfill({ status: 200, contentType: 'image/png', body: mockPhoto });
+          }
+          const data = pathname.endsWith('/auth/officer/me')
+            ? profile
+            : pathname.endsWith(`/issues/officer/clusters/${clusterCode}`)
+              ? incident
+              : pathname.endsWith('/issues/officer/clusters') ? [incident] : [];
+          return route.fulfill({ status: 200, json: { success: true, data } });
+        });
+        const jwt = makeFakeJwt({ sub: profile.badgeId, role: profile.role, wardCode, expSec: Math.floor(Date.now() / 1000) + 3600 });
+        await page.addInitScript(({ jwt, wardCode }) => {
+          sessionStorage.setItem('smartward_officer_token', jwt);
+          sessionStorage.setItem('smartward_inactivity_expires_at', String(Date.now() + 15 * 60 * 1000));
+          localStorage.setItem('smartward_selected_ward_code', wardCode);
+          localStorage.setItem('smartward_user_role', 'officer');
+        }, { jwt, wardCode });
+
+        await page.goto(`${baseUrl}/officer/ward/${wardCode}`);
+        const opener = page.getByRole('row').filter({ hasText: clusterCode }).getByRole('button', { name: 'Xem & Xử lý' });
+        const dialog = page.getByRole('dialog', { name: clusterCode, exact: true });
+        for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 740 }]) {
+          await page.setViewportSize(viewport);
+          await opener.click();
+          await dialog.waitFor();
+          const bounds = await dialog.boundingBox();
+          assert(Math.abs(bounds.x * 2 + bounds.width - viewport.width) <= 2, 'Incident dialog must be horizontally centered');
+          assert(Math.abs(bounds.y * 2 + bounds.height - viewport.height) <= 2, 'Incident dialog must be vertically centered');
+          assert(bounds.width < viewport.width && bounds.height < viewport.height, 'Incident dialog must fit inside the viewport');
+          const close = await dialog.getByRole('button', { name: 'Đóng', exact: true }).boundingBox();
+          assert(close.y >= bounds.y && close.y + close.height <= bounds.y + bounds.height, 'Footer must remain visible');
+          await dialog.getByRole('button', { name: 'Phóng to ảnh hiện trường 1' }).click();
+          const lightbox = dialog.getByRole('dialog', { name: 'Ảnh hiện trường phóng to' });
+          await lightbox.waitFor();
+          await page.keyboard.press('Escape');
+          await lightbox.waitFor({ state: 'hidden' });
+          assert(await dialog.isVisible(), 'Closing the lightbox must keep the incident dialog open');
+          await page.mouse.click(1, 1);
+          await dialog.waitFor({ state: 'hidden' });
+        }
+      } finally {
+        await context.close();
+      }
+    });
+
     // =========================================================================
     // SCENARIO 1: Citizen 30m Session Warning Banner at <=60s & "Tiếp tục?" Extend
     // =========================================================================
