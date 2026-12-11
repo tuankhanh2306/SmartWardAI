@@ -166,21 +166,31 @@ export const OfficerAuthProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   const changePin = useCallback(async (request: OfficerChangePinRequest) => {
     setAuthError(null);
+    const badgeId = request.badgeId.trim().toUpperCase();
+    const newPin = request.newPin.trim();
     try {
       await apiChangePin({
-        badgeId: request.badgeId.trim().toUpperCase(),
+        badgeId,
         currentPin: request.currentPin.trim(),
-        newPin: request.newPin.trim(),
+        newPin,
         confirmPin: request.confirmPin.trim(),
       });
-      setOfficer((prev) => (prev ? { ...prev, mustChangePin: false } : prev));
     } catch (err: unknown) {
       const message =
         (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
         'Không thể đổi mã PIN. Vui lòng kiểm tra lại thông tin.';
       throw new Error(message);
     }
-  }, []);
+    if (officer?.badgeId === badgeId) {
+      try {
+        await login({ badgeId, pin: newPin, wardCode: officer.wardCode });
+      } catch {
+        await clearOfficerSession();
+        setOfficer(null);
+        setAuthError('Đổi mã PIN thành công. Vui lòng đăng nhập lại bằng mã PIN mới.');
+      }
+    }
+  }, [login, officer]);
 
   const refreshSession = useCallback(async (): Promise<OfficerPrincipal | null> => {
     try {

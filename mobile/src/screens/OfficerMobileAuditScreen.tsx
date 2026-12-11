@@ -265,7 +265,7 @@ export const OfficerMobileAuditScreen: React.FC<OfficerMobileAuditScreenProps> =
   }, [allWards, wardSearchKeyword]);
 
   const fetchOfficerWorkspace = useCallback(async () => {
-    if (!officer) return;
+    if (!officer || officer.mustChangePin) return;
     setLoadingWorkspace(true);
     setWorkspaceError(null);
     const allowDossiers = canOfficerAccessDossierDesk(officer.deskScope);

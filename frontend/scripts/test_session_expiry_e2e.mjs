@@ -8,6 +8,7 @@
  *   3. Officer 15m inactivity lock: <= 60s warning banner + automatic lockout at 0s -> `/`
  *   4. Officer 8h JWT exp expiry: overrides active inactivity window, auto-logs out -> `/`, OfficerGuard bounce
  *   5. Admin 8h JWT exp expiry & AdminGuard protection on `/admin`
+ *   6. Officer PIN rotation refreshes the session before polling incidents
  */
 
 import http from 'node:http';
@@ -432,6 +433,71 @@ async function run() {
       assert(new URL(page.url()).pathname === '/', 'AdminGuard must bounce unauthenticated /admin back to /');
 
       await context.close();
+    });
+    await runScenario('6. Rạch Giá officer refreshes the incident session after changing a temporary PIN', async () => {
+      const context = await browser.newContext();
+      try {
+        const page = await context.newPage();
+        const badgeId = 'UB-AG_P_RACHGIA';
+        const wardCode = 'AG_P_RACHGIA';
+        const temporaryPin = 'QA-TEMP-PIN';
+        const newPin = 'QA-NEW-PIN';
+        const profile = { badgeId, wardCode, fullName: 'Cán bộ thử nghiệm', role: 'OFFICER', deskScope: 'UBND_INCIDENT' };
+        const tokenData = { sub: badgeId, role: 'OFFICER', wardCode, expSec: Math.floor(Date.now() / 1000) + 3600 };
+        const temporaryToken = makeFakeJwt(tokenData);
+        const workspaceToken = makeFakeJwt({ ...tokenData, expSec: tokenData.expSec + 1 });
+        const incidentRequests = [];
+        const loginPins = [];
+        let pinChanged = false;
+
+        await page.route('**/api/v1/**', async (route) => {
+          const request = route.request();
+          const url = new URL(request.url());
+          let status = 200;
+          let data = [];
+          if (url.pathname.endsWith('/auth/officer/login')) {
+            const { pin } = request.postDataJSON();
+            loginPins.push(pin);
+            data = { ...profile, mustChangePin: !pinChanged, token: pinChanged ? workspaceToken : temporaryToken };
+          } else if (url.pathname.endsWith('/auth/officer/change-pin')) {
+            pinChanged = true;
+            data = { success: true };
+          } else if (url.pathname.endsWith('/issues/officer/clusters')) {
+            const authorization = request.headers().authorization;
+            incidentRequests.push({ authorization, wardCode: url.searchParams.get('wardCode') });
+            status = authorization === `Bearer ${workspaceToken}` ? 200 : 403;
+          }
+          await route.fulfill({ status, json: { success: status === 200, data } });
+        });
+
+        await page.goto(baseUrl);
+        await page.getByRole('button', { name: 'Đăng nhập Cán bộ' }).click();
+        const wardSelect = page.locator('#gateway-ward-select');
+        await wardSelect.locator(`option[value="${wardCode}"]`).waitFor({ state: 'attached' });
+        await wardSelect.selectOption(wardCode);
+        await page.locator('#gateway-badge-input').fill(badgeId);
+        await page.locator('#gateway-pin-input').fill(temporaryPin);
+        await page.getByRole('button', { name: 'Đăng nhập Hệ thống' }).click();
+        await page.getByRole('heading', { name: 'Đổi mã PIN công vụ' }).waitFor();
+        assert(incidentRequests.length === 0, 'Workspace must not poll incidents with a temporary PIN session');
+
+        await page.getByRole('button', { name: 'Đổi mã PIN', exact: true }).click();
+        await page.getByPlaceholder('Mã PIN đang dùng (VD: 8942)').fill(temporaryPin);
+        await page.getByPlaceholder('Nhập mã PIN mới', { exact: true }).fill(newPin);
+        await page.getByPlaceholder('Nhập lại mã PIN mới').fill(newPin);
+        const incidentResponse = page.waitForResponse((response) =>
+          new URL(response.url()).pathname.endsWith('/issues/officer/clusters') && response.status() === 200
+        );
+        await page.getByRole('button', { name: 'Cập nhật mã PIN' }).click();
+        await incidentResponse;
+
+        assert(loginPins.join(',') === [temporaryPin, newPin].join(','), 'PIN change must sign in with the new PIN');
+        assert(incidentRequests.every((request) =>
+          request.authorization === `Bearer ${workspaceToken}` && request.wardCode === wardCode
+        ), 'Incident polling must use the refreshed token and Rạch Giá ward');
+      } finally {
+        await context.close();
+      }
     });
   } finally {
     await browser.close();
