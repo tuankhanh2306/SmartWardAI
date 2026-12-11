@@ -1,6 +1,6 @@
 import { PROCEDURES_CATALOG } from '../../data/proceduresCatalog';
 import { paperDetails } from '../citizen-forms/paperForm';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle, AlertTriangle, BookOpen, BrainCircuit, Camera, Check,
   CheckCircle2, ExternalLink, FileCheck2, Mail, Navigation, PhoneCall, RefreshCw, ShieldCheck, Sparkles, UserCheck, X, ZoomIn
@@ -138,6 +138,8 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
   const [externalContactError, setExternalContactError] = useState<string | null>(null);
   const [workflowError, setWorkflowError] = useState<string | null>(null);
   const [confirmResolveOpen, setConfirmResolveOpen] = useState<boolean>(false);
+  const incidentDialog = useRef<HTMLDialogElement>(null);
+  const incidentId = selectedIncident?.id;
 
   const activeIncidentDraft: OfficerIncidentDraft = selectedIncident
     ? getIncidentDraft(incidentDrafts, selectedIncident, ward.name)
@@ -165,6 +167,17 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
     setWorkflowError(null);
     setConfirmResolveOpen(false);
   }, [selectedIncident?.id]);
+
+  useEffect(() => {
+    const dialog = incidentDialog.current;
+    if (!incidentId || !dialog) return;
+    const opener = document.activeElement;
+    dialog.showModal();
+    return () => {
+      dialog.close();
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+    };
+  }, [incidentId]);
 
   useEffect(() => {
     setSelectedSupplementItems([]);
@@ -235,30 +248,31 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
 
   return (
     <>
-      {/* ========================================================================= */}
-      {/* 5. PROGRESSIVE DISCLOSURE DRAWER: SLIDE-OVER FOR SELECTED INCIDENT        */}
-      {/* ========================================================================= */}
       {selectedIncident && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-xs animate-fadeIn">
-          {/* Backdrop click to close */}
-          <div
-            className="flex-1"
-            onClick={() => setSelectedIncident(null)}
-          />
-
-          {/* Drawer Body */}
-          <div className="w-full sm:w-[500px] md:w-[540px] bg-white h-full shadow-2xl flex flex-col justify-between border-l border-[#CBD5E1] animate-slideLeft z-10">
-            {/* Drawer Header */}
-            <div className="p-5 border-b-2 border-slate-200 flex items-center justify-between bg-bca-masthead text-white">
-              <div className="flex items-center gap-3">
-                <span className="p-2.5 rounded-xl bg-white/20 text-[#FDE047]">
+        <dialog
+          ref={incidentDialog}
+          aria-labelledby="officer-incident-title"
+          className="fixed inset-0 m-auto w-[calc(100%-1rem)] max-w-5xl max-h-[calc(100dvh-1rem)] overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 shadow-2xl backdrop:bg-slate-950/55 sm:w-[calc(100%-3rem)] sm:max-h-[calc(100dvh-3rem)]"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setSelectedIncident(null);
+          }}
+          onCancel={(event) => {
+            event.preventDefault();
+            if (lightboxPhotoUrl) setLightboxPhotoUrl(null);
+            else setSelectedIncident(null);
+          }}
+        >
+          <div className="flex max-h-[calc(100dvh-1rem-2px)] flex-col sm:max-h-[calc(100dvh-3rem-2px)]">
+            <div className="shrink-0 border-b-2 border-slate-200 bg-bca-masthead p-3 text-white sm:p-5 flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+                <span className="hidden shrink-0 rounded-xl bg-white/20 p-2.5 text-[#FDE047] sm:block">
                   <AlertTriangle className="w-6 h-6" />
                 </span>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono font-extrabold text-base sm:text-lg text-white">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <h2 id="officer-incident-title" className="break-all font-mono text-sm font-extrabold text-white sm:text-lg">
                       {selectedIncident.id}
-                    </span>
+                    </h2>
                     <span
                       className={`px-2.5 py-0.5 rounded-md text-xs font-extrabold ${
                         selectedIncident.urgency === 'HIGH'
@@ -277,7 +291,7 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                 </div>
               </div>
 
-              <div className="flex items-center gap-1.5">
+              <div className="flex shrink-0 items-center gap-1.5">
                 {onRefreshIncident && (
                   <button
                     type="button"
@@ -292,6 +306,7 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                 )}
                 <button
                   type="button"
+                  aria-label="Đóng chi tiết sự cố"
                   onClick={() => setSelectedIncident(null)}
                   className="p-2 rounded-xl text-white/80 hover:text-white hover:bg-white/20 cursor-pointer"
                 >
@@ -300,8 +315,7 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
               </div>
             </div>
 
-            {/* Drawer Content */}
-            <div className="p-6 overflow-y-auto flex-1 flex flex-col gap-5">
+            <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain p-4 sm:p-6">
               {/* Incident Title & Category */}
               <div>
                 <span className="text-xs font-bold text-[#00687A] uppercase tracking-wider block mb-1">
@@ -902,8 +916,8 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
               )}
             </div>
 
-            {/* Drawer Footer Actions (TASK-074: Confirm Resolve, Return to Queue, Reopen with mandatory reason) */}
-            <div className="p-5 border-t border-[#E2E8F0] bg-[#F8FAFC] flex flex-col gap-2.5">
+            {/* Incident actions (TASK-074) */}
+            <div className="flex shrink-0 flex-col gap-2.5 border-t border-[#E2E8F0] bg-[#F8FAFC] p-3 sm:p-5">
               {workflowError && (
                 <div className="p-2.5 rounded-lg bg-red-50 border border-red-300 text-xs font-bold text-red-800">
                   {workflowError}
@@ -1057,6 +1071,7 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
             <div
               role="dialog"
               aria-modal="true"
+              aria-label="Ảnh hiện trường phóng to"
               className="fixed inset-0 z-[60] bg-black/85 flex items-center justify-center p-4"
               onClick={() => setLightboxPhotoUrl(null)}
             >
@@ -1077,7 +1092,7 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
               </div>
             </div>
           )}
-        </div>
+        </dialog>
       )}
 
       {/* ========================================================================= */}
