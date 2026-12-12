@@ -68,7 +68,7 @@ class ProcedureWorkflowReformTest {
         SubmitDossierRequest bt05Req = SubmitDossierRequest.builder()
                 .procedureCode("TTHC-BT-05")
                 .wardCode("AG_P_LONGXUYEN")
-                .citizenCccd("089205023490")
+                .citizenCccd("089205000001")
                 .formData(Map.of("fullName", "NGUYỄN VĂN A"))
                 .build();
 
@@ -82,10 +82,10 @@ class ProcedureWorkflowReformTest {
     void getOfficerDossiers_excludesPoliceExternalDossiers() {
         CitizenDossier cr01 = CitizenDossier.builder()
                 .id(1L).dossierCode("HS-CR01-1").procedureCode("TTHC-CR-01").wardCode("AG_P_LONGXUYEN")
-                .citizenCccd("089205023490").status("PENDING").routingChannel("POLICE_EXTERNAL").build();
+                .citizenCccd("089205000001").status("PENDING").routingChannel("POLICE_EXTERNAL").build();
         CitizenDossier ht01 = CitizenDossier.builder()
                 .id(2L).dossierCode("HS-HT01-1").procedureCode("TTHC-HT-01").wardCode("AG_P_LONGXUYEN")
-                .citizenCccd("089205023490").status("PENDING").routingChannel("TTPVHCC_UBND")
+                .citizenCccd("089205000001").status("PENDING").routingChannel("TTPVHCC_UBND")
                 .formData("{\"childName\":\"BÉ AN\"}").build();
 
         when(dossierRepository.findByWardCodeIgnoreCaseOrderByCreatedAtDesc("AG_P_LONGXUYEN"))
@@ -110,7 +110,7 @@ class ProcedureWorkflowReformTest {
         SubmitDossierRequest req = SubmitDossierRequest.builder()
                 .procedureCode("TTHC-HT-01")
                 .wardCode("AG_P_LONGXUYEN")
-                .citizenCccd("089205023490")
+                .citizenCccd("089205000001")
                 .formData(Map.of(
                         "formType", "TK-KS",
                         "declarerName", "TRẦN THỊ MẸ",
@@ -132,7 +132,7 @@ class ProcedureWorkflowReformTest {
                 .dossierCode(sub.dossierCode())
                 .procedureCode("TTHC-HT-01")
                 .wardCode("AG_P_LONGXUYEN")
-                .citizenCccd("089205023490")
+                .citizenCccd("089205000001")
                 .status("PENDING")
                 .routingChannel("TTPVHCC_UBND")
                 .build();
@@ -169,7 +169,7 @@ class ProcedureWorkflowReformTest {
                 officer
         );
 
-        DossierTrackingResponse tracked = service.trackDossier(sub.dossierCode(), "3490", "127.0.0.1");
+        DossierTrackingResponse tracked = service.trackDossier(sub.dossierCode(), "0001", "127.0.0.1");
         when(dossierRepository.findTop2ByWardCodeIgnoreCaseAndReceivingAgencyIgnoreCaseAndOfficialReceiptNoIgnoreCaseAndReceiptVerifiedAtIsNotNull(
                 officer.wardCode(), stored.getReceivingAgency(), stored.getOfficialReceiptNo())).thenReturn(List.of(stored));
         assertThat(service.lookupOfficerDossierByQr("SW_RECEIPT|BN-2026-0042|TTPVHCC Phường Long Xuyên|TBD", officer).dossierCode())
@@ -198,7 +198,7 @@ class ProcedureWorkflowReformTest {
                 .dossierCode("HS-CT01-55")
                 .procedureCode("TTHC-CT-01")
                 .wardCode("AG_DK_KIENHAI")
-                .citizenCccd("089205023490")
+                .citizenCccd("089205000001")
                 .status("OFFICIALLY_ACCEPTED")
                 .build();
         when(dossierRepository.findByDossierCodeIgnoreCase("HS-CT01-55")).thenReturn(Optional.of(stored));

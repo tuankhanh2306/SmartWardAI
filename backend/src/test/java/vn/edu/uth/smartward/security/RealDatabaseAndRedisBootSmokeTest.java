@@ -136,7 +136,7 @@ class RealDatabaseAndRedisBootSmokeTest {
                 "OFFICER", "integration-test", java.time.Instant.now().plusSeconds(3600).getEpochSecond(),
                 false, OfficerDeskAuthorization.DESK_TTPVHCC_DOSSIER);
         var draft = dossierService.submitDossier(SubmitDossierRequest.builder()
-                .procedureCode("TTHC-HT-01").wardCode(ward).citizenCccd("089205023490")
+                .procedureCode("TTHC-HT-01").wardCode(ward).citizenCccd("089205000001")
                 .formData(Map.of("formType", "TK-KS", "declarerName", "Người khai thử",
                         "fullName", "Trẻ kiểm thử", "motherName", "Mẹ kiểm thử",
                         "dob", "10-05-2026", "childBirthPlace", "Long Xuyên", "birthCertNumber", "GCS-TEST"))
@@ -146,12 +146,12 @@ class RealDatabaseAndRedisBootSmokeTest {
         dossierService.reviewDossier(code, OfficerReviewRequest.builder().status("SUPPLEMENT_REQUIRED")
                 .officerFeedback("Bổ sung nơi sinh").requestedItems(List.of("Nơi sinh")).build(), officer);
         var supplemented = dossierService.submitSupplement(code, DossierSupplementRequest.builder()
-                .last4Cccd("3490").updatedFields(Map.of("childBirthPlace", "Cơ sở y tế kiểm thử"))
+                .last4Cccd("0001").updatedFields(Map.of("childBirthPlace", "Cơ sở y tế kiểm thử"))
                 .citizenNote("Đã bổ sung nơi sinh").build(), "127.0.0.1", null, null);
         assertThat(supplemented.status()).isEqualTo("SUPPLEMENTED");
         dossierService.reviewDossier(code, OfficerReviewRequest.builder().status("OFFICIALLY_ACCEPTED")
                 .receivingAgency("TTPVHCC Long Xuyên").officialReceiptNo("BN-IT-078").build(), officer);
-        var tracked = dossierService.trackDossier(code, "3490", "127.0.0.1");
+        var tracked = dossierService.trackDossier(code, "0001", "127.0.0.1");
         assertThat(tracked.qrKind()).isEqualTo("SW_RECEIPT");
         assertThat(tracked.officialReceiptNo()).isEqualTo("BN-IT-078");
         assertThat(tracked.receiptVerified()).isTrue();

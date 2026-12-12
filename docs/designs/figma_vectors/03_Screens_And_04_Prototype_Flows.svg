@@ -249,11 +249,11 @@
 
         <rect x="18" y="42" width="322" height="48" rx="12" fill="#F8FAFC" stroke="#E2E8F0"/>
         <text x="30" y="60" fill="#64748B" font-family="'Be Vietnam Pro'" font-size="10">Họ và tên công dân:</text>
-        <text x="30" y="78" fill="#0F172A" font-family="'Be Vietnam Pro'" font-size="13" font-weight="800">NGUYỄN MINH TUẤN KHANH</text>
+        <text x="30" y="78" fill="#0F172A" font-family="'Be Vietnam Pro'" font-size="13" font-weight="800">CÔNG DÂN DEMO</text>
 
         <rect x="18" y="98" width="154" height="48" rx="12" fill="#F8FAFC" stroke="#E2E8F0"/>
-        <text x="28" y="116" fill="#64748B" font-family="'Be Vietnam Pro'" font-size="10">Số định danh 12 số:</text>
-        <text x="28" y="134" fill="#00796B" font-family="'JetBrains Mono'" font-size="12" font-weight="800">089205023490</text>
+        <text x="28" y="116" fill="#64748B" font-family="'Be Vietnam Pro'" font-size="10">Số định danh mẫu:</text>
+        <text x="28" y="134" fill="#00796B" font-family="'JetBrains Mono'" font-size="12" font-weight="800">000000000001</text>
 
         <rect x="186" y="98" width="154" height="48" rx="12" fill="#F8FAFC" stroke="#E2E8F0"/>
         <text x="196" y="116" fill="#64748B" font-family="'Be Vietnam Pro'" font-size="10">Ngày sinh:</text>
@@ -414,7 +414,7 @@
         <!-- Citizen & Officer Info Row -->
         <g transform="translate(32, 296)">
           <text x="0" y="16" fill="#64748B" font-family="'Be Vietnam Pro'" font-size="11">Công dân:</text>
-          <text x="64" y="16" fill="#0F172A" font-family="'Be Vietnam Pro'" font-size="12" font-weight="800">NGUYỄN MINH TUẤN KHANH</text>
+          <text x="64" y="16" fill="#0F172A" font-family="'Be Vietnam Pro'" font-size="12" font-weight="800">CÔNG DÂN DEMO</text>
 
           <text x="0" y="40" fill="#64748B" font-family="'Be Vietnam Pro'" font-size="11">Thủ tục:</text>
           <text x="64" y="40" fill="#00796B" font-family="'Be Vietnam Pro'" font-size="12" font-weight="700">Đăng ký thường trú (Mẫu CT01)</text>
@@ -477,8 +477,8 @@
         <rect x="236" y="18" width="104" height="28" rx="8" fill="#00796B"/>
         <text x="246" y="37" fill="#FFFFFF" font-family="'Be Vietnam Pro'" font-size="10" font-weight="800">AI GATE PASS</text>
 
-        <text x="18" y="72" fill="#0F172A" font-family="'Be Vietnam Pro'" font-size="15" font-weight="800">Hồ Sơ: NGUYỄN MINH TUẤN KHANH</text>
-        <text x="18" y="94" fill="#334155" font-family="'Be Vietnam Pro'" font-size="12">CCCD: 089205023490 • Đăng ký thường trú (CT01)</text>
+        <text x="18" y="72" fill="#0F172A" font-family="'Be Vietnam Pro'" font-size="15" font-weight="800">Hồ Sơ: CÔNG DÂN DEMO</text>
+        <text x="18" y="94" fill="#334155" font-family="'Be Vietnam Pro'" font-size="12">CCCD: 000000000001 • Đăng ký thường trú (CT01)</text>
 
         <!-- AI Verification Summary Box -->
         <rect x="18" y="112" width="322" height="120" rx="16" fill="#F0FDFA" stroke="#99F6E4"/>

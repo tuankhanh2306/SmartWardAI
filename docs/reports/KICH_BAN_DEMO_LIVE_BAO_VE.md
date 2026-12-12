@@ -17,8 +17,8 @@ Trước khi bắt đầu bấm máy thoại với Hội đồng, người trìn
 | :--- | :--- | :--- |
 | **Máy tính thuyết trình** | Trình duyệt Chrome/Edge mở 2 tab: <br>1. `http://localhost:3000` (Bàn làm việc Cán bộ Một cửa)<br>2. Terminal chạy `docker compose ps` | Chạy sẵn 6 Docker container active, RAM tổng $\le 2048\text{ MiB}$ |
 | **Điện thoại di động (hoặc Giả lập)** | App Expo Go (hoặc Development Build) mở dự án Mobile, kết nối cùng dải Wi-Fi LAN hoặc chạy Metro bundler | Chế độ sáng màn hình 100%, bật âm lượng để Hội đồng nghe rõ Voice AI TTS |
-| **Đạo cụ trình diễn** | 1 Thẻ CCCD gắn chip thật (hoặc ảnh chụp mã QR CCCD trên màn hình phụ) | Mã QR chuẩn Bộ Công an: `12 số CCCD\|CMND cũ\|Họ tên\|Ngày sinh\|Giới tính\|Địa chỉ\|Ngày cấp` |
-| **Tài khoản Cán bộ Test** | `canbo.tuxa@angiang.gov.vn` / Mật khẩu: `CanBo@2026!` (Xã An Phú, Tỉnh An Giang) | Đã được cấp quyền `OFFICER_ONE_STOP` tại Xã An Phú |
+| **Đạo cụ trình diễn** | Dùng nút **Dùng dữ liệu QR CCCD mẫu (Demo)** hoặc mã QR tạo từ dữ liệu mô phỏng. | Kiểm tra ảnh chiếu, mã QR và tệp đính kèm trước buổi trình diễn. |
+| **Tài khoản cán bộ demo** | Dùng hai tài khoản thử của bàn TTPVHCC và bàn UBND theo phần demo chính ở trên. | Kiểm tra quyền từng tài khoản và nhập PIN riêng trên máy trình diễn. |
 
 ---
 
@@ -49,7 +49,7 @@ Trước khi bắt đầu bấm máy thoại với Hội đồng, người trìn
 **Mục tiêu:** Thể hiện tính thân thiện, loại bỏ rào cản gõ phím, trí tuệ nhân tạo RAG không ảo giác và tiền kiểm tất định.
 
 * **Bước 1.1: Quét CCCD Gắn Chip tự động hóa (Auto Fill-in):**
-  - *Thao tác:* Mở Tab **Hồ sơ & Dịch vụ**, bấm nút camera "Quét mã QR CCCD". Đưa camera vào mã QR của thẻ CCCD.
+  - *Thao tác:* Mở tab **Hồ sơ & Dịch vụ**, bấm **Quét mã QR CCCD**, rồi dùng dữ liệu demo hoặc quét mã QR mô phỏng.
   - *Lời thoại đề xuất:*
     > *"Thưa Thầy Cô, đối với người cao tuổi hoặc người dân lao động tại vùng nông thôn An Giang, việc phải tự gõ 12 số CCCD hay địa chỉ thường trú rất dễ nhầm lẫn. Với SmartWard AI, chỉ mất đúng 0.3 giây quét mã QR, toàn bộ thông tin cá nhân bao gồm Họ tên, Số định danh, Ngày sinh, Giới tính, Quê quán được trích xuất hoàn toàn cục bộ trên điện thoại theo chuẩn mã hóa của Bộ Công an, gán sẵn vào hồ sơ mà không cần gõ một phím nào."*
 

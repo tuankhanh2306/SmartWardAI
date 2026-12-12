@@ -16,8 +16,8 @@ describe('formValidators — Động cơ kiểm định tất định 4 nhóm t�
   it('CT01: Hợp lệ khi đủ 12 số CCCD người khai/chủ hộ, tuổi hợp lệ, xác nhận VNeID & gắn nhãn VERIFIED_VIA_VNEID_QR', () => {
     const res = validateAdministrativeForm({
       formType: 'CT01',
-      fullName: 'NGUYỄN MINH TUẤN KHANH',
-      citizenCccd: '089205023490',
+      fullName: 'CÔNG DÂN DEMO',
+      citizenCccd: '089205000001',
       dateOfBirth: '2005-06-23',
       address: 'Số 18 Trần Hưng Đạo, Phường Long Xuyên, Tỉnh An Giang',
       citizenEmail: 'congdan@angiang.gov.vn',
@@ -286,8 +286,8 @@ describe('formValidators — Động cơ kiểm định tất định 4 nhóm t�
 
     const ct01Dmy = validateAdministrativeForm({
       formType: 'CT01',
-      fullName: 'NGUYỄN MINH TUẤN KHANH',
-      citizenCccd: '089205023490',
+      fullName: 'CÔNG DÂN DEMO',
+      citizenCccd: '089205000001',
       dateOfBirth: '23-06-2005',
       address: 'Số 18 Trần Hưng Đạo, Phường Long Xuyên, Tỉnh An Giang',
       referenceDate: REF_DATE,

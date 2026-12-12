@@ -227,10 +227,10 @@ class FormPrecheckServiceTest {
         StructuredFormPrecheckRequest req = StructuredFormPrecheckRequest.builder()
                 .procedureCode("TTHC-CR-01")
                 .formType("CT01")
-                .fullName("NGUYỄN MINH TUẤN KHANH")
+                .fullName("CÔNG DÂN DEMO")
                 .dateOfBirth("2005-06-23")
                 .gender("Nam")
-                .citizenCccd("089205023490")
+                .citizenCccd("089205000001")
                 .address("Số 18 Đường Trần Hưng Đạo, Phường Mỹ Bình, An Giang")
                 .formData(Map.of(
                         "phoneNumber", "0918123456"

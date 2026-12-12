@@ -203,12 +203,12 @@ Toàn bộ các lệnh gọi mạng từ `mobile/src/api/client.ts` phải khớ
      {
        "procedureCode": "TTHC-CR-01",
        "wardCode": "AG_P_LONGXUYEN",
-       "citizenCccd": "089205023490",
+       "citizenCccd": "000000000001",
        "formData": {
          "formType": "CT01",
-         "fullName": "NGUYỄN MINH TUẤN KHANH",
-         "hoTen": "NGUYỄN MINH TUẤN KHANH",
-         "cccdNumber": "089205023490",
+         "fullName": "CÔNG DÂN DEMO",
+         "hoTen": "CÔNG DÂN DEMO",
+         "cccdNumber": "000000000001",
          "dateOfBirth": "2005-06-23",
          "gender": "Nam",
          "address": "Số 18 Trần Hưng Đạo, Phường Long Xuyên, Tỉnh An Giang",
@@ -223,7 +223,7 @@ Toàn bộ các lệnh gọi mạng từ `mobile/src/api/client.ts` phải khớ
          "valid": true
        },
        "vaultDocIds": ["OTT_..."],
-       "idempotencyKey": "MOB-1731888000-089205023490"
+       "idempotencyKey": "MOB-1731888000-000000000001"
      }
      ```
    - Response (`HTTP 201 Created`): `{ dossierCode: "HS-...", status: "PENDING", slaDeadline: "..." }`.
@@ -405,7 +405,7 @@ Không được phép chuyển sang chặng tiếp theo nếu bất kỳ tiêu c
   1. Xây dựng thanh chuyển 4 biểu mẫu trọng tâm (`1. CT01` | `2. Khai sinh` | `3. Kết hôn` | `4. Bảo trợ`).
   2. Xây dựng `CccdQrScannerModal.tsx` dùng `expo-camera`:
      - Khung ngắm vuông có hiệu ứng tia laser `#2DD4BF` quét dọc (`laserSweep`).
-     - Khi quét trúng mã QR chuẩn Bộ Công an trên mặt trước thẻ CCCD gắn chip (`089205023490|352412345|NGUYỄN MINH TUẤN KHANH|23062005|Nam|...|15082021`), gọi `parseCccdQrString()` bóc tách 7 trường, điền tự động vào biểu mẫu trong `< 0.5 giây`, phát phản hồi rung nhẹ (Haptic/Vibration) và hiển thị huy hiệu **`VERIFIED_VIA_VNEID_QR` (Miễn nộp bản sao giấy tờ đã số hóa theo NĐ 309/2026/NĐ-CP)**.
+     - Khi quét trúng mã QR chuẩn Bộ Công an trên mặt trước thẻ CCCD gắn chip (`000000000001||CÔNG DÂN DEMO|23062005|Nam|...|15082021`), gọi `parseCccdQrString()` bóc tách 7 trường, điền tự động vào biểu mẫu trong `< 0.5 giây`, phát phản hồi rung nhẹ (Haptic/Vibration) và hiển thị huy hiệu **`VERIFIED_VIA_VNEID_QR` (Miễn nộp bản sao giấy tờ đã số hóa theo NĐ 309/2026/NĐ-CP)**.
      - Nếu người dân đã gõ tay trước đó mà khác với dữ liệu QR CCCD, gọi `detectDiscrepancies()` hiển thị cảnh báo đối soát (`WARNING` / `CONFLICT`).
   3. Xây dựng `VisionGateCard.tsx` (Chốt chặn AI Thị Giác 3 tiêu chí):
      - Cho phép chụp ảnh tờ khai bằng Camera, chọn ảnh từ máy, chọn file `.docx`/`.pdf`, **VÀ** tích hợp sẵn 3 nút kiểm thử mô phỏng nhanh ngay trên giao diện (`✓ Mẫu chuẩn rõ nét`, `✕ Thử ảnh mờ (AI Chặn)`, `⚠ Thử sai mẫu (AI Chặn)`) khớp 100% với bản mẫu [`smartward_mobile_app_prototype.html`](../designs/prototypes/smartward_mobile_app_prototype.html) để phục vụ demo hội đồng mọi lúc.

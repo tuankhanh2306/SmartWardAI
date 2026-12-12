@@ -8,15 +8,15 @@ import {
 
 describe('cccdQrParser — Bộ giải mã QR CCCD 7 trường BCA & Phiếu hẹn QR', () => {
   const VALID_QR =
-    '089205023490|352123456|NGUYỄN MINH TUẤN KHANH|23062005|Nam|Số 18 Trần Hưng Đạo, Phường Long Xuyên, Tỉnh An Giang|15082022';
+    '089205000001|352123456|CÔNG DÂN DEMO|23062005|Nam|Số 18 Trần Hưng Đạo, Phường Long Xuyên, Tỉnh An Giang|15082022';
 
   it('giải mã chính xác chuỗi QR CCCD 7 trường chuẩn Bộ Công An', () => {
     const res = parseCccdQrString(VALID_QR);
     expect(res.valid).toBe(true);
     expect(res.data).toMatchObject({
-      cccdNumber: '089205023490',
+      cccdNumber: '089205000001',
       oldIdNumber: '352123456',
-      fullName: 'NGUYỄN MINH TUẤN KHANH',
+      fullName: 'CÔNG DÂN DEMO',
       dateOfBirth: '2005-06-23',
       gender: 'Nam',
       address: 'Số 18 Trần Hưng Đạo, Phường Long Xuyên, Tỉnh An Giang',
@@ -34,7 +34,7 @@ describe('cccdQrParser — Bộ giải mã QR CCCD 7 trường BCA & Phiếu h�
   });
 
   it('hỗ trợ ngày sinh định dạng 6 số ddmmyy', () => {
-    const qrShort = '089205023490||LÊ VĂN AN|150995|Nam|Xã An Phú, Tỉnh An Giang|010122';
+    const qrShort = '089205000001||LÊ VĂN AN|150995|Nam|Xã An Phú, Tỉnh An Giang|010122';
     const res = parseCccdQrString(qrShort);
     expect(res.valid).toBe(true);
     expect(res.data?.dateOfBirth).toBe('1995-09-15');
@@ -49,13 +49,13 @@ describe('cccdQrParser — Bộ giải mã QR CCCD 7 trường BCA & Phiếu h�
   });
 
   it('từ chối mã QR có cấu trúc thiếu trường (< 6 trường)', () => {
-    const res = parseCccdQrString('089205023490|NGUYỄN VĂN A|01011990');
+    const res = parseCccdQrString('089205000001|NGUYỄN VĂN A|01011990');
     expect(res.valid).toBe(false);
     expect(res.error).toContain('6-7 trường');
   });
 
   it('từ chối ngày sinh sai định dạng trên mã QR', () => {
-    const badDob = '089205023490||NGUYỄN VĂN A|2005-06-23|Nam|Long Xuyên|01012022';
+    const badDob = '089205000001||NGUYỄN VĂN A|2005-06-23|Nam|Long Xuyên|01012022';
     const res = parseCccdQrString(badDob);
     expect(res.valid).toBe(false);
     expect(res.error).toContain('ngày sinh');
@@ -66,7 +66,7 @@ describe('cccdQrParser — Bộ giải mã QR CCCD 7 trường BCA & Phiếu h�
     expect(parsed.data).toBeDefined();
 
     const diffs = detectDiscrepancies(parsed.data!, {
-      fullName: 'Nguyễn Minh Tuấn Khanh',
+      fullName: 'công dân demo',
       cccd: '089205029999',
       dob: '2005-06-24',
       gender: 'Nữ',
@@ -83,8 +83,8 @@ describe('cccdQrParser — Bộ giải mã QR CCCD 7 trường BCA & Phiếu h�
   it('không báo sai lệch khi thông tin khớp hoàn toàn với thẻ CCCD', () => {
     const parsed = parseCccdQrString(VALID_QR);
     const diffs = detectDiscrepancies(parsed.data!, {
-      fullName: 'NGUYỄN MINH TUẤN KHANH',
-      cccd: '089205023490',
+      fullName: 'CÔNG DÂN DEMO',
+      cccd: '089205000001',
       dob: '2005-06-23',
       gender: 'Nam',
       address: 'Số 18 Trần Hưng Đạo, Phường Long Xuyên, Tỉnh An Giang',
@@ -93,7 +93,7 @@ describe('cccdQrParser — Bộ giải mã QR CCCD 7 trường BCA & Phiếu h�
   });
 
   it('che mờ số CCCD chuẩn Nghị định 13/2023/NĐ-CP dạng ********1234', () => {
-    expect(maskCccdNumber('089205023490')).toBe('********3490');
+    expect(maskCccdNumber('089205000001')).toBe('********0001');
     expect(maskCccdNumber('123')).toBe('********');
   });
 
@@ -125,8 +125,8 @@ describe('cccdQrParser — Bộ giải mã QR CCCD 7 trường BCA & Phiếu h�
     expect(parsed.data).toBeDefined();
 
     const matched = detectDiscrepancies(parsed.data!, {
-      fullName: 'NGUYỄN MINH TUẤN KHANH',
-      cccd: '089205023490',
+      fullName: 'CÔNG DÂN DEMO',
+      cccd: '089205000001',
       dob: '23-06-2005',
       gender: 'Nam',
       address: 'Số 18 Trần Hưng Đạo, Phường Long Xuyên, Tỉnh An Giang',

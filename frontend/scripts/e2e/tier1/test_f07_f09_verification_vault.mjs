@@ -38,7 +38,7 @@ export async function runTests(assertContext) {
     { testId: 'T1_F07_02', featureCode: 'F7', tierCode: 'tier1' },
     'QR string with old 9-digit CMND decoded successfully',
     async () => {
-      const rawQr = '089205023490|025896314|NGUYỄN THỊ LAN|05042005|Nữ|Ấp 1, Xã Bình Hưng, Huyện Bình Chánh|12102023';
+      const rawQr = '089205000001|025896314|NGUYỄN THỊ LAN|05042005|Nữ|Ấp 1, Xã Bình Hưng, Huyện Bình Chánh|12102023';
       const result = parseCccdQrString(rawQr);
 
       assertContext.assert(result.valid, 'QR with old CMND should parse');

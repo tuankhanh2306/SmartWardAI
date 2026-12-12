@@ -15,7 +15,7 @@
 |:---|:---|
 | **Giáo viên hướng dẫn** | TS. Lê Văn Quốc Anh |
 | **Sinh viên thực hiện** | Nguyễn Minh Tuấn Khanh |
-| **MSSV** | 089205023490 |
+| **MSSV** | ************ |
 | **Lớp** | CN2301CLCB |
 | **Ngành** | Công nghệ Thông tin |
 | **Đơn vị thực tập** | Viettel An Giang – Chi nhánh Tập đoàn Công nghiệp – Viễn thông Quân đội |
@@ -88,7 +88,7 @@ Viettel An Giang là đơn vị tiên phong trong chuyển đổi số tại đ�
 | Thông tin | Chi tiết |
 |:---|:---|
 | Họ và tên | Nguyễn Minh Tuấn Khanh |
-| MSSV | 089205023490 |
+| MSSV | ************ |
 | Lớp / Ngành | CN2301CLCB – Công nghệ Thông tin, Khóa 23 |
 | Vị trí thực tập | Full-stack Developer Intern / Kỹ sư Phát triển Phần mềm Thực tập |
 | Dự án phụ trách | SmartWard AI |
