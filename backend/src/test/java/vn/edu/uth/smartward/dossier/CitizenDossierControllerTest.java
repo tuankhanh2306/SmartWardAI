@@ -189,7 +189,7 @@ class CitizenDossierControllerTest {
                 .procedureCode("TTHC-CR-01")
                 .wardCode("AG_P_LONGXUYEN")
                 .citizenCccd("********3490")
-                .citizenName("NGUYEN MINH TUAN KHANH")
+                .citizenName("CÔNG DÂN DEMO")
                 .status("APPROVED")
                 .appointmentCode("LH-20261118-8899")
                 .build();

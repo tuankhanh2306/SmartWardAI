@@ -1,7 +1,8 @@
 import fs from 'fs';
 import path from 'path';
+import { fileURLToPath } from 'node:url';
 
-const outDir = 'e:/SmartWardAI/docs/designs/figma_vectors';
+const outDir = path.dirname(fileURLToPath(import.meta.url));
 fs.mkdirSync(outDir, { recursive: true });
 
 // 1. 00_Cover_And_Notes.svg
@@ -93,21 +94,21 @@ const svg01_02 = `<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1
       <text x="44" y="94" fill="#00796B" font-family="Be Vietnam Pro" font-size="14" font-weight="800">Mode 1: Cỡ Chuẩn (A • 1.0x)</text>
       <text x="44" y="130" fill="#0F172A" font-family="Be Vietnam Pro" font-size="18" font-weight="800">Tiêu đề: 18px / 26px</text>
       <text x="44" y="164" fill="#334155" font-family="Be Vietnam Pro" font-size="14">Nội dung TTHC: 14px / 22px rõ dấu tiếng Việt.</text>
-      <text x="44" y="210" fill="#00796B" font-family="JetBrains Mono" font-size="13" font-weight="700">CCCD: 089205023490</text>
+      <text x="44" y="210" fill="#00796B" font-family="JetBrains Mono" font-size="13" font-weight="700">CCCD: 000000000001</text>
       <text x="44" y="240" fill="#64748B" font-family="Be Vietnam Pro" font-size="12">Chú thích: 12px / 18px</text>
 
       <rect x="300" y="64" width="260" height="252" rx="14" fill="#F0FDFA" stroke="#99F6E4" stroke-width="1.5"/>
       <text x="316" y="94" fill="#00796B" font-family="Be Vietnam Pro" font-size="15" font-weight="800">Mode 2: Cỡ Lớn (A+ • 1.15x)</text>
       <text x="316" y="132" fill="#0F172A" font-family="Be Vietnam Pro" font-size="20" font-weight="800">Tiêu đề: 20px / 28px</text>
       <text x="316" y="168" fill="#334155" font-family="Be Vietnam Pro" font-size="16">Nội dung TTHC: 16px / 25px dễ đọc.</text>
-      <text x="316" y="214" fill="#00796B" font-family="JetBrains Mono" font-size="15" font-weight="700">CCCD: 089205023490</text>
+      <text x="316" y="214" fill="#00796B" font-family="JetBrains Mono" font-size="15" font-weight="700">CCCD: 000000000001</text>
       <text x="316" y="246" fill="#64748B" font-family="Be Vietnam Pro" font-size="14">Chú thích: 14px / 20px</text>
 
       <rect x="572" y="64" width="260" height="252" rx="14" fill="#ECFDF5" stroke="#00796B" stroke-width="2"/>
       <text x="588" y="94" fill="#065F46" font-family="Be Vietnam Pro" font-size="16" font-weight="800">Mode 3: Cỡ Rất Lớn (A++ • 1.32x)</text>
       <text x="588" y="136" fill="#0F172A" font-family="Be Vietnam Pro" font-size="22" font-weight="800">Tiêu đề: 22px / 32px</text>
       <text x="588" y="174" fill="#0F172A" font-family="Be Vietnam Pro" font-size="18.5" font-weight="500">Nội dung: 18.5px cho cô chú lớn tuổi.</text>
-      <text x="588" y="220" fill="#00796B" font-family="JetBrains Mono" font-size="17" font-weight="700">089205023490</text>
+      <text x="588" y="220" fill="#00796B" font-family="JetBrains Mono" font-size="17" font-weight="700">000000000001</text>
       <text x="588" y="254" fill="#065F46" font-family="Be Vietnam Pro" font-size="15.5" font-weight="600">Chú thích: 15.5px / 22px</text>
     </g>
 
@@ -192,7 +193,7 @@ const svg01_02 = `<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1
         <rect x="1268" y="16" width="230" height="22" rx="6" fill="#CCFBF1"/>
         <text x="1276" y="31" fill="#0F766E" font-family="Be Vietnam Pro" font-size="10" font-weight="800">PHIẾU HẸN SƠ DUYỆT ĐIỆN TỬ CÓ MÃ QR</text>
         <text x="1268" y="60" fill="#0F172A" font-family="Be Vietnam Pro" font-size="14" font-weight="800">UBND Phường Mỹ Bình — An Giang</text>
-        <text x="1268" y="84" fill="#334155" font-family="Be Vietnam Pro" font-size="12">Công dân: NGUYỄN MINH TUẤN KHANH</text>
+        <text x="1268" y="84" fill="#334155" font-family="Be Vietnam Pro" font-size="12">Công dân: CÔNG DÂN DEMO</text>
         <text x="1268" y="106" fill="#00796B" font-family="JetBrains Mono" font-size="12" font-weight="700">Mã hẹn: LH-20261111-8899</text>
         <rect x="1550" y="20" width="90" height="90" rx="10" fill="#0F172A"/>
         <rect x="1562" y="32" width="66" height="66" fill="#FFFFFF"/>
@@ -318,7 +319,7 @@ const svg03_04 = `<svg xmlns="http://www.w3.org/2000/svg" width="2600" height="1
       <!-- State 3B: ValidPass + QR CCCD Auto-fill + Email Input -->
       <rect x="16" y="282" width="358" height="290" rx="16" fill="#FFFFFF" stroke="#00796B" stroke-width="2"/>
       <text x="30" y="308" fill="#065F46" font-family="Be Vietnam Pro" font-size="12" font-weight="800">[State: ValidPass] Đạt Chuẩn 96/100 • Khớp CT01 • 5/5 Mục</text>
-      <text x="30" y="332" fill="#334155" font-family="Be Vietnam Pro" font-size="11">✓ Đã quét QR CCCD tự điền: NGUYỄN MINH TUẤN KHANH (089205023490)</text>
+      <text x="30" y="332" fill="#334155" font-family="Be Vietnam Pro" font-size="11">✓ Đã quét QR CCCD tự điền: CÔNG DÂN DEMO (000000000001)</text>
       <rect x="30" y="348" width="330" height="68" rx="12" fill="#F8FAFC" stroke="#CBD5E1"/>
       <text x="44" y="370" fill="#0F172A" font-family="Be Vietnam Pro" font-size="11" font-weight="800">✉️ Email nhận kết quả &amp; Mã QR (100% Miễn phí - Không SMS):</text>
       <text x="44" y="396" fill="#00796B" font-family="JetBrains Mono" font-size="12" font-weight="700">congdan.angiang@gmail.com</text>
@@ -370,7 +371,7 @@ const svg03_04 = `<svg xmlns="http://www.w3.org/2000/svg" width="2600" height="1
       <!-- Active QR Pass -->
       <rect x="16" y="162" width="448" height="210" rx="16" fill="#FFFFFF" stroke="#00796B" stroke-width="2.5"/>
       <text x="32" y="190" fill="#00796B" font-family="Be Vietnam Pro" font-size="12" font-weight="800">PHIẾU HẸN SƠ DUYỆT ĐIỆN TỬ • LH-20261111-8899</text>
-      <text x="32" y="214" fill="#0F172A" font-family="Be Vietnam Pro" font-size="13" font-weight="800">Công dân: NGUYỄN MINH TUẤN KHANH • Mẫu CT01</text>
+      <text x="32" y="214" fill="#0F172A" font-family="Be Vietnam Pro" font-size="13" font-weight="800">Công dân: CÔNG DÂN DEMO • Mẫu CT01</text>
       <text x="32" y="236" fill="#059669" font-family="Be Vietnam Pro" font-size="12" font-weight="700">Cán bộ duyệt: Trần Thị Hương (UBND Phường Mỹ Bình)</text>
       <rect x="32" y="310" width="416" height="48" rx="12" fill="#00796B"/><text x="110" y="339" fill="#FFFFFF" font-family="Be Vietnam Pro" font-size="13" font-weight="800">📥 Tải Phiếu Hẹn Có Mã QR (.pdf) Về Máy</text>
 

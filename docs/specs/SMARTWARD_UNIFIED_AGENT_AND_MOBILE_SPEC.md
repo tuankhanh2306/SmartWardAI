@@ -112,7 +112,7 @@ Khi xây dựng Mobile App, **bắt buộc giữ nguyên 100% các thuật toán
 
 1. **Giải mã QR CCCD chuẩn Bộ Công An (`frontend/src/utils/cccdQrParser.ts`):**
    - Định dạng chuỗi gốc quét từ QR mặt trước thẻ CCCD gắn chip:
-     `089205023490|352412345|NGUYỄN MINH TUẤN KHANH|23062005|Nam|Số 18 Trần Hưng Đạo, Phường Mỹ Bình, TP. Long Xuyên, An Giang|15082021`
+     `000000000001||CÔNG DÂN DEMO|23062005|Nam|Số 18 Trần Hưng Đạo, Phường Mỹ Bình, TP. Long Xuyên, An Giang|15082021`
    - Tách 7 trường phân cách bởi dấu `|`, chuyển đổi ngày `ddMMyyyy` sang chuẩn ISO `yyyy-MM-dd`, tự động điền vào form và đối soát sai lệch.
 2. **Chốt chặn AI Thị Giác 3 Tiêu chí (`frontend/src/services/tesseractOcr.ts`):**
    - **Tiêu chí 1 (Chống ảnh mờ/tối):** Điểm sắc nét `sharpnessScore` tính từ phương sai đạo hàm bậc hai Laplacian trên ảnh xám. Nếu `sharpnessScore < 45` (`isBlurry = true`) hoặc độ sáng `brightnessScore < 55` (`isTooDark = true`) $\rightarrow$ **Chặn nút gửi ngay trên Mobile/Web**, yêu cầu chụp lại.

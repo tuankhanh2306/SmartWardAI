@@ -738,7 +738,7 @@ export const SmartFormPrecheckScreen: React.FC = () => {
           <TextInput
             value={fullName}
             onChangeText={setFullName}
-            placeholder="VD: NGUYỄN MINH TUẤN KHANH"
+            placeholder="VD: CÔNG DÂN DEMO"
             placeholderTextColor={COLORS.textMuted}
             style={[styles.input, typography.bodyMd]}
           />
@@ -753,7 +753,7 @@ export const SmartFormPrecheckScreen: React.FC = () => {
             onChangeText={(v) => setCitizenCccd(v.replace(/[^0-9]/g, '').slice(0, 12))}
             keyboardType="number-pad"
             maxLength={12}
-            placeholder="089205023490"
+            placeholder="000000000001"
             placeholderTextColor={COLORS.textMuted}
             style={[styles.input, typography.bodyMd]}
           />
