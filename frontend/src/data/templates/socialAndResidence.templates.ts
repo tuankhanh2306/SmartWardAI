@@ -405,7 +405,7 @@ export const SOCIAL_AND_RESIDENCE_TEMPLATES: Record<string, A4FormTemplate> = {
         "fields": [
           {
             "label": "1. Họ, chữ đệm và tên khai sinh",
-            "placeholder": "NGUYỄN MINH TUẤN KHANH",
+            "placeholder": "CÔNG DÂN DEMO",
             "type": "text",
             "isBold": true
           },
@@ -418,7 +418,7 @@ export const SOCIAL_AND_RESIDENCE_TEMPLATES: Record<string, A4FormTemplate> = {
           },
           {
             "label": "4. Số định danh cá nhân",
-            "placeholder": "089205023490",
+            "placeholder": "000000000001",
             "type": "text",
             "isBold": true
           },
@@ -449,7 +449,7 @@ export const SOCIAL_AND_RESIDENCE_TEMPLATES: Record<string, A4FormTemplate> = {
           },
           {
             "label": "11. Những thành viên trong hộ gia đình cùng thay đổi",
-            "placeholder": "1. NGUYỄN MINH TUẤN KHANH - Sinh: 12/08/1998 - Giới tính: Nam - Số ĐDCN: 089205023490 - Quan hệ với chủ hộ: Con đẻ",
+            "placeholder": "1. CÔNG DÂN DEMO - Sinh: 12/08/1998 - Giới tính: Nam - Số ĐDCN: 000000000001 - Quan hệ với chủ hộ: Con đẻ",
             "type": "text"
           }
         ]

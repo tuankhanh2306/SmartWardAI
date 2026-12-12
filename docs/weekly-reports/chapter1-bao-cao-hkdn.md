@@ -44,7 +44,7 @@ Sinh viên được tiếp cận đầy đủ: kho mã nguồn nội bộ theo c
 | Thông tin | Chi tiết |
 |:---|:---|
 | Họ và tên | Nguyễn Minh Tuấn Khanh |
-| Mã số sinh viên | 089205023490 |
+| Mã số sinh viên | ************ |
 | Lớp / Ngành | CN2301CLCB – Công nghệ Thông tin, Khóa 23 |
 | Vị trí thực tập | Full-stack Developer Intern / Kỹ sư Phát triển Phần mềm Thực tập |
 | Dự án phụ trách | SmartWard AI – Nền tảng Hỗ trợ Thủ tục Hành chính và Phân luồng Phản ánh Cấp Xã/Phường |
@@ -97,5 +97,5 @@ Dự án SmartWard AI được thực hiện theo mô hình phát triển đơn 
 ---
 
 *Tài liệu thuộc: Báo cáo Học kỳ Doanh nghiệp – Trường Đại học Giao thông vận tải TP.HCM*  
-*Sinh viên: Nguyễn Minh Tuấn Khanh | MSSV: 089205023490 | Lớp: CN2301CLCB*  
+*Sinh viên: Nguyễn Minh Tuấn Khanh | MSSV: ************ | Lớp: CN2301CLCB*
 *GVHD: TS. Lê Văn Quốc Anh | Đơn vị thực tập: Viettel An Giang*

@@ -1,7 +1,7 @@
 # TÀI LIỆU NỘI DUNG THUYẾT TRÌNH & KỊCH BẢN CANVA — SMARTWARD AI
 
 > **Đề tài:** SmartWard AI (V-SmartWard AI) — Nền tảng hỗ trợ tiếp nhận thủ tục hành chính và điều phối phân luồng phản ánh hiện trường cấp xã/phường tích hợp trí tuệ nhân tạo.  
-> **Sinh viên thực hiện:** Nguyễn Minh Tuấn Khanh — MSSV: `089205023490` — Lớp: `CN2301CLCB`  
+> **Sinh viên thực hiện:** Nguyễn Minh Tuấn Khanh — MSSV: `************` — Lớp: `CN2301CLCB`
 > **Giảng viên hướng dẫn:** TS. Lê Văn Quốc Anh (Trường ĐH Giao thông vận tải TP.HCM – UTH)  
 > **Đơn vị thực tập & Mentor:** Viettel An Giang — Mentor: Lê Thanh Lâm (Phòng Giải pháp Kinh doanh Doanh nghiệp)  
 > **Thời lượng thuyết trình mục tiêu:** 12 – 15 phút trình bày + 3 – 5 phút Demo trực tiếp + Hỏi đáp Hội đồng.
@@ -122,7 +122,7 @@ Toàn bộ con số và nhận định dưới đây đã được đồng bộ 
 * **Nội dung chữ trên Slide:**
   * **SMARTWARD AI (V-SMARTWARD AI)**
   * *Nền tảng hỗ trợ tiếp nhận thủ tục hành chính và điều phối phân luồng phản ánh hiện trường cấp xã/phường tích hợp trí tuệ nhân tạo*
-  * Sinh viên thực hiện: **Nguyễn Minh Tuấn Khanh** (MSSV: `089205023490` – Lớp: `CN2301CLCB`)
+  * Sinh viên thực hiện: **Nguyễn Minh Tuấn Khanh** (MSSV: `************` – Lớp: `CN2301CLCB`)
   * Giảng viên hướng dẫn: **TS. Lê Văn Quốc Anh** (UTH)
   * Đơn vị thực tập & Mentor: **Viettel An Giang** – Mentor: **Lê Thanh Lâm**
 * **Lời thuyết trình (Speaker Script):**

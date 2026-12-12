@@ -382,10 +382,10 @@ class CitizenDossierServiceTest {
                 .dossierCode("HS-20261118-AGPLONGXUYEN-0001")
                 .procedureCode("TTHC-CR-01")
                 .wardCode("AG_P_LONGXUYEN")
-                .citizenCccd("089205023490")
+                .citizenCccd("089205000001")
                 .status("APPROVED")
                 .appointmentCode("LH-20261118-8899")
-                .formData("{\"fullName\":\"NGUYEN MINH TUAN KHANH\"}")
+                .formData("{\"fullName\":\"CÔNG DÂN DEMO\"}")
                 .build();
 
         when(dossierRepository.findByDossierCodeIgnoreCase("HS-20261118-AGPLONGXUYEN-0001"))
@@ -401,7 +401,7 @@ class CitizenDossierServiceTest {
 
         assertThat(dto.dossierCode()).isEqualTo("HS-20261118-AGPLONGXUYEN-0001");
         assertThat(dto.appointmentCode()).isEqualTo("LH-20261118-8899");
-        assertThat(dto.citizenCccd()).isEqualTo("********3490");
+        assertThat(dto.citizenCccd()).isEqualTo("********0001");
     }
 
     @Test

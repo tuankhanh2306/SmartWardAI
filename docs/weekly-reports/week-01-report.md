@@ -9,7 +9,7 @@
 | Thông tin | Chi tiết |
 |:---|:---|
 | **Họ và tên sinh viên** | Nguyễn Minh Tuấn Khánh |
-| **Mã số sinh viên** | 089205023490 |
+| **Mã số sinh viên** | ************ |
 | **Lớp / Khóa** | CN2301CLCB |
 | **Ngành đào tạo** | Công nghệ Thông tin |
 | **Tên đề tài chính thức** | **SmartWard AI – Hệ thống Hỗ trợ Thủ tục Hành chính và Phân luồng Phản ánh Cấp Phường/Xã Tích hợp Trí tuệ Nhân tạo** |

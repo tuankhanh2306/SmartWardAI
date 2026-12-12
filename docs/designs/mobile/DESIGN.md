@@ -31,7 +31,7 @@
 ## 3. Typography Rules
 - **Display & Section Headers:** `Be Vietnam Pro` / `Plus Jakarta Sans` (Bold `700` & ExtraBold `800`) — Tight tracking (`-0.02em`), optimized for Vietnamese diacritics (`Ấ, Ệ, Ữ, Đ`).
 - **Body & Legal Clauses:** `Be Vietnam Pro` (Regular `400` & Medium `500`) — Relaxed line-height (`1.55`), dynamic 3-tier accessibility scaling (`A = 14px`, `A+ = 16px`, `A++ = 18.5px`) controlled from the persistent top header.
-- **Monospace Metadata:** `JetBrains Mono` (SemiBold `600`) — Mandatory for 12-digit CCCD numbers (`089205023490`), Dossier IDs (`HS-20261111-MYBINH-0001`), Appointment QR Codes (`LH-20261111-8899`), GPS coordinates, and AI sharpness scores (`96/100`).
+- **Monospace Metadata:** `JetBrains Mono` (SemiBold `600`) — Mandatory for 12-digit CCCD numbers (`000000000001`), Dossier IDs (`HS-20261111-MYBINH-0001`), Appointment QR Codes (`LH-20261111-8899`), GPS coordinates, and AI sharpness scores (`96/100`).
 - **Banned Fonts:** Generic `Times New Roman` or uncalibrated serif fonts inside mobile UI controls (serif is reserved strictly for exported A4 `.docx`/`.pdf` files per Decree 30/2020/NĐ-CP).
 
 ---

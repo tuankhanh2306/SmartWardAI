@@ -26,7 +26,7 @@ describe('apiSyncContract — Đồng bộ hồ sơ công dân Web <-> Mobile & 
         validationInput: {
           formType: 'TK-KS',
           fullName: 'NGUYỄN MINH AN',
-          citizenCccd: '089205023490',
+          citizenCccd: '089205000001',
           dateOfBirth: '2026-10-25',
           address: 'Số 18 Trần Hưng Đạo, Phường Long Xuyên',
           citizenEmail: 'congdan@gmail.com',

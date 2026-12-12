@@ -72,8 +72,8 @@ describe('smartFormFlow — Chặng M3 (4 Biểu mẫu, AI Vision Gate & Pipelin
         },
         validationInput: {
           formType: 'CT01',
-          fullName: 'NGUYỄN MINH TUẤN KHANH',
-          citizenCccd: '089205023490',
+          fullName: 'CÔNG DÂN DEMO',
+          citizenCccd: '089205000001',
           dateOfBirth: '2005-06-23',
           address: 'Số 18 Trần Hưng Đạo, Phường Long Xuyên',
           citizenEmail: 'congdan@gmail.com',
@@ -102,8 +102,8 @@ describe('smartFormFlow — Chặng M3 (4 Biểu mẫu, AI Vision Gate & Pipelin
         attachment: null,
         validationInput: {
           formType: 'CT01',
-          fullName: 'NGUYỄN MINH TUẤN KHANH',
-          citizenCccd: '089205023490',
+          fullName: 'CÔNG DÂN DEMO',
+          citizenCccd: '089205000001',
           dateOfBirth: '2005-06-23',
           address: 'Số 18 Trần Hưng Đạo, Phường Long Xuyên',
           citizenEmail: 'congdan@gmail.com',
@@ -128,8 +128,8 @@ describe('smartFormFlow — Chặng M3 (4 Biểu mẫu, AI Vision Gate & Pipelin
         attachment: null,
         validationInput: {
           formType: 'CT01',
-          fullName: 'NGUYỄN MINH TUẤN KHANH',
-          citizenCccd: '089205023490',
+          fullName: 'CÔNG DÂN DEMO',
+          citizenCccd: '089205000001',
           dateOfBirth: '2005-06-23',
           address: 'Số 18 Trần Hưng Đạo, Phường Long Xuyên',
           citizenEmail: 'email-khong-hop-le',
@@ -190,7 +190,7 @@ describe('smartFormFlow — Chặng M3 (4 Biểu mẫu, AI Vision Gate & Pipelin
         validationInput: {
           formType: 'TK-KS',
           fullName: 'NGUYỄN MINH AN',
-          citizenCccd: '089205023490',
+          citizenCccd: '089205000001',
           dateOfBirth: '2026-10-25',
           gender: 'Nam',
           address: 'Số 18 Trần Hưng Đạo, Phường Long Xuyên, Tỉnh An Giang',
@@ -217,7 +217,7 @@ describe('smartFormFlow — Chặng M3 (4 Biểu mẫu, AI Vision Gate & Pipelin
     expect(deleteTempFile).toHaveBeenCalledWith('file:///cache/tkks_resized.jpg');
 
     // Verify Decree 13 CCCD masking and SQLite wallet persistence (SW_DRAFT until receipt verified)
-    expect(res.walletRow?.citizen_cccd_mask).toBe('********3490');
+    expect(res.walletRow?.citizen_cccd_mask).toBe('********0001');
     expect(res.walletRow?.qr_payload).toBe('SW_DRAFT|HS-20261118-0001|AG_P_LONGXUYEN');
 
     const stored = await getAllWalletQrPasses();
@@ -370,7 +370,7 @@ describe('smartFormFlow — Chặng M3 (4 Biểu mẫu, AI Vision Gate & Pipelin
         validationInput: {
           formType: 'TK-KS',
           fullName: 'NGUYỄN MINH AN',
-          citizenCccd: '089205023490',
+          citizenCccd: '089205000001',
           dateOfBirth: '25-10-2026',
           gender: 'Nam',
           address: 'Số 18 Trần Hưng Đạo, Phường Long Xuyên, An Giang',

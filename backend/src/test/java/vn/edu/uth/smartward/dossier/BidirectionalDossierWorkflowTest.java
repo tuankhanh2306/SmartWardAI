@@ -135,7 +135,7 @@ class BidirectionalDossierWorkflowTest {
         DossierSubmissionResponse created = service.submitDossier(SubmitDossierRequest.builder()
                 .procedureCode("TTHC-HT-01")
                 .wardCode("AG_P_LONGXUYEN")
-                .citizenCccd("089205023490")
+                .citizenCccd("089205000001")
                 .formData(Map.of(
                         "formType", "TK-KS",
                         "fullName", "NGUYỄN MINH AN",
@@ -170,7 +170,7 @@ class BidirectionalDossierWorkflowTest {
                 .build(), officer);
 
         // Cross-device accountless track (dossierCode + last4)
-        DossierTrackingResponse trackedBeforeSupp = service.trackDossier(dossierCode, "3490", "10.0.0.2");
+        DossierTrackingResponse trackedBeforeSupp = service.trackDossier(dossierCode, "0001", "10.0.0.2");
         assertEquals("SUPPLEMENT_REQUIRED", trackedBeforeSupp.status());
         assertEquals(2, trackedBeforeSupp.requestedSupplementItems().size());
         assertTrue(trackedBeforeSupp.officerFeedback().contains("con dấu đỏ"));
@@ -179,7 +179,7 @@ class BidirectionalDossierWorkflowTest {
         DossierTrackingResponse afterSupp = service.submitSupplement(
                 dossierCode,
                 DossierSupplementRequest.builder()
-                        .last4Cccd("3490")
+                        .last4Cccd("0001")
                         .citizenNote("Đã chụp lại Giấy chứng sinh rõ nét con dấu đỏ.")
                         .additionalVaultDocIds(List.of("OTT_SUPP_01"))
                         .idempotencyKey("SUPP_KEY_01")
@@ -216,7 +216,7 @@ class BidirectionalDossierWorkflowTest {
                 .build(), officer);
 
         DossierSupplementRequest req = DossierSupplementRequest.builder()
-                .last4Cccd("3490")
+                .last4Cccd("0001")
                 .citizenNote("Đã gửi lại ảnh CCCD đầy đủ hai mặt.")
                 .additionalVaultDocIds(List.of("OTT_SUPP_RETRY_1"))
                 .idempotencyKey("SUPP_IDEMP_RETRY_42")
@@ -252,7 +252,7 @@ class BidirectionalDossierWorkflowTest {
 
         BusinessException ex = assertThrows(BusinessException.class, () ->
                 service.submitSupplement(dossierCode, DossierSupplementRequest.builder()
-                        .last4Cccd("3490")
+                        .last4Cccd("0001")
                         .citizenNote("Gửi bổ sung bản mới...")
                         .idempotencyKey("SUPP_FRESH_KEY")
                         .build(), "10.0.0.6", null, "sess-conflict"));
@@ -267,7 +267,7 @@ class BidirectionalDossierWorkflowTest {
         assertThrows(BusinessException.class, () ->
                 service.trackDossier(dossierCode, "9999", "10.0.0.7"));
         assertThrows(BusinessException.class, () ->
-                service.trackDossier("HS-NONEXISTENT-9999", "3490", "10.0.0.7"));
+                service.trackDossier("HS-NONEXISTENT-9999", "0001", "10.0.0.7"));
 
         OfficerAuthService.OfficerPrincipal otherWard = officer("CB-AG_X_ANPHU", "AG_X_ANPHU", OfficerDeskAuthorization.DESK_ALL);
         BusinessException wardEx = assertThrows(BusinessException.class, () ->
@@ -294,12 +294,12 @@ class BidirectionalDossierWorkflowTest {
                 .officerFeedback("Ghi chú cũ: thiếu ngày cấp CCCD.")
                 .build(), officer);
 
-        DossierTrackingResponse legacyTracked = service.trackDossier(dossierCode, "3490", "10.0.0.8");
+        DossierTrackingResponse legacyTracked = service.trackDossier(dossierCode, "0001", "10.0.0.8");
         assertTrue(legacyTracked.requestedSupplementItems().isEmpty());
         assertEquals("Ghi chú cũ: thiếu ngày cấp CCCD.", legacyTracked.officerFeedback());
 
         service.submitSupplement(dossierCode, DossierSupplementRequest.builder()
-                .last4Cccd("3490")
+                .last4Cccd("0001")
                 .citizenNote("Đã cập nhật ngày cấp CCCD.")
                 .build(), "10.0.0.8", null, "sess-legacy");
 
@@ -320,7 +320,7 @@ class BidirectionalDossierWorkflowTest {
         service.reviewDossier(dossierCode, OfficerReviewRequest.builder()
                 .status("COMPLETED").officerFeedback("Đã trả kết quả.").build(), officer);
 
-        DossierTrackingResponse finalView = service.trackDossier(dossierCode, "3490", "10.0.0.8");
+        DossierTrackingResponse finalView = service.trackDossier(dossierCode, "0001", "10.0.0.8");
         assertEquals("COMPLETED", finalView.status());
         assertEquals("BN-2026-088", finalView.officialReceiptNo());
         assertTrue(finalView.receiptVerified());
