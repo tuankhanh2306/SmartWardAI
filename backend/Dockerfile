@@ -4,18 +4,18 @@
 # ==============================================================================
 
 # Stage 1: Build stage
-FROM eclipse-temurin:21-jdk-alpine AS builder
+FROM maven:3.9.9-eclipse-temurin-21-alpine AS builder
 WORKDIR /workspace
 
 # Cache Maven dependencies
 COPY .mvn/ .mvn/
-COPY mvnw pom.xml ./
-RUN chmod +x ./mvnw
-RUN ./mvnw dependency:go-offline -B || true
+COPY pom.xml ./
+
+RUN mvn dependency:go-offline -B || true
 
 # Copy source code and build executable jar
 COPY src/ src/
-RUN ./mvnw clean package -DskipTests -B
+RUN mvn clean package -DskipTests -B
 
 # Stage 2: Minimal Runtime Image
 FROM eclipse-temurin:21-jre-alpine
