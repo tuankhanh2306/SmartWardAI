@@ -29,8 +29,8 @@ describe('apiSyncContract — Chặng M5 (Officer QR Counter, Zero-Trust Vault 4
       procedureCode: 'TTHC-CR-01',
       procedureName: 'Đăng ký thường trú',
       wardCode: 'AG_P_LONGXUYEN',
-      citizenCccd: '089205023490',
-      citizenName: 'NGUYỄN MINH TUẤN KHANH',
+      citizenCccd: '089205000001',
+      citizenName: 'CÔNG DÂN DEMO',
       status: 'PENDING',
       slaDeadline: '2026-11-25',
       formData: {},
@@ -38,7 +38,7 @@ describe('apiSyncContract — Chặng M5 (Officer QR Counter, Zero-Trust Vault 4
       updatedAt: '2026-11-18T08:00:00Z',
     };
     const sanitized = sanitizeOfficerDossierForDisplay(raw);
-    expect(sanitized.citizenCccd).toBe('********3490');
+    expect(sanitized.citizenCccd).toBe('********0001');
   });
 
   it('xem ảnh Zero-Trust Vault 1 lần trong RAM thành công ở lần 1 và trả HTTP 410 GONE ở lần 2', async () => {
@@ -100,8 +100,8 @@ describe('apiSyncContract — Chặng M5 (Officer QR Counter, Zero-Trust Vault 4
       procedureCode: 'TTHC-CR-01',
       procedureName: 'Đăng ký thường trú',
       wardCode: 'AG_P_LONGXUYEN',
-      citizenCccd: '********3490',
-      citizenName: 'NGUYỄN MINH TUẤN KHANH',
+      citizenCccd: '********0001',
+      citizenName: 'CÔNG DÂN DEMO',
       status: 'PENDING',
       slaDeadline: '2026-11-25',
       formData: {},
@@ -153,7 +153,7 @@ describe('apiSyncContract — Chặng M5 (Officer QR Counter, Zero-Trust Vault 4
         validationInput: {
           formType: 'TK-KS',
           fullName: 'NGUYỄN MINH AN',
-          citizenCccd: '089205023490',
+          citizenCccd: '089205000001',
           dateOfBirth: '2026-10-25',
           address: 'Số 18 Trần Hưng Đạo, Phường Long Xuyên',
           citizenEmail: 'congdan@gmail.com',

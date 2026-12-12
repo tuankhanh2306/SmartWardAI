@@ -24,7 +24,7 @@ import { parseCccdQrString, type DecodedCccdQr } from '../core/cccdQrParser';
 import { COLORS, MIN_TOUCH_TARGET, RADIUS, SPACING } from '../theme/tokens';
 
 export const DEMO_CCCD_QR_STRING =
-  '089205023490|352123456|NGUYỄN MINH TUẤN KHANH|23062005|Nam|Số 18 Trần Hưng Đạo, Phường Long Xuyên, Tỉnh An Giang|15082022';
+  '000000000001||CÔNG DÂN DEMO|23062005|Nam|Số 18 Trần Hưng Đạo, Phường Long Xuyên, Tỉnh An Giang|15082022';
 
 export interface CccdQrScannerModalProps {
   visible: boolean;

@@ -129,30 +129,30 @@ function validateCitizenDossierInputs(fullName, cccd, phone, email) {
 }
 
 // Test Case 1: Short / invalid CCCD
-const tc1 = validateCitizenDossierInputs('NGUYỄN MINH TUẤN KHANH', '03103708', '0918234567', 'test@gmail.com');
+const tc1 = validateCitizenDossierInputs('CÔNG DÂN DEMO', '03103708', '0918234567', 'test@gmail.com');
 assert(!tc1.valid && tc1.field === 'cccd', 'Must reject 8-digit CCCD ("03103708")');
 
 // Test Case 2: CCCD with non-digits
-const tc2 = validateCitizenDossierInputs('NGUYỄN MINH TUẤN KHANH', '08920502349A', '0918234567', 'test@gmail.com');
+const tc2 = validateCitizenDossierInputs('CÔNG DÂN DEMO', '08920502349A', '0918234567', 'test@gmail.com');
 assert(!tc2.valid && tc2.field === 'cccd', 'Must reject 12-character CCCD containing letters ("08920502349A")');
 
 // Test Case 3: Invalid Phone (5 digits)
-const tc3 = validateCitizenDossierInputs('NGUYỄN MINH TUẤN KHANH', '089205023490', '09012', 'test@gmail.com');
+const tc3 = validateCitizenDossierInputs('CÔNG DÂN DEMO', '089205000001', '09012', 'test@gmail.com');
 assert(!tc3.valid && tc3.field === 'phone', 'Must reject 5-digit phone number ("09012")');
 
 // Test Case 4: Phone not starting with 0
-const tc4 = validateCitizenDossierInputs('NGUYỄN MINH TUẤN KHANH', '089205023490', '8491823456', 'test@gmail.com');
+const tc4 = validateCitizenDossierInputs('CÔNG DÂN DEMO', '089205000001', '8491823456', 'test@gmail.com');
 assert(!tc4.valid && tc4.field === 'phone', 'Must reject phone number not starting with 0 ("8491823456")');
 
 // Test Case 5: Empty / Short Full Name
-const tc5 = validateCitizenDossierInputs('   ', '089205023490', '0918234567', 'test@gmail.com');
+const tc5 = validateCitizenDossierInputs('   ', '089205000001', '0918234567', 'test@gmail.com');
 assert(!tc5.valid && tc5.field === 'fullName', 'Must reject empty full name');
 
-const tc5b = validateCitizenDossierInputs('Lê', '089205023490', '0918234567', 'test@gmail.com');
+const tc5b = validateCitizenDossierInputs('Lê', '089205000001', '0918234567', 'test@gmail.com');
 assert(!tc5b.valid && tc5b.field === 'fullName', 'Must reject 2-character full name ("Lê")');
 
 // Test Case 6: Valid Inputs Pass
-const tc6 = validateCitizenDossierInputs('NGUYỄN MINH TUẤN KHANH', '089205023490', '0918234567', 'congdan.test@example.invalid');
+const tc6 = validateCitizenDossierInputs('CÔNG DÂN DEMO', '089205000001', '0918234567', 'congdan.test@example.invalid');
 assert(tc6.valid === true, 'Must accept fully valid inputs with 12-digit CCCD and 10-digit phone');
 
 // =================================================================
@@ -168,8 +168,8 @@ function simulateSubmitWorkflow(apiWillFail = false) {
   let submittedDossier = null;
 
   // 1. Validation passed
-  const cleanFullName = 'NGUYỄN MINH TUẤN KHANH';
-  const cleanCccd = '089205023490';
+  const cleanFullName = 'CÔNG DÂN DEMO';
+  const cleanCccd = '089205000001';
   const cleanPhone = '0918234567';
   const cleanEmail = 'congdan.test@example.invalid';
 

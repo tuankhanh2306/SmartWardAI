@@ -32,7 +32,7 @@ describe('walletAndIncidentFlow — Chặng M4 (Ví Mã QR Offline, Xuất PDF &
       procedure_name: 'Đăng ký thường trú (Mẫu CT01)',
       ward_code: 'AG_P_LONGXUYEN',
       ward_name: 'Phường Long Xuyên',
-      citizen_name: 'NGUYỄN MINH TUẤN KHANH',
+      citizen_name: 'CÔNG DÂN DEMO',
       citizen_cccd_mask: '********3490',
       citizen_last4: '3490',
       citizen_email: 'congdan@gmail.com',

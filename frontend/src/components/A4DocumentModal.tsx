@@ -107,10 +107,10 @@ export interface A4DocumentModalProps {
 function getStandardSampleData(category: string, wardName: string) {
   if (category === 'CT01') {
     return {
-      fullName: 'NGUYỄN MINH TUẤN KHANH',
+      fullName: 'CÔNG DÂN DEMO',
       dob: '12/08/1998',
       gender: 'Nam',
-      idNumber: '089205023490',
+      idNumber: '000000000001',
       phone: '0918234567',
       address: `Số 18 Đường Trần Hưng Đạo, Khóm 3, ${wardName}, Tỉnh An Giang`,
       tempAddress: 'Không có',
@@ -121,14 +121,14 @@ function getStandardSampleData(category: string, wardName: string) {
       declarationScope: `Đăng ký thường trú tại Số 18 Đường Trần Hưng Đạo, Khóm 3, ${wardName}, Tỉnh An Giang`,
       tableRow: {
         tt: '1',
-        fullName: 'NGUYỄN MINH TUẤN KHANH',
+        fullName: 'CÔNG DÂN DEMO',
         dob: '12/08/1998',
         gender: 'Nam',
-        idNumber: '089205023490',
+        idNumber: '000000000001',
       },
       hostSignName: 'NGUYỄN VĂN BÌNH',
       ownerSignName: 'NGUYỄN VĂN BÌNH',
-      applicantSignName: 'NGUYỄN MINH TUẤN KHANH',
+      applicantSignName: 'CÔNG DÂN DEMO',
     };
   }
 
@@ -522,7 +522,7 @@ export const A4DocumentModal: React.FC<A4DocumentModalProps> = ({
     /**
      * Renders the official 12-cell bordered box grid for 12-digit Personal Identification Numbers (Số định danh cá nhân / CCCD)
      */
-    const renderIdBoxes = (rawId?: string, customFallbackId: string = '089205023490') => {
+    const renderIdBoxes = (rawId?: string, customFallbackId: string = '000000000001') => {
       const effectiveId = isBlank ? '' : (rawId && rawId.trim() ? rawId.trim() : customFallbackId);
       const cleanDigits = effectiveId.replace(/\s+/g, '').slice(0, 12);
       const cells = Array.from({ length: 12 }, (_, idx) => (isBlank ? '' : cleanDigits[idx] || ''));
@@ -676,7 +676,7 @@ export const A4DocumentModal: React.FC<A4DocumentModalProps> = ({
 
               <div className="flex flex-wrap items-center gap-2 py-0.5">
                 <span>4. Số định danh cá nhân:</span>
-                {renderIdBoxes(activeData.idNumber, '089205023490')}
+                {renderIdBoxes(activeData.idNumber, '000000000001')}
               </div>
 
               <div className="grid grid-cols-12 gap-2">
