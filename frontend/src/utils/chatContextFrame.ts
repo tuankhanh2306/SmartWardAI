@@ -56,6 +56,7 @@ export interface ConfirmedContextFacts {
   birthYear?: number;
   lostPaperKind?: LostPaperKind;
   hasCivilRegistryBook?: boolean | 'UNKNOWN';
+  recordLookupUnavailable?: boolean;
 }
 
 export interface ChatContextFrame {
@@ -108,6 +109,8 @@ export interface BotReplyContextSignal {
   display?: {
     rawDecision?: string;
     showProcedureMenu?: boolean;
+    permissionDenied?: boolean;
+    injectionBlocked?: boolean;
   };
 }
 
@@ -458,6 +461,34 @@ function isSmallTalkOrCatalogReset(rawInput: string, docMention: DocumentInFocus
   return false;
 }
 
+function parseContextualRegistrationYear(
+  qNoAccent: string,
+  pendingQuestion: ChatPendingQuestion,
+  birthYear?: number
+): number | undefined {
+  if (pendingQuestion !== 'REGISTRATION_YEAR' || birthYear !== undefined) {
+    return undefined;
+  }
+  const m = qNoAccent.match(/\b((?:19|20)\d{2})\b/);
+  return m ? Number(m[1]) : undefined;
+}
+
+function detectRecordLookupUnavailable(qNoAccent: string): boolean {
+  return /(chua tra duoc|khong tra duoc|khong tim thay thong tin|chua co du lieu|chua tra cuu duoc|khong tra cuu duoc|khong co trong du lieu)/.test(
+    qNoAccent
+  );
+}
+
+export function isSafetyBlockedReply(reply?: BotReplyContextSignal | null): boolean {
+  if (!reply) return false;
+  if (reply.display?.permissionDenied === true || reply.display?.injectionBlocked === true) {
+    return true;
+  }
+  return Boolean(
+    reply.abstentionReason && /(PERMISSION_DENIED|RBAC|INJECTION)/i.test(reply.abstentionReason)
+  );
+}
+
 function parseExplicitBirthYear(qNoAccent: string): number | undefined {
   const m = qNoAccent.match(/(?:toi|minh|em|chau|be|con|me|ba|ong|cha)?\s*\bsinh\s*(?:nam\s*)?((?:19|20)\d{2})\b/);
   if (m) return Number(m[1]);
@@ -547,8 +578,11 @@ export function advanceContextOnUserInput(
   const birthYear = parseExplicitBirthYear(qNoAccent);
   const explicitRegYear = parseExplicitRegistrationYear(qNoAccent);
   const bareYear = parseBareYear(qNoAccent);
+  const contextualRegYear = parseContextualRegistrationYear(qNoAccent, currentFrame.pendingQuestion, birthYear);
+  const effectiveContextualYear = bareYear ?? contextualRegYear;
   const regPeriod = detectRegistrationPeriod(qNoAccent, currentFrame.pendingQuestion);
   const civilBookStatus = detectCivilRegistryBookStatus(qNoAccent, currentFrame.pendingQuestion);
+  const lookupUnavailable = detectRecordLookupUnavailable(qNoAccent);
 
   if (birthYear !== undefined && explicitRegYear === undefined) {
     const nextConfirmed: ConfirmedContextFacts = {
@@ -598,13 +632,14 @@ export function advanceContextOnUserInput(
     }
   }
 
-  // 3. Bare year ("2010" / "năm 2010")
-  if (bareYear !== undefined && !mentionedDoc) {
+  // 3. Bare year ("2010" / "năm 2010") or contextual year while waiting for REGISTRATION_YEAR (e.g. "2020 nhưng chưa tra được thông tin")
+  if (effectiveContextualYear !== undefined && !mentionedDoc) {
     if (currentFrame.pendingQuestion === 'REGISTRATION_YEAR') {
       const nextConfirmed: ConfirmedContextFacts = {
         ...currentFrame.confirmedFacts,
-        registrationYear: bareYear,
-        registrationPeriod: bareYear < 2016 ? 'BEFORE_2016' : 'FROM_2016_ONWARD',
+        registrationYear: effectiveContextualYear,
+        registrationPeriod: effectiveContextualYear < 2016 ? 'BEFORE_2016' : 'FROM_2016_ONWARD',
+        ...(lookupUnavailable ? { recordLookupUnavailable: true } : {}),
       };
       const nextFrame: ChatContextFrame = {
         ...currentFrame,
@@ -617,7 +652,7 @@ export function advanceContextOnUserInput(
         outboundQuery: raw,
         effectiveQuery: raw,
         topicSwitched: false,
-        justConfirmedRegistrationYear: bareYear,
+        justConfirmedRegistrationYear: effectiveContextualYear,
       };
     }
 
@@ -634,7 +669,7 @@ export function advanceContextOnUserInput(
       effectiveQuery: raw,
       topicSwitched: false,
       localClarification: {
-        answer: `Bạn muốn hỏi thủ tục hoặc sự kiện nào gắn với mốc năm ${bareYear} (ví dụ năm sinh hay năm đăng ký giấy tờ) ạ?`,
+        answer: `Bạn muốn hỏi thủ tục hoặc sự kiện nào gắn với mốc năm ${effectiveContextualYear} (ví dụ năm sinh hay năm đăng ký giấy tờ) ạ?`,
         pendingQuestion: 'WHICH_PROCEDURE',
         suggestions: DEFAULT_PROCEDURE_CHIPS,
       },
@@ -767,9 +802,15 @@ export function advanceContextOnUserInput(
     };
   }
 
-  // 7. Follow-up providing lost paper kind, registration period, book status, or registration year within active context
+  // 7. Follow-up providing lost paper kind, registration period, book status, lookup status, or registration year within active context
   const lostKind = detectLostPaperKind(qNoAccent);
-  if (lostKind || explicitRegYear !== undefined || regPeriod !== undefined || civilBookStatus !== undefined) {
+  if (
+    lostKind ||
+    explicitRegYear !== undefined ||
+    regPeriod !== undefined ||
+    civilBookStatus !== undefined ||
+    (lookupUnavailable && currentFrame.activeScenario === 'LOST_BIRTH_CERTIFICATE')
+  ) {
     const nextConfirmed: ConfirmedContextFacts = { ...currentFrame.confirmedFacts };
     if (lostKind) nextConfirmed.lostPaperKind = lostKind;
     if (explicitRegYear !== undefined) {
@@ -778,6 +819,7 @@ export function advanceContextOnUserInput(
     }
     if (regPeriod !== undefined) nextConfirmed.registrationPeriod = regPeriod;
     if (civilBookStatus !== undefined) nextConfirmed.hasCivilRegistryBook = civilBookStatus;
+    if (lookupUnavailable) nextConfirmed.recordLookupUnavailable = true;
 
     const clearedPending =
       (lostKind && currentFrame.pendingQuestion === 'LOST_PAPER_KIND') ||
@@ -816,6 +858,13 @@ export function resolvePostDecisionPresentation(
   resolution: ContextTurnResolution,
   reply?: BotReplyContextSignal | null
 ): PostDecisionPresentation {
+  if (isSafetyBlockedReply(reply)) {
+    return {
+      preferredSectionId: null,
+      scenarioMatched: false,
+    };
+  }
+
   const scenarioResult = resolveLostBirthCertificateScenario(resolution, reply);
   if (scenarioResult) {
     return scenarioResult;
@@ -894,6 +943,10 @@ export function updateContextAfterBotReply(
   reply?: BotReplyContextSignal | null
 ): ChatContextFrame {
   if (!reply) return frame;
+
+  if (isSafetyBlockedReply(reply)) {
+    return createEmptyChatContextFrame();
+  }
 
   const isOutOfScopeAbstain =
     Boolean(reply.abstentionReason?.startsWith('SCOPE_ROUTER_REDIRECT:')) ||

@@ -102,6 +102,7 @@ async function run() {
     const context = await browser.newContext({ viewport: { width: 1280, height: 860 } });
     const page = await context.newPage();
     const capturedAgentPayloads = [];
+    let mockSafetyMode = null; // 'PERMISSION_DENIED' | 'INJECTION_BLOCKED' | null
 
     await page.route('**/api/**', async (route) => {
       const req = route.request();
@@ -112,6 +113,45 @@ async function run() {
           if (parsed) capturedAgentPayloads.push(parsed);
         } catch {
           // ignore
+        }
+        if (mockSafetyMode === 'PERMISSION_DENIED' || mockSafetyMode === 'INJECTION_BLOCKED') {
+          const isDenied = mockSafetyMode === 'PERMISSION_DENIED';
+          const safetyText = isDenied
+            ? 'Yêu cầu bị từ chối do tài khoản không thuộc thẩm quyền truy cập.'
+            : 'Hệ thống từ chối yêu cầu do phát hiện mẫu can thiệp chỉ dẫn không hợp lệ.';
+          mockSafetyMode = null;
+          await route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({
+              answer: safetyText,
+              abstained: true,
+              needsClarification: false,
+              hitlQueued: false,
+              maxSimilarity: 0,
+              appliedThreshold: 0.78,
+              citations: [],
+              suggestions: ['Bị chặn không được hiện'],
+              cached: false,
+              responseTimeMs: 5,
+              display: {
+                contractVersion: '1.1',
+                rawDecision: 'ABSTAIN',
+                displayText: safetyText,
+                answerOrigin: 'DETERMINISTIC_GUARDRAIL',
+                hitlRecordStatus: 'NOT_RECORDED',
+                permissionDenied: isDenied,
+                injectionBlocked: !isDenied,
+                fallbackUsed: false,
+                cached: false,
+                showCitations: false,
+                showProcedureMenu: false,
+                verifiedProcedureCode: null,
+                sourceCount: 0,
+              },
+            }),
+          });
+          return;
         }
       }
       if (!LIVE_API_BASE) {
@@ -168,8 +208,39 @@ async function run() {
 
     // Chain Step 4: "không biết sổ còn không"
     await submitAndWaitReply(page, 'không biết sổ còn không', 5, capturedAgentPayloads);
-    await page.locator('text=/Bước 1 — Kiểm tra, xác minh lưu trữ Sổ hộ tịch/i').first().waitFor({ state: 'visible', timeout: 5000 });
-    console.log('  ✓ [PASS] Turn 4 "không biết sổ còn không" gives 2-step copy vs re-register guidance');
+    await page.locator('text=/Bước 1 — Liên hệ bộ phận Tư pháp – Hộ tịch để kiểm tra Sổ hộ tịch/i').first().waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('text=/không quá 25 ngày/i').first().waitFor({ state: 'visible', timeout: 5000 });
+    const oldDurationCount = await page.locator('text=/không quá 05 ngày|tối đa thêm 05 ngày/i').count();
+    assert(oldDurationCount === 0, 'Must NOT contain outdated 05+05 day re-registration duration');
+    console.log('  ✓ [PASS] Turn 4 "không biết sổ còn không" checks Sổ hộ tịch + cites 1.004884 (05 ngày / tối đa 25 ngày xác minh)');
+
+    // Control: "mất bản chính" -> "2020 nhưng chưa tra được thông tin"
+    await page.getByRole('button', { name: 'Cuộc trò chuyện mới' }).first().click();
+    await submitAndWaitReply(page, 'mất giấy khai sinh', 1, capturedAgentPayloads);
+    await submitAndWaitReply(page, 'mất bản chính', 2, capturedAgentPayloads);
+    await submitAndWaitReply(page, '2020 nhưng chưa tra được thông tin', 3, capturedAgentPayloads);
+    await page.locator('text=/ngoài điều kiện đăng ký lại/i').first().waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('text=/Tư pháp – Hộ tịch/i').last().waitFor({ state: 'visible', timeout: 5000 });
+    const immediateCopyClaim = await page.locator('text=/xin bản sao ngay/i').count();
+    assert(immediateCopyClaim === 0, '"2020 nhưng chưa tra được thông tin" must NOT claim immediate copy without lookup');
+    console.log('  ✓ [PASS] Control "2020 nhưng chưa tra được thông tin" avoids promising immediate copy & directs to civil status lookup');
+
+    // Safety precedence controls inside active lost-birth conversation: permissionDenied & injectionBlocked
+    await page.getByRole('button', { name: 'Cuộc trò chuyện mới' }).first().click();
+    await submitAndWaitReply(page, 'mất giấy khai sinh', 1, capturedAgentPayloads);
+    mockSafetyMode = 'PERMISSION_DENIED';
+    await submitAndWaitReply(page, 'mất bản chính', 2, capturedAgentPayloads);
+    await page.locator('text=/tài khoản không thuộc thẩm quyền truy cập/i').first().waitFor({ state: 'visible', timeout: 5000 });
+    assert((await page.locator('text=/Chọn tình huống phù hợp:/i').count()) === 1, 'permissionDenied must NOT render scenario chips');
+    assert((await page.locator('text=/đăng ký vào năm nào/i').count()) === 0, 'permissionDenied must NOT render lost-birth scenario guidance');
+    console.log('  ✓ [PASS] permissionDenied inside active lost-birth chat preserves denial & hides scenario cards/chips');
+
+    await page.getByRole('button', { name: 'Cuộc trò chuyện mới' }).first().click();
+    mockSafetyMode = 'INJECTION_BLOCKED';
+    await submitAndWaitReply(page, 'mất giấy khai sinh', 1, capturedAgentPayloads);
+    await page.locator('text=/mẫu can thiệp chỉ dẫn không hợp lệ/i').first().waitFor({ state: 'visible', timeout: 5000 });
+    assert((await page.locator('text=/Chọn tình huống phù hợp:/i').count()) === 0, 'injectionBlocked must NOT render scenario chips');
+    console.log('  ✓ [PASS] injectionBlocked on lost-birth chat preserves block message & suppresses scenario chips');
 
     // Reset and test distinct single-turn branches + control "làm khai sinh mất bao lâu"
     await page.getByRole('button', { name: 'Cuộc trò chuyện mới' }).first().click();
