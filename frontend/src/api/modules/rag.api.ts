@@ -21,6 +21,10 @@ import type {
   AgentActionCard,
   AgentChatResponse,
   RagResponse,
+  ChatDecision,
+  HitlRecordStatus,
+  ChatAnswerOrigin,
+  ChatDisplayContract,
 } from './ragTypes';
 export type {
   LegalCitation,
@@ -29,6 +33,10 @@ export type {
   AgentActionCard,
   AgentChatResponse,
   RagResponse,
+  ChatDecision,
+  HitlRecordStatus,
+  ChatAnswerOrigin,
+  ChatDisplayContract,
 };
 
 function resolveSupportedFormTypeLocal(code?: string | null): string | null {
@@ -450,6 +458,7 @@ export const askLegalRag = async (
           result.supportedFormType !== undefined
             ? result.supportedFormType
             : resolveSupportedFormTypeLocal(code),
+        display: result.display,
       };
     }
     console.info('Backend did not return answer, attempting in-app legal knowledge fallback for query:', effectiveQuery);
@@ -719,7 +728,7 @@ export const askCivicAgent = async (
           (agentData.abstained ? 0.4 : 0.9),
         appliedThreshold: agentData.appliedThreshold ?? 0.78,
         citations: normalizedCitations,
-        cached: false,
+        cached: Boolean(agentData.display?.cached),
         responseTimeMs: agentData.totalLatencyMs ?? 0,
         disclaimer:
           agentData.disclaimer ||
@@ -738,6 +747,7 @@ export const askCivicAgent = async (
           agentData.supportedFormType !== undefined
             ? agentData.supportedFormType
             : resolveSupportedFormTypeLocal(resolvedCode),
+        display: agentData.display,
       };
     }
   } catch (agentErr) {

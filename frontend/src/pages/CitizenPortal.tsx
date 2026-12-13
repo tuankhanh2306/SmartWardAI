@@ -4,6 +4,7 @@ import { AgentActionCards } from '../components/AgentActionCards';
 import { ProcedureSummaryCard } from '../components/ProcedureSummaryCard';
 import { formatCitizenCitationLabel, sanitizeCitizenText } from '../utils/citizenCitationFormat';
 import { normalizeTextForTts } from '../utils/ttsTextNormalizer';
+import { resolveChatDisplay } from '../utils/chatDisplayContract';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useWard } from '../context/WardContext';
 import { useAccessibility } from '../context/AccessibilityContext';
@@ -54,7 +55,7 @@ import {
   Search,
 } from 'lucide-react';
 
-interface ChatMessage {
+export interface ChatMessage {
   id: string;
   sender: 'citizen' | 'bot';
   text: string;
@@ -64,6 +65,38 @@ interface ChatMessage {
   timestamp: string;
   suggestions?: string[];
   feedbackSent?: 'useful' | 'not-useful';
+}
+
+export interface CitizenPortalProps {
+  initialMessages?: ChatMessage[];
+}
+
+export function buildBotChatMessage(params: {
+  id: string;
+  userQuestion: string;
+  resp?: RagResponse | null;
+  wardName: string;
+  phoneNumber: string;
+  elapsedMs?: number;
+  timestamp: string;
+}): ChatMessage {
+  const { id, userQuestion, resp, wardName, phoneNumber, elapsedMs = 0, timestamp } = params;
+  const resolvedDisplay = resolveChatDisplay(resp);
+  const fallbackAnswer = `Dạ, đối với thủ tục này tại ${wardName}, bà con có thể chọn các gợi ý bên dưới hoặc liên hệ trực tiếp Bộ phận Một cửa qua số điện thoại ${phoneNumber} để được hướng dẫn chi tiết.`;
+  const canonicalText = resolvedDisplay.displayText || fallbackAnswer;
+
+  return {
+    id,
+    sender: 'bot',
+    text: canonicalText,
+    userQuestion,
+    ragData: resp ?? undefined,
+    measuredLatencyMs: resolvedDisplay.displayText && elapsedMs > 0 ? elapsedMs : undefined,
+    suggestions: resolvedDisplay.showProcedureMenu
+      ? (resp?.suggestions || []).slice(0, resp?.needsClarification || resp?.abstained ? 6 : 3)
+      : [],
+    timestamp,
+  };
 }
 
 interface StructuredBotMessageProps {
@@ -190,9 +223,13 @@ const StructuredBotMessage: React.FC<StructuredBotMessageProps> = ({
         if (isSimpleMode) {
           return null;
         }
-        const found = msg.ragData?.citations.find(
+        const resolved = resolveChatDisplay(msg.ragData);
+        if (!resolved.showCitations || !msg.ragData?.citations?.length) {
+          return <span key={pIdx}>{part}</span>;
+        }
+        const found = msg.ragData.citations.find(
           (c) => c.chunkCode.toUpperCase() === code.toUpperCase() || c.procedureCode.toUpperCase() === code.toUpperCase()
-        ) || msg.ragData?.citations?.[0];
+        ) || msg.ragData.citations[0];
         const readableLabel = found
           ? formatCitizenCitationLabel(found)
           : `Căn cứ thủ tục`;
@@ -475,7 +512,7 @@ const StructuredBotMessage: React.FC<StructuredBotMessageProps> = ({
   );
 };
 
-export const CitizenPortal: React.FC = () => {
+export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = [] }) => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { currentWard, isOfficeOpen, officeStatusLabel } = useWard();
@@ -571,7 +608,7 @@ export const CitizenPortal: React.FC = () => {
   });
 
   // Start empty so landing on /citizen shows the Wai Centered AI Welcome Workspace
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [messages, setMessages] = useState<ChatMessage[]>(initialMessages);
 
   // Live grouped search recommendations from 40-TTHC catalog as user types
   const searchRecommendations = useMemo(() => {
@@ -788,26 +825,22 @@ export const CitizenPortal: React.FC = () => {
       const elapsedMs = Math.round(performance.now() - reqStart);
 
       const botMsgId = `msg-${Date.now()}-bot`;
-      const fallbackAnswer = `Dạ, đối với thủ tục này tại ${currentWard.name}, bà con có thể chọn các gợi ý bên dưới hoặc liên hệ trực tiếp Bộ phận Một cửa qua số điện thoại ${currentWard.phoneNumber} để được hướng dẫn chi tiết.`;
-      const botMsg: ChatMessage = {
+      const resolvedDisplay = resolveChatDisplay(resp);
+      const botMsg = buildBotChatMessage({
         id: botMsgId,
-        sender: 'bot',
-        text: resp?.answer || fallbackAnswer,
         userQuestion: q,
-        ragData: resp,
-        measuredLatencyMs: resp?.answer && elapsedMs > 0 ? elapsedMs : undefined,
-        suggestions: (resp?.suggestions || ['Hồ sơ cần những gì?', 'Lệ phí bao nhiêu?', 'Thời hạn giải quyết?']).slice(
-          0,
-          resp?.needsClarification || resp?.abstained ? 6 : 3
-        ),
+        resp,
+        wardName: currentWard.name,
+        phoneNumber: currentWard.phoneNumber,
+        elapsedMs,
         timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
-      };
+      });
       setMessages((prev) => [...prev, botMsg]);
 
       // Auto-play audio if enabled by user (for elderly citizens)
-      if (isAudioAutoPlay && resp?.answer) {
+      if (isAudioAutoPlay && resolvedDisplay.displayText) {
         setTimeout(() => {
-          toggleSpeech(resp.answer, botMsgId);
+          toggleSpeech(sanitizeCitizenText(botMsg.text), botMsgId);
         }, 300);
       }
     } catch (err) {
@@ -1304,6 +1337,7 @@ export const CitizenPortal: React.FC = () => {
 
             {messages.map((msg, idx) => {
               const isLatestBot = idx === latestBotIdx;
+              const msgDisplay = msg.sender === 'bot' ? resolveChatDisplay(msg.ragData) : null;
               return (
                 <div
                   key={msg.id}
@@ -1350,6 +1384,8 @@ export const CitizenPortal: React.FC = () => {
                           }}
                         />
                         {!msg.ragData?.abstained &&
+                          !msgDisplay?.permissionDenied &&
+                          !msgDisplay?.injectionBlocked &&
                           (() => {
                             const procCode =
                               msg.ragData?.resolvedProcedureCode ||
@@ -1382,7 +1418,7 @@ export const CitizenPortal: React.FC = () => {
                                   )
                                 }
                                 onViewDocsAndOffice={() => {
-                                  if (msg.ragData?.citations && msg.ragData.citations.length > 0) {
+                                  if (msgDisplay?.showCitations && msg.ragData?.citations && msg.ragData.citations.length > 0) {
                                     setActiveCitation(msg.ragData.citations[0]);
                                   } else {
                                     navigate(`/procedures`);
@@ -1439,6 +1475,7 @@ export const CitizenPortal: React.FC = () => {
                     {/* Clarifying suggestion buttons (up to 4-6 items for vague or multi-candidate queries) */}
                     {msg.sender === 'bot' &&
                       (msg.ragData?.abstained || msg.ragData?.needsClarification) &&
+                      Boolean(msgDisplay?.showProcedureMenu) &&
                       msg.suggestions &&
                       msg.suggestions.length > 0 && (
                         <div className="mt-2 pt-2 border-t border-slate-200 text-xs flex flex-wrap items-center gap-1.5 text-slate-700">
@@ -1505,14 +1542,20 @@ export const CitizenPortal: React.FC = () => {
                     {/* Bot Interactive Action Dock */}
                     {msg.sender === 'bot' && (
                       <>
-                        {msg.ragData?.abstained && !msg.ragData?.needsClarification && (
+                        {msg.ragData?.abstained &&
+                          !msg.ragData?.needsClarification &&
+                          !msgDisplay?.permissionDenied &&
+                          !msgDisplay?.injectionBlocked && (
                           <div className="mt-2.5 p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                             <div className="flex items-center gap-2">
                               <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
                               <span>
-                                {msg.ragData?.hitlQueued
+                                {msgDisplay?.isConfirmedHitlRecorded
                                   ? `Câu hỏi đã được ghi nhận để cán bộ bổ sung vào kho kiến thức. Để được hỗ trợ ngay, bà con vui lòng liên hệ Bộ phận Một cửa UBND ${currentWard.name}:`
-                                  : `Hệ thống chưa tìm thấy thông tin phù hợp trong bộ 40 thủ tục cấp xã. Bà con vui lòng liên hệ Bộ phận Một cửa UBND ${currentWard.name}:`}
+                                  : msgDisplay?.hitlRecordStatus === 'CACHED_PREVIOUSLY' ||
+                                      msgDisplay?.hitlRecordStatus === 'UNCONFIRMED'
+                                    ? `Hệ thống chưa tìm thấy thông tin đủ độ tin cậy để trả lời chắc chắn. Bà con vui lòng liên hệ Bộ phận Một cửa UBND ${currentWard.name} để được hỗ trợ trực tiếp:`
+                                    : `Hệ thống chưa tìm thấy thông tin phù hợp trong bộ 40 thủ tục cấp xã. Bà con vui lòng liên hệ Bộ phận Một cửa UBND ${currentWard.name}:`}
                               </span>
                             </div>
                             <div className="flex items-center gap-2 shrink-0">
@@ -1540,7 +1583,9 @@ export const CitizenPortal: React.FC = () => {
 
                         <div className="mt-2 pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
                           <div className="flex flex-wrap items-center gap-2 min-w-0">
-                            {msg.ragData?.citations && msg.ragData.citations.length > 0 && (
+                            {Boolean(msgDisplay?.showCitations) &&
+                              msg.ragData?.citations &&
+                              msg.ragData.citations.length > 0 && (
                               <button
                                 type="button"
                                 onClick={() => setActiveCitation(msg.ragData!.citations[0])}

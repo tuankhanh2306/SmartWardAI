@@ -34,6 +34,37 @@ export interface AgentActionCard {
   payload: Record<string, any>;
 }
 
+export type ChatDecision = 'ANSWER' | 'CLARIFY' | 'HITL' | 'ABSTAIN';
+
+export type HitlRecordStatus =
+  | 'RECORDED'
+  | 'CACHED_PREVIOUSLY'
+  | 'UNCONFIRMED'
+  | 'NOT_RECORDED';
+
+export type ChatAnswerOrigin =
+  | 'TEMPLATE_VERIFIED'
+  | 'LLM_GENERATED'
+  | 'DETERMINISTIC_GUARDRAIL'
+  | 'FALLBACK_OVERLOAD'
+  | 'UNKNOWN';
+
+export interface ChatDisplayContract {
+  contractVersion: string;
+  rawDecision: ChatDecision;
+  displayText: string;
+  answerOrigin: ChatAnswerOrigin;
+  hitlRecordStatus: HitlRecordStatus;
+  permissionDenied: boolean;
+  injectionBlocked: boolean;
+  fallbackUsed: boolean;
+  cached: boolean;
+  showCitations: boolean;
+  showProcedureMenu: boolean;
+  verifiedProcedureCode: string | null;
+  sourceCount: number;
+}
+
 export interface AgentChatResponse {
   answer: string;
   role: string;
@@ -56,6 +87,7 @@ export interface AgentChatResponse {
   appliedThreshold?: number;
   suggestions?: string[];
   alternativeProcedures?: string[];
+  display?: ChatDisplayContract;
 }
 
 export interface RagResponse {
@@ -77,4 +109,5 @@ export interface RagResponse {
   traceId?: string;
   resolvedProcedureCode?: string;
   supportedFormType?: string | null;
+  display?: ChatDisplayContract;
 }
