@@ -341,22 +341,32 @@ public class CivicSupervisorAgent {
         Double propagatedAppliedThreshold = null;
         String toolResolvedProcCode = null;
         Boolean propagatedCached = null;
+        Boolean propagatedHitlStepCached = null;
         Boolean propagatedHitlDbPersisted = null;
         ChatAnswerOrigin propagatedAnswerOrigin = null;
 
         for (AgentToolResult tr : results) {
             if (tr.data() == null) continue;
-            if (tr.data().get("hitlQueued") instanceof Boolean b && b) {
+            boolean stepHitlQueued = tr.data().get("hitlQueued") instanceof Boolean b && b;
+            if (stepHitlQueued) {
                 propagatedHitlQueued = true;
+                boolean stepCached = Boolean.TRUE.equals(tr.data().get("cached"));
+                boolean stepDbPersisted = Boolean.TRUE.equals(tr.data().get("hitlDbPersisted")) && !stepCached;
+                if (stepDbPersisted) {
+                    propagatedHitlDbPersisted = true;
+                    propagatedHitlStepCached = false;
+                } else if (!Boolean.TRUE.equals(propagatedHitlDbPersisted)) {
+                    if (tr.data().get("cached") instanceof Boolean b) {
+                        propagatedHitlStepCached = Boolean.TRUE.equals(propagatedHitlStepCached) || b;
+                    }
+                    propagatedHitlDbPersisted = false;
+                }
             }
             if (tr.data().get("needsClarification") instanceof Boolean b && b) {
                 propagatedNeedsClarification = true;
             }
             if (tr.data().get("cached") instanceof Boolean b) {
                 propagatedCached = Boolean.TRUE.equals(propagatedCached) || b;
-            }
-            if (tr.data().get("hitlDbPersisted") instanceof Boolean b) {
-                propagatedHitlDbPersisted = Boolean.TRUE.equals(propagatedHitlDbPersisted) || b;
             }
             if (tr.data().get("answerOrigin") instanceof ChatAnswerOrigin origin) {
                 if (propagatedAnswerOrigin == null || origin == ChatAnswerOrigin.LLM_GENERATED) {
@@ -429,7 +439,7 @@ public class CivicSupervisorAgent {
                 .abstentionReason(propagatedAbstentionReason)
                 .maxSimilarity(propagatedMaxSimilarity)
                 .appliedThreshold(propagatedAppliedThreshold)
-                .build(), propagatedCached, propagatedHitlDbPersisted, propagatedAnswerOrigin, false, false);
+                .build(), propagatedCached, propagatedHitlStepCached, propagatedHitlDbPersisted, propagatedAnswerOrigin, false, false);
     }
 
     private String recordTraceSafe(AgentRole role, String wardCode, String prompt, String answer,

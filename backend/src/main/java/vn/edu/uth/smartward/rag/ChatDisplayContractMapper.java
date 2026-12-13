@@ -130,6 +130,25 @@ public final class ChatDisplayContractMapper {
             ChatAnswerOrigin explicitOrigin,
             boolean permissionDenied,
             boolean overloadFallback) {
+        return enrich(
+                response,
+                cachedFromRag,
+                cachedFromRag,
+                hitlDbPersisted,
+                explicitOrigin,
+                permissionDenied,
+                overloadFallback
+        );
+    }
+
+    public static AgentChatResponse enrich(
+            AgentChatResponse response,
+            Boolean anyStepCached,
+            Boolean hitlStepCached,
+            Boolean hitlDbPersisted,
+            ChatAnswerOrigin explicitOrigin,
+            boolean permissionDenied,
+            boolean overloadFallback) {
         if (response == null) {
             return null;
         }
@@ -140,7 +159,7 @@ public final class ChatDisplayContractMapper {
         );
         HitlRecordStatus hitlRecordStatus = deriveHitlRecordStatus(
                 response.isHitlQueued(),
-                cachedFromRag,
+                hitlStepCached,
                 hitlDbPersisted
         );
         String displayText = resolveDisplayText(response.getAnswer(), hitlRecordStatus);
@@ -175,7 +194,7 @@ public final class ChatDisplayContractMapper {
                 .permissionDenied(permissionDenied)
                 .injectionBlocked(response.isInjectionBlocked())
                 .fallbackUsed(response.isFallbackUsed())
-                .cached(Boolean.TRUE.equals(cachedFromRag))
+                .cached(Boolean.TRUE.equals(anyStepCached))
                 .showCitations(sourceCount > 0)
                 .showProcedureMenu(showProcedureMenu)
                 .verifiedProcedureCode(response.getResolvedProcedureCode())
