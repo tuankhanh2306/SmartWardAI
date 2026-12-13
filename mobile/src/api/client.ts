@@ -491,7 +491,7 @@ export async function askCivicAgent(
           (agent.abstained ? 0.4 : 0.9),
         appliedThreshold: agent.appliedThreshold ?? 0.78,
         citations: Array.isArray(agent.citations) ? agent.citations : [],
-        cached: false,
+        cached: Boolean(agent.display?.cached),
         responseTimeMs: agent.totalLatencyMs ?? 0,
         disclaimer:
           agent.disclaimer ||
@@ -504,6 +504,7 @@ export async function askCivicAgent(
         traceId: agent.traceId,
         resolvedProcedureCode: agent.resolvedProcedureCode,
         supportedFormType: agent.supportedFormType,
+        display: agent.display,
       };
     }
   } catch (error) {

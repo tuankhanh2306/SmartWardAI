@@ -49,6 +49,10 @@ import { TemplateDownloadBar } from '../components/TemplateDownloadBar';
 import { VoiceReaderToggle } from '../components/VoiceReaderToggle';
 import { useAccessibility } from '../context/AccessibilityContext';
 import { useWard } from '../context/WardContext';
+import {
+  resolveAbstentionHeaderTitle,
+  resolveChatDisplay,
+} from '../core/chatDisplayContract';
 import { splitSearchMatch } from '../core/searchMatch';
 import { normalizeVietnameseText } from '../core/angiangWards';
 import {
@@ -766,29 +770,48 @@ export const LegalRagChatScreen: React.FC = () => {
                 }
 
                 const guardrail = evaluateRagGuardrailState(response);
-                const displayAnswer = sanitizeCitizenAnswerText(response.answer);
-                const isClarifying = guardrail.needsClarification;
+                const resolvedDisplay = resolveChatDisplay(response);
+                const displayAnswer = sanitizeCitizenAnswerText(resolvedDisplay.displayText);
+                const isClarifying = resolvedDisplay.rawDecision === 'CLARIFY';
+                const isAbstained =
+                  resolvedDisplay.rawDecision === 'ABSTAIN' ||
+                  resolvedDisplay.rawDecision === 'HITL' ||
+                  resolvedDisplay.permissionDenied ||
+                  resolvedDisplay.injectionBlocked;
                 const isGreeting =
-                  !guardrail.isAbstained &&
+                  !isAbstained &&
                   !isClarifying &&
-                  (!response.citations || response.citations.length === 0);
-                const primaryCitation = response.citations?.[0];
+                  !resolvedDisplay.showCitations &&
+                  !resolvedDisplay.verifiedProcedureCode &&
+                  (!response.citations || response.citations.length === 0) &&
+                  !turn.fiveParts;
+                const visibleCitations = resolvedDisplay.showCitations ? response.citations : [];
+                const primaryCitation = visibleCitations?.[0];
                 const procedureCode =
-                  primaryCitation?.procedureCode || turn.fiveParts?.procedureCode || 'TTHC-AG';
+                  resolvedDisplay.verifiedProcedureCode ||
+                  primaryCitation?.procedureCode ||
+                  turn.fiveParts?.procedureCode ||
+                  'TTHC-AG';
                 const procedureName =
                   primaryCitation?.procedureName || turn.fiveParts?.procedureName || turn.question;
                 const matchedFormType = resolveCoreFormTypeForProcedure(procedureCode);
                 const legalBasis =
                   primaryCitation?.legalReference || turn.fiveParts?.legalBasis;
-                const readableCitationLabel = primaryCitation
-                  ? formatCitizenCitationLabel(primaryCitation)
-                  : undefined;
+                const readableCitationLabel =
+                  resolvedDisplay.showCitations && primaryCitation
+                    ? formatCitizenCitationLabel(primaryCitation)
+                    : undefined;
 
-                const abstentionHeaderTitle = guardrail.isHitlGrayZone && turn.responseSource === 'online'
-                  ? 'Chưa đủ thông tin để trả lời ngay'
-                  : turn.responseSource === 'offline'
-                  ? 'Chưa tìm thấy trong dữ liệu ngoại tuyến'
-                  : 'Ngoài phạm vi 40 thủ tục cấp xã';
+                const abstentionHeaderTitle = resolveAbstentionHeaderTitle(
+                  resolvedDisplay,
+                  turn.responseSource
+                );
+                const isWarningTone =
+                  resolvedDisplay.rawDecision === 'HITL' ||
+                  (guardrail.isHitlGrayZone &&
+                    !resolvedDisplay.permissionDenied &&
+                    !resolvedDisplay.injectionBlocked &&
+                    !resolvedDisplay.fallbackUsed);
 
                 return (
                   <View key={turn.id} style={styles.turnBlock}>
@@ -813,7 +836,9 @@ export const LegalRagChatScreen: React.FC = () => {
                           </View>
                           <View style={styles.hairline} />
                           <Text style={[styles.partText, typography.bodyMd]}>{displayAnswer}</Text>
-                          {response.suggestions && response.suggestions.length > 0 ? (
+                          {resolvedDisplay.showProcedureMenu &&
+                          response.suggestions &&
+                          response.suggestions.length > 0 ? (
                             <View style={styles.greetingSuggestionsContainer}>
                               <Text style={[styles.greetingSuggestionsTitle, typography.captionSm]}>
                                 Chọn nhanh thủ tục phổ biến:
@@ -860,13 +885,13 @@ export const LegalRagChatScreen: React.FC = () => {
                             </View>
                           ) : null}
                         </View>
-                      ) : guardrail.isAbstained ? (
+                      ) : isAbstained ? (
                         <View style={styles.abstentionWrap}>
                           <View style={styles.abstentionHeader}>
                             <AlertTriangle
                               size={16}
                               color={
-                                guardrail.isHitlGrayZone
+                                isWarningTone
                                   ? COLORS.warningAccent
                                   : COLORS.errorAccent
                               }
@@ -874,7 +899,7 @@ export const LegalRagChatScreen: React.FC = () => {
                             <Text
                               style={[
                                 typography.bodyBold,
-                                guardrail.isHitlGrayZone
+                                isWarningTone
                                   ? styles.warnTitle
                                   : styles.errTitle,
                               ]}
@@ -885,7 +910,9 @@ export const LegalRagChatScreen: React.FC = () => {
                           <Text style={[styles.partText, typography.bodyMd]}>
                             {displayAnswer}
                           </Text>
-                          {response.suggestions && response.suggestions.length > 0 ? (
+                          {resolvedDisplay.showProcedureMenu &&
+                          response.suggestions &&
+                          response.suggestions.length > 0 ? (
                             <View style={styles.greetingSuggestionsContainer}>
                               <Text style={[styles.greetingSuggestionsTitle, typography.captionSm]}>
                                 Thủ tục gợi ý:
@@ -1020,7 +1047,9 @@ export const LegalRagChatScreen: React.FC = () => {
                           />
 
                           {isGreeting ? (
-                            response.suggestions && response.suggestions.length > 0 ? (
+                            resolvedDisplay.showProcedureMenu &&
+                            response.suggestions &&
+                            response.suggestions.length > 0 ? (
                               <View style={styles.greetingSuggestionsContainer}>
                                 <Text style={[styles.greetingSuggestionsTitle, typography.captionSm]}>
                                   Gợi ý câu hỏi phổ biến:
