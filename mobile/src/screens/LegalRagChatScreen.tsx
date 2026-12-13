@@ -71,6 +71,13 @@ import {
   type FivePartLegalAnswer,
   type ProcedureFilterKey,
 } from '../core/legalKnowledgeBase';
+import {
+  advanceContextOnUserInput,
+  createEmptyChatContextFrame,
+  resetChatContextFrame,
+  updateContextAfterBotReply,
+  type ChatContextFrame,
+} from '../core/chatContextFrame';
 import type { RootTabParamList } from '../navigation/BottomTabNavigator';
 import {
   getCachedProcedures,
@@ -155,6 +162,7 @@ export const LegalRagChatScreen: React.FC = () => {
 
   const chatScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const ragCacheRef = useRef<Map<string, RagSessionCacheEntry>>(new Map());
+  const contextFrameRef = useRef<ChatContextFrame>(createEmptyChatContextFrame());
 
   const [subTab, setSubTab] = useState<'chat' | 'catalog'>('chat');
   const [procedures, setProcedures] = useState<ProcedureItem[]>(AN_GIANG_40_PROCEDURES);
@@ -316,25 +324,78 @@ export const LegalRagChatScreen: React.FC = () => {
       if (!cleanQ || isAsking) return;
 
       const startedAt = Date.now();
-      const idempotencyKey = options?.idempotencyKey || createRagIdempotencyKey(cleanQ);
+      const turnResolution = advanceContextOnUserInput(contextFrameRef.current, cleanQ);
+      contextFrameRef.current = turnResolution.nextFrame;
+      const effectiveQ = turnResolution.effectiveQuery;
+
+      const idempotencyKey = options?.idempotencyKey || createRagIdempotencyKey(effectiveQ);
       const turnId = `rag-${startedAt}-${Math.random().toString(36).slice(2, 6)}`;
       const createdAt = new Date().toLocaleTimeString('vi-VN', {
         hour: '2-digit',
         minute: '2-digit',
       });
-      const cacheKey = `${currentWard.code}::${normalizeVietnameseText(cleanQ)}`;
+      const cacheKey = `${currentWard.code}::${normalizeVietnameseText(effectiveQ)}`;
 
       stopSpeaking();
       setSubTab('chat');
       setQuestionInput('');
 
+      if (turnResolution.localClarification) {
+        const localClarifyResp: RagAskResponse = {
+          answer: turnResolution.localClarification.answer,
+          abstained: true,
+          needsClarification: true,
+          hitlQueued: false,
+          maxSimilarity: 0.5,
+          appliedThreshold: DOMAIN_THRESHOLDS.ragDirectAnswerSimilarity,
+          citations: [],
+          cached: false,
+          responseTimeMs: Math.max(1, Date.now() - startedAt),
+          disclaimer: 'Vui lòng nêu rõ thủ tục hoặc thông tin để trợ lý hướng dẫn chính xác.',
+          suggestions: turnResolution.localClarification.suggestions,
+          resolvedProcedureCode: turnResolution.nextFrame.documentInFocus?.procedureCode ?? undefined,
+          display: {
+            contractVersion: '1.1',
+            rawDecision: 'CLARIFY',
+            displayText: turnResolution.localClarification.answer,
+            answerOrigin: 'DETERMINISTIC_GUARDRAIL',
+            hitlRecordStatus: 'NOT_RECORDED',
+            permissionDenied: false,
+            injectionBlocked: false,
+            fallbackUsed: false,
+            cached: false,
+            showCitations: false,
+            showProcedureMenu: true,
+            verifiedProcedureCode: turnResolution.nextFrame.documentInFocus?.procedureCode ?? null,
+            sourceCount: 0,
+          },
+        };
+        setTurns((prev) => [
+          ...prev,
+          {
+            id: turnId,
+            question: cleanQ,
+            pending: false,
+            response: localClarifyResp,
+            responseSource: 'offline',
+            latencyMs: localClarifyResp.responseTimeMs,
+            createdAt,
+          },
+        ]);
+        setTimeout(() => {
+          chatScrollRef.current?.scrollToEnd({ animated: true });
+        }, 40);
+        return;
+      }
+
       // Fast Path A: Instant local response for greetings, small-talk, or overly vague queries
-      if (!options?.forceOnline && (isGreetingOrSmallTalk(cleanQ) || isShortOrVagueQuery(cleanQ))) {
+      if (!options?.forceOnline && (isGreetingOrSmallTalk(effectiveQ) || isShortOrVagueQuery(effectiveQ))) {
         const offlineResp = evaluateOfflineLegalRag(
-          cleanQ,
+          effectiveQ,
           currentWard.name,
           currentWard.officeAddress
         );
+        contextFrameRef.current = updateContextAfterBotReply(contextFrameRef.current, offlineResp);
         setTurns((prev) => [
           ...prev,
           {
@@ -358,6 +419,7 @@ export const LegalRagChatScreen: React.FC = () => {
       if (!options?.forceOnline) {
         const cached = ragCacheRef.current.get(cacheKey);
         if (cached && Date.now() <= cached.expiresAt) {
+          contextFrameRef.current = updateContextAfterBotReply(contextFrameRef.current, cached.response);
           setTurns((prev) => [
             ...prev,
             {
@@ -380,19 +442,21 @@ export const LegalRagChatScreen: React.FC = () => {
 
       // Optimistic UI: Show citizen message & loading bubble immediately
       const history: NonNullable<RagAskRequest['history']> = [];
-      for (const prevTurn of turns.filter((t) => !t.pending && t.response).slice(-2)) {
-        history.push({ sender: 'citizen', text: prevTurn.question });
-        history.push({
-          sender: 'bot',
-          text: prevTurn.response!.answer,
-          procedureCode: prevTurn.response!.citations?.[0]?.procedureCode,
-        });
+      if (!turnResolution.topicSwitched) {
+        for (const prevTurn of turns.filter((t) => !t.pending && t.response).slice(-2)) {
+          history.push({ sender: 'citizen', text: prevTurn.question });
+          history.push({
+            sender: 'bot',
+            text: prevTurn.response!.answer,
+            procedureCode: prevTurn.response!.citations?.[0]?.procedureCode,
+          });
+        }
       }
 
       // Fast Path C (Stale-While-Revalidate): For confident local 40-TTHC matches, show instant
       // structured guidance (< 20ms) immediately and seamlessly upgrade with online AI answer.
       const instantPreview = !options?.forceOnline
-        ? evaluateOfflineLegalRag(cleanQ, currentWard.name, currentWard.officeAddress)
+        ? evaluateOfflineLegalRag(effectiveQ, currentWard.name, currentWard.officeAddress)
         : null;
       const hasConfidentLocalPreview = Boolean(
         instantPreview &&
@@ -435,7 +499,7 @@ export const LegalRagChatScreen: React.FC = () => {
         }
         const onlineResp = await askCivicAgent(
           {
-            question: cleanQ,
+            question: effectiveQ,
             wardName: currentWard.name,
             wardCode: currentWard.code,
             threshold: DOMAIN_THRESHOLDS.ragDirectAnswerSimilarity,
@@ -444,6 +508,7 @@ export const LegalRagChatScreen: React.FC = () => {
           },
           { bypassCircuit: options?.forceOnline }
         );
+        contextFrameRef.current = updateContextAfterBotReply(contextFrameRef.current, onlineResp);
 
         const matchedCode = onlineResp.citations?.[0]?.procedureCode;
         const matchedOfflineEntry = matchedCode
@@ -501,10 +566,11 @@ export const LegalRagChatScreen: React.FC = () => {
         }
         const localStarted = Date.now();
         const offlineResp = evaluateOfflineLegalRag(
-          cleanQ,
+          effectiveQ,
           currentWard.name,
           currentWard.officeAddress
         );
+        contextFrameRef.current = updateContextAfterBotReply(contextFrameRef.current, offlineResp);
         storeRagSessionCache(
           cacheKey,
           { response: offlineResp, fiveParts: offlineResp.fiveParts, source: 'offline' },
@@ -563,6 +629,7 @@ export const LegalRagChatScreen: React.FC = () => {
 
   const handleResetChat = () => {
     stopSpeaking();
+    contextFrameRef.current = resetChatContextFrame();
     setTurns([]);
   };
 

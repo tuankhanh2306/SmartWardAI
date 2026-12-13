@@ -5,6 +5,13 @@ import { ProcedureSummaryCard } from '../components/ProcedureSummaryCard';
 import { formatCitizenCitationLabel, sanitizeCitizenText } from '../utils/citizenCitationFormat';
 import { normalizeTextForTts } from '../utils/ttsTextNormalizer';
 import { resolveChatDisplay } from '../utils/chatDisplayContract';
+import {
+  advanceContextOnUserInput,
+  createEmptyChatContextFrame,
+  resetChatContextFrame,
+  updateContextAfterBotReply,
+  type ChatContextFrame,
+} from '../utils/chatContextFrame';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useWard } from '../context/WardContext';
 import { useAccessibility } from '../context/AccessibilityContext';
@@ -524,6 +531,7 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const omniboxContainerRef = useRef<HTMLDivElement>(null);
   const initialQueryHandledRef = useRef(false);
+  const contextFrameRef = useRef<ChatContextFrame>(createEmptyChatContextFrame());
   const [query, setQuery] = useState('');
   const [omniboxFocused, setOmniboxFocused] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -800,19 +808,69 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
     const newMessages = [...messages, userMsg];
     setMessages(newMessages);
     setQuery('');
+
+    const turnResolution = advanceContextOnUserInput(contextFrameRef.current, q);
+    contextFrameRef.current = turnResolution.nextFrame;
+
+    if (turnResolution.localClarification) {
+      const clarResp: RagResponse = {
+        answer: turnResolution.localClarification.answer,
+        abstained: true,
+        needsClarification: true,
+        hitlQueued: false,
+        maxSimilarity: 0.5,
+        appliedThreshold: 0.78,
+        citations: [],
+        cached: false,
+        responseTimeMs: 2,
+        disclaimer: 'Vui lòng nêu rõ thủ tục hoặc thông tin để trợ lý hướng dẫn chính xác.',
+        suggestions: turnResolution.localClarification.suggestions,
+        resolvedProcedureCode: turnResolution.nextFrame.documentInFocus?.procedureCode ?? undefined,
+        display: {
+          contractVersion: '1.1',
+          rawDecision: 'CLARIFY',
+          displayText: turnResolution.localClarification.answer,
+          answerOrigin: 'DETERMINISTIC_GUARDRAIL',
+          hitlRecordStatus: 'NOT_RECORDED',
+          permissionDenied: false,
+          injectionBlocked: false,
+          fallbackUsed: false,
+          cached: false,
+          showCitations: false,
+          showProcedureMenu: true,
+          verifiedProcedureCode: turnResolution.nextFrame.documentInFocus?.procedureCode ?? null,
+          sourceCount: 0,
+        },
+      };
+      const botMsgId = `msg-${Date.now()}-bot`;
+      const botMsg = buildBotChatMessage({
+        id: botMsgId,
+        userQuestion: q,
+        resp: clarResp,
+        wardName: currentWard.name,
+        phoneNumber: currentWard.phoneNumber,
+        elapsedMs: 2,
+        timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+      });
+      setMessages((prev) => [...prev, botMsg]);
+      return;
+    }
+
     setLoading(true);
 
     try {
-      // Pass the conversation history so multi-turn follow-up queries are answered accurately
-      const historyPayload = newMessages.slice(-6).map((m) => ({
-        sender: m.sender,
-        text: m.text,
-        procedureCode: m.ragData?.citations?.[0]?.procedureCode,
-      }));
+      // Pass recent history only within same active topic (clear history on topic switch)
+      const historyPayload = turnResolution.topicSwitched
+        ? []
+        : newMessages.slice(-6).map((m) => ({
+            sender: m.sender,
+            text: m.text,
+            procedureCode: m.ragData?.citations?.[0]?.procedureCode,
+          }));
 
       const reqStart = performance.now();
       const resp = await askCivicAgent(
-        q,
+        turnResolution.effectiveQuery,
         3,
         {
           wardName: `${currentWard.name}, ${currentWard.province}`,
@@ -822,6 +880,7 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
         },
         historyPayload
       );
+      contextFrameRef.current = updateContextAfterBotReply(contextFrameRef.current, resp);
       const elapsedMs = Math.round(performance.now() - reqStart);
 
       const botMsgId = `msg-${Date.now()}-bot`;
@@ -994,6 +1053,7 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
     stopSpeech();
     setQuery('');
     setOmniboxFocused(false);
+    contextFrameRef.current = resetChatContextFrame();
     setMessages([]);
   };
 
