@@ -12,6 +12,7 @@ import {
   resolvePostDecisionPresentation,
   updateContextAfterBotReply,
   type ChatContextFrame,
+  type ChatPendingQuestion,
   type PostDecisionPresentation,
   type PostDecisionSectionId,
 } from '../utils/chatContextFrame';
@@ -71,6 +72,8 @@ export interface ChatMessage {
   text: string;
   userQuestion?: string;
   preferredSectionId?: PostDecisionSectionId;
+  scenarioPresentation?: boolean;
+  pendingQuestion?: ChatPendingQuestion;
   topicEpoch?: number;
   ragData?: RagResponse;
   measuredLatencyMs?: number;
@@ -121,6 +124,8 @@ export function buildBotChatMessage(params: {
     text: canonicalText,
     userQuestion,
     preferredSectionId: postDecisionPresentation?.preferredSectionId ?? null,
+    scenarioPresentation: Boolean(postDecisionPresentation?.scenarioMatched),
+    pendingQuestion: postDecisionPresentation?.pendingQuestionSignal ?? null,
     topicEpoch,
     ragData: resp ?? undefined,
     measuredLatencyMs: canonicalText && elapsedMs > 0 ? elapsedMs : undefined,
@@ -884,6 +889,7 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
       const presentation = resolvePostDecisionPresentation(turnResolution, resp);
       contextFrameRef.current = updateContextAfterBotReply(contextFrameRef.current, {
         ...resp,
+        scenarioMatched: Boolean(presentation.scenarioMatched),
         ...(presentation.pendingQuestionSignal !== undefined
           ? { pendingQuestion: presentation.pendingQuestionSignal }
           : {}),
@@ -922,9 +928,12 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
       }
       console.warn('CitizenPortal RAG fallback activated:', err);
       const fallbackPresentation = resolvePostDecisionPresentation(turnResolution, null);
-      if (fallbackPresentation.pendingQuestionSignal !== undefined) {
+      if (fallbackPresentation.pendingQuestionSignal !== undefined || fallbackPresentation.scenarioMatched) {
         contextFrameRef.current = updateContextAfterBotReply(contextFrameRef.current, {
-          pendingQuestion: fallbackPresentation.pendingQuestionSignal,
+          scenarioMatched: Boolean(fallbackPresentation.scenarioMatched),
+          ...(fallbackPresentation.pendingQuestionSignal !== undefined
+            ? { pendingQuestion: fallbackPresentation.pendingQuestionSignal }
+            : {}),
         });
       }
       if (
@@ -938,6 +947,8 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
         id: `msg-${Date.now()}-err`,
         sender: 'bot',
         topicEpoch: activeTopicEpoch,
+        scenarioPresentation: Boolean(fallbackPresentation.scenarioMatched),
+        pendingQuestion: fallbackPresentation.pendingQuestionSignal ?? null,
         text:
           fallbackPresentation.displayTextOverride ||
           `Hệ thống đang kết nối hoặc câu hỏi cần liên hệ trực tiếp Bộ phận Một cửa ${currentWard.name} qua số điện thoại ${currentWard.phoneNumber} để được cán bộ hỗ trợ chu đáo nhất.`,
@@ -1490,7 +1501,8 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
                             );
                           }}
                         />
-                        {!msg.ragData?.abstained &&
+                        {!msg.scenarioPresentation &&
+                          !msg.ragData?.abstained &&
                           !msgDisplay?.permissionDenied &&
                           !msgDisplay?.injectionBlocked &&
                           (() => {
@@ -1579,16 +1591,23 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
                       </div>
                     )}
 
-                    {/* Clarifying suggestion buttons (up to 4-6 items for vague or multi-candidate queries) */}
+                    {/* Clarifying / scenario suggestion buttons */}
                     {msg.sender === 'bot' &&
-                      (msg.ragData?.abstained || msg.ragData?.needsClarification) &&
-                      Boolean(msgDisplay?.showProcedureMenu) &&
+                      (Boolean(msg.scenarioPresentation) ||
+                        ((msg.ragData?.abstained || msg.ragData?.needsClarification) &&
+                          Boolean(msgDisplay?.showProcedureMenu))) &&
                       msg.suggestions &&
                       msg.suggestions.length > 0 && (
                         <div className="mt-2 pt-2 border-t border-slate-200 text-xs flex flex-wrap items-center gap-1.5 text-slate-700">
                           <span className="font-semibold text-[#00695C] flex items-center gap-1">
                             <HelpCircle className="w-3.5 h-3.5 text-[#00796B]" />
-                            <span>Chọn thủ tục cần hỏi:</span>
+                            <span>
+                              {msg.scenarioPresentation
+                                ? msg.pendingQuestion
+                                  ? 'Chọn tình huống phù hợp:'
+                                  : 'Bước tiếp theo:'
+                                : 'Chọn thủ tục cần hỏi:'}
+                            </span>
                           </span>
                           {msg.suggestions.slice(0, 6).map((sug, sIdx) => {
                             const clean = sug.replace(/^[^\p{L}\p{N}]+\s*/u, '').trim();
@@ -1604,18 +1623,21 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
                               </button>
                             );
                           })}
-                          <button
-                            type="button"
-                            onClick={handleNoSuitableProcedure}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 font-medium transition cursor-pointer gov-focus-ring"
-                          >
-                            <span>Không có thủ tục nào phù hợp</span>
-                          </button>
+                          {!msg.scenarioPresentation && (
+                            <button
+                              type="button"
+                              onClick={handleNoSuitableProcedure}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 font-medium transition cursor-pointer gov-focus-ring"
+                            >
+                              <span>Không có thủ tục nào phù hợp</span>
+                            </button>
+                          )}
                         </div>
                       )}
 
                     {/* "Không đúng? Chọn thủ tục khác" buttons on every grounded ANSWER */}
                     {msg.sender === 'bot' &&
+                      !msg.scenarioPresentation &&
                       !msg.ragData?.abstained &&
                       !msg.ragData?.needsClarification &&
                       msg.ragData?.alternativeProcedures &&

@@ -78,6 +78,7 @@ import {
   resolvePostDecisionPresentation,
   updateContextAfterBotReply,
   type ChatContextFrame,
+  type ChatPendingQuestion,
   type PostDecisionPresentation,
 } from '../core/chatContextFrame';
 import type { RootTabParamList } from '../navigation/BottomTabNavigator';
@@ -108,6 +109,8 @@ interface RagTurn {
   id: string;
   idempotencyKey?: string;
   topicEpoch?: number;
+  scenarioMatched?: boolean;
+  pendingQuestion?: ChatPendingQuestion;
   question: string;
   pending?: boolean;
   upgradingOnline?: boolean;
@@ -398,6 +401,7 @@ export const LegalRagChatScreen: React.FC = () => {
         const presentedResp = applyPostDecisionPresentationToMobile(offlineResp, presentation);
         contextFrameRef.current = updateContextAfterBotReply(contextFrameRef.current, {
           ...presentedResp,
+          scenarioMatched: Boolean(presentation.scenarioMatched),
           ...(presentation.pendingQuestionSignal !== undefined
             ? { pendingQuestion: presentation.pendingQuestionSignal }
             : {}),
@@ -413,6 +417,8 @@ export const LegalRagChatScreen: React.FC = () => {
           {
             id: turnId,
             topicEpoch: activeTopicEpoch,
+            scenarioMatched: Boolean(presentation.scenarioMatched),
+            pendingQuestion: presentation.pendingQuestionSignal ?? null,
             question: cleanQ,
             pending: false,
             response: presentedResp,
@@ -439,6 +445,7 @@ export const LegalRagChatScreen: React.FC = () => {
           );
           contextFrameRef.current = updateContextAfterBotReply(contextFrameRef.current, {
             ...presentedResp,
+            scenarioMatched: Boolean(presentation.scenarioMatched),
             ...(presentation.pendingQuestionSignal !== undefined
               ? { pendingQuestion: presentation.pendingQuestionSignal }
               : {}),
@@ -454,6 +461,8 @@ export const LegalRagChatScreen: React.FC = () => {
             {
               id: turnId,
               topicEpoch: activeTopicEpoch,
+              scenarioMatched: Boolean(presentation.scenarioMatched),
+              pendingQuestion: presentation.pendingQuestionSignal ?? null,
               question: cleanQ,
               pending: false,
               response: presentedResp,
@@ -492,7 +501,8 @@ export const LegalRagChatScreen: React.FC = () => {
         ? evaluateOfflineLegalRag(outboundQ, currentWard.name, currentWard.officeAddress)
         : null;
       const hasConfidentLocalPreview = Boolean(
-        instantPreview &&
+        !turnResolution.nextFrame.activeScenario &&
+          instantPreview &&
           !instantPreview.abstained &&
           !instantPreview.needsClarification &&
           instantPreview.fiveParts
@@ -566,6 +576,7 @@ export const LegalRagChatScreen: React.FC = () => {
         );
         contextFrameRef.current = updateContextAfterBotReply(contextFrameRef.current, {
           ...presentedResp,
+          scenarioMatched: Boolean(presentation.scenarioMatched),
           ...(presentation.pendingQuestionSignal !== undefined
             ? { pendingQuestion: presentation.pendingQuestionSignal }
             : {}),
@@ -591,6 +602,8 @@ export const LegalRagChatScreen: React.FC = () => {
                   ...t,
                   pending: false,
                   upgradingOnline: false,
+                  scenarioMatched: Boolean(presentation.scenarioMatched),
+                  pendingQuestion: presentation.pendingQuestionSignal ?? null,
                   response: presentedResp,
                   fiveParts: presentedResp.fiveParts,
                   responseSource: 'online',
@@ -608,6 +621,7 @@ export const LegalRagChatScreen: React.FC = () => {
           const presentedPreview = applyPostDecisionPresentationToMobile(instantPreview, presentation);
           contextFrameRef.current = updateContextAfterBotReply(contextFrameRef.current, {
             ...presentedPreview,
+            scenarioMatched: Boolean(presentation.scenarioMatched),
             ...(presentation.pendingQuestionSignal !== undefined
               ? { pendingQuestion: presentation.pendingQuestionSignal }
               : {}),
@@ -623,6 +637,8 @@ export const LegalRagChatScreen: React.FC = () => {
                 ? {
                     ...t,
                     upgradingOnline: false,
+                    scenarioMatched: Boolean(presentation.scenarioMatched),
+                    pendingQuestion: presentation.pendingQuestionSignal ?? null,
                     response: presentedPreview,
                     fiveParts: presentedPreview.fiveParts,
                     fallbackReason: isTimeoutError(err) ? 'timeout' : 'offline',
@@ -642,6 +658,7 @@ export const LegalRagChatScreen: React.FC = () => {
         const presentedOffline = applyPostDecisionPresentationToMobile(offlineResp, presentation);
         contextFrameRef.current = updateContextAfterBotReply(contextFrameRef.current, {
           ...presentedOffline,
+          scenarioMatched: Boolean(presentation.scenarioMatched),
           ...(presentation.pendingQuestionSignal !== undefined
             ? { pendingQuestion: presentation.pendingQuestionSignal }
             : {}),
@@ -681,6 +698,8 @@ export const LegalRagChatScreen: React.FC = () => {
                   ...t,
                   idempotencyKey,
                   pending: false,
+                  scenarioMatched: Boolean(presentation.scenarioMatched),
+                  pendingQuestion: presentation.pendingQuestionSignal ?? null,
                   response: honestOfflineResponse,
                   fiveParts: honestOfflineResponse.fiveParts,
                   responseSource: 'offline',
@@ -980,7 +999,48 @@ export const LegalRagChatScreen: React.FC = () => {
 
                     {/* Clean Single-Surface Bot Card */}
                     <View style={[styles.botCard, { padding: responsive.cardPadding }]}>
-                      {isClarifying ? (
+                      {turn.scenarioMatched ? (
+                        <View style={styles.answerWrap}>
+                          <View style={styles.answerHeader}>
+                            <Text style={[styles.answerTitle, typography.headingMd]} numberOfLines={2}>
+                              Hướng dẫn tình huống hộ tịch
+                            </Text>
+                            <VoiceReaderToggle itemId={turn.id} textToRead={displayAnswer} />
+                          </View>
+                          <View style={styles.hairline} />
+                          <Text style={[styles.partText, typography.bodyMd]}>{displayAnswer}</Text>
+                          {response.suggestions && response.suggestions.length > 0 ? (
+                            <View style={styles.greetingSuggestionsContainer}>
+                              <Text style={[styles.greetingSuggestionsTitle, typography.captionSm]}>
+                                {turn.pendingQuestion ? 'Chọn tình huống phù hợp:' : 'Bước tiếp theo:'}
+                              </Text>
+                              <View style={styles.greetingSuggestionsRow}>
+                                {response.suggestions.slice(0, 6).map((suggestion, sIdx) => (
+                                  <Pressable
+                                    key={`scenario-sug-${sIdx}`}
+                                    accessibilityRole="button"
+                                    onPress={() => {
+                                      const cleanPrompt = suggestion.replace(/^[^\p{L}\p{N}]+\s*/u, '');
+                                      void handleAskQuestion(cleanPrompt);
+                                    }}
+                                    style={({ pressed }) => [
+                                      styles.greetingSuggestionChip,
+                                      pressed && styles.pressed,
+                                    ]}
+                                  >
+                                    <Text
+                                      style={[styles.greetingSuggestionText, typography.captionSm]}
+                                      numberOfLines={1}
+                                    >
+                                      {suggestion}
+                                    </Text>
+                                  </Pressable>
+                                ))}
+                              </View>
+                            </View>
+                          ) : null}
+                        </View>
+                      ) : isClarifying ? (
                         <View style={styles.answerWrap}>
                           <View style={styles.answerHeader}>
                             <Text style={[styles.answerTitle, typography.headingMd]} numberOfLines={2}>

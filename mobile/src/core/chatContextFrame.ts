@@ -4,6 +4,8 @@
  * Context lives ONLY in the open chat screen memory and resets on new chat or topic switch.
  */
 
+import { resolveLostBirthCertificateScenario } from './civilStatusScenarios';
+
 export type ChatContextGoal =
   | 'PROCEDURE_INFO'
   | 'LOST_DOCUMENT'
@@ -31,7 +33,16 @@ export type ChatPendingQuestion =
   | 'CLARIFY_DOCUMENT'
   | null;
 
-export type LostPaperKind = 'ORIGINAL' | 'COPY' | 'BIRTH_CERTIFICATE' | 'UNKNOWN';
+export type LostPaperKind =
+  | 'ORIGINAL'
+  | 'COPY'
+  | 'BIRTH_CERTIFICATE'
+  | 'NEVER_REGISTERED'
+  | 'UNKNOWN';
+
+export type RegistrationPeriod = 'BEFORE_2016' | 'FROM_2016_ONWARD' | 'UNKNOWN';
+
+export type ActiveChatScenario = 'LOST_BIRTH_CERTIFICATE' | null;
 
 export interface DocumentInFocus {
   procedureCode: string | null;
@@ -41,6 +52,7 @@ export interface DocumentInFocus {
 
 export interface ConfirmedContextFacts {
   registrationYear?: number;
+  registrationPeriod?: RegistrationPeriod;
   birthYear?: number;
   lostPaperKind?: LostPaperKind;
   hasCivilRegistryBook?: boolean | 'UNKNOWN';
@@ -48,6 +60,7 @@ export interface ConfirmedContextFacts {
 
 export interface ChatContextFrame {
   goal: ChatContextGoal;
+  activeScenario?: ActiveChatScenario;
   documentInFocus: DocumentInFocus | null;
   requestedFact: ChatRequestedFact;
   confirmedFacts: ConfirmedContextFacts;
@@ -91,6 +104,7 @@ export interface BotReplyContextSignal {
   needsClarification?: boolean;
   abstentionReason?: string | null;
   pendingQuestion?: ChatPendingQuestion;
+  scenarioMatched?: boolean;
   display?: {
     rawDecision?: string;
     showProcedureMenu?: boolean;
@@ -102,6 +116,7 @@ export interface PostDecisionPresentation {
   overrideSuggestions?: string[];
   pendingQuestionSignal?: ChatPendingQuestion;
   preferredSectionId: PostDecisionSectionId;
+  scenarioMatched?: boolean;
 }
 
 const DEFAULT_PROCEDURE_CHIPS = [
@@ -124,6 +139,7 @@ export function stripVietnameseAccents(input: string): string {
 export function createEmptyChatContextFrame(): ChatContextFrame {
   return {
     goal: null,
+    activeScenario: null,
     documentInFocus: null,
     requestedFact: null,
     confirmedFacts: {},
@@ -307,21 +323,77 @@ export function detectRequestedFact(text: string): ChatRequestedFact {
   return null;
 }
 
+function isLostOrUnregisteredQuery(qNoAccent: string): boolean {
+  const withoutDurationOrCost = qNoAccent
+    .replace(
+      /\bmat\s+(bao\s+lau|may\s+ngay|bao\s+nhieu\s+(ngay|gio|phut|thoi\s+gian|tien|phi|le\s+phi)|thoi\s+gian|cong|suc|(le\s+)?phi|tien)\b/g,
+      ' '
+    )
+    .replace(/\s+/g, ' ')
+    .trim();
+  return /(\bmat\b|bi\s+mat|that\s+lac|khong\s+con\s+giay|chua\s+(tung\s+)?dang\s+ky|chua\s+co\s+(giay\s+)?khai\s+sinh)/.test(
+    withoutDurationOrCost
+  );
+}
+
 function detectLostPaperKind(qNoAccent: string): LostPaperKind | undefined {
+  if (/(chua tung dang ky|chua dang ky khai sinh|chua co khai sinh)/.test(qNoAccent)) {
+    return 'NEVER_REGISTERED';
+  }
   if (qNoAccent.includes('giay chung sinh') || qNoAccent.includes('chung sinh')) {
     return 'BIRTH_CERTIFICATE';
   }
-  if (qNoAccent.includes('ban chinh')) {
+  if (/\bban chinh\b/.test(qNoAccent) && !/\bban sao\b/.test(qNoAccent)) {
     return 'ORIGINAL';
   }
-  if (qNoAccent.includes('ban sao')) {
+  if (/(ban sao|trich luc)/.test(qNoAccent) && !/\bban chinh\b/.test(qNoAccent)) {
     return 'COPY';
   }
   return undefined;
 }
 
+function detectRegistrationPeriod(
+  qNoAccent: string,
+  pendingQuestion: ChatPendingQuestion
+): RegistrationPeriod | undefined {
+  if (/(truoc\s*(nam\s*)?2016|truoc\s*0?1\/0?1\/2016)/.test(qNoAccent)) {
+    return 'BEFORE_2016';
+  }
+  if (/(tu\s*(nam\s*)?2016|sau\s*(nam\s*)?2016|tu\s*0?1\/0?1\/2016|2016\s*tro\s*lai\s*day)/.test(qNoAccent)) {
+    return 'FROM_2016_ONWARD';
+  }
+  if (pendingQuestion === 'REGISTRATION_YEAR' && /(khong nho|khong ro|quen mat|khong biet)/.test(qNoAccent)) {
+    return 'UNKNOWN';
+  }
+  return undefined;
+}
+
+function detectCivilRegistryBookStatus(
+  qNoAccent: string,
+  pendingQuestion: ChatPendingQuestion
+): boolean | 'UNKNOWN' | undefined {
+  const mentionsBookOrPending = pendingQuestion === 'CIVIL_REGISTRY_BOOK_STATUS' || qNoAccent.includes('so');
+  if (!mentionsBookOrPending) {
+    return undefined;
+  }
+  if (/(khong biet|khong ro|chua ro|chua kiem tra|khong chac)/.test(qNoAccent)) {
+    return 'UNKNOWN';
+  }
+  if (/(so.*(mat|khong con|that lac|chay|hong)|mat\s*(ca\s*)?so|khong con so|khong luu so)/.test(qNoAccent)) {
+    return false;
+  }
+  if (
+    pendingQuestion === 'CIVIL_REGISTRY_BOOK_STATUS'
+      ? /(van con|con so|con luu|\bcon\b|\bco\b)/.test(qNoAccent)
+      : /(so ho tich van con|van con so ho tich|con so ho tich)/.test(qNoAccent)
+  ) {
+    return true;
+  }
+  return undefined;
+}
+
 function detectGoal(qNoAccent: string, requestedFact: ChatRequestedFact): ChatContextGoal {
-  if (/(mat |bi mat|that lac)/.test(qNoAccent)) {
+  if (isLostOrUnregisteredQuery(qNoAccent)) {
     return 'LOST_DOCUMENT';
   }
   if (/(dang ky lai|lam lai)/.test(qNoAccent)) {
@@ -450,10 +522,33 @@ export function advanceContextOnUserInput(
     };
   }
 
+  if (/^(hoi thu tuc khac|thu tuc khac|chon thu tuc khac)[.?!\s]*$/.test(qNoAccent)) {
+    const nextFrame: ChatContextFrame = {
+      ...createEmptyChatContextFrame(),
+      goal: 'CLARIFYING',
+      pendingQuestion: 'WHICH_PROCEDURE',
+      turnCount: 1,
+    };
+    return {
+      nextFrame,
+      outboundQuery: raw,
+      effectiveQuery: raw,
+      topicSwitched: Boolean(currentFrame.documentInFocus || currentFrame.activeScenario),
+      contextResetReason: 'NEW_TOPIC',
+      localClarification: {
+        answer: 'Bạn muốn hỏi sang thủ tục hành chính nào tại UBND xã/phường ạ?',
+        pendingQuestion: 'WHICH_PROCEDURE',
+        suggestions: DEFAULT_PROCEDURE_CHIPS,
+      },
+    };
+  }
+
   // 2. Explicit birth year ("tôi sinh năm 2010") — NEVER treat as registrationYear
   const birthYear = parseExplicitBirthYear(qNoAccent);
   const explicitRegYear = parseExplicitRegistrationYear(qNoAccent);
   const bareYear = parseBareYear(qNoAccent);
+  const regPeriod = detectRegistrationPeriod(qNoAccent, currentFrame.pendingQuestion);
+  const civilBookStatus = detectCivilRegistryBookStatus(qNoAccent, currentFrame.pendingQuestion);
 
   if (birthYear !== undefined && explicitRegYear === undefined) {
     const nextConfirmed: ConfirmedContextFacts = {
@@ -509,6 +604,7 @@ export function advanceContextOnUserInput(
       const nextConfirmed: ConfirmedContextFacts = {
         ...currentFrame.confirmedFacts,
         registrationYear: bareYear,
+        registrationPeriod: bareYear < 2016 ? 'BEFORE_2016' : 'FROM_2016_ONWARD',
       };
       const nextFrame: ChatContextFrame = {
         ...currentFrame,
@@ -527,6 +623,7 @@ export function advanceContextOnUserInput(
 
     const nextFrame: ChatContextFrame = {
       ...currentFrame,
+      activeScenario: null,
       goal: 'CLARIFYING',
       pendingQuestion: 'WHICH_PROCEDURE',
       turnCount: currentFrame.turnCount + 1,
@@ -552,13 +649,18 @@ export function advanceContextOnUserInput(
     !requestedFact
   ) {
     const nextConfirmed: ConfirmedContextFacts = {};
-    if (explicitRegYear !== undefined) nextConfirmed.registrationYear = explicitRegYear;
+    if (explicitRegYear !== undefined) {
+      nextConfirmed.registrationYear = explicitRegYear;
+      nextConfirmed.registrationPeriod = explicitRegYear < 2016 ? 'BEFORE_2016' : 'FROM_2016_ONWARD';
+    }
+    if (regPeriod) nextConfirmed.registrationPeriod = regPeriod;
     if (birthYear !== undefined) nextConfirmed.birthYear = birthYear;
     const lostKind = detectLostPaperKind(qNoAccent);
     if (lostKind) nextConfirmed.lostPaperKind = lostKind;
 
     const nextFrame: ChatContextFrame = {
       goal: detectGoal(qNoAccent, currentFrame.requestedFact),
+      activeScenario: null,
       documentInFocus: mentionedDoc,
       requestedFact: currentFrame.requestedFact,
       confirmedFacts: nextConfirmed,
@@ -575,15 +677,32 @@ export function advanceContextOnUserInput(
 
   // 5. Explicit new document/procedure mention (either first turn or topic switch)
   if (mentionedDoc) {
-    const switching = Boolean(currentFrame.documentInFocus && !isSameDocument(currentFrame.documentInFocus, mentionedDoc));
-    const baseConfirmed: ConfirmedContextFacts = switching ? {} : { ...currentFrame.confirmedFacts };
-    if (explicitRegYear !== undefined) baseConfirmed.registrationYear = explicitRegYear;
+    const isLostScenarioTurn =
+      (mentionedDoc.procedureCode === 'TTHC-HT-01' || mentionedDoc.procedureCode === 'TTHC-HT-04') &&
+      isLostOrUnregisteredQuery(qNoAccent);
+    const sameActiveLostScenario =
+      currentFrame.activeScenario === 'LOST_BIRTH_CERTIFICATE' &&
+      (mentionedDoc.procedureCode === 'TTHC-HT-01' || mentionedDoc.procedureCode === 'TTHC-HT-04');
+    const switching = Boolean(
+      currentFrame.documentInFocus &&
+        !isSameDocument(currentFrame.documentInFocus, mentionedDoc) &&
+        !(isLostScenarioTurn && sameActiveLostScenario)
+    );
+    const baseConfirmed: ConfirmedContextFacts =
+      switching || !isLostScenarioTurn ? {} : { ...currentFrame.confirmedFacts };
+    if (explicitRegYear !== undefined) {
+      baseConfirmed.registrationYear = explicitRegYear;
+      baseConfirmed.registrationPeriod = explicitRegYear < 2016 ? 'BEFORE_2016' : 'FROM_2016_ONWARD';
+    }
+    if (regPeriod) baseConfirmed.registrationPeriod = regPeriod;
     if (birthYear !== undefined) baseConfirmed.birthYear = birthYear;
     const lostKind = detectLostPaperKind(qNoAccent);
     if (lostKind) baseConfirmed.lostPaperKind = lostKind;
+    if (civilBookStatus !== undefined) baseConfirmed.hasCivilRegistryBook = civilBookStatus;
 
     const nextFrame: ChatContextFrame = {
       goal: detectGoal(qNoAccent, requestedFact),
+      activeScenario: isLostScenarioTurn ? 'LOST_BIRTH_CERTIFICATE' : null,
       documentInFocus: mentionedDoc,
       requestedFact: requestedFact || (switching ? null : currentFrame.requestedFact),
       confirmedFacts: baseConfirmed,
@@ -600,10 +719,11 @@ export function advanceContextOnUserInput(
   }
 
   // 6. Follow-up fact query with NO document mentioned ("còn phí?", "mất bao lâu?", "nộp ở đâu?")
-  if (requestedFact) {
+  if (requestedFact && !isLostOrUnregisteredQuery(qNoAccent)) {
     if (currentFrame.documentInFocus) {
       const nextFrame: ChatContextFrame = {
         ...currentFrame,
+        activeScenario: null,
         goal: detectGoal(qNoAccent, requestedFact),
         requestedFact,
         pendingQuestion: null,
@@ -647,15 +767,23 @@ export function advanceContextOnUserInput(
     };
   }
 
-  // 7. Follow-up providing lost paper kind or registration year phrasing within active context
+  // 7. Follow-up providing lost paper kind, registration period, book status, or registration year within active context
   const lostKind = detectLostPaperKind(qNoAccent);
-  if (lostKind || explicitRegYear !== undefined) {
+  if (lostKind || explicitRegYear !== undefined || regPeriod !== undefined || civilBookStatus !== undefined) {
     const nextConfirmed: ConfirmedContextFacts = { ...currentFrame.confirmedFacts };
     if (lostKind) nextConfirmed.lostPaperKind = lostKind;
-    if (explicitRegYear !== undefined) nextConfirmed.registrationYear = explicitRegYear;
+    if (explicitRegYear !== undefined) {
+      nextConfirmed.registrationYear = explicitRegYear;
+      nextConfirmed.registrationPeriod = explicitRegYear < 2016 ? 'BEFORE_2016' : 'FROM_2016_ONWARD';
+    }
+    if (regPeriod !== undefined) nextConfirmed.registrationPeriod = regPeriod;
+    if (civilBookStatus !== undefined) nextConfirmed.hasCivilRegistryBook = civilBookStatus;
+
     const clearedPending =
       (lostKind && currentFrame.pendingQuestion === 'LOST_PAPER_KIND') ||
-      (explicitRegYear !== undefined && currentFrame.pendingQuestion === 'REGISTRATION_YEAR')
+      ((explicitRegYear !== undefined || regPeriod !== undefined) &&
+        currentFrame.pendingQuestion === 'REGISTRATION_YEAR') ||
+      (civilBookStatus !== undefined && currentFrame.pendingQuestion === 'CIVIL_REGISTRY_BOOK_STATUS')
         ? null
         : currentFrame.pendingQuestion;
     const nextFrame: ChatContextFrame = {
@@ -688,6 +816,11 @@ export function resolvePostDecisionPresentation(
   resolution: ContextTurnResolution,
   reply?: BotReplyContextSignal | null
 ): PostDecisionPresentation {
+  const scenarioResult = resolveLostBirthCertificateScenario(resolution, reply);
+  if (scenarioResult) {
+    return scenarioResult;
+  }
+
   const preferredSectionId = mapRequestedFactToSectionId(resolution.nextFrame.requestedFact);
 
   if (resolution.localClarification) {
@@ -766,7 +899,7 @@ export function updateContextAfterBotReply(
     Boolean(reply.abstentionReason?.startsWith('SCOPE_ROUTER_REDIRECT:')) ||
     (reply.display?.rawDecision === 'ABSTAIN' && reply.display?.showProcedureMenu === false);
 
-  if (isOutOfScopeAbstain) {
+  if (isOutOfScopeAbstain && !reply.scenarioMatched) {
     return createEmptyChatContextFrame();
   }
 

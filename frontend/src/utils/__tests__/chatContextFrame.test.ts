@@ -28,13 +28,18 @@ function test(name: string, fn: () => void | Promise<void>): void {
   tests.push({ name, fn });
 }
 
-test('shared, frontend, and mobile chatContextFrame files are byte-for-byte identical', () => {
+test('shared, frontend, and mobile chatContextFrame and civilStatusScenarios files are byte-for-byte identical', () => {
   const rootDir = path.resolve(process.cwd(), '..');
-  const shared = fs.readFileSync(path.join(rootDir, 'shared/chatContextFrame.ts'), 'utf8');
-  const web = fs.readFileSync(path.join(rootDir, 'frontend/src/utils/chatContextFrame.ts'), 'utf8');
-  const mobile = fs.readFileSync(path.join(rootDir, 'mobile/src/core/chatContextFrame.ts'), 'utf8');
-  assertEqual(web, shared, 'frontend copy matches shared');
-  assertEqual(mobile, shared, 'mobile copy matches shared');
+  for (const relPair of [
+    ['shared/chatContextFrame.ts', 'frontend/src/utils/chatContextFrame.ts', 'mobile/src/core/chatContextFrame.ts'],
+    ['shared/civilStatusScenarios.ts', 'frontend/src/utils/civilStatusScenarios.ts', 'mobile/src/core/civilStatusScenarios.ts'],
+  ]) {
+    const shared = fs.readFileSync(path.join(rootDir, relPair[0]), 'utf8');
+    const web = fs.readFileSync(path.join(rootDir, relPair[1]), 'utf8');
+    const mobile = fs.readFileSync(path.join(rootDir, relPair[2]), 'utf8');
+    assertEqual(web, shared, `${relPair[1]} matches ${relPair[0]}`);
+    assertEqual(mobile, shared, `${relPair[2]} matches ${relPair[0]}`);
+  }
 });
 
 test('"2010" sets registrationYear ONLY when pendingQuestion is REGISTRATION_YEAR and outboundQuery is never rewritten', () => {
@@ -70,7 +75,14 @@ test('"2010" sets registrationYear ONLY when pendingQuestion is REGISTRATION_YEA
 
   const postAbstain = resolvePostDecisionPresentation(yearReply, { abstained: true, needsClarification: true });
   assert(Boolean(postAbstain.displayTextOverride?.includes('2010')), 'post-decision acknowledges year 2010 when backend abstains');
-  const postAnswer = resolvePostDecisionPresentation(yearReply, { abstained: false, needsClarification: false });
+
+  // Outside M2-02 lost-birth scenario, an authoritative ANSWER preserves backend text untouched
+  const nonScenarioYearFrame = updateContextAfterBotReply(
+    advanceContextOnUserInput(createEmptyChatContextFrame(), 'Thủ tục đăng ký kết hôn').nextFrame,
+    { answer: 'Đăng ký kết hôn năm nào?', abstained: true, needsClarification: true, resolvedProcedureCode: 'TTHC-HT-02' }
+  );
+  const nonScenarioYearReply = advanceContextOnUserInput(nonScenarioYearFrame, '2010');
+  const postAnswer = resolvePostDecisionPresentation(nonScenarioYearReply, { abstained: false, needsClarification: false });
   assertEqual(postAnswer.displayTextOverride, undefined, 'post-decision keeps backend text when backend answered');
 });
 

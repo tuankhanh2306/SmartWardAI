@@ -12,11 +12,16 @@ import {
 describe('M2-01 shared chatContextFrame (Mobile)', () => {
   it('stays byte-for-byte identical with shared and frontend copies', () => {
     const rootDir = path.resolve(__dirname, '..', '..', '..');
-    const shared = fs.readFileSync(path.join(rootDir, 'shared', 'chatContextFrame.ts'), 'utf8');
-    const mobile = fs.readFileSync(path.join(rootDir, 'mobile', 'src', 'core', 'chatContextFrame.ts'), 'utf8');
-    const web = fs.readFileSync(path.join(rootDir, 'frontend', 'src', 'utils', 'chatContextFrame.ts'), 'utf8');
-    expect(mobile).toBe(shared);
-    expect(web).toBe(shared);
+    for (const relPair of [
+      ['shared/chatContextFrame.ts', 'mobile/src/core/chatContextFrame.ts', 'frontend/src/utils/chatContextFrame.ts'],
+      ['shared/civilStatusScenarios.ts', 'mobile/src/core/civilStatusScenarios.ts', 'frontend/src/utils/civilStatusScenarios.ts'],
+    ]) {
+      const shared = fs.readFileSync(path.join(rootDir, relPair[0]), 'utf8');
+      const mobile = fs.readFileSync(path.join(rootDir, relPair[1]), 'utf8');
+      const web = fs.readFileSync(path.join(rootDir, relPair[2]), 'utf8');
+      expect(mobile).toBe(shared);
+      expect(web).toBe(shared);
+    }
   });
 
   it('interprets "2010" as registrationYear ONLY when pendingQuestion is REGISTRATION_YEAR and never rewrites outboundQuery', () => {
