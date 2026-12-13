@@ -894,6 +894,10 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
     // 1. Tìm tin nhắn bot gần nhất
     const lastBotMsg = [...messages].reverse().find((m) => m.sender === 'bot');
 
+    if (lastBotMsg?.ragData && !resolveChatDisplay(lastBotMsg.ragData).showProcedureMenu) {
+      return [];
+    }
+
     // 2. Nếu có tin nhắn bot gần nhất và có suggestions
     if (lastBotMsg && lastBotMsg.suggestions && lastBotMsg.suggestions.length > 0) {
       const limit = isSimpleMode ? 2 : 3;
@@ -1545,7 +1549,8 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
                         {msg.ragData?.abstained &&
                           !msg.ragData?.needsClarification &&
                           !msgDisplay?.permissionDenied &&
-                          !msgDisplay?.injectionBlocked && (
+                          !msgDisplay?.injectionBlocked &&
+                          !msg.ragData?.abstentionReason?.startsWith('SCOPE_ROUTER_REDIRECT:WEATHER') && (
                           <div className="mt-2.5 p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                             <div className="flex items-center gap-2">
                               <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
@@ -1746,25 +1751,27 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
           <div className="sticky bottom-0 z-30 bg-[#F8FAFC]/95 backdrop-blur-md border-t border-slate-200/80 py-2.5 px-3 sm:px-6">
             <div className="max-w-4xl mx-auto w-full flex flex-col gap-2">
               {/* Contextual Quick Prompts Strip */}
-              <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
-                <span className="text-xs font-semibold text-slate-700 shrink-0">
-                  {isSimpleMode ? 'Gợi ý:' : 'Hỏi tiếp:'}
-                </span>
-                {quickPrompts.map((p, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => handleAsk(p.q)}
-                    className={`shrink-0 rounded-full font-semibold border transition cursor-pointer gov-focus-ring ${
-                      isSimpleMode
-                        ? 'px-3.5 py-1.5 bg-[#FEF2F2] hover:bg-[#FEE2E2] text-[#750715] border-[#FCA5A5] text-sm'
-                        : 'px-3 py-1 bg-white hover:bg-[#FEF2F2] text-[#9F0C1E] border-slate-200 hover:border-[#FCA5A5] text-xs shadow-2xs'
-                    }`}
-                  >
-                    {p.label}
-                  </button>
-                ))}
-              </div>
+              {quickPrompts.length > 0 && (
+                <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
+                  <span className="text-xs font-semibold text-slate-700 shrink-0">
+                    {isSimpleMode ? 'Gợi ý:' : 'Hỏi tiếp:'}
+                  </span>
+                  {quickPrompts.map((p, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => handleAsk(p.q)}
+                      className={`shrink-0 rounded-full font-semibold border transition cursor-pointer gov-focus-ring ${
+                        isSimpleMode
+                          ? 'px-3.5 py-1.5 bg-[#FEF2F2] hover:bg-[#FEE2E2] text-[#750715] border-[#FCA5A5] text-sm'
+                          : 'px-3 py-1 bg-white hover:bg-[#FEF2F2] text-[#9F0C1E] border-slate-200 hover:border-[#FCA5A5] text-xs shadow-2xs'
+                      }`}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+              )}
 
               {/* Compact Bottom Omnibox Input */}
               <form

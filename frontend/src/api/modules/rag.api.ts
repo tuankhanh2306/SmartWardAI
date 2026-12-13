@@ -364,8 +364,45 @@ export const askLegalRag = async (
   }
 
   // 2. Pre-filter: Out-of-scope inquiry (Strictly <= 2 concise sentences with direct guidance)
-  const outOfScopeCheck = checkOutOfScopeQuery(cleanQuery) || checkOutOfScopeQuery(query);
+  const cleanOutOfScope = checkOutOfScopeQuery(cleanQuery);
+  const outOfScopeCheck = cleanOutOfScope.isOutOfScope ? cleanOutOfScope : checkOutOfScopeQuery(query);
   if (outOfScopeCheck.isOutOfScope) {
+    if (outOfScopeCheck.topicKey === 'WEATHER') {
+      const weatherAnswer =
+        `Mình chưa xem được dữ liệu thời tiết theo thời gian thực cho ${currentWardName}. ` +
+        `Bạn có thể mở ứng dụng Thời tiết trên điện thoại hoặc xem bản tin tại Trung tâm Dự báo Khí tượng Thủy văn Quốc gia (nchmf.gov.vn) để cập nhật nhanh nhé.\n\n` +
+        `Khi cần hỏi về thủ tục hành chính hay giấy tờ tại UBND ${currentWardName}, bạn cứ nhắn mình bất cứ lúc nào!`;
+      return {
+        answer: weatherAnswer,
+        abstained: true,
+        abstentionReason: 'SCOPE_ROUTER_REDIRECT:WEATHER',
+        maxSimilarity: 0.25,
+        appliedThreshold: 0.78,
+        responseTimeMs: 4.0,
+        cached: false,
+        disclaimer: 'Trợ lý SmartWard AI hỗ trợ tra cứu thủ tục hành chính cấp xã/phường.',
+        citations: [],
+        suggestions: [],
+        hitlQueued: false,
+        needsClarification: false,
+        display: {
+          contractVersion: '1.1',
+          rawDecision: 'ABSTAIN',
+          displayText: weatherAnswer,
+          answerOrigin: 'DETERMINISTIC_GUARDRAIL',
+          hitlRecordStatus: 'NOT_RECORDED',
+          permissionDenied: false,
+          injectionBlocked: false,
+          fallbackUsed: false,
+          cached: false,
+          showCitations: false,
+          showProcedureMenu: false,
+          verifiedProcedureCode: null,
+          sourceCount: 0,
+        },
+      };
+    }
+
     const authority = outOfScopeCheck.authority;
     const answer = authority
       ? `Yêu cầu này nằm ngoài thẩm quyền của UBND cấp xã và thuộc thẩm quyền giải quyết của ${authority}. Quý công dân vui lòng liên hệ cơ quan trên hoặc tham khảo các thủ tục hành chính cấp xã dưới đây để được hỗ trợ.`

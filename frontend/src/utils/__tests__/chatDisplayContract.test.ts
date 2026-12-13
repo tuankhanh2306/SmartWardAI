@@ -11,6 +11,7 @@ import type {
 } from '../../api/modules/ragTypes';
 import { AccessibilityProvider } from '../../context/AccessibilityContext';
 import { WardProvider } from '../../context/WardContext';
+import { isWeatherForecastQuery } from '../../services/intentClassifier';
 import {
   buildBotChatMessage,
   CitizenPortal,
@@ -715,6 +716,37 @@ test('CitizenPortal renders greeting without citations and ANSWER with gated cit
     })
   );
   assert(!hiddenCitationHtml.includes('Bấm xem chi tiết căn cứ pháp lý'), 'showCitations=false hides citation button');
+});
+
+test('local weather path returns friendly response, hides procedure menu & Hoi tiep strip, and keeps ward hours', async () => {
+  assertEqual(isWeatherForecastQuery('Hôm nay thời tiết thế nào?'), true, 'weather detection matches');
+  assertEqual(isWeatherForecastQuery('Mưa vậy UBND có làm việc không?'), false, 'ward hours mentioning rain is not weather');
+  assertEqual(isWeatherForecastQuery('Ngập đường báo ai?'), false, 'flooding incident report is not weather');
+
+  const weatherResp = await askLegalRag('Hôm nay thời tiết thế nào?', 3, {
+    wardName: 'Phường Rạch Giá, Tỉnh An Giang',
+    officeAddress: 'Số 10 Nguyễn Trung Trực',
+  });
+  assertEqual(weatherResp.abstained, true, 'weather abstains');
+  assertEqual(weatherResp.abstentionReason, 'SCOPE_ROUTER_REDIRECT:WEATHER', 'weather abstention reason');
+  assertEqual(weatherResp.suggestions?.length ?? 0, 0, 'weather has no procedure suggestions');
+  assertEqual(weatherResp.display?.showProcedureMenu, false, 'weather display hides menu');
+  assert(weatherResp.answer.includes('nchmf.gov.vn'), 'weather points to nchmf.gov.vn');
+
+  const weatherHtml = renderPortalWithBotMessage(
+    buildBotChatMessage({
+      id: 'ui-weather-local',
+      userQuestion: 'Hôm nay thời tiết thế nào?',
+      resp: weatherResp,
+      wardName: 'Phường Rạch Giá',
+      phoneNumber: '0297 3862 001',
+      timestamp: '09:18',
+    })
+  );
+  assert(!weatherHtml.includes('Hỏi tiếp:'), 'weather SSR hides Hoi tiep bar');
+  assert(!weatherHtml.includes('Gợi ý:'), 'weather SSR hides Goi y bar');
+  assert(!weatherHtml.includes('Chọn thủ tục cần hỏi:'), 'weather SSR hides procedure selection chips');
+  assert(!weatherHtml.includes('bộ 40 thủ tục cấp xã'), 'weather SSR hides amber 40-procedure dock');
 });
 
 async function main(): Promise<void> {

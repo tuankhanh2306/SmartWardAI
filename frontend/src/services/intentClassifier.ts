@@ -384,14 +384,60 @@ export function getRealTimeScheduleContext(): RealTimeScheduleContext {
 
 export interface OutOfScopeResult {
   isOutOfScope: boolean;
+  topicKey?: string;
   authority?: string;
   reason?: string;
+}
+
+/**
+ * Recognizes direct weather forecast / temperature questions while avoiding ward hours or incident reports.
+ */
+export function isWeatherForecastQuery(query: string): boolean {
+  if (!query || !query.trim()) return false;
+  if (isIncidentReportQuery(query)) {
+    return false;
+  }
+  const qNoAccent = removeVietnameseAccents(query.trim());
+  for (const kw of PROCEDURE_KEYWORDS) {
+    if (qNoAccent.includes(removeVietnameseAccents(kw))) {
+      return false;
+    }
+  }
+  const wardOrIncidentTerms = [
+    'ubnd', 'uy ban', 'mot cua', 'tru so', 'lam viec', 'tiep dan',
+    'mo cua', 'dong cua', 'gio lam', 'so dien thoai', 'hotline',
+    'ngap duong', 'bao ai', 'ngap lut', 'sat lo'
+  ];
+  if (wardOrIncidentTerms.some((term) => qNoAccent.includes(term))) {
+    return false;
+  }
+  const weatherPatterns = [
+    'thoi tiet',
+    'du bao thoi tiet',
+    'nhiet do',
+    'troi hom nay',
+    'co mua khong',
+    'co nang khong',
+    'mua khong',
+    'nang khong',
+    'may do c',
+    'do am'
+  ];
+  return weatherPatterns.some((pattern) => qNoAccent.includes(pattern));
 }
 
 export function checkOutOfScopeQuery(query: string): OutOfScopeResult {
   // Normalize digits (e.g., "\b1\b" -> "một", "1 lần" -> "một lần") so queries like "rút bảo hiểm xã hội 1 lần" match reliably
   const normalized = query.toLowerCase().replace(/\b1\b/g, 'một');
   const q = normalized.trim();
+
+  if (isWeatherForecastQuery(query)) {
+    return {
+      isOutOfScope: true,
+      topicKey: 'WEATHER',
+      reason: 'SCOPE_ROUTER_REDIRECT:WEATHER',
+    };
+  }
 
   if (q.includes('hộ chiếu') || q.includes('passport') || q.includes('visa') || q.includes('xuất cảnh') || q.includes('nhập cảnh')) {
     return {
