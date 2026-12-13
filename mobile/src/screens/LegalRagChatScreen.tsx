@@ -75,8 +75,10 @@ import {
   advanceContextOnUserInput,
   createEmptyChatContextFrame,
   resetChatContextFrame,
+  resolvePostDecisionPresentation,
   updateContextAfterBotReply,
   type ChatContextFrame,
+  type PostDecisionPresentation,
 } from '../core/chatContextFrame';
 import type { RootTabParamList } from '../navigation/BottomTabNavigator';
 import {
@@ -105,6 +107,7 @@ const RAG_SESSION_CACHE_MAX_ENTRIES = 40;
 interface RagTurn {
   id: string;
   idempotencyKey?: string;
+  topicEpoch?: number;
   question: string;
   pending?: boolean;
   upgradingOnline?: boolean;
@@ -152,6 +155,30 @@ function highlightedLabel(label: string, query: string) {
   );
 }
 
+function applyPostDecisionPresentationToMobile(
+  resp: RagAskResponse & { fiveParts?: FivePartLegalAnswer },
+  presentation: PostDecisionPresentation
+): RagAskResponse & { fiveParts?: FivePartLegalAnswer } {
+  if (!presentation.displayTextOverride && presentation.overrideSuggestions === undefined) {
+    return resp;
+  }
+  const nextText = presentation.displayTextOverride ?? resp.display?.displayText ?? resp.answer;
+  const nextSuggestions = presentation.overrideSuggestions ?? resp.suggestions;
+  return {
+    ...resp,
+    answer: nextText,
+    suggestions: nextSuggestions,
+    fiveParts: presentation.displayTextOverride ? undefined : resp.fiveParts,
+    display: resp.display
+      ? {
+          ...resp.display,
+          displayText: nextText,
+          showProcedureMenu: (nextSuggestions?.length ?? 0) > 0,
+        }
+      : undefined,
+  };
+}
+
 export const LegalRagChatScreen: React.FC = () => {
   const navigation = useNavigation<BottomTabNavigationProp<RootTabParamList>>();
   const { currentWard } = useWard();
@@ -163,6 +190,8 @@ export const LegalRagChatScreen: React.FC = () => {
   const chatScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const ragCacheRef = useRef<Map<string, RagSessionCacheEntry>>(new Map());
   const contextFrameRef = useRef<ChatContextFrame>(createEmptyChatContextFrame());
+  const conversationEpochRef = useRef<number>(0);
+  const topicEpochRef = useRef<number>(0);
 
   const [subTab, setSubTab] = useState<'chat' | 'catalog'>('chat');
   const [procedures, setProcedures] = useState<ProcedureItem[]>(AN_GIANG_40_PROCEDURES);
@@ -324,86 +353,70 @@ export const LegalRagChatScreen: React.FC = () => {
       if (!cleanQ || isAsking) return;
 
       const startedAt = Date.now();
+      const requestEpoch = conversationEpochRef.current;
       const turnResolution = advanceContextOnUserInput(contextFrameRef.current, cleanQ);
       contextFrameRef.current = turnResolution.nextFrame;
-      const effectiveQ = turnResolution.effectiveQuery;
+      if (turnResolution.topicSwitched || turnResolution.contextResetReason) {
+        topicEpochRef.current += 1;
+      }
+      const activeTopicEpoch = topicEpochRef.current;
+      const isOosOrSmallTalk =
+        turnResolution.contextResetReason === 'OUT_OF_SCOPE' ||
+        turnResolution.contextResetReason === 'SMALL_TALK';
+      // Never rewrite the outbound query sent to backend or offline RAG.
+      const outboundQ = turnResolution.outboundQuery;
 
-      const idempotencyKey = options?.idempotencyKey || createRagIdempotencyKey(effectiveQ);
+      const idempotencyKey = options?.idempotencyKey || createRagIdempotencyKey(outboundQ);
       const turnId = `rag-${startedAt}-${Math.random().toString(36).slice(2, 6)}`;
       const createdAt = new Date().toLocaleTimeString('vi-VN', {
         hour: '2-digit',
         minute: '2-digit',
       });
-      const cacheKey = `${currentWard.code}::${normalizeVietnameseText(effectiveQ)}`;
+      const procScope =
+        !turnResolution.topicSwitched && turnResolution.nextFrame.documentInFocus?.procedureCode
+          ? turnResolution.nextFrame.documentInFocus.procedureCode
+          : 'NONE';
+      const cacheKey = `${currentWard.code}::${procScope}::${normalizeVietnameseText(outboundQ)}`;
 
       stopSpeaking();
       setSubTab('chat');
       setQuestionInput('');
 
-      if (turnResolution.localClarification) {
-        const localClarifyResp: RagAskResponse = {
-          answer: turnResolution.localClarification.answer,
-          abstained: true,
-          needsClarification: true,
-          hitlQueued: false,
-          maxSimilarity: 0.5,
-          appliedThreshold: DOMAIN_THRESHOLDS.ragDirectAnswerSimilarity,
-          citations: [],
-          cached: false,
-          responseTimeMs: Math.max(1, Date.now() - startedAt),
-          disclaimer: 'Vui lòng nêu rõ thủ tục hoặc thông tin để trợ lý hướng dẫn chính xác.',
-          suggestions: turnResolution.localClarification.suggestions,
-          resolvedProcedureCode: turnResolution.nextFrame.documentInFocus?.procedureCode ?? undefined,
-          display: {
-            contractVersion: '1.1',
-            rawDecision: 'CLARIFY',
-            displayText: turnResolution.localClarification.answer,
-            answerOrigin: 'DETERMINISTIC_GUARDRAIL',
-            hitlRecordStatus: 'NOT_RECORDED',
-            permissionDenied: false,
-            injectionBlocked: false,
-            fallbackUsed: false,
-            cached: false,
-            showCitations: false,
-            showProcedureMenu: true,
-            verifiedProcedureCode: turnResolution.nextFrame.documentInFocus?.procedureCode ?? null,
-            sourceCount: 0,
-          },
-        };
-        setTurns((prev) => [
-          ...prev,
-          {
-            id: turnId,
-            question: cleanQ,
-            pending: false,
-            response: localClarifyResp,
-            responseSource: 'offline',
-            latencyMs: localClarifyResp.responseTimeMs,
-            createdAt,
-          },
-        ]);
-        setTimeout(() => {
-          chatScrollRef.current?.scrollToEnd({ animated: true });
-        }, 40);
-        return;
-      }
-
-      // Fast Path A: Instant local response for greetings, small-talk, or overly vague queries
-      if (!options?.forceOnline && (isGreetingOrSmallTalk(effectiveQ) || isShortOrVagueQuery(effectiveQ))) {
+      // Fast Path A: Instant local response for greetings, small-talk, or standalone vague queries without active context
+      const allowVagueFastPath =
+        !turnResolution.nextFrame.documentInFocus && !turnResolution.justConfirmedRegistrationYear;
+      if (
+        !options?.forceOnline &&
+        (isGreetingOrSmallTalk(outboundQ) || (allowVagueFastPath && isShortOrVagueQuery(outboundQ)))
+      ) {
         const offlineResp = evaluateOfflineLegalRag(
-          effectiveQ,
+          outboundQ,
           currentWard.name,
           currentWard.officeAddress
         );
-        contextFrameRef.current = updateContextAfterBotReply(contextFrameRef.current, offlineResp);
+        const presentation = resolvePostDecisionPresentation(turnResolution, offlineResp);
+        const presentedResp = applyPostDecisionPresentationToMobile(offlineResp, presentation);
+        contextFrameRef.current = updateContextAfterBotReply(contextFrameRef.current, {
+          ...presentedResp,
+          ...(presentation.pendingQuestionSignal !== undefined
+            ? { pendingQuestion: presentation.pendingQuestionSignal }
+            : {}),
+        });
+        if (
+          isOosOrSmallTalk ||
+          (contextFrameRef.current.turnCount === 0 && !contextFrameRef.current.documentInFocus)
+        ) {
+          topicEpochRef.current += 1;
+        }
         setTurns((prev) => [
           ...prev,
           {
             id: turnId,
+            topicEpoch: activeTopicEpoch,
             question: cleanQ,
             pending: false,
-            response: offlineResp,
-            fiveParts: offlineResp.fiveParts,
+            response: presentedResp,
+            fiveParts: presentedResp.fiveParts,
             responseSource: 'offline',
             latencyMs: offlineResp.responseTimeMs ?? Math.max(1, Date.now() - startedAt),
             createdAt,
@@ -419,15 +432,32 @@ export const LegalRagChatScreen: React.FC = () => {
       if (!options?.forceOnline) {
         const cached = ragCacheRef.current.get(cacheKey);
         if (cached && Date.now() <= cached.expiresAt) {
-          contextFrameRef.current = updateContextAfterBotReply(contextFrameRef.current, cached.response);
+          const presentation = resolvePostDecisionPresentation(turnResolution, cached.response);
+          const presentedResp = applyPostDecisionPresentationToMobile(
+            { ...cached.response, fiveParts: cached.fiveParts },
+            presentation
+          );
+          contextFrameRef.current = updateContextAfterBotReply(contextFrameRef.current, {
+            ...presentedResp,
+            ...(presentation.pendingQuestionSignal !== undefined
+              ? { pendingQuestion: presentation.pendingQuestionSignal }
+              : {}),
+          });
+          if (
+            isOosOrSmallTalk ||
+            (contextFrameRef.current.turnCount === 0 && !contextFrameRef.current.documentInFocus)
+          ) {
+            topicEpochRef.current += 1;
+          }
           setTurns((prev) => [
             ...prev,
             {
               id: turnId,
+              topicEpoch: activeTopicEpoch,
               question: cleanQ,
               pending: false,
-              response: cached.response,
-              fiveParts: cached.fiveParts,
+              response: presentedResp,
+              fiveParts: presentedResp.fiveParts,
               responseSource: 'cache',
               latencyMs: Math.max(1, Date.now() - startedAt),
               createdAt,
@@ -442,13 +472,16 @@ export const LegalRagChatScreen: React.FC = () => {
 
       // Optimistic UI: Show citizen message & loading bubble immediately
       const history: NonNullable<RagAskRequest['history']> = [];
-      if (!turnResolution.topicSwitched) {
-        for (const prevTurn of turns.filter((t) => !t.pending && t.response).slice(-2)) {
+      if (!turnResolution.topicSwitched && !isOosOrSmallTalk) {
+        for (const prevTurn of turns
+          .filter((t) => t.topicEpoch === activeTopicEpoch && !t.pending && t.response)
+          .slice(-2)) {
           history.push({ sender: 'citizen', text: prevTurn.question });
           history.push({
             sender: 'bot',
             text: prevTurn.response!.answer,
-            procedureCode: prevTurn.response!.citations?.[0]?.procedureCode,
+            procedureCode:
+              prevTurn.response!.resolvedProcedureCode || prevTurn.response!.citations?.[0]?.procedureCode,
           });
         }
       }
@@ -456,7 +489,7 @@ export const LegalRagChatScreen: React.FC = () => {
       // Fast Path C (Stale-While-Revalidate): For confident local 40-TTHC matches, show instant
       // structured guidance (< 20ms) immediately and seamlessly upgrade with online AI answer.
       const instantPreview = !options?.forceOnline
-        ? evaluateOfflineLegalRag(effectiveQ, currentWard.name, currentWard.officeAddress)
+        ? evaluateOfflineLegalRag(outboundQ, currentWard.name, currentWard.officeAddress)
         : null;
       const hasConfidentLocalPreview = Boolean(
         instantPreview &&
@@ -472,6 +505,7 @@ export const LegalRagChatScreen: React.FC = () => {
           ? {
               id: turnId,
               idempotencyKey,
+              topicEpoch: activeTopicEpoch,
               question: cleanQ,
               pending: false,
               upgradingOnline: true,
@@ -484,6 +518,7 @@ export const LegalRagChatScreen: React.FC = () => {
           : {
               id: turnId,
               idempotencyKey,
+              topicEpoch: activeTopicEpoch,
               question: cleanQ,
               pending: true,
               createdAt,
@@ -499,7 +534,7 @@ export const LegalRagChatScreen: React.FC = () => {
         }
         const onlineResp = await askCivicAgent(
           {
-            question: effectiveQ,
+            question: outboundQ,
             wardName: currentWard.name,
             wardCode: currentWard.code,
             threshold: DOMAIN_THRESHOLDS.ragDirectAnswerSimilarity,
@@ -508,7 +543,9 @@ export const LegalRagChatScreen: React.FC = () => {
           },
           { bypassCircuit: options?.forceOnline }
         );
-        contextFrameRef.current = updateContextAfterBotReply(contextFrameRef.current, onlineResp);
+        if (conversationEpochRef.current !== requestEpoch) {
+          return;
+        }
 
         const matchedCode = onlineResp.citations?.[0]?.procedureCode;
         const matchedOfflineEntry = matchedCode
@@ -522,9 +559,27 @@ export const LegalRagChatScreen: React.FC = () => {
             )
           : undefined;
 
+        const presentation = resolvePostDecisionPresentation(turnResolution, onlineResp);
+        const presentedResp = applyPostDecisionPresentationToMobile(
+          { ...onlineResp, fiveParts },
+          presentation
+        );
+        contextFrameRef.current = updateContextAfterBotReply(contextFrameRef.current, {
+          ...presentedResp,
+          ...(presentation.pendingQuestionSignal !== undefined
+            ? { pendingQuestion: presentation.pendingQuestionSignal }
+            : {}),
+        });
+        if (
+          isOosOrSmallTalk ||
+          (contextFrameRef.current.turnCount === 0 && !contextFrameRef.current.documentInFocus)
+        ) {
+          topicEpochRef.current += 1;
+        }
+
         storeRagSessionCache(
           cacheKey,
-          { response: onlineResp, fiveParts, source: 'online' },
+          { response: presentedResp, fiveParts: presentedResp.fiveParts, source: 'online' },
           RAG_ONLINE_CACHE_TTL_MS
         );
 
@@ -536,8 +591,8 @@ export const LegalRagChatScreen: React.FC = () => {
                   ...t,
                   pending: false,
                   upgradingOnline: false,
-                  response: onlineResp,
-                  fiveParts,
+                  response: presentedResp,
+                  fiveParts: presentedResp.fiveParts,
                   responseSource: 'online',
                   latencyMs,
                 }
@@ -545,10 +600,21 @@ export const LegalRagChatScreen: React.FC = () => {
           )
         );
       } catch (err) {
+        if (conversationEpochRef.current !== requestEpoch) {
+          return;
+        }
         if (hasConfidentLocalPreview && instantPreview) {
+          const presentation = resolvePostDecisionPresentation(turnResolution, instantPreview);
+          const presentedPreview = applyPostDecisionPresentationToMobile(instantPreview, presentation);
+          contextFrameRef.current = updateContextAfterBotReply(contextFrameRef.current, {
+            ...presentedPreview,
+            ...(presentation.pendingQuestionSignal !== undefined
+              ? { pendingQuestion: presentation.pendingQuestionSignal }
+              : {}),
+          });
           storeRagSessionCache(
             cacheKey,
-            { response: instantPreview, fiveParts: instantPreview.fiveParts, source: 'offline' },
+            { response: presentedPreview, fiveParts: presentedPreview.fiveParts, source: 'offline' },
             RAG_OFFLINE_CACHE_TTL_MS
           );
           setTurns((prev) =>
@@ -557,6 +623,8 @@ export const LegalRagChatScreen: React.FC = () => {
                 ? {
                     ...t,
                     upgradingOnline: false,
+                    response: presentedPreview,
+                    fiveParts: presentedPreview.fiveParts,
                     fallbackReason: isTimeoutError(err) ? 'timeout' : 'offline',
                   }
                 : t
@@ -566,14 +634,27 @@ export const LegalRagChatScreen: React.FC = () => {
         }
         const localStarted = Date.now();
         const offlineResp = evaluateOfflineLegalRag(
-          effectiveQ,
+          outboundQ,
           currentWard.name,
           currentWard.officeAddress
         );
-        contextFrameRef.current = updateContextAfterBotReply(contextFrameRef.current, offlineResp);
+        const presentation = resolvePostDecisionPresentation(turnResolution, offlineResp);
+        const presentedOffline = applyPostDecisionPresentationToMobile(offlineResp, presentation);
+        contextFrameRef.current = updateContextAfterBotReply(contextFrameRef.current, {
+          ...presentedOffline,
+          ...(presentation.pendingQuestionSignal !== undefined
+            ? { pendingQuestion: presentation.pendingQuestionSignal }
+            : {}),
+        });
+        if (
+          isOosOrSmallTalk ||
+          (contextFrameRef.current.turnCount === 0 && !contextFrameRef.current.documentInFocus)
+        ) {
+          topicEpochRef.current += 1;
+        }
         storeRagSessionCache(
           cacheKey,
-          { response: offlineResp, fiveParts: offlineResp.fiveParts, source: 'offline' },
+          { response: presentedOffline, fiveParts: presentedOffline.fiveParts, source: 'offline' },
           RAG_OFFLINE_CACHE_TTL_MS
         );
 
@@ -581,18 +662,18 @@ export const LegalRagChatScreen: React.FC = () => {
         const timedOut = isTimeoutError(err);
         const fallbackReason: 'timeout' | 'offline' = timedOut ? 'timeout' : 'offline';
         const honestOfflineResponse: RagAskResponse & { fiveParts?: FivePartLegalAnswer } =
-          timedOut && offlineResp.abstained && !offlineResp.needsClarification
+          timedOut && presentedOffline.abstained && !presentedOffline.needsClarification && !presentation.displayTextOverride
             ? {
-                ...offlineResp,
+                ...presentedOffline,
                 answer:
                   'Máy chủ phản hồi chậm (hết thời gian chờ) nên ứng dụng tạm tra cứu ngoại tuyến trên thiết bị; ' +
                   'chưa chắc máy chủ đã ghi nhận câu hỏi này. ' +
-                  offlineResp.answer.replace(
+                  presentedOffline.answer.replace(
                     /^Hiện đang tra cứu ngoại tuyến trên thiết bị nên chưa đủ thông tin để trả lời chắc chắn và chưa thể gửi câu hỏi về hệ thống UBND [^.]+\./,
                     'Chưa có phản hồi xác nhận từ máy chủ.'
                   ),
               }
-            : offlineResp;
+            : presentedOffline;
         setTurns((prev) =>
           prev.map((t) =>
             t.id === turnId
@@ -610,10 +691,12 @@ export const LegalRagChatScreen: React.FC = () => {
           )
         );
       } finally {
-        setIsAsking(false);
-        setTimeout(() => {
-          chatScrollRef.current?.scrollToEnd({ animated: true });
-        }, 80);
+        if (conversationEpochRef.current === requestEpoch) {
+          setIsAsking(false);
+          setTimeout(() => {
+            chatScrollRef.current?.scrollToEnd({ animated: true });
+          }, 80);
+        }
       }
     },
     [
@@ -628,6 +711,10 @@ export const LegalRagChatScreen: React.FC = () => {
   );
 
   const handleResetChat = () => {
+    conversationEpochRef.current += 1;
+    topicEpochRef.current += 1;
+    setIsAsking(false);
+    setWaitingLong(false);
     stopSpeaking();
     contextFrameRef.current = resetChatContextFrame();
     setTurns([]);

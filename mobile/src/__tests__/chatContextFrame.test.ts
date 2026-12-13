@@ -5,6 +5,7 @@ import {
   advanceContextOnUserInput,
   createEmptyChatContextFrame,
   resetChatContextFrame,
+  resolvePostDecisionPresentation,
   updateContextAfterBotReply,
 } from '../core/chatContextFrame';
 
@@ -18,13 +19,15 @@ describe('M2-01 shared chatContextFrame (Mobile)', () => {
     expect(web).toBe(shared);
   });
 
-  it('interprets "2010" as registrationYear ONLY when pendingQuestion is REGISTRATION_YEAR', () => {
+  it('interprets "2010" as registrationYear ONLY when pendingQuestion is REGISTRATION_YEAR and never rewrites outboundQuery', () => {
     const bareWithoutAsk = advanceContextOnUserInput(createEmptyChatContextFrame(), '2010');
+    expect(bareWithoutAsk.outboundQuery).toBe('2010');
     expect(bareWithoutAsk.nextFrame.confirmedFacts.registrationYear).toBeUndefined();
     expect(bareWithoutAsk.nextFrame.pendingQuestion).toBe('WHICH_PROCEDURE');
     expect(bareWithoutAsk.localClarification).toBeDefined();
 
     const lost = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Mình mất giấy khai sinh có cần làm lại không?');
+    expect(lost.outboundQuery).toBe('Mình mất giấy khai sinh có cần làm lại không?');
     const asked = updateContextAfterBotReply(lost.nextFrame, {
       answer: 'Cho mình hỏi giấy khai sinh này đăng ký năm nào ạ?',
       abstained: true,
@@ -33,13 +36,17 @@ describe('M2-01 shared chatContextFrame (Mobile)', () => {
     expect(asked.pendingQuestion).toBe('REGISTRATION_YEAR');
 
     const answered = advanceContextOnUserInput(asked, '2010');
-    expect(answered.localClarification).toBeUndefined();
+    expect(answered.outboundQuery).toBe('2010');
+    expect(answered.effectiveQuery).toBe('2010');
+    expect(answered.justConfirmedRegistrationYear).toBe(2010);
     expect(answered.nextFrame.confirmedFacts.registrationYear).toBe(2010);
     expect(answered.nextFrame.pendingQuestion).toBeNull();
-    expect(answered.effectiveQuery).toContain('đăng ký năm 2010');
+
+    const postAbstain = resolvePostDecisionPresentation(answered, { abstained: true, needsClarification: true });
+    expect(postAbstain.displayTextOverride).toContain('2010');
   });
 
-  it('keeps "tôi sinh năm 2010" separate from registrationYear and still asks registration year', () => {
+  it('keeps "tôi sinh năm 2010" separate from registrationYear and still asks registration year post-decision', () => {
     const lost = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Mất bản chính giấy khai sinh');
     const asked = updateContextAfterBotReply(lost.nextFrame, {
       answer: 'Giấy khai sinh đăng ký năm nào vậy bạn?',
@@ -48,32 +55,65 @@ describe('M2-01 shared chatContextFrame (Mobile)', () => {
     });
 
     const birthTurn = advanceContextOnUserInput(asked, 'tôi sinh năm 2010');
+    expect(birthTurn.outboundQuery).toBe('tôi sinh năm 2010');
     expect(birthTurn.nextFrame.confirmedFacts.birthYear).toBe(2010);
     expect(birthTurn.nextFrame.confirmedFacts.registrationYear).toBeUndefined();
     expect(birthTurn.nextFrame.pendingQuestion).toBe('REGISTRATION_YEAR');
-    expect(birthTurn.localClarification?.answer).toContain('năm sinh 2010');
+    const presentation = resolvePostDecisionPresentation(birthTurn, { abstained: true, needsClarification: true });
+    expect(presentation.displayTextOverride).toContain('năm sinh 2010');
+    expect(presentation.pendingQuestionSignal).toBe('REGISTRATION_YEAR');
   });
 
-  it('handles "còn phí?" both with and without an active procedure', () => {
+  it('handles "còn phí?" without rewriting outboundQuery, using post-decision presentation', () => {
     const cold = advanceContextOnUserInput(createEmptyChatContextFrame(), 'còn phí?');
+    expect(cold.outboundQuery).toBe('còn phí?');
     expect(cold.nextFrame.requestedFact).toBe('FEE');
     expect(cold.nextFrame.pendingQuestion).toBe('WHICH_PROCEDURE');
-    expect(cold.localClarification).toBeDefined();
+    const coldPres = resolvePostDecisionPresentation(cold, { abstained: true, needsClarification: true });
+    expect(coldPres.displayTextOverride).toContain('lệ phí của thủ tục nào');
+    expect(coldPres.preferredSectionId).toBe(3);
 
     const followProc = advanceContextOnUserInput(cold.nextFrame, 'Đăng ký khai sinh');
+    expect(followProc.outboundQuery).toBe('Đăng ký khai sinh');
     expect(followProc.nextFrame.documentInFocus?.procedureCode).toBe('TTHC-HT-01');
     expect(followProc.nextFrame.requestedFact).toBe('FEE');
-    expect(followProc.effectiveQuery.toLowerCase()).toContain('lệ phí');
-    expect(followProc.effectiveQuery.toLowerCase()).toContain('khai sinh');
+    const followPres = resolvePostDecisionPresentation(followProc, { abstained: false, needsClarification: false });
+    expect(followPres.displayTextOverride).toBeUndefined();
+    expect(followPres.preferredSectionId).toBe(3);
 
     const base = updateContextAfterBotReply(
       advanceContextOnUserInput(createEmptyChatContextFrame(), 'Đăng ký kết hôn').nextFrame,
       { answer: 'Hướng dẫn đăng ký kết hôn...', abstained: false, resolvedProcedureCode: 'TTHC-HT-02' }
     );
     const warm = advanceContextOnUserInput(base, 'còn phí?');
+    expect(warm.outboundQuery).toBe('còn phí?');
     expect(warm.localClarification).toBeUndefined();
     expect(warm.nextFrame.documentInFocus?.procedureCode).toBe('TTHC-HT-02');
-    expect(warm.effectiveQuery).toContain('Thủ tục đăng ký kết hôn');
+  });
+
+  it('does not infer CIVIL_REGISTRY_BOOK_STATUS from declarative prose mentioning Sổ hộ tịch', () => {
+    const lost = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Mất giấy khai sinh').nextFrame;
+    const declarative = updateContextAfterBotReply(lost, {
+      answer: 'Trường hợp mất bản chính nhưng còn Sổ hộ tịch lưu năm đăng ký thì xin bản sao.',
+      abstained: false,
+      needsClarification: false,
+      resolvedProcedureCode: 'TTHC-HT-01',
+    });
+    expect(declarative.pendingQuestion).toBeNull();
+
+    const declarativeWithUnrelatedQ = updateContextAfterBotReply(lost, {
+      answer: 'Nếu mất bản chính và không còn Sổ hộ tịch thì đăng ký lại. Bạn cần hỗ trợ thêm không?',
+      abstained: true,
+      needsClarification: true,
+    });
+    expect(declarativeWithUnrelatedQ.pendingQuestion).toBe('WHICH_PROCEDURE');
+
+    const interrogative = updateContextAfterBotReply(lost, {
+      answer: 'Trong Sổ hộ tịch tại UBND còn lưu thông tin không?',
+      abstained: true,
+      needsClarification: true,
+    });
+    expect(interrogative.pendingQuestion).toBe('CIVIL_REGISTRY_BOOK_STATUS');
   });
 
   it('clears context on new chat reset and topic switches', () => {

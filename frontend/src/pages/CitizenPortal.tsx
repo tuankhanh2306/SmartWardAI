@@ -9,8 +9,11 @@ import {
   advanceContextOnUserInput,
   createEmptyChatContextFrame,
   resetChatContextFrame,
+  resolvePostDecisionPresentation,
   updateContextAfterBotReply,
   type ChatContextFrame,
+  type PostDecisionPresentation,
+  type PostDecisionSectionId,
 } from '../utils/chatContextFrame';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useWard } from '../context/WardContext';
@@ -67,6 +70,8 @@ export interface ChatMessage {
   sender: 'citizen' | 'bot';
   text: string;
   userQuestion?: string;
+  preferredSectionId?: PostDecisionSectionId;
+  topicEpoch?: number;
   ragData?: RagResponse;
   measuredLatencyMs?: number;
   timestamp: string;
@@ -86,22 +91,40 @@ export function buildBotChatMessage(params: {
   phoneNumber: string;
   elapsedMs?: number;
   timestamp: string;
+  topicEpoch?: number;
+  postDecisionPresentation?: PostDecisionPresentation;
 }): ChatMessage {
-  const { id, userQuestion, resp, wardName, phoneNumber, elapsedMs = 0, timestamp } = params;
+  const {
+    id,
+    userQuestion,
+    resp,
+    wardName,
+    phoneNumber,
+    elapsedMs = 0,
+    timestamp,
+    topicEpoch,
+    postDecisionPresentation,
+  } = params;
   const resolvedDisplay = resolveChatDisplay(resp);
   const fallbackAnswer = `Dạ, đối với thủ tục này tại ${wardName}, bà con có thể chọn các gợi ý bên dưới hoặc liên hệ trực tiếp Bộ phận Một cửa qua số điện thoại ${phoneNumber} để được hướng dẫn chi tiết.`;
-  const canonicalText = resolvedDisplay.displayText || fallbackAnswer;
+  const canonicalText = postDecisionPresentation?.displayTextOverride || resolvedDisplay.displayText || fallbackAnswer;
+  const suggestions =
+    postDecisionPresentation?.overrideSuggestions !== undefined
+      ? postDecisionPresentation.overrideSuggestions
+      : resolvedDisplay.showProcedureMenu
+        ? (resp?.suggestions || []).slice(0, resp?.needsClarification || resp?.abstained ? 6 : 3)
+        : [];
 
   return {
     id,
     sender: 'bot',
     text: canonicalText,
     userQuestion,
+    preferredSectionId: postDecisionPresentation?.preferredSectionId ?? null,
+    topicEpoch,
     ragData: resp ?? undefined,
-    measuredLatencyMs: resolvedDisplay.displayText && elapsedMs > 0 ? elapsedMs : undefined,
-    suggestions: resolvedDisplay.showProcedureMenu
-      ? (resp?.suggestions || []).slice(0, resp?.needsClarification || resp?.abstained ? 6 : 3)
-      : [],
+    measuredLatencyMs: canonicalText && elapsedMs > 0 ? elapsedMs : undefined,
+    suggestions,
     timestamp,
   };
 }
@@ -147,7 +170,10 @@ const StructuredBotMessage: React.FC<StructuredBotMessageProps> = ({
   isSimpleMode,
   onOpenCitation,
 }) => {
-  const requestedSectionId = useMemo(() => detectRequestedSectionId(msg.userQuestion), [msg.userQuestion]);
+  const requestedSectionId = useMemo(
+    () => msg.preferredSectionId ?? detectRequestedSectionId(msg.userQuestion),
+    [msg.preferredSectionId, msg.userQuestion]
+  );
   const [detailExpanded, setDetailExpanded] = useState<boolean>(() => requestedSectionId !== null);
   const [openSections, setOpenSections] = useState<Set<number>>(() =>
     requestedSectionId !== null ? new Set([requestedSectionId]) : new Set()
@@ -532,6 +558,8 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
   const omniboxContainerRef = useRef<HTMLDivElement>(null);
   const initialQueryHandledRef = useRef(false);
   const contextFrameRef = useRef<ChatContextFrame>(createEmptyChatContextFrame());
+  const conversationEpochRef = useRef<number>(0);
+  const topicEpochRef = useRef<number>(0);
   const [query, setQuery] = useState('');
   const [omniboxFocused, setOmniboxFocused] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -798,79 +826,48 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
 
     setOmniboxFocused(false);
 
+    const requestEpoch = conversationEpochRef.current;
+    const turnResolution = advanceContextOnUserInput(contextFrameRef.current, q);
+    contextFrameRef.current = turnResolution.nextFrame;
+
+    if (turnResolution.topicSwitched || turnResolution.contextResetReason) {
+      topicEpochRef.current += 1;
+    }
+    const activeTopicEpoch = topicEpochRef.current;
+
     const userMsg: ChatMessage = {
       id: `msg-${Date.now()}-user`,
       sender: 'citizen',
       text: q,
+      topicEpoch: activeTopicEpoch,
       timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
     };
 
+    const priorSameTopicMessages = messages.filter((m) => m.topicEpoch === activeTopicEpoch);
     const newMessages = [...messages, userMsg];
     setMessages(newMessages);
     setQuery('');
 
-    const turnResolution = advanceContextOnUserInput(contextFrameRef.current, q);
-    contextFrameRef.current = turnResolution.nextFrame;
-
-    if (turnResolution.localClarification) {
-      const clarResp: RagResponse = {
-        answer: turnResolution.localClarification.answer,
-        abstained: true,
-        needsClarification: true,
-        hitlQueued: false,
-        maxSimilarity: 0.5,
-        appliedThreshold: 0.78,
-        citations: [],
-        cached: false,
-        responseTimeMs: 2,
-        disclaimer: 'Vui lòng nêu rõ thủ tục hoặc thông tin để trợ lý hướng dẫn chính xác.',
-        suggestions: turnResolution.localClarification.suggestions,
-        resolvedProcedureCode: turnResolution.nextFrame.documentInFocus?.procedureCode ?? undefined,
-        display: {
-          contractVersion: '1.1',
-          rawDecision: 'CLARIFY',
-          displayText: turnResolution.localClarification.answer,
-          answerOrigin: 'DETERMINISTIC_GUARDRAIL',
-          hitlRecordStatus: 'NOT_RECORDED',
-          permissionDenied: false,
-          injectionBlocked: false,
-          fallbackUsed: false,
-          cached: false,
-          showCitations: false,
-          showProcedureMenu: true,
-          verifiedProcedureCode: turnResolution.nextFrame.documentInFocus?.procedureCode ?? null,
-          sourceCount: 0,
-        },
-      };
-      const botMsgId = `msg-${Date.now()}-bot`;
-      const botMsg = buildBotChatMessage({
-        id: botMsgId,
-        userQuestion: q,
-        resp: clarResp,
-        wardName: currentWard.name,
-        phoneNumber: currentWard.phoneNumber,
-        elapsedMs: 2,
-        timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
-      });
-      setMessages((prev) => [...prev, botMsg]);
-      return;
-    }
-
     setLoading(true);
 
     try {
-      // Pass recent history only within same active topic (clear history on topic switch)
-      const historyPayload = turnResolution.topicSwitched
-        ? []
-        : newMessages.slice(-6).map((m) => ({
-            sender: m.sender,
-            text: m.text,
-            procedureCode: m.ragData?.citations?.[0]?.procedureCode,
-          }));
+      // Pass recent history only within same active topic (clear history on topic switch or OOS/small-talk).
+      // Never rewrite the outbound user query sent to backend/offline RAG.
+      const isOosOrSmallTalk =
+        turnResolution.contextResetReason === 'OUT_OF_SCOPE' ||
+        turnResolution.contextResetReason === 'SMALL_TALK';
+      const historyPayload =
+        turnResolution.topicSwitched || isOosOrSmallTalk
+          ? []
+          : priorSameTopicMessages.slice(-6).map((m) => ({
+              sender: m.sender,
+              text: m.text,
+              procedureCode: m.ragData?.resolvedProcedureCode || m.ragData?.citations?.[0]?.procedureCode,
+            }));
 
       const reqStart = performance.now();
       const resp = await askCivicAgent(
-        turnResolution.effectiveQuery,
+        turnResolution.outboundQuery,
         3,
         {
           wardName: `${currentWard.name}, ${currentWard.province}`,
@@ -880,11 +877,26 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
         },
         historyPayload
       );
-      contextFrameRef.current = updateContextAfterBotReply(contextFrameRef.current, resp);
+      if (conversationEpochRef.current !== requestEpoch) {
+        return;
+      }
+
+      const presentation = resolvePostDecisionPresentation(turnResolution, resp);
+      contextFrameRef.current = updateContextAfterBotReply(contextFrameRef.current, {
+        ...resp,
+        ...(presentation.pendingQuestionSignal !== undefined
+          ? { pendingQuestion: presentation.pendingQuestionSignal }
+          : {}),
+      });
+      if (
+        isOosOrSmallTalk ||
+        (contextFrameRef.current.turnCount === 0 && !contextFrameRef.current.documentInFocus)
+      ) {
+        topicEpochRef.current += 1;
+      }
       const elapsedMs = Math.round(performance.now() - reqStart);
 
       const botMsgId = `msg-${Date.now()}-bot`;
-      const resolvedDisplay = resolveChatDisplay(resp);
       const botMsg = buildBotChatMessage({
         id: botMsgId,
         userQuestion: q,
@@ -893,27 +905,55 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
         phoneNumber: currentWard.phoneNumber,
         elapsedMs,
         timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+        topicEpoch: activeTopicEpoch,
+        postDecisionPresentation: presentation,
       });
       setMessages((prev) => [...prev, botMsg]);
 
       // Auto-play audio if enabled by user (for elderly citizens)
-      if (isAudioAutoPlay && resolvedDisplay.displayText) {
+      if (isAudioAutoPlay && botMsg.text) {
         setTimeout(() => {
           toggleSpeech(sanitizeCitizenText(botMsg.text), botMsgId);
         }, 300);
       }
     } catch (err) {
+      if (conversationEpochRef.current !== requestEpoch) {
+        return;
+      }
       console.warn('CitizenPortal RAG fallback activated:', err);
+      const fallbackPresentation = resolvePostDecisionPresentation(turnResolution, null);
+      if (fallbackPresentation.pendingQuestionSignal !== undefined) {
+        contextFrameRef.current = updateContextAfterBotReply(contextFrameRef.current, {
+          pendingQuestion: fallbackPresentation.pendingQuestionSignal,
+        });
+      }
+      if (
+        turnResolution.contextResetReason === 'OUT_OF_SCOPE' ||
+        turnResolution.contextResetReason === 'SMALL_TALK' ||
+        (contextFrameRef.current.turnCount === 0 && !contextFrameRef.current.documentInFocus)
+      ) {
+        topicEpochRef.current += 1;
+      }
       const errorMsg: ChatMessage = {
         id: `msg-${Date.now()}-err`,
         sender: 'bot',
-        text: `Hệ thống đang kết nối hoặc câu hỏi cần liên hệ trực tiếp Bộ phận Một cửa ${currentWard.name} qua số điện thoại ${currentWard.phoneNumber} để được cán bộ hỗ trợ chu đáo nhất.`,
+        topicEpoch: activeTopicEpoch,
+        text:
+          fallbackPresentation.displayTextOverride ||
+          `Hệ thống đang kết nối hoặc câu hỏi cần liên hệ trực tiếp Bộ phận Một cửa ${currentWard.name} qua số điện thoại ${currentWard.phoneNumber} để được cán bộ hỗ trợ chu đáo nhất.`,
         timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
-        suggestions: ['Đăng ký khai sinh', 'Đăng ký kết hôn', 'Đăng ký thường trú (CT01)', 'Xem danh mục 40 thủ tục'],
+        suggestions: fallbackPresentation.overrideSuggestions || [
+          'Đăng ký khai sinh',
+          'Đăng ký kết hôn',
+          'Đăng ký thường trú (CT01)',
+          'Xem danh mục 40 thủ tục',
+        ],
       };
       setMessages((prev) => [...prev, errorMsg]);
     } finally {
-      setLoading(false);
+      if (conversationEpochRef.current === requestEpoch) {
+        setLoading(false);
+      }
     }
   };
 
@@ -1050,6 +1090,9 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
   ];
 
   const handleResetChat = () => {
+    conversationEpochRef.current += 1;
+    topicEpochRef.current += 1;
+    setLoading(false);
     stopSpeech();
     setQuery('');
     setOmniboxFocused(false);

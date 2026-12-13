@@ -4,6 +4,7 @@ import {
   advanceContextOnUserInput,
   createEmptyChatContextFrame,
   resetChatContextFrame,
+  resolvePostDecisionPresentation,
   updateContextAfterBotReply,
   type ChatContextFrame,
 } from '../chatContextFrame';
@@ -36,17 +37,20 @@ test('shared, frontend, and mobile chatContextFrame files are byte-for-byte iden
   assertEqual(mobile, shared, 'mobile copy matches shared');
 });
 
-test('"2010" sets registrationYear ONLY when pendingQuestion is REGISTRATION_YEAR', () => {
+test('"2010" sets registrationYear ONLY when pendingQuestion is REGISTRATION_YEAR and outboundQuery is never rewritten', () => {
   let frame: ChatContextFrame = createEmptyChatContextFrame();
 
-  // Case A: bare "2010" with no pending REGISTRATION_YEAR must clarify, not assume registrationYear
+  // Case A: bare "2010" with no pending REGISTRATION_YEAR must clarify post-decision, not assume registrationYear
   const bareNoPrompt = advanceContextOnUserInput(frame, '2010');
+  assertEqual(bareNoPrompt.outboundQuery, '2010', 'bare 2010 keeps outboundQuery unchanged');
+  assertEqual(bareNoPrompt.effectiveQuery, '2010', 'bare 2010 keeps effectiveQuery unchanged');
   assertEqual(bareNoPrompt.nextFrame.confirmedFacts.registrationYear, undefined, 'bare 2010 without prompt must NOT set registrationYear');
-  assert(Boolean(bareNoPrompt.localClarification), 'bare 2010 without prompt requests clarification');
+  assert(Boolean(bareNoPrompt.localClarification), 'bare 2010 without prompt provides post-decision clarification');
   assertEqual(bareNoPrompt.nextFrame.pendingQuestion, 'WHICH_PROCEDURE', 'sets pending WHICH_PROCEDURE');
 
-  // Case B: after user mentions lost birth paper and bot asks registration year
+  // Case B: after user mentions lost birth paper and bot explicitly asks registration year
   const lostTurn = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Mình mất giấy khai sinh có cần làm lại không?');
+  assertEqual(lostTurn.outboundQuery, 'Mình mất giấy khai sinh có cần làm lại không?', 'keeps raw query');
   assertEqual(lostTurn.nextFrame.goal, 'LOST_DOCUMENT', 'sets LOST_DOCUMENT goal');
   assertEqual(lostTurn.nextFrame.documentInFocus?.procedureCode, 'TTHC-HT-01', 'tracks khai sinh');
 
@@ -55,13 +59,19 @@ test('"2010" sets registrationYear ONLY when pendingQuestion is REGISTRATION_YEA
     abstained: true,
     needsClarification: true,
   });
-  assertEqual(frame.pendingQuestion, 'REGISTRATION_YEAR', 'infers pending REGISTRATION_YEAR from bot question');
+  assertEqual(frame.pendingQuestion, 'REGISTRATION_YEAR', 'infers pending REGISTRATION_YEAR from interrogative clarify question');
 
   const yearReply = advanceContextOnUserInput(frame, '2010');
+  assertEqual(yearReply.outboundQuery, '2010', 'keeps raw query "2010" untouched for RAG');
+  assertEqual(yearReply.effectiveQuery, '2010', 'effectiveQuery stays equal to raw');
   assertEqual(yearReply.nextFrame.confirmedFacts.registrationYear, 2010, '"2010" after REGISTRATION_YEAR prompt sets registrationYear');
   assertEqual(yearReply.nextFrame.pendingQuestion, null, 'clears pending REGISTRATION_YEAR');
-  assertEqual(yearReply.localClarification, undefined, 'proceeds with effective query instead of local clarify');
-  assert(yearReply.effectiveQuery.includes('đăng ký năm 2010'), 'enriches effectiveQuery with registration year');
+  assertEqual(yearReply.justConfirmedRegistrationYear, 2010, 'records justConfirmedRegistrationYear');
+
+  const postAbstain = resolvePostDecisionPresentation(yearReply, { abstained: true, needsClarification: true });
+  assert(Boolean(postAbstain.displayTextOverride?.includes('2010')), 'post-decision acknowledges year 2010 when backend abstains');
+  const postAnswer = resolvePostDecisionPresentation(yearReply, { abstained: false, needsClarification: false });
+  assertEqual(postAnswer.displayTextOverride, undefined, 'post-decision keeps backend text when backend answered');
 });
 
 test('"tôi sinh năm 2010" updates birthYear without overwriting registrationYear and keeps REGISTRATION_YEAR pending', () => {
@@ -75,27 +85,36 @@ test('"tôi sinh năm 2010" updates birthYear without overwriting registrationYe
   assertEqual(frame.pendingQuestion, 'REGISTRATION_YEAR', 'pending REGISTRATION_YEAR');
 
   const birthTurn = advanceContextOnUserInput(frame, 'Tôi sinh năm 2010');
+  assertEqual(birthTurn.outboundQuery, 'Tôi sinh năm 2010', 'keeps raw query untouched');
   assertEqual(birthTurn.nextFrame.confirmedFacts.birthYear, 2010, 'captures birthYear=2010');
   assertEqual(birthTurn.nextFrame.confirmedFacts.registrationYear, undefined, 'must NOT treat birthYear as registrationYear');
   assertEqual(birthTurn.nextFrame.pendingQuestion, 'REGISTRATION_YEAR', 'keeps waiting for registrationYear');
-  assert(Boolean(birthTurn.localClarification), 'asks for registration year explicitly');
-  assert(birthTurn.localClarification!.answer.includes('năm sinh 2010'), 'acknowledges birth year cleanly');
+
+  const presentation = resolvePostDecisionPresentation(birthTurn, { abstained: true, needsClarification: true });
+  assert(Boolean(presentation.displayTextOverride?.includes('năm sinh 2010')), 'post-decision clarifies birthYear != registrationYear');
+  assertEqual(presentation.pendingQuestionSignal, 'REGISTRATION_YEAR', 'keeps REGISTRATION_YEAR pending post-decision');
 });
 
-test('"còn phí?" with active procedure vs without active procedure', () => {
+test('"còn phí?" keeps outboundQuery untouched and resolves presentation post-decision', () => {
   // Without active procedure
   const coldFee = advanceContextOnUserInput(createEmptyChatContextFrame(), 'còn phí?');
+  assertEqual(coldFee.outboundQuery, 'còn phí?', 'keeps cold "còn phí?" outboundQuery unchanged');
   assertEqual(coldFee.nextFrame.requestedFact, 'FEE', 'tracks FEE');
   assertEqual(coldFee.nextFrame.pendingQuestion, 'WHICH_PROCEDURE', 'asks which procedure');
-  assert(Boolean(coldFee.localClarification), 'returns localClarification');
 
-  // Answering WHICH_PROCEDURE preserves FEE
+  const coldPresentation = resolvePostDecisionPresentation(coldFee, { abstained: true, needsClarification: true });
+  assert(Boolean(coldPresentation.displayTextOverride?.includes('lệ phí của thủ tục nào')), 'post-decision asks which procedure');
+  assertEqual(coldPresentation.preferredSectionId, 3, 'maps FEE to section 3');
+
+  // Answering WHICH_PROCEDURE preserves FEE via post-decision section selection without rewriting outboundQuery
   const selectProc = advanceContextOnUserInput(coldFee.nextFrame, 'Đăng ký khai sinh');
+  assertEqual(selectProc.outboundQuery, 'Đăng ký khai sinh', 'does NOT rewrite "Đăng ký khai sinh"');
   assertEqual(selectProc.nextFrame.documentInFocus?.procedureCode, 'TTHC-HT-01', 'selects khai sinh');
   assertEqual(selectProc.nextFrame.requestedFact, 'FEE', 'preserves FEE');
   assertEqual(selectProc.nextFrame.pendingQuestion, null, 'clears pendingQuestion');
-  assert(selectProc.effectiveQuery.toLowerCase().includes('lệ phí'), 'enriches effectiveQuery with fee');
-  assert(selectProc.effectiveQuery.toLowerCase().includes('khai sinh'), 'enriches effectiveQuery with khai sinh');
+  const selectPresentation = resolvePostDecisionPresentation(selectProc, { abstained: false, needsClarification: false });
+  assertEqual(selectPresentation.displayTextOverride, undefined, 'keeps backend text on authoritative ANSWER');
+  assertEqual(selectPresentation.preferredSectionId, 3, 'opens section 3 (Time & Fee) post-decision');
 
   // With active procedure directly
   let active = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Đăng ký kết hôn cần giấy tờ gì?').nextFrame;
@@ -105,10 +124,50 @@ test('"còn phí?" with active procedure vs without active procedure', () => {
     resolvedProcedureCode: 'TTHC-HT-02',
   });
   const warmFee = advanceContextOnUserInput(active, 'còn phí?');
+  assertEqual(warmFee.outboundQuery, 'còn phí?', 'warm follow-up keeps outboundQuery="còn phí?" untouched for backend history resolver');
   assertEqual(warmFee.localClarification, undefined, 'warm fee follow-up does not need clarification');
   assertEqual(warmFee.nextFrame.documentInFocus?.procedureCode, 'TTHC-HT-02', 'keeps TTHC-HT-02');
   assertEqual(warmFee.nextFrame.requestedFact, 'FEE', 'updates requestedFact to FEE');
-  assert(warmFee.effectiveQuery.includes('Thủ tục đăng ký kết hôn'), 'enriches follow-up with procedure');
+  const warmPresentation = resolvePostDecisionPresentation(warmFee, { abstained: false, needsClarification: false });
+  assertEqual(warmPresentation.preferredSectionId, 3, 'opens section 3 post-decision');
+});
+
+test('pendingQuestion ignores declarative mentions of "Sổ hộ tịch", "năm đăng ký", "bản chính" and requires explicit or interrogative clarify signal', () => {
+  const baseTurn = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Mình mất giấy khai sinh có cần làm lại không?');
+
+  // Declarative guidance prose in ANSWER mentioning Sổ hộ tịch, năm đăng ký, bản chính MUST NOT set pendingQuestion
+  const declarativeAnswer = updateContextAfterBotReply(baseTurn.nextFrame, {
+    answer: 'Nếu mất bản chính nhưng UBND vẫn còn Sổ hộ tịch lưu năm đăng ký trước 2016 thì bà con xin cấp bản sao từ Sổ hộ tịch.',
+    abstained: false,
+    needsClarification: false,
+    resolvedProcedureCode: 'TTHC-HT-01',
+  });
+  assertEqual(declarativeAnswer.pendingQuestion, null, 'declarative ANSWER prose must NOT infer pendingQuestion');
+
+  // Declarative prose even when needsClarification=true + unrelated question mark must NOT infer CIVIL_REGISTRY_BOOK_STATUS
+  const declarativeWithClarify = updateContextAfterBotReply(baseTurn.nextFrame, {
+    answer: 'Nếu mất bản chính và không còn Sổ hộ tịch, công dân làm thủ tục đăng ký lại. Bạn muốn xem tiếp không?',
+    abstained: true,
+    needsClarification: true,
+  });
+  assertEqual(declarativeWithClarify.pendingQuestion, 'WHICH_PROCEDURE', 'unrelated ? does NOT infer CIVIL_REGISTRY_BOOK_STATUS from declarative prose');
+
+  // Explicit interrogative clause with needsClarification=true DOES infer CIVIL_REGISTRY_BOOK_STATUS
+  const interrogativeBook = updateContextAfterBotReply(baseTurn.nextFrame, {
+    answer: 'Trong Sổ hộ tịch tại địa phương còn lưu thông tin không?',
+    abstained: true,
+    needsClarification: true,
+  });
+  assertEqual(interrogativeBook.pendingQuestion, 'CIVIL_REGISTRY_BOOK_STATUS', 'interrogative clarify infers CIVIL_REGISTRY_BOOK_STATUS');
+
+  // Explicit pendingQuestion signal overrides text
+  const explicitSignal = updateContextAfterBotReply(baseTurn.nextFrame, {
+    answer: 'Vui lòng cung cấp thêm thông tin.',
+    abstained: false,
+    needsClarification: false,
+    pendingQuestion: 'CIVIL_REGISTRY_BOOK_STATUS',
+  });
+  assertEqual(explicitSignal.pendingQuestion, 'CIVIL_REGISTRY_BOOK_STATUS', 'explicit pendingQuestion signal honored');
 });
 
 test('context clears cleanly on new chat reset and topic switch (weather or other procedure)', () => {

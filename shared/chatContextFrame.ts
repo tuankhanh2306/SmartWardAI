@@ -67,12 +67,17 @@ export type ContextResetReason =
   | 'SMALL_TALK'
   | 'EXPLICIT_RESET';
 
+export type PostDecisionSectionId = 2 | 3 | 4 | 5 | null;
+
 export interface ContextTurnResolution {
   nextFrame: ChatContextFrame;
+  outboundQuery: string;
+  /** @deprecated Kept equal to outboundQuery; outbound RAG queries are never rewritten. */
   effectiveQuery: string;
   topicSwitched: boolean;
   contextResetReason?: ContextResetReason;
   localClarification?: LocalClarificationPrompt;
+  justConfirmedRegistrationYear?: number;
 }
 
 export interface BotReplyContextSignal {
@@ -85,10 +90,18 @@ export interface BotReplyContextSignal {
   abstained?: boolean;
   needsClarification?: boolean;
   abstentionReason?: string | null;
+  pendingQuestion?: ChatPendingQuestion;
   display?: {
     rawDecision?: string;
     showProcedureMenu?: boolean;
   };
+}
+
+export interface PostDecisionPresentation {
+  displayTextOverride?: string;
+  overrideSuggestions?: string[];
+  pendingQuestionSignal?: ChatPendingQuestion;
+  preferredSectionId: PostDecisionSectionId;
 }
 
 const DEFAULT_PROCEDURE_CHIPS = [
@@ -398,34 +411,19 @@ function isSameDocument(a: DocumentInFocus | null, b: DocumentInFocus | null): b
   return (a.procedureName || '').toLowerCase() === (b.procedureName || '').toLowerCase();
 }
 
-function buildFactFollowUpQuery(
-  doc: DocumentInFocus,
-  fact: ChatRequestedFact,
-  confirmedFacts: ConfirmedContextFacts
-): string {
-  const procName = doc.procedureName || doc.documentType || 'thủ tục hành chính';
-  const contextParts: string[] = [];
-  if (confirmedFacts.lostPaperKind === 'ORIGINAL') contextParts.push('mất bản chính');
-  if (confirmedFacts.lostPaperKind === 'COPY') contextParts.push('mất bản sao');
-  if (confirmedFacts.lostPaperKind === 'BIRTH_CERTIFICATE') contextParts.push('mất giấy chứng sinh');
-  if (confirmedFacts.registrationYear) contextParts.push(`đăng ký năm ${confirmedFacts.registrationYear}`);
-  const suffix = contextParts.length > 0 ? ` (${contextParts.join(', ')})` : '';
-
+function mapRequestedFactToSectionId(fact: ChatRequestedFact): PostDecisionSectionId {
   switch (fact) {
-    case 'FEE':
-      return `Lệ phí ${procName}${suffix} là bao nhiêu?`;
-    case 'TIME':
-      return `Thời hạn giải quyết ${procName}${suffix} mất bao lâu?`;
     case 'DOCUMENTS':
-      return `${procName}${suffix} cần chuẩn bị những giấy tờ gì?`;
+      return 2;
+    case 'FEE':
+    case 'TIME':
+      return 3;
     case 'LOCATION':
-      return `Nộp hồ sơ ${procName}${suffix} ở đâu?`;
+      return 4;
     case 'LEGAL_BASIS':
-      return `Căn cứ pháp lý của ${procName}${suffix} là gì?`;
-    case 'ELIGIBILITY':
-      return `Điều kiện thực hiện ${procName}${suffix} là gì?`;
+      return 5;
     default:
-      return `Hướng dẫn ${procName}${suffix}`;
+      return null;
   }
 }
 
@@ -445,6 +443,7 @@ export function advanceContextOnUserInput(
       : 'OUT_OF_SCOPE';
     return {
       nextFrame: createEmptyChatContextFrame(),
+      outboundQuery: raw,
       effectiveQuery: raw,
       topicSwitched: Boolean(currentFrame.documentInFocus || currentFrame.pendingQuestion || currentFrame.turnCount > 0),
       contextResetReason: reason,
@@ -471,6 +470,7 @@ export function advanceContextOnUserInput(
       };
       return {
         nextFrame,
+        outboundQuery: raw,
         effectiveQuery: raw,
         topicSwitched: false,
         localClarification: {
@@ -491,6 +491,7 @@ export function advanceContextOnUserInput(
       };
       return {
         nextFrame,
+        outboundQuery: raw,
         effectiveQuery: raw,
         topicSwitched: false,
         localClarification: {
@@ -505,7 +506,6 @@ export function advanceContextOnUserInput(
   // 3. Bare year ("2010" / "năm 2010")
   if (bareYear !== undefined && !mentionedDoc) {
     if (currentFrame.pendingQuestion === 'REGISTRATION_YEAR') {
-      const targetDoc = currentFrame.documentInFocus;
       const nextConfirmed: ConfirmedContextFacts = {
         ...currentFrame.confirmedFacts,
         registrationYear: bareYear,
@@ -516,13 +516,12 @@ export function advanceContextOnUserInput(
         pendingQuestion: null,
         turnCount: currentFrame.turnCount + 1,
       };
-      const effectiveQuery = targetDoc
-        ? buildFactFollowUpQuery(targetDoc, currentFrame.requestedFact || 'OVERVIEW', nextConfirmed)
-        : `Giấy tờ đăng ký năm ${bareYear}`;
       return {
         nextFrame,
-        effectiveQuery,
+        outboundQuery: raw,
+        effectiveQuery: raw,
         topicSwitched: false,
+        justConfirmedRegistrationYear: bareYear,
       };
     }
 
@@ -534,6 +533,7 @@ export function advanceContextOnUserInput(
     };
     return {
       nextFrame,
+      outboundQuery: raw,
       effectiveQuery: raw,
       topicSwitched: false,
       localClarification: {
@@ -567,7 +567,8 @@ export function advanceContextOnUserInput(
     };
     return {
       nextFrame,
-      effectiveQuery: buildFactFollowUpQuery(mentionedDoc, currentFrame.requestedFact, nextConfirmed),
+      outboundQuery: raw,
+      effectiveQuery: raw,
       topicSwitched: false,
     };
   }
@@ -591,6 +592,7 @@ export function advanceContextOnUserInput(
     };
     return {
       nextFrame,
+      outboundQuery: raw,
       effectiveQuery: raw,
       topicSwitched: switching,
       contextResetReason: switching ? 'NEW_TOPIC' : undefined,
@@ -609,7 +611,8 @@ export function advanceContextOnUserInput(
       };
       return {
         nextFrame,
-        effectiveQuery: buildFactFollowUpQuery(currentFrame.documentInFocus, requestedFact, currentFrame.confirmedFacts),
+        outboundQuery: raw,
+        effectiveQuery: raw,
         topicSwitched: false,
       };
     }
@@ -633,6 +636,7 @@ export function advanceContextOnUserInput(
               : 'thông tin chi tiết';
     return {
       nextFrame,
+      outboundQuery: raw,
       effectiveQuery: raw,
       topicSwitched: false,
       localClarification: {
@@ -661,12 +665,10 @@ export function advanceContextOnUserInput(
       pendingQuestion: clearedPending,
       turnCount: currentFrame.turnCount + 1,
     };
-    const effectiveQuery = currentFrame.documentInFocus
-      ? buildFactFollowUpQuery(currentFrame.documentInFocus, currentFrame.requestedFact || 'OVERVIEW', nextConfirmed)
-      : raw;
     return {
       nextFrame,
-      effectiveQuery,
+      outboundQuery: raw,
+      effectiveQuery: raw,
       topicSwitched: false,
     };
   }
@@ -676,29 +678,82 @@ export function advanceContextOnUserInput(
       ...currentFrame,
       turnCount: currentFrame.turnCount + 1,
     },
+    outboundQuery: raw,
     effectiveQuery: raw,
     topicSwitched: false,
   };
 }
 
-function inferPendingQuestionFromBotText(answerText?: string, needsClarification?: boolean): ChatPendingQuestion {
-  const ansNoAccent = stripVietnameseAccents(answerText || '');
+export function resolvePostDecisionPresentation(
+  resolution: ContextTurnResolution,
+  reply?: BotReplyContextSignal | null
+): PostDecisionPresentation {
+  const preferredSectionId = mapRequestedFactToSectionId(resolution.nextFrame.requestedFact);
+
+  if (resolution.localClarification) {
+    // Only apply client clarification post-decision when backend/offline did not already resolve an authoritative non-clarifying ANSWER.
+    const isResolvedAnswer = Boolean(reply && !reply.abstained && !reply.needsClarification);
+    if (!isResolvedAnswer) {
+      return {
+        displayTextOverride: resolution.localClarification.answer,
+        overrideSuggestions: resolution.localClarification.suggestions,
+        pendingQuestionSignal: resolution.localClarification.pendingQuestion,
+        preferredSectionId,
+      };
+    }
+  }
+
+  if (
+    resolution.justConfirmedRegistrationYear &&
+    resolution.nextFrame.documentInFocus &&
+    (!reply || reply.abstained || reply.needsClarification)
+  ) {
+    const docName = resolution.nextFrame.documentInFocus.procedureName || 'thủ tục đang trao đổi';
+    return {
+      displayTextOverride: `Mình đã ghi nhận mốc đăng ký năm ${resolution.justConfirmedRegistrationYear} cho ${docName}. Bạn cần xem tiếp thành phần hồ sơ, lệ phí hay điều kiện giải quyết ạ?`,
+      overrideSuggestions: ['Cần giấy tờ gì?', 'Còn phí?', 'Thời hạn mất bao lâu?', 'Nộp ở đâu?'],
+      pendingQuestionSignal: null,
+      preferredSectionId,
+    };
+  }
+
+  return {
+    preferredSectionId,
+  };
+}
+
+function inferPendingQuestionFromReply(reply?: BotReplyContextSignal | null): ChatPendingQuestion {
+  if (!reply) return null;
+  if (reply.pendingQuestion !== undefined) {
+    return reply.pendingQuestion;
+  }
+
+  const isClarifyingTurn = Boolean(reply.needsClarification);
+  if (!isClarifyingTurn) {
+    return null;
+  }
+
+  const ansNoAccent = stripVietnameseAccents(reply.answer || '');
   if (!ansNoAccent) {
-    return needsClarification ? 'WHICH_PROCEDURE' : null;
-  }
-  if (/(nam dang ky|dang ky nam nao|dang ky vao nam nao)/.test(ansNoAccent)) {
-    return 'REGISTRATION_YEAR';
-  }
-  if (/(ban chinh hay ban sao|mat ban chinh hay|loai giay bi mat)/.test(ansNoAccent)) {
-    return 'LOST_PAPER_KIND';
-  }
-  if (/(so ho tich|con so ho tich khong)/.test(ansNoAccent)) {
-    return 'CIVIL_REGISTRY_BOOK_STATUS';
-  }
-  if (needsClarification || /(thu tuc nao|ban can lam thu tuc nao|chon thu tuc)/.test(ansNoAccent)) {
     return 'WHICH_PROCEDURE';
   }
-  return null;
+
+  // Only infer specific slot questions from actual interrogative clauses (ending in `?`),
+  // never from declarative guidance prose mentioning "Sổ hộ tịch", "năm đăng ký", or "bản chính".
+  const interrogativeClauses = ansNoAccent.match(/[^.!?\n]*\?/g) || [];
+  for (const clause of interrogativeClauses) {
+    if (/(nam dang ky|dang ky nam nao|dang ky vao nam nao)/.test(clause)) {
+      return 'REGISTRATION_YEAR';
+    }
+    if (/(ban chinh hay ban sao|mat ban chinh hay|loai giay bi mat|giay to nao bi mat)/.test(clause)) {
+      return 'LOST_PAPER_KIND';
+    }
+    if (/(con so ho tich|so ho tich.*(con|khong|luu)|tinh trang so ho tich)/.test(clause)) {
+      return 'CIVIL_REGISTRY_BOOK_STATUS';
+    }
+  }
+
+  return 'WHICH_PROCEDURE';
 }
 
 export function updateContextAfterBotReply(
@@ -723,11 +778,16 @@ export function updateContextAfterBotReply(
       : null;
 
   const nextDoc = inferredDoc || frame.documentInFocus;
-  const nextPending = inferPendingQuestionFromBotText(reply.answer, reply.needsClarification);
+  const nextPending = inferPendingQuestionFromReply(reply);
 
   return {
     ...frame,
     documentInFocus: nextDoc,
-    pendingQuestion: nextPending !== null ? nextPending : (!reply.abstained && !reply.needsClarification ? null : frame.pendingQuestion),
+    pendingQuestion:
+      reply.pendingQuestion !== undefined
+        ? reply.pendingQuestion
+        : nextPending !== null
+          ? nextPending
+          : (!reply.abstained && !reply.needsClarification ? null : frame.pendingQuestion),
   };
 }
