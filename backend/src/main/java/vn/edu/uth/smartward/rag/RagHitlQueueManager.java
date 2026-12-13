@@ -36,29 +36,29 @@ final class RagHitlQueueManager {
             }
     );
 
-    synchronized void enqueueGrayZoneItem(HitlGrayZoneRepository hitlRepository,
-                                          String query,
-                                          String wardName,
-                                          double similarityScore,
-                                          LegalChunkMatch topCandidate,
-                                          String draftGuidance) {
-        enqueueGrayZoneItem(hitlRepository, query, wardName, similarityScore, topCandidate, draftGuidance, null);
+    synchronized boolean enqueueGrayZoneItem(HitlGrayZoneRepository hitlRepository,
+                                             String query,
+                                             String wardName,
+                                             double similarityScore,
+                                             LegalChunkMatch topCandidate,
+                                             String draftGuidance) {
+        return enqueueGrayZoneItem(hitlRepository, query, wardName, similarityScore, topCandidate, draftGuidance, null);
     }
 
-    synchronized void enqueueGrayZoneItem(HitlGrayZoneRepository hitlRepository,
-                                          String query,
-                                          String wardName,
-                                          double similarityScore,
-                                          LegalChunkMatch topCandidate,
-                                          String draftGuidance,
-                                          String idempotencyKey) {
-        if (query == null || query.isBlank()) return;
+    synchronized boolean enqueueGrayZoneItem(HitlGrayZoneRepository hitlRepository,
+                                             String query,
+                                             String wardName,
+                                             double similarityScore,
+                                             LegalChunkMatch topCandidate,
+                                             String draftGuidance,
+                                             String idempotencyKey) {
+        if (query == null || query.isBlank()) return false;
         String effectiveWard = (wardName != null && !wardName.isBlank()) ? wardName : "Phường Mỹ Bình";
         if (idempotencyKey != null && !idempotencyKey.isBlank()) {
             String scopedKey = effectiveWard + "::" + idempotencyKey.trim();
             if (!processedIdempotencyKeys.add(scopedKey)) {
                 log.debug("Skipping duplicate HITL enqueue for idempotencyKey={}", idempotencyKey);
-                return;
+                return false;
             }
         }
         double roundedScore = Math.round(similarityScore * 1000.0) / 1000.0;
@@ -69,7 +69,7 @@ final class RagHitlQueueManager {
 
         if (hitlRepository != null) {
             if (hitlRepository.existsByQueryIgnoreCase(query)) {
-                return;
+                return false;
             }
             String id = "HITL-AG-" + UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase(Locale.ROOT);
             HitlGrayZoneItem entity = HitlGrayZoneItem.builder()
@@ -85,11 +85,11 @@ final class RagHitlQueueManager {
                     .createdAt(createdAt)
                     .build();
             hitlRepository.save(entity);
-            return;
+            return true;
         }
 
         boolean alreadyExists = fallbackQueue.stream().anyMatch(item -> query.equalsIgnoreCase(item.getQuery()));
-        if (alreadyExists) return;
+        if (alreadyExists) return false;
 
         String id = "HITL-AG-" + String.format(Locale.US, "%03d", fallbackQueue.size() + 1);
         HitlGrayZoneItemDto newItem = HitlGrayZoneItemDto.builder()
@@ -109,6 +109,7 @@ final class RagHitlQueueManager {
         while (fallbackQueue.size() > 50) {
             fallbackQueue.remove(fallbackQueue.size() - 1);
         }
+        return false;
     }
 
     List<HitlGrayZoneItemDto> getHitlQueue(HitlGrayZoneRepository hitlRepository) {

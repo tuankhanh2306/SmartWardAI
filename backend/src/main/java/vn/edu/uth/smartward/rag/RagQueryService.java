@@ -6,11 +6,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import vn.edu.uth.smartward.ai.AiModelClient;
+import vn.edu.uth.smartward.ai.DeterministicMockAiClient;
 import vn.edu.uth.smartward.ai.GeminiAiClient;
 import vn.edu.uth.smartward.common.BusinessException;
 import vn.edu.uth.smartward.common.ErrorCode;
 import vn.edu.uth.smartward.common.QueryCacheService;
 import vn.edu.uth.smartward.common.RedisRateLimiter;
+import vn.edu.uth.smartward.rag.dto.ChatAnswerOrigin;
 import vn.edu.uth.smartward.rag.dto.ConversationTurnDto;
 import vn.edu.uth.smartward.rag.dto.HitlGrayZoneItemDto;
 import vn.edu.uth.smartward.rag.dto.LegalCitationDto;
@@ -106,9 +108,10 @@ public class RagQueryService {
         Optional<RagAskResponse> cachedOpt = queryCacheService.getCachedResponse(cacheKey, RagAskResponse.class);
         if (cachedOpt.isPresent()) {
             RagAskResponse cached = cachedOpt.get();
+            ChatAnswerOrigin priorOrigin = cached.getDisplay() != null ? cached.getDisplay().getAnswerOrigin() : null;
             cached.setCached(true);
             cached.setResponseTimeMs(System.currentTimeMillis() - startTime);
-            ChatDisplayContractMapper.enrich(cached);
+            ChatDisplayContractMapper.enrich(cached, false, priorOrigin);
             logRagTiming(rawQuery, rewriteMs, 0, 0, 0, 0, startTime, "CACHE_HIT");
             return cached;
         }
@@ -116,21 +119,27 @@ public class RagQueryService {
         if (isProcedureListQuery(rawQuery)) {
             RagAskResponse catalogResp = ChatDisplayContractMapper.enrich(
                     RagConversationalResponseBuilder.buildProcedureCatalogResponse(
-                            procedureRepository, resolvedWard.wardName(), defaultThreshold, startTime));
+                            procedureRepository, resolvedWard.wardName(), defaultThreshold, startTime),
+                    false,
+                    ChatAnswerOrigin.DETERMINISTIC_GUARDRAIL);
             logRagTiming(rawQuery, rewriteMs, 0, 0, 0, 0, startTime, "CATALOG_EARLY_RETURN");
             return catalogResp;
         }
         if (isGreetingOrSmallTalk(rawQuery)) {
             RagAskResponse smallTalkResp = ChatDisplayContractMapper.enrich(
                     RagConversationalResponseBuilder.buildSmallTalkResponse(
-                            rawQuery, resolvedWard.wardName(), defaultThreshold, startTime));
+                            rawQuery, resolvedWard.wardName(), defaultThreshold, startTime),
+                    false,
+                    ChatAnswerOrigin.DETERMINISTIC_GUARDRAIL);
             logRagTiming(rawQuery, rewriteMs, 0, 0, 0, 0, startTime, "SMALL_TALK_EARLY_RETURN");
             return smallTalkResp;
         }
         if (isAmbiguousConsultation(rawQuery)) {
             RagAskResponse ambiguousResp = ChatDisplayContractMapper.enrich(
                     RagConversationalResponseBuilder.buildAmbiguousConsultationResponse(
-                            resolvedWard.wardName(), defaultThreshold, startTime));
+                            resolvedWard.wardName(), defaultThreshold, startTime),
+                    false,
+                    ChatAnswerOrigin.DETERMINISTIC_GUARDRAIL);
             logRagTiming(rawQuery, rewriteMs, 0, 0, 0, 0, startTime, "CLARIFY_AMBIGUOUS");
             return ambiguousResp;
         }
@@ -138,14 +147,18 @@ public class RagQueryService {
         if (!resolvedFromHistory && RagIntentAndContextResolver.isShortOrVagueQuery(rawQuery)) {
             RagAskResponse clarifyResp = ChatDisplayContractMapper.enrich(
                     RagConversationalResponseBuilder.buildShortOrVagueClarificationResponse(
-                            rawQuery, resolvedWard.wardName(), defaultThreshold, startTime));
+                            rawQuery, resolvedWard.wardName(), defaultThreshold, startTime),
+                    false,
+                    ChatAnswerOrigin.DETERMINISTIC_GUARDRAIL);
             logRagTiming(rawQuery, rewriteMs, 0, 0, 0, 0, startTime, "CLARIFY_SHORT_VAGUE");
             return clarifyResp;
         }
         if (isWardOfficeQuery(rawQuery)) {
             RagAskResponse wardResp = ChatDisplayContractMapper.enrich(
                     RagConversationalResponseBuilder.buildWardOfficeResponse(
-                            resolvedWard.wardName(), resolvedWard.officeAddress(), defaultThreshold, startTime));
+                            resolvedWard.wardName(), resolvedWard.officeAddress(), defaultThreshold, startTime),
+                    false,
+                    ChatAnswerOrigin.DETERMINISTIC_GUARDRAIL);
             logRagTiming(rawQuery, rewriteMs, 0, 0, 0, 0, startTime, "WARD_OFFICE_EARLY_RETURN");
             return wardResp;
         }
@@ -232,7 +245,7 @@ public class RagQueryService {
                     .suggestions(RagConversationalResponseBuilder.POPULAR_PROCEDURE_SUGGESTIONS.subList(0, 4))
                     .responseTimeMs(System.currentTimeMillis() - startTime)
                     .disclaimer(LEGAL_DISCLAIMER)
-                    .build());
+                    .build(), false, ChatAnswerOrigin.DETERMINISTIC_GUARDRAIL);
             logRagTiming(rawQuery, rewriteMs, embedMs, retrievalMs, hybridMs, 0, startTime, "SCOPE_ROUTER_REDIRECT");
             return redirectResp;
         }
@@ -280,7 +293,7 @@ public class RagQueryService {
                         .suggestions(top3Suggestions)
                         .responseTimeMs(System.currentTimeMillis() - startTime)
                         .disclaimer(LEGAL_DISCLAIMER)
-                        .build());
+                        .build(), false, ChatAnswerOrigin.DETERMINISTIC_GUARDRAIL);
                 queryCacheService.putResponse(cacheKey, confirmResp, 30);
                 logRagTiming(rawQuery, rewriteMs, embedMs, retrievalMs, hybridMs, 0, startTime, "CONFIRM_CONFUSABLE_PAIR");
                 return confirmResp;
@@ -289,7 +302,8 @@ public class RagQueryService {
 
         long llmStart = System.currentTimeMillis();
         List<LegalChunkMatch> llmChunks = candidateChunks.size() > k ? candidateChunks.subList(0, k) : candidateChunks;
-        String generatedAnswer = generateGroundedAnswer(rawQuery, effectiveQuery, llmChunks, resolvedWard);
+        GeneratedAnswerResult generatedResult = generateGroundedAnswerWithOrigin(rawQuery, effectiveQuery, llmChunks, resolvedWard);
+        String generatedAnswer = generatedResult.answer();
         long llmMs = System.currentTimeMillis() - llmStart;
         List<LegalCitationDto> verifiedCitations = postVerifyCitations(generatedAnswer, llmChunks);
         Set<String> validCodes = new HashSet<>();
@@ -326,7 +340,7 @@ public class RagQueryService {
                 .supportedFormType(supportedFormType)
                 .responseTimeMs(System.currentTimeMillis() - startTime)
                 .disclaimer(LEGAL_DISCLAIMER)
-                .build());
+                .build(), false, generatedResult.origin());
 
         boolean isTruncated = generatedAnswer != null && (
                 generatedAnswer.contains(GeminiAiClient.TRUNCATION_FALLBACK_NOTICE)
@@ -573,7 +587,7 @@ public class RagQueryService {
                     .suggestions(top3Suggestions)
                     .responseTimeMs(System.currentTimeMillis() - startTime)
                     .disclaimer(LEGAL_DISCLAIMER)
-                    .build());
+                    .build(), false, ChatAnswerOrigin.DETERMINISTIC_GUARDRAIL);
             queryCacheService.putResponse(cacheKey, candidateResp, 30);
             return candidateResp;
         }
@@ -581,6 +595,7 @@ public class RagQueryService {
         String reason;
         String abstentionAnswer;
         boolean hitlQueued = false;
+        boolean hitlDbPersisted = false;
         List<String> suggestions = RagConversationalResponseBuilder.POPULAR_PROCEDURE_SUGGESTIONS;
 
         if (!hasExternalAuth) {
@@ -592,7 +607,8 @@ public class RagQueryService {
                     "Điểm tương đồng cao nhất (%.3f) thấp hơn ngưỡng sàn (%.2f): Ghi nhận hàng đợi HITL để cán bộ bổ sung.",
                     maxSimilarity, thetaLower);
             abstentionAnswer = RagPromptAndCitationHelper.resolveBelowFloorHitlMessage(rawQuery, ward.wardName(), ward.officeAddress());
-            hitlQueueManager.enqueueGrayZoneItem(hitlRepository, rawQuery, ward.wardName(), maxSimilarity, topCandidate, abstentionAnswer, idempotencyKey);
+            hitlDbPersisted = hitlQueueManager.enqueueGrayZoneItem(
+                    hitlRepository, rawQuery, ward.wardName(), maxSimilarity, topCandidate, abstentionAnswer, idempotencyKey);
             hitlQueued = true;
         } else {
             reason = String.format(Locale.US,
@@ -614,7 +630,7 @@ public class RagQueryService {
                 .suggestions(suggestions)
                 .responseTimeMs(System.currentTimeMillis() - startTime)
                 .disclaimer(LEGAL_DISCLAIMER)
-                .build());
+                .build(), hitlDbPersisted, ChatAnswerOrigin.DETERMINISTIC_GUARDRAIL);
 
         queryCacheService.putResponse(cacheKey, abstainedResponse, 30);
         return abstainedResponse;
@@ -742,10 +758,13 @@ public class RagQueryService {
         return parts.length >= 2 ? (parts[0] + "-" + parts[1]) : parts[0];
     }
 
-    private String generateGroundedAnswer(String rawQuery, String effectiveQuery,
-                                          List<LegalChunkMatch> candidateChunks, WardOfficeInfo ward) {
+    private record GeneratedAnswerResult(String answer, ChatAnswerOrigin origin) {}
+
+    private GeneratedAnswerResult generateGroundedAnswerWithOrigin(String rawQuery, String effectiveQuery,
+                                                                   List<LegalChunkMatch> candidateChunks, WardOfficeInfo ward) {
         String systemPrompt = RagPromptAndCitationHelper.buildSystemPrompt(candidateChunks, ward.wardName(), ward.officeAddress());
         String generatedAnswer;
+        ChatAnswerOrigin origin;
         try {
             String guardedQuery = "<<<CITIZEN_INPUT_START>>>\n" + effectiveQuery + "\n<<<CITIZEN_INPUT_END>>>";
             generatedAnswer = aiModelClient.generateChatResponse(systemPrompt, guardedQuery);
@@ -756,11 +775,19 @@ public class RagQueryService {
                         || (!generatedAnswer.contains(GeminiAiClient.TRUNCATION_FALLBACK_NOTICE)
                         && !generatedAnswer.contains("vượt quá giới hạn hiển thị tự động"))) {
                     generatedAnswer = buildStructuredFallbackAnswer(candidateChunks, ward.wardName(), ward.officeAddress());
+                    origin = ChatAnswerOrigin.TEMPLATE_VERIFIED;
+                } else {
+                    origin = ChatAnswerOrigin.LLM_GENERATED;
                 }
+            } else {
+                origin = (aiModelClient instanceof DeterministicMockAiClient)
+                        ? ChatAnswerOrigin.TEMPLATE_VERIFIED
+                        : ChatAnswerOrigin.LLM_GENERATED;
             }
         } catch (Exception ex) {
             log.error("AI Model invocation failed: {}. Falling back to structured database extraction.", ex.getMessage());
             generatedAnswer = buildStructuredFallbackAnswer(candidateChunks, ward.wardName(), ward.officeAddress());
+            origin = ChatAnswerOrigin.TEMPLATE_VERIFIED;
         }
 
         generatedAnswer = prunePreamble(generatedAnswer);
@@ -773,7 +800,7 @@ public class RagQueryService {
         if (generatedAnswer != null && !generatedAnswer.contains("không thay thế quyết định chính thức")) {
             generatedAnswer = generatedAnswer.trim() + "\n\n" + LEGAL_DISCLAIMER;
         }
-        return generatedAnswer;
+        return new GeneratedAnswerResult(generatedAnswer, origin);
     }
 
     private boolean isEvalOrTestProfile() {

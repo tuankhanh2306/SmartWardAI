@@ -3,6 +3,7 @@ package vn.edu.uth.smartward.agent;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import vn.edu.uth.smartward.rag.RagQueryService;
+import vn.edu.uth.smartward.rag.dto.HitlRecordStatus;
 import vn.edu.uth.smartward.rag.dto.RagAskRequest;
 import vn.edu.uth.smartward.rag.dto.RagAskResponse;
 
@@ -84,6 +85,12 @@ public class LegalKnowledgeTool implements CivicAgentTool {
         data.put("maxSimilarity", ragResp.getMaxSimilarity());
         data.put("appliedThreshold", ragResp.getAppliedThreshold());
         data.put("cached", ragResp.isCached());
+        if (ragResp.getDisplay() != null) {
+            data.put("hitlDbPersisted", ragResp.getDisplay().getHitlRecordStatus() == HitlRecordStatus.RECORDED);
+            if (ragResp.getDisplay().getAnswerOrigin() != null) {
+                data.put("answerOrigin", ragResp.getDisplay().getAnswerOrigin());
+            }
+        }
         if (ragResp.getSuggestions() != null) {
             data.put("suggestions", ragResp.getSuggestions());
         }

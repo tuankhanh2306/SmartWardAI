@@ -12,9 +12,9 @@
 | --- | --- | --- |
 | `contractVersion` | `string` | `"1.1"` |
 | `rawDecision` | `ANSWER \| CLARIFY \| HITL \| ABSTAIN` | Suy từ cờ gốc: `hitlQueued -> HITL`, else `needsClarification -> CLARIFY`, else `abstained -> ABSTAIN`, else `ANSWER`. |
-| `displayText` | `string` | Nội dung chuẩn duy nhất dùng để hiển thị, đọc TTS và sao chép. Khi `hitlRecordStatus` là `CACHED_PREVIOUSLY` hoặc `UNCONFIRMED`, chứa lời đáp trung tính không khẳng định đã ghi mới. |
-| `answerOrigin` | `TEMPLATE_VERIFIED \| DETERMINISTIC_GUARDRAIL \| FALLBACK_OVERLOAD` | Nguồn tạo lời đáp hiện hành. |
-| `hitlRecordStatus` | `RECORDED \| CACHED_PREVIOUSLY \| UNCONFIRMED \| NOT_RECORDED` | Phân biệt lượt `hitlQueued=true` thực sự mới ghi DB (`cached=false`) với lượt đọc lại từ cache (`cached=true`) hoặc không xác minh được nguồn cache (`cached=null`). |
+| `displayText` | `string` | Nội dung chuẩn duy nhất dùng để hiển thị, đọc TTS và sao chép. Khi `hitlRecordStatus` là `CACHED_PREVIOUSLY` hoặc `UNCONFIRMED`, chứa lời đáp trung tính không khẳng định vừa ghi mới. |
+| `answerOrigin` | `TEMPLATE_VERIFIED \| LLM_GENERATED \| DETERMINISTIC_GUARDRAIL \| FALLBACK_OVERLOAD \| UNKNOWN` | Nguồn tạo nội dung lấy từ **nhánh thực thi thực tế** (hoặc `UNKNOWN` nếu enrich payload cũ không có ngữ cảnh sinh). Không suy `TEMPLATE_VERIFIED` từ sự hiện diện của `citations`. |
+| `hitlRecordStatus` | `RECORDED \| CACHED_PREVIOUSLY \| UNCONFIRMED \| NOT_RECORDED` | `RECORDED` **chỉ** khi `hitlQueued=true`, `cached=false` **và** xác nhận `hitlRepository.save(...)` vừa lưu thành công bản ghi mới vào DB. Trùng `idempotencyKey`, đã tồn tại trong DB (`existsByQueryIgnoreCase`), hàng đợi trong bộ nhớ (`hitlRepository == null`), hoặc không xác minh được cache (`cached == null`) đều trả `UNCONFIRMED`. Cache hit (`cached=true`) trả `CACHED_PREVIOUSLY`. |
 | `permissionDenied` | `boolean` | Từ chối do phân quyền vai trò (vd. công dân hỏi thống kê nội bộ). |
 | `injectionBlocked` | `boolean` | Bị chặn bởi `PromptInjectionGuard`. |
 | `fallbackUsed` | `boolean` | Đi qua nhánh dự phòng. |
@@ -28,7 +28,7 @@
 
 ## 2. Mẫu JSON cho bốn quyết định & nhánh dự phòng
 
-### 2.1. `ANSWER` (`POST /api/v1/rag/ask`)
+### 2.1a. `ANSWER` từ mẫu / DB có cấu trúc (`TEMPLATE_VERIFIED`, `POST /api/v1/rag/ask`)
 
 ```json
 {
@@ -70,6 +70,48 @@
 }
 ```
 
+### 2.1b. `ANSWER` có citation nhưng nội dung do `generateChatResponse` / Gemini sinh (`LLM_GENERATED`)
+
+```json
+{
+  "answer": "[KS-01-DK_OVERVIEW] Thủ tục đăng ký khai sinh được giải quyết trong ngày và miễn lệ phí...",
+  "abstained": false,
+  "abstentionReason": null,
+  "maxSimilarity": 0.89,
+  "appliedThreshold": 0.60,
+  "citations": [
+    {
+      "chunkCode": "KS-01-DK_OVERVIEW",
+      "procedureCode": "TTHC-HT-01",
+      "procedureName": "Thủ tục đăng ký khai sinh",
+      "title": "Thủ tục đăng ký khai sinh",
+      "legalReference": "Điều 15 Luật Hộ tịch"
+    }
+  ],
+  "cached": false,
+  "resolvedProcedureCode": "TTHC-HT-01",
+  "supportedFormType": "TK-KS",
+  "suggestions": ["Hồ sơ cần những gì?", "Lệ phí bao nhiêu?"],
+  "hitlQueued": false,
+  "needsClarification": false,
+  "display": {
+    "contractVersion": "1.1",
+    "rawDecision": "ANSWER",
+    "displayText": "[KS-01-DK_OVERVIEW] Thủ tục đăng ký khai sinh được giải quyết trong ngày và miễn lệ phí...",
+    "answerOrigin": "LLM_GENERATED",
+    "hitlRecordStatus": "NOT_RECORDED",
+    "permissionDenied": false,
+    "injectionBlocked": false,
+    "fallbackUsed": false,
+    "cached": false,
+    "showCitations": true,
+    "showProcedureMenu": true,
+    "verifiedProcedureCode": "TTHC-HT-01",
+    "sourceCount": 1
+  }
+}
+```
+
 ### 2.2. `CLARIFY` (`POST /api/v1/rag/ask`)
 
 ```json
@@ -101,9 +143,9 @@
 }
 ```
 
-### 2.3. `HITL` mới ghi (`cached=false`) vs `HITL` từ cache (`cached=true`)
+### 2.3. `HITL`: Ghi DB mới (`RECORDED`) vs Trùng / In-memory (`UNCONFIRMED`) vs Cache (`CACHED_PREVIOUSLY`)
 
-**Lượt ghi mới (`hitlRecordStatus = RECORDED`):**
+**a) Xác nhận vừa lưu bản ghi mới vào DB (`cached=false` và `hitlRepository.save(...)` thành công -> `RECORDED`):**
 ```json
 {
   "answer": "Hệ thống chưa tìm thấy thông tin thủ tục đủ độ tin cậy để trả lời chắc chắn cho câu hỏi này. Câu hỏi đã được ghi nhận để cán bộ rà soát và bổ sung vào kho kiến thức.",
@@ -132,7 +174,35 @@
 }
 ```
 
-**Lượt trúng cache (`cached=true` -> `hitlRecordStatus = CACHED_PREVIOUSLY`):**
+**b) Không xác nhận ghi DB mới (`UNCONFIRMED`) — trùng `idempotencyKey`, đã tồn tại trong DB, hàng đợi trong bộ nhớ (`hitlRepository == null`), hoặc `cached == null`:**
+```json
+{
+  "answer": "Hệ thống chưa tìm thấy thông tin thủ tục đủ độ tin cậy để trả lời chắc chắn cho câu hỏi này. Câu hỏi đã được ghi nhận để cán bộ rà soát và bổ sung vào kho kiến thức.",
+  "abstained": true,
+  "citations": [],
+  "cached": false,
+  "suggestions": ["Đăng ký khai sinh", "Đăng ký kết hôn"],
+  "hitlQueued": true,
+  "needsClarification": false,
+  "display": {
+    "contractVersion": "1.1",
+    "rawDecision": "HITL",
+    "displayText": "Hệ thống chưa tìm thấy thông tin thủ tục đủ độ tin cậy để trả lời chắc chắn cho câu hỏi này. Bạn có thể chọn thủ tục gợi ý bên dưới hoặc liên hệ trực tiếp Bộ phận Một cửa UBND xã/phường để được hướng dẫn chính xác.",
+    "answerOrigin": "DETERMINISTIC_GUARDRAIL",
+    "hitlRecordStatus": "UNCONFIRMED",
+    "permissionDenied": false,
+    "injectionBlocked": false,
+    "fallbackUsed": false,
+    "cached": false,
+    "showCitations": false,
+    "showProcedureMenu": true,
+    "verifiedProcedureCode": null,
+    "sourceCount": 0
+  }
+}
+```
+
+**c) Lượt trúng Redis cache (`cached=true` -> `CACHED_PREVIOUSLY`):**
 ```json
 {
   "answer": "Hệ thống chưa tìm thấy thông tin thủ tục đủ độ tin cậy để trả lời chắc chắn cho câu hỏi này. Câu hỏi đã được ghi nhận để cán bộ rà soát và bổ sung vào kho kiến thức.",
@@ -159,7 +229,6 @@
   }
 }
 ```
-> Lưu ý cho Mobile/Agent: Khi `hitlQueued=true` nhưng không có cờ `cached` xác nhận từ server (`cached == null`), backend gán `hitlRecordStatus = UNCONFIRMED` và dùng cùng `displayText` trung tính trên.
 
 ### 2.4. `ABSTAIN` (Ngoài phạm vi & Từ chối phân quyền RBAC)
 
@@ -256,15 +325,16 @@
 
 Khi `response.display` vắng mặt (payload từ backend cũ hoặc cache/KB offline), Web và Mobile phải suy về cùng cấu trúc chuẩn ở client:
 - `rawDecision`: `hitlQueued ? HITL : needsClarification ? CLARIFY : abstained ? ABSTAIN : ANSWER`.
-- `hitlRecordStatus`: nếu `!hitlQueued` -> `NOT_RECORDED`; nếu `hitlQueued && cached === false` -> `RECORDED`; ngược lại (`cached === true` hoặc `cached == null`) -> `CACHED_PREVIOUSLY` / `UNCONFIRMED`.
-- `displayText`: nếu `hitlRecordStatus` là `CACHED_PREVIOUSLY` hoặc `UNCONFIRMED`, tuyệt đối **không** hiển thị *"Câu hỏi đã được ghi nhận..."* mà dùng thông điệp trung tính không khẳng định đã ghi. Mọi UI render, TTS và nút Sao chép phải đọc chung từ `displayText`.
+- `hitlRecordStatus`: nếu `!hitlQueued` -> `NOT_RECORDED`; nếu `hitlQueued && cached === true` -> `CACHED_PREVIOUSLY`; mọi trường hợp `hitlQueued === true` còn lại không có `display.hitlRecordStatus === 'RECORDED'` -> `UNCONFIRMED` (tuyệt đối **không** tự suy thành `RECORDED`).
+- `answerOrigin`: nếu không có `display.answerOrigin`, gắn `UNKNOWN` (cho `ANSWER`) hoặc `DETERMINISTIC_GUARDRAIL` (cho `CLARIFY`/`HITL`/`ABSTAIN`).
+- `displayText`: nếu `hitlRecordStatus` là `CACHED_PREVIOUSLY` hoặc `UNCONFIRMED`, không dùng *"Câu hỏi đã được ghi nhận..."* mà dùng thông điệp trung tính không khẳng định đã ghi. Mọi UI render, TTS và nút Sao chép phải đọc chung từ `displayText`.
 
 | Trường hợp (`rawDecision` / trạng thái) | Văn bản hiển thị, TTS & Sao chép | Menu gợi ý thủ tục (`showProcedureMenu`) | Trích dẫn (`showCitations`) | Dock / Banner hành động |
 | --- | --- | --- | --- | --- |
-| `ANSWER` (`TEMPLATE_VERIFIED`) | `display.displayText` | Chỉ chip câu hỏi tiếp theo của đúng thủ tục (hoặc ẩn nếu không có) | Hiển thị nút xem căn cứ (`sourceCount > 0`) | Mở form nếu có `supportedFormType`; nút chọn thủ tục khác nếu có `alternativeProcedures` |
+| `ANSWER` (`TEMPLATE_VERIFIED`, `LLM_GENERATED`, hoặc `UNKNOWN`) | `display.displayText` | Chỉ chip câu hỏi tiếp theo của đúng thủ tục (hoặc ẩn nếu không có) | Hiển thị nút xem căn cứ (`sourceCount > 0`) | Mở form nếu có `supportedFormType`; nút chọn thủ tục khác nếu có `alternativeProcedures`; không gán nhãn "mẫu cố định" khi `answerOrigin=LLM_GENERATED` hoặc `UNKNOWN` |
 | `CLARIFY` | `display.displayText` | Hiện tối đa 3–6 chip ứng viên theo `suggestions` | Ẩn (`false`) | Nhấn chip để hỏi tiếp thủ tục tương ứng |
-| `HITL` + `RECORDED` (`cached=false`) | `display.displayText` | Theo `display.showProcedureMenu` | Ẩn (`false`) | Dock hỗ trợ ghi nhận đã chuyển rà soát + số ĐT & chỉ đường UBND |
-| `HITL` + `CACHED_PREVIOUSLY` / `UNCONFIRMED` | Lời đáp trung tính (không khẳng định vừa ghi nhận) | Theo `display.showProcedureMenu` | Ẩn (`false`) | Dock hỗ trợ chỉ dẫn liên hệ Một cửa UBND (không ghi "vừa tiếp nhận/đã ghi nhận") |
+| `HITL` + `RECORDED` (chỉ khi DB xác nhận lưu mới) | `display.displayText` | Theo `display.showProcedureMenu` | Ẩn (`false`) | Dock hỗ trợ ghi nhận đã chuyển rà soát + số ĐT & chỉ đường UBND |
+| `HITL` + `CACHED_PREVIOUSLY` / `UNCONFIRMED` | Lời đáp trung tính (không khẳng định vừa ghi nhận) | Theo `display.showProcedureMenu` | Ẩn (`false`) | Dock hỗ trợ chỉ dẫn liên hệ Một cửa UBND (tuyệt đối không ghi "đã được ghi nhận") |
 | `ABSTAIN` (ngoài phạm vi / `SCOPE_ROUTER_REDIRECT`) | `display.displayText` | **Ẩn (`false`)** — không chèn menu 40 thủ tục sau câu thời tiết/ngoài phạm vi | Ẩn (`false`) | Không mở form hành chính |
 | `ABSTAIN` (`permissionDenied=true` hoặc `injectionBlocked=true`) | `display.displayText` | **Ẩn (`false`)** | Ẩn (`false`) | Nhãn từ chối theo phân quyền / an toàn, không hiển thị card tạo hồ sơ |
 | `ABSTAIN` + `FALLBACK_OVERLOAD` (hoặc mất mạng offline) | `display.displayText` (hoặc mẫu lỗi mạng/offline) | **Ẩn (`false`)** | Ẩn nếu không từ dữ kiện xác minh | Cho phép thử lại |

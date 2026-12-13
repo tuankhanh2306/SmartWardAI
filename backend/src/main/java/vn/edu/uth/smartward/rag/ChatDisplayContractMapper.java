@@ -41,19 +41,33 @@ public final class ChatDisplayContractMapper {
     }
 
     public static HitlRecordStatus deriveHitlRecordStatus(boolean hitlQueued, Boolean cached) {
+        return deriveHitlRecordStatus(hitlQueued, cached, null);
+    }
+
+    public static HitlRecordStatus deriveHitlRecordStatus(
+            boolean hitlQueued,
+            Boolean cached,
+            Boolean dbPersisted) {
         if (!hitlQueued) {
             return HitlRecordStatus.NOT_RECORDED;
         }
         if (Boolean.TRUE.equals(cached)) {
             return HitlRecordStatus.CACHED_PREVIOUSLY;
         }
-        if (Boolean.FALSE.equals(cached)) {
+        if (Boolean.FALSE.equals(cached) && Boolean.TRUE.equals(dbPersisted)) {
             return HitlRecordStatus.RECORDED;
         }
         return HitlRecordStatus.UNCONFIRMED;
     }
 
     public static RagAskResponse enrich(RagAskResponse response) {
+        return enrich(response, null, null);
+    }
+
+    public static RagAskResponse enrich(
+            RagAskResponse response,
+            Boolean hitlDbPersisted,
+            ChatAnswerOrigin explicitOrigin) {
         if (response == null) {
             return null;
         }
@@ -62,13 +76,24 @@ public final class ChatDisplayContractMapper {
                 response.isNeedsClarification(),
                 response.isHitlQueued()
         );
-        HitlRecordStatus hitlRecordStatus = deriveHitlRecordStatus(response.isHitlQueued(), response.isCached());
+        HitlRecordStatus hitlRecordStatus = deriveHitlRecordStatus(
+                response.isHitlQueued(),
+                response.isCached(),
+                hitlDbPersisted
+        );
         String displayText = resolveDisplayText(response.getAnswer(), hitlRecordStatus);
         List<LegalCitationDto> citations = response.getCitations();
         int sourceCount = citations != null ? citations.size() : 0;
-        ChatAnswerOrigin answerOrigin = (rawDecision == ChatDecision.ANSWER && sourceCount > 0)
-                ? ChatAnswerOrigin.TEMPLATE_VERIFIED
-                : ChatAnswerOrigin.DETERMINISTIC_GUARDRAIL;
+
+        ChatAnswerOrigin answerOrigin;
+        if (explicitOrigin != null) {
+            answerOrigin = explicitOrigin;
+        } else if (rawDecision == ChatDecision.ANSWER) {
+            answerOrigin = ChatAnswerOrigin.UNKNOWN;
+        } else {
+            answerOrigin = ChatAnswerOrigin.DETERMINISTIC_GUARDRAIL;
+        }
+
         boolean showProcedureMenu = !isScopeRedirect(response.getAbstentionReason())
                 && hasItems(response.getSuggestions());
 
@@ -95,6 +120,16 @@ public final class ChatDisplayContractMapper {
             Boolean cachedFromRag,
             boolean permissionDenied,
             boolean overloadFallback) {
+        return enrich(response, cachedFromRag, null, null, permissionDenied, overloadFallback);
+    }
+
+    public static AgentChatResponse enrich(
+            AgentChatResponse response,
+            Boolean cachedFromRag,
+            Boolean hitlDbPersisted,
+            ChatAnswerOrigin explicitOrigin,
+            boolean permissionDenied,
+            boolean overloadFallback) {
         if (response == null) {
             return null;
         }
@@ -103,7 +138,11 @@ public final class ChatDisplayContractMapper {
                 response.isNeedsClarification(),
                 response.isHitlQueued()
         );
-        HitlRecordStatus hitlRecordStatus = deriveHitlRecordStatus(response.isHitlQueued(), cachedFromRag);
+        HitlRecordStatus hitlRecordStatus = deriveHitlRecordStatus(
+                response.isHitlQueued(),
+                cachedFromRag,
+                hitlDbPersisted
+        );
         String displayText = resolveDisplayText(response.getAnswer(), hitlRecordStatus);
         List<LegalCitationDto> citations = response.getCitations();
         int sourceCount = citations != null ? citations.size() : 0;
@@ -111,10 +150,14 @@ public final class ChatDisplayContractMapper {
         ChatAnswerOrigin answerOrigin;
         if (overloadFallback) {
             answerOrigin = ChatAnswerOrigin.FALLBACK_OVERLOAD;
-        } else if (permissionDenied || response.isInjectionBlocked() || rawDecision != ChatDecision.ANSWER) {
+        } else if (permissionDenied || response.isInjectionBlocked()) {
             answerOrigin = ChatAnswerOrigin.DETERMINISTIC_GUARDRAIL;
+        } else if (explicitOrigin != null) {
+            answerOrigin = explicitOrigin;
+        } else if (rawDecision == ChatDecision.ANSWER) {
+            answerOrigin = ChatAnswerOrigin.UNKNOWN;
         } else {
-            answerOrigin = ChatAnswerOrigin.TEMPLATE_VERIFIED;
+            answerOrigin = ChatAnswerOrigin.DETERMINISTIC_GUARDRAIL;
         }
 
         boolean suppressMenu = permissionDenied

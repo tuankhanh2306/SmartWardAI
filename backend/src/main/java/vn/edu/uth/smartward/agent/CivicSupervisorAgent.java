@@ -16,7 +16,9 @@ import vn.edu.uth.smartward.rag.ChatDisplayContractMapper;
 import vn.edu.uth.smartward.rag.RagIntentAndContextResolver;
 import vn.edu.uth.smartward.rag.RagPromptAndCitationHelper;
 import vn.edu.uth.smartward.rag.RagQueryService;
+import vn.edu.uth.smartward.rag.dto.ChatAnswerOrigin;
 import vn.edu.uth.smartward.rag.dto.ConversationTurnDto;
+import vn.edu.uth.smartward.rag.dto.HitlRecordStatus;
 import vn.edu.uth.smartward.rag.dto.LegalCitationDto;
 import vn.edu.uth.smartward.rag.dto.RagAskRequest;
 import vn.edu.uth.smartward.rag.dto.RagAskResponse;
@@ -339,6 +341,8 @@ public class CivicSupervisorAgent {
         Double propagatedAppliedThreshold = null;
         String toolResolvedProcCode = null;
         Boolean propagatedCached = null;
+        Boolean propagatedHitlDbPersisted = null;
+        ChatAnswerOrigin propagatedAnswerOrigin = null;
 
         for (AgentToolResult tr : results) {
             if (tr.data() == null) continue;
@@ -350,6 +354,14 @@ public class CivicSupervisorAgent {
             }
             if (tr.data().get("cached") instanceof Boolean b) {
                 propagatedCached = Boolean.TRUE.equals(propagatedCached) || b;
+            }
+            if (tr.data().get("hitlDbPersisted") instanceof Boolean b) {
+                propagatedHitlDbPersisted = Boolean.TRUE.equals(propagatedHitlDbPersisted) || b;
+            }
+            if (tr.data().get("answerOrigin") instanceof ChatAnswerOrigin origin) {
+                if (propagatedAnswerOrigin == null || origin == ChatAnswerOrigin.LLM_GENERATED) {
+                    propagatedAnswerOrigin = origin;
+                }
             }
             if (propagatedSuggestions == null && tr.data().get("suggestions") instanceof List<?> rawList) {
                 List<String> list = new ArrayList<>();
@@ -417,7 +429,7 @@ public class CivicSupervisorAgent {
                 .abstentionReason(propagatedAbstentionReason)
                 .maxSimilarity(propagatedMaxSimilarity)
                 .appliedThreshold(propagatedAppliedThreshold)
-                .build(), propagatedCached, false, false);
+                .build(), propagatedCached, propagatedHitlDbPersisted, propagatedAnswerOrigin, false, false);
     }
 
     private String recordTraceSafe(AgentRole role, String wardCode, String prompt, String answer,
@@ -567,6 +579,13 @@ public class CivicSupervisorAgent {
                     ? ragQueryService.askQuestion(ragReq, clientIp, ctx.officerBadgeId(), ctx.sessionId())
                     : ragQueryService.askQuestion(ragReq, clientIp);
 
+            Boolean fallbackDbPersisted = ragResp.getDisplay() != null
+                    ? (ragResp.getDisplay().getHitlRecordStatus() == HitlRecordStatus.RECORDED)
+                    : null;
+            ChatAnswerOrigin fallbackOrigin = ragResp.getDisplay() != null
+                    ? ragResp.getDisplay().getAnswerOrigin()
+                    : null;
+
             return ChatDisplayContractMapper.enrich(AgentChatResponse.builder()
                     .answer(ragResp.getAnswer())
                     .role((ctx.role() != null ? ctx.role() : AgentRole.CITIZEN).name())
@@ -593,7 +612,7 @@ public class CivicSupervisorAgent {
                     .abstentionReason(ragResp.getAbstentionReason())
                     .maxSimilarity(ragResp.getMaxSimilarity())
                     .appliedThreshold(ragResp.getAppliedThreshold())
-                    .build(), ragResp.isCached(), false, false);
+                    .build(), ragResp.isCached(), fallbackDbPersisted, fallbackOrigin, false, false);
         } catch (Exception ex) {
             log.error("Fallback RAG execution also failed: {}", ex.getMessage());
             return ChatDisplayContractMapper.enrich(AgentChatResponse.builder()

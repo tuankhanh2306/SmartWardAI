@@ -20,8 +20,8 @@ class ChatDisplayContractMapperTest {
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Test
-    void enrichAnswerPreservesOriginalDecisionAndMarksTemplateVerified() {
-        RagAskResponse response = RagAskResponse.builder()
+    void enrichAnswerWithExplicitOriginsDistinguishesLlmTemplateAndUnknown() {
+        RagAskResponse base = RagAskResponse.builder()
                 .answer("1. TÓM TẮT THỦ TỤC: Đăng ký kết hôn miễn lệ phí.")
                 .abstained(false)
                 .needsClarification(false)
@@ -37,21 +37,21 @@ class ChatDisplayContractMapperTest {
                         .build()))
                 .build();
 
-        ChatDisplayContractMapper.enrich(response);
+        // Without explicit origin, ANSWER must NOT guess TEMPLATE_VERIFIED from citations
+        ChatDisplayContractMapper.enrich(base);
+        assertEquals(ChatDecision.ANSWER, base.getDisplay().getRawDecision());
+        assertEquals(ChatAnswerOrigin.UNKNOWN, base.getDisplay().getAnswerOrigin());
+        assertEquals(HitlRecordStatus.NOT_RECORDED, base.getDisplay().getHitlRecordStatus());
+        assertTrue(base.getDisplay().isShowCitations());
+        assertEquals(1, base.getDisplay().getSourceCount());
 
-        assertNotNull(response.getDisplay());
-        assertEquals("1.1", response.getDisplay().getContractVersion());
-        assertEquals(ChatDecision.ANSWER, response.getDisplay().getRawDecision());
-        assertEquals(ChatAnswerOrigin.TEMPLATE_VERIFIED, response.getDisplay().getAnswerOrigin());
-        assertEquals(HitlRecordStatus.NOT_RECORDED, response.getDisplay().getHitlRecordStatus());
-        assertEquals(response.getAnswer(), response.getDisplay().getDisplayText());
-        assertTrue(response.getDisplay().isShowCitations());
-        assertTrue(response.getDisplay().isShowProcedureMenu());
-        assertEquals("TTHC-HT-02", response.getDisplay().getVerifiedProcedureCode());
-        assertEquals(1, response.getDisplay().getSourceCount());
-        assertFalse(response.isAbstained());
-        assertFalse(response.isNeedsClarification());
-        assertFalse(response.isHitlQueued());
+        // With explicit LLM_GENERATED origin (Gemini + citations)
+        ChatDisplayContractMapper.enrich(base, false, ChatAnswerOrigin.LLM_GENERATED);
+        assertEquals(ChatAnswerOrigin.LLM_GENERATED, base.getDisplay().getAnswerOrigin());
+
+        // With explicit TEMPLATE_VERIFIED origin (structured DB / mock template)
+        ChatDisplayContractMapper.enrich(base, false, ChatAnswerOrigin.TEMPLATE_VERIFIED);
+        assertEquals(ChatAnswerOrigin.TEMPLATE_VERIFIED, base.getDisplay().getAnswerOrigin());
     }
 
     @Test
@@ -66,7 +66,7 @@ class ChatDisplayContractMapperTest {
                 .citations(List.of())
                 .build();
 
-        ChatDisplayContractMapper.enrich(response);
+        ChatDisplayContractMapper.enrich(response, false, ChatAnswerOrigin.DETERMINISTIC_GUARDRAIL);
 
         assertEquals(ChatDecision.CLARIFY, response.getDisplay().getRawDecision());
         assertEquals(ChatAnswerOrigin.DETERMINISTIC_GUARDRAIL, response.getDisplay().getAnswerOrigin());
@@ -76,8 +76,8 @@ class ChatDisplayContractMapperTest {
     }
 
     @Test
-    void enrichFreshHitlRecordsRecordedStatusAndPreservesOriginalText() {
-        RagAskResponse response = RagAskResponse.builder()
+    void enrichHitlRequiresConfirmedDbInsertForRecordedOtherwiseUnconfirmedOrCachedPreviously() {
+        RagAskResponse hitlResp = RagAskResponse.builder()
                 .answer("Hệ thống chưa tìm thấy thông tin thủ tục đủ độ tin cậy. Câu hỏi đã được ghi nhận để cán bộ bổ sung.")
                 .abstained(true)
                 .needsClarification(false)
@@ -87,41 +87,35 @@ class ChatDisplayContractMapperTest {
                 .citations(List.of())
                 .build();
 
-        ChatDisplayContractMapper.enrich(response);
+        // 1. No DB confirmation -> UNCONFIRMED + neutral text (even with cached=false)
+        ChatDisplayContractMapper.enrich(hitlResp, false, ChatAnswerOrigin.DETERMINISTIC_GUARDRAIL);
+        assertEquals(ChatDecision.HITL, hitlResp.getDisplay().getRawDecision());
+        assertEquals(HitlRecordStatus.UNCONFIRMED, hitlResp.getDisplay().getHitlRecordStatus());
+        assertEquals(ChatDisplayContractMapper.CACHED_HITL_NEUTRAL_DISPLAY_TEXT, hitlResp.getDisplay().getDisplayText());
+        assertFalse(hitlResp.getDisplay().getDisplayText().toLowerCase().contains("đã được ghi nhận"));
+        assertTrue(hitlResp.isHitlQueued());
 
-        assertEquals(ChatDecision.HITL, response.getDisplay().getRawDecision());
-        assertEquals(HitlRecordStatus.RECORDED, response.getDisplay().getHitlRecordStatus());
-        assertEquals(response.getAnswer(), response.getDisplay().getDisplayText());
-        assertTrue(response.isHitlQueued());
-        assertTrue(response.isAbstained());
+        // 2. Legacy enrich without dbPersisted parameter -> also UNCONFIRMED
+        ChatDisplayContractMapper.enrich(hitlResp);
+        assertEquals(HitlRecordStatus.UNCONFIRMED, hitlResp.getDisplay().getHitlRecordStatus());
+
+        // 3. Confirmed DB insert + cached=false -> RECORDED + original text
+        ChatDisplayContractMapper.enrich(hitlResp, true, ChatAnswerOrigin.DETERMINISTIC_GUARDRAIL);
+        assertEquals(HitlRecordStatus.RECORDED, hitlResp.getDisplay().getHitlRecordStatus());
+        assertEquals(hitlResp.getAnswer(), hitlResp.getDisplay().getDisplayText());
+
+        // 4. Cached hit -> CACHED_PREVIOUSLY + neutral text (even if dbPersisted=false)
+        hitlResp.setCached(true);
+        ChatDisplayContractMapper.enrich(hitlResp, false, ChatAnswerOrigin.DETERMINISTIC_GUARDRAIL);
+        assertEquals(HitlRecordStatus.CACHED_PREVIOUSLY, hitlResp.getDisplay().getHitlRecordStatus());
+        assertEquals(ChatDisplayContractMapper.CACHED_HITL_NEUTRAL_DISPLAY_TEXT, hitlResp.getDisplay().getDisplayText());
+        assertTrue(hitlResp.isHitlQueued());
+        assertTrue(hitlResp.isAbstained());
     }
 
     @Test
-    void enrichCachedHitlUsesNeutralTextWithoutClaimingNewDbInsert() {
-        RagAskResponse cachedHitl = RagAskResponse.builder()
-                .answer("Câu hỏi đã được ghi nhận để cán bộ bổ sung.")
-                .abstained(true)
-                .needsClarification(false)
-                .hitlQueued(true)
-                .cached(true)
-                .suggestions(List.of("Đăng ký khai sinh"))
-                .citations(List.of())
-                .build();
-
-        ChatDisplayContractMapper.enrich(cachedHitl);
-
-        assertEquals(ChatDecision.HITL, cachedHitl.getDisplay().getRawDecision());
-        assertEquals(HitlRecordStatus.CACHED_PREVIOUSLY, cachedHitl.getDisplay().getHitlRecordStatus());
-        assertTrue(cachedHitl.getDisplay().isCached());
-        assertEquals(ChatDisplayContractMapper.CACHED_HITL_NEUTRAL_DISPLAY_TEXT, cachedHitl.getDisplay().getDisplayText());
-        assertFalse(cachedHitl.getDisplay().getDisplayText().toLowerCase().contains("đã được ghi nhận"));
-        assertTrue(cachedHitl.isHitlQueued());
-        assertTrue(cachedHitl.isAbstained());
-    }
-
-    @Test
-    void enrichAgentUnconfirmedHitlUsesUnconfirmedAndNeutralText() {
-        AgentChatResponse response = AgentChatResponse.builder()
+    void enrichAgentUnconfirmedHitlAndUnknownOrigin() {
+        AgentChatResponse hitlAgent = AgentChatResponse.builder()
                 .answer("Câu hỏi đã được ghi nhận để cán bộ bổ sung.")
                 .role("CITIZEN")
                 .abstained(true)
@@ -131,13 +125,21 @@ class ChatDisplayContractMapperTest {
                 .citations(List.of())
                 .build();
 
-        ChatDisplayContractMapper.enrich(response, null, false, false);
+        ChatDisplayContractMapper.enrich(hitlAgent, null, false, false);
+        assertEquals(ChatDecision.HITL, hitlAgent.getDisplay().getRawDecision());
+        assertEquals(HitlRecordStatus.UNCONFIRMED, hitlAgent.getDisplay().getHitlRecordStatus());
+        assertEquals(ChatDisplayContractMapper.CACHED_HITL_NEUTRAL_DISPLAY_TEXT, hitlAgent.getDisplay().getDisplayText());
 
-        assertEquals(ChatDecision.HITL, response.getDisplay().getRawDecision());
-        assertEquals(HitlRecordStatus.UNCONFIRMED, response.getDisplay().getHitlRecordStatus());
-        assertEquals(ChatDisplayContractMapper.CACHED_HITL_NEUTRAL_DISPLAY_TEXT, response.getDisplay().getDisplayText());
-        assertFalse(response.getDisplay().getDisplayText().toLowerCase().contains("đã được ghi nhận"));
-        assertTrue(response.isHitlQueued());
+        AgentChatResponse answerAgent = AgentChatResponse.builder()
+                .answer("Hồ sơ đang được xử lý.")
+                .role("CITIZEN")
+                .abstained(false)
+                .needsClarification(false)
+                .hitlQueued(false)
+                .citations(List.of())
+                .build();
+        ChatDisplayContractMapper.enrich(answerAgent, false, false, false);
+        assertEquals(ChatAnswerOrigin.UNKNOWN, answerAgent.getDisplay().getAnswerOrigin());
     }
 
     @Test
@@ -152,7 +154,7 @@ class ChatDisplayContractMapperTest {
                 .citations(List.of())
                 .build();
 
-        ChatDisplayContractMapper.enrich(scopeRedirect);
+        ChatDisplayContractMapper.enrich(scopeRedirect, false, ChatAnswerOrigin.DETERMINISTIC_GUARDRAIL);
         assertEquals(ChatDecision.ABSTAIN, scopeRedirect.getDisplay().getRawDecision());
         assertFalse(scopeRedirect.getDisplay().isShowProcedureMenu());
 
@@ -211,6 +213,8 @@ class ChatDisplayContractMapperTest {
         assertEquals("TTHC-HT-01", parsedLegacy.getResolvedProcedureCode());
 
         ChatDisplayContractMapper.enrich(parsedLegacy);
+        assertEquals(ChatAnswerOrigin.UNKNOWN, parsedLegacy.getDisplay().getAnswerOrigin());
+
         String newRagJson = objectMapper.writeValueAsString(parsedLegacy);
         Map<?, ?> rawMap = objectMapper.readValue(newRagJson, Map.class);
         assertTrue(rawMap.containsKey("display"));
