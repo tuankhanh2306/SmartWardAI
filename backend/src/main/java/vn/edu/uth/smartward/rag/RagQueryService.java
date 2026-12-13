@@ -6,7 +6,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import vn.edu.uth.smartward.ai.AiModelClient;
-import vn.edu.uth.smartward.ai.DeterministicMockAiClient;
 import vn.edu.uth.smartward.ai.GeminiAiClient;
 import vn.edu.uth.smartward.common.BusinessException;
 import vn.edu.uth.smartward.common.ErrorCode;
@@ -780,7 +779,7 @@ public class RagQueryService {
                     origin = ChatAnswerOrigin.LLM_GENERATED;
                 }
             } else {
-                origin = (aiModelClient instanceof DeterministicMockAiClient)
+                origin = (aiModelClient != null && aiModelClient.isDeterministicTemplateChat())
                         ? ChatAnswerOrigin.TEMPLATE_VERIFIED
                         : ChatAnswerOrigin.LLM_GENERATED;
             }

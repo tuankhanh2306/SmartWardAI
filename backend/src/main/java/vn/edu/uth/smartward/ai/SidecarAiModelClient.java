@@ -105,6 +105,11 @@ public class SidecarAiModelClient implements AiModelClient {
     }
 
     @Override
+    public boolean isDeterministicTemplateChat() {
+        return true;
+    }
+
+    @Override
     public String performVisionOcr(byte[] imageBytes, String mimeType) {
         return fallbackMock.performVisionOcr(imageBytes, mimeType);
     }

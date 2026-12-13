@@ -28,6 +28,11 @@ public class DeterministicMockAiClient implements AiModelClient {
     }
 
     @Override
+    public boolean isDeterministicTemplateChat() {
+        return true;
+    }
+
+    @Override
     public float[] generateEmbedding(String text) {
         if (text == null || text.trim().isEmpty()) {
             return new float[EMBEDDING_DIM];

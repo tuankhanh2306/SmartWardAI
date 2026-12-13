@@ -186,6 +186,37 @@ class RagDisplayContractSemanticsTest {
     }
 
     @Test
+    void groundedAnswerWithCitations_whenTemplateDelegatedClientUsed_marksTemplateVerified() {
+        LegalChunkMatch match = new RagHybridFallbackMatcher.SimpleLegalChunkMatch(
+                1L,
+                "KS-01-DK_OVERVIEW",
+                "OVERVIEW",
+                "Thủ tục đăng ký khai sinh",
+                "1. TÓM TẮT THỦ TỤC: Miễn lệ phí, giải quyết trong ngày.",
+                "Điều 15 Luật Hộ tịch",
+                "TTHC-HT-01",
+                "Thủ tục đăng ký khai sinh",
+                0.89
+        );
+        when(chunkRepository.findTopKSimilarChunksWithAcl(anyString(), any(), anyBoolean(), any(), anyInt()))
+                .thenReturn(List.of(match));
+        when(aiModelClient.isDeterministicTemplateChat()).thenReturn(true);
+        when(aiModelClient.generateChatResponse(anyString(), anyString()))
+                .thenReturn("1. TÓM TẮT THỦ TỤC: [KS-01-DK_OVERVIEW] Giải quyết trong ngày.");
+
+        RagAskRequest req = RagAskRequest.builder()
+                .question("Làm khai sinh mất bao lâu?")
+                .build();
+        RagAskResponse resp = ragQueryService.askQuestion(req, "127.0.0.1");
+
+        assertFalse(resp.isAbstained());
+        assertFalse(resp.getCitations().isEmpty());
+        assertEquals(ChatDecision.ANSWER, resp.getDisplay().getRawDecision());
+        assertTrue(resp.getDisplay().isShowCitations());
+        assertEquals(ChatAnswerOrigin.TEMPLATE_VERIFIED, resp.getDisplay().getAnswerOrigin());
+    }
+
+    @Test
     void groundedAnswerWithCitations_whenLlmFailsToStructuredFallback_marksTemplateVerified() {
         LegalChunkMatch match = new RagHybridFallbackMatcher.SimpleLegalChunkMatch(
                 1L,

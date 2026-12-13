@@ -108,6 +108,14 @@ public interface AiModelClient {
     String generateChatResponse(String systemPrompt, String userPrompt);
 
     /**
+     * Returns true when {@link #generateChatResponse(String, String)} delegates strictly
+     * to a local deterministic template rather than an external generative LLM.
+     */
+    default boolean isDeterministicTemplateChat() {
+        return false;
+    }
+
+    /**
      * Performs multimodal vision OCR on administrative declaration form image.
      *
      * @param imageBytes raw image bytes

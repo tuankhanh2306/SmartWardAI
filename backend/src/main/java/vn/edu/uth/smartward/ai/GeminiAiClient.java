@@ -256,6 +256,11 @@ public class GeminiAiClient implements AiModelClient {
     }
 
     @Override
+    public boolean isDeterministicTemplateChat() {
+        return !hasApiKey();
+    }
+
+    @Override
     public String generateChatResponse(String systemPrompt, String userPrompt) {
         if (!hasApiKey()) {
             return fallbackMock.generateChatResponse(systemPrompt, userPrompt);
