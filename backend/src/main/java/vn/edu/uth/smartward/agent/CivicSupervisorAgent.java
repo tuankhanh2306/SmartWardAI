@@ -12,6 +12,7 @@ import vn.edu.uth.smartward.agent.dto.AgentChatResponse;
 import vn.edu.uth.smartward.agent.dto.AgentChatResponse.AgentStepDto;
 import vn.edu.uth.smartward.ai.AiModelClient;
 import vn.edu.uth.smartward.ai.DeterministicMockAiClient;
+import vn.edu.uth.smartward.rag.ChatDisplayContractMapper;
 import vn.edu.uth.smartward.rag.RagIntentAndContextResolver;
 import vn.edu.uth.smartward.rag.RagPromptAndCitationHelper;
 import vn.edu.uth.smartward.rag.RagQueryService;
@@ -163,7 +164,7 @@ public class CivicSupervisorAgent {
                     + "Vui lòng đặt câu hỏi hành chính thông thường bằng tiếng Việt.";
             long latency = System.currentTimeMillis() - startMs;
             String traceId = recordTraceSafe(role, ctx.wardCode(), message, refusal, List.of(), latency, true, guardResult.reason());
-            return AgentChatResponse.builder()
+            return ChatDisplayContractMapper.enrich(AgentChatResponse.builder()
                     .answer(refusal)
                     .role(role.name())
                     .steps(List.of())
@@ -176,7 +177,7 @@ public class CivicSupervisorAgent {
                     .traceId(traceId)
                     .totalLatencyMs(latency)
                     .disclaimer(AGENT_DISCLAIMER)
-                    .build();
+                    .build(), false, false, false);
         }
 
         // Explicit RBAC guard when CITIZEN asks strictly for officer/admin internal ward operational analytics
@@ -185,7 +186,7 @@ public class CivicSupervisorAgent {
             String deniedMsg = "Chức năng thống kê vận hành nội bộ (hồ sơ quá hạn SLA, tổng hợp sự cố cấp xã) chỉ dành cho Cán bộ xã hoặc Quản trị viên đã đăng nhập.";
             long latency = System.currentTimeMillis() - startMs;
             String traceId = recordTraceSafe(role, ctx.wardCode(), message, deniedMsg, List.of(), latency, false, null);
-            return AgentChatResponse.builder()
+            return ChatDisplayContractMapper.enrich(AgentChatResponse.builder()
                     .answer(deniedMsg)
                     .role(role.name())
                     .steps(List.of())
@@ -198,7 +199,7 @@ public class CivicSupervisorAgent {
                     .traceId(traceId)
                     .totalLatencyMs(latency)
                     .disclaimer(AGENT_DISCLAIMER)
-                    .build();
+                    .build(), false, true, false);
         }
 
         List<PlannedToolCall> plan;
@@ -337,6 +338,7 @@ public class CivicSupervisorAgent {
         Double propagatedMaxSimilarity = null;
         Double propagatedAppliedThreshold = null;
         String toolResolvedProcCode = null;
+        Boolean propagatedCached = null;
 
         for (AgentToolResult tr : results) {
             if (tr.data() == null) continue;
@@ -345,6 +347,9 @@ public class CivicSupervisorAgent {
             }
             if (tr.data().get("needsClarification") instanceof Boolean b && b) {
                 propagatedNeedsClarification = true;
+            }
+            if (tr.data().get("cached") instanceof Boolean b) {
+                propagatedCached = Boolean.TRUE.equals(propagatedCached) || b;
             }
             if (propagatedSuggestions == null && tr.data().get("suggestions") instanceof List<?> rawList) {
                 List<String> list = new ArrayList<>();
@@ -390,7 +395,7 @@ public class CivicSupervisorAgent {
             sessionMemoryService.appendExchange(ctx.sessionId(), message, synthesized, primaryProcCode);
         }
 
-        return AgentChatResponse.builder()
+        return ChatDisplayContractMapper.enrich(AgentChatResponse.builder()
                 .answer(synthesized)
                 .role(role.name())
                 .steps(executedSteps)
@@ -412,7 +417,7 @@ public class CivicSupervisorAgent {
                 .abstentionReason(propagatedAbstentionReason)
                 .maxSimilarity(propagatedMaxSimilarity)
                 .appliedThreshold(propagatedAppliedThreshold)
-                .build();
+                .build(), propagatedCached, false, false);
     }
 
     private String recordTraceSafe(AgentRole role, String wardCode, String prompt, String answer,
@@ -562,7 +567,7 @@ public class CivicSupervisorAgent {
                     ? ragQueryService.askQuestion(ragReq, clientIp, ctx.officerBadgeId(), ctx.sessionId())
                     : ragQueryService.askQuestion(ragReq, clientIp);
 
-            return AgentChatResponse.builder()
+            return ChatDisplayContractMapper.enrich(AgentChatResponse.builder()
                     .answer(ragResp.getAnswer())
                     .role((ctx.role() != null ? ctx.role() : AgentRole.CITIZEN).name())
                     .steps(List.of(AgentStepDto.builder()
@@ -588,10 +593,10 @@ public class CivicSupervisorAgent {
                     .abstentionReason(ragResp.getAbstentionReason())
                     .maxSimilarity(ragResp.getMaxSimilarity())
                     .appliedThreshold(ragResp.getAppliedThreshold())
-                    .build();
+                    .build(), ragResp.isCached(), false, false);
         } catch (Exception ex) {
             log.error("Fallback RAG execution also failed: {}", ex.getMessage());
-            return AgentChatResponse.builder()
+            return ChatDisplayContractMapper.enrich(AgentChatResponse.builder()
                     .answer("Hệ thống trợ lý đang tạm quá tải. Vui lòng thử lại sau ít phút hoặc liên hệ trực tiếp Bộ phận Một cửa UBND xã.")
                     .role((ctx.role() != null ? ctx.role() : AgentRole.CITIZEN).name())
                     .steps(List.of())
@@ -602,7 +607,7 @@ public class CivicSupervisorAgent {
                     .budgetExhausted(budgetExhausted)
                     .totalLatencyMs(System.currentTimeMillis() - startMs)
                     .disclaimer(AGENT_DISCLAIMER)
-                    .build();
+                    .build(), false, false, true);
         }
     }
 

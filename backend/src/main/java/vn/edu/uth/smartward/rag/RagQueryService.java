@@ -108,38 +108,44 @@ public class RagQueryService {
             RagAskResponse cached = cachedOpt.get();
             cached.setCached(true);
             cached.setResponseTimeMs(System.currentTimeMillis() - startTime);
+            ChatDisplayContractMapper.enrich(cached);
             logRagTiming(rawQuery, rewriteMs, 0, 0, 0, 0, startTime, "CACHE_HIT");
             return cached;
         }
 
         if (isProcedureListQuery(rawQuery)) {
-            RagAskResponse catalogResp = RagConversationalResponseBuilder.buildProcedureCatalogResponse(
-                    procedureRepository, resolvedWard.wardName(), defaultThreshold, startTime);
+            RagAskResponse catalogResp = ChatDisplayContractMapper.enrich(
+                    RagConversationalResponseBuilder.buildProcedureCatalogResponse(
+                            procedureRepository, resolvedWard.wardName(), defaultThreshold, startTime));
             logRagTiming(rawQuery, rewriteMs, 0, 0, 0, 0, startTime, "CATALOG_EARLY_RETURN");
             return catalogResp;
         }
         if (isGreetingOrSmallTalk(rawQuery)) {
-            RagAskResponse smallTalkResp = RagConversationalResponseBuilder.buildSmallTalkResponse(
-                    rawQuery, resolvedWard.wardName(), defaultThreshold, startTime);
+            RagAskResponse smallTalkResp = ChatDisplayContractMapper.enrich(
+                    RagConversationalResponseBuilder.buildSmallTalkResponse(
+                            rawQuery, resolvedWard.wardName(), defaultThreshold, startTime));
             logRagTiming(rawQuery, rewriteMs, 0, 0, 0, 0, startTime, "SMALL_TALK_EARLY_RETURN");
             return smallTalkResp;
         }
         if (isAmbiguousConsultation(rawQuery)) {
-            RagAskResponse ambiguousResp = RagConversationalResponseBuilder.buildAmbiguousConsultationResponse(
-                    resolvedWard.wardName(), defaultThreshold, startTime);
+            RagAskResponse ambiguousResp = ChatDisplayContractMapper.enrich(
+                    RagConversationalResponseBuilder.buildAmbiguousConsultationResponse(
+                            resolvedWard.wardName(), defaultThreshold, startTime));
             logRagTiming(rawQuery, rewriteMs, 0, 0, 0, 0, startTime, "CLARIFY_AMBIGUOUS");
             return ambiguousResp;
         }
         boolean resolvedFromHistory = !effectiveQuery.equals(rawQuery);
         if (!resolvedFromHistory && RagIntentAndContextResolver.isShortOrVagueQuery(rawQuery)) {
-            RagAskResponse clarifyResp = RagConversationalResponseBuilder.buildShortOrVagueClarificationResponse(
-                    rawQuery, resolvedWard.wardName(), defaultThreshold, startTime);
+            RagAskResponse clarifyResp = ChatDisplayContractMapper.enrich(
+                    RagConversationalResponseBuilder.buildShortOrVagueClarificationResponse(
+                            rawQuery, resolvedWard.wardName(), defaultThreshold, startTime));
             logRagTiming(rawQuery, rewriteMs, 0, 0, 0, 0, startTime, "CLARIFY_SHORT_VAGUE");
             return clarifyResp;
         }
         if (isWardOfficeQuery(rawQuery)) {
-            RagAskResponse wardResp = RagConversationalResponseBuilder.buildWardOfficeResponse(
-                    resolvedWard.wardName(), resolvedWard.officeAddress(), defaultThreshold, startTime);
+            RagAskResponse wardResp = ChatDisplayContractMapper.enrich(
+                    RagConversationalResponseBuilder.buildWardOfficeResponse(
+                            resolvedWard.wardName(), resolvedWard.officeAddress(), defaultThreshold, startTime));
             logRagTiming(rawQuery, rewriteMs, 0, 0, 0, 0, startTime, "WARD_OFFICE_EARLY_RETURN");
             return wardResp;
         }
@@ -213,7 +219,7 @@ public class RagQueryService {
         Optional<RagScopeRouter.ScopeRouteResult> scopeRouteOpt = RagScopeRouter.route(rawQuery);
         if (scopeRouteOpt.isPresent()) {
             RagScopeRouter.ScopeRouteResult route = scopeRouteOpt.get();
-            RagAskResponse redirectResp = RagAskResponse.builder()
+            RagAskResponse redirectResp = ChatDisplayContractMapper.enrich(RagAskResponse.builder()
                     .answer(route.redirectMessage())
                     .abstained(true)
                     .abstentionReason("SCOPE_ROUTER_REDIRECT:" + route.topicKey())
@@ -226,7 +232,7 @@ public class RagQueryService {
                     .suggestions(RagConversationalResponseBuilder.POPULAR_PROCEDURE_SUGGESTIONS.subList(0, 4))
                     .responseTimeMs(System.currentTimeMillis() - startTime)
                     .disclaimer(LEGAL_DISCLAIMER)
-                    .build();
+                    .build());
             logRagTiming(rawQuery, rewriteMs, embedMs, retrievalMs, hybridMs, 0, startTime, "SCOPE_ROUTER_REDIRECT");
             return redirectResp;
         }
@@ -261,7 +267,7 @@ public class RagQueryService {
                         p1.getProcedureCode(), String.format(Locale.US, "%.3f", p1Score),
                         p2.getProcedureCode(), String.format(Locale.US, "%.3f", p2Score),
                         top3Procs.size());
-                RagAskResponse confirmResp = RagAskResponse.builder()
+                RagAskResponse confirmResp = ChatDisplayContractMapper.enrich(RagAskResponse.builder()
                         .answer(candidateAnswer)
                         .abstained(true)
                         .needsClarification(true)
@@ -274,7 +280,7 @@ public class RagQueryService {
                         .suggestions(top3Suggestions)
                         .responseTimeMs(System.currentTimeMillis() - startTime)
                         .disclaimer(LEGAL_DISCLAIMER)
-                        .build();
+                        .build());
                 queryCacheService.putResponse(cacheKey, confirmResp, 30);
                 logRagTiming(rawQuery, rewriteMs, embedMs, retrievalMs, hybridMs, 0, startTime, "CONFIRM_CONFUSABLE_PAIR");
                 return confirmResp;
@@ -304,7 +310,7 @@ public class RagQueryService {
         List<String> alternativeProcedures = buildAlternativeProcedureNames(distinctForAnswer, resolvedProcCode, 3);
         String supportedFormType = mapProcedureToSupportedFormType(resolvedProcCode);
 
-        RagAskResponse response = RagAskResponse.builder()
+        RagAskResponse response = ChatDisplayContractMapper.enrich(RagAskResponse.builder()
                 .answer(generatedAnswer)
                 .abstained(false)
                 .abstentionReason(null)
@@ -320,7 +326,7 @@ public class RagQueryService {
                 .supportedFormType(supportedFormType)
                 .responseTimeMs(System.currentTimeMillis() - startTime)
                 .disclaimer(LEGAL_DISCLAIMER)
-                .build();
+                .build());
 
         boolean isTruncated = generatedAnswer != null && (
                 generatedAnswer.contains(GeminiAiClient.TRUNCATION_FALLBACK_NOTICE)
@@ -554,7 +560,7 @@ public class RagQueryService {
                     RagPromptAndCitationHelper.summarizeQueryForTimingLog(rawQuery),
                     String.format(Locale.US, "%.4f", maxSimilarity), top3Suggestions.size(), top3Procs.size());
 
-            RagAskResponse candidateResp = RagAskResponse.builder()
+            RagAskResponse candidateResp = ChatDisplayContractMapper.enrich(RagAskResponse.builder()
                     .answer(candidateAnswer)
                     .abstained(true)
                     .needsClarification(true)
@@ -567,7 +573,7 @@ public class RagQueryService {
                     .suggestions(top3Suggestions)
                     .responseTimeMs(System.currentTimeMillis() - startTime)
                     .disclaimer(LEGAL_DISCLAIMER)
-                    .build();
+                    .build());
             queryCacheService.putResponse(cacheKey, candidateResp, 30);
             return candidateResp;
         }
@@ -595,7 +601,7 @@ public class RagQueryService {
             abstentionAnswer = resolveAbstentionMessage(rawQuery, ward.wardName(), ward.officeAddress());
         }
 
-        RagAskResponse abstainedResponse = RagAskResponse.builder()
+        RagAskResponse abstainedResponse = ChatDisplayContractMapper.enrich(RagAskResponse.builder()
                 .answer(abstentionAnswer)
                 .abstained(true)
                 .abstentionReason(reason)
@@ -608,7 +614,7 @@ public class RagQueryService {
                 .suggestions(suggestions)
                 .responseTimeMs(System.currentTimeMillis() - startTime)
                 .disclaimer(LEGAL_DISCLAIMER)
-                .build();
+                .build());
 
         queryCacheService.putResponse(cacheKey, abstainedResponse, 30);
         return abstainedResponse;

@@ -1,5 +1,6 @@
 package vn.edu.uth.smartward.rag.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 
@@ -13,6 +14,7 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
+@JsonIgnoreProperties(ignoreUnknown = true)
 @Schema(description = "Kết quả giải đáp pháp lý của hệ thống SmartWard AI")
 public class RagAskResponse {
 
@@ -60,4 +62,7 @@ public class RagAskResponse {
 
     @Schema(description = "Cờ cho biết hệ thống đang hỏi làm rõ câu hỏi ngắn/mơ hồ hoặc nhiều thủ tục ứng viên", example = "false")
     private boolean needsClarification;
+
+    @Schema(description = "Hợp đồng chuẩn hóa phần hiển thị tương thích ngược (v1.1)")
+    private ChatDisplayContract display;
 }

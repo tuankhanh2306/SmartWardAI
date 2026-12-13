@@ -1,11 +1,13 @@
 package vn.edu.uth.smartward.agent.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import vn.edu.uth.smartward.agent.AgentActionCard;
+import vn.edu.uth.smartward.rag.dto.ChatDisplayContract;
 import vn.edu.uth.smartward.rag.dto.LegalCitationDto;
 
 import java.util.List;
@@ -14,6 +16,7 @@ import java.util.List;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
+@JsonIgnoreProperties(ignoreUnknown = true)
 @Schema(description = "Kết quả phản hồi đa bước của CivicSupervisorAgent")
 public class AgentChatResponse {
 
@@ -38,6 +41,9 @@ public class AgentChatResponse {
     private String abstentionReason;
     private Double maxSimilarity;
     private Double appliedThreshold;
+
+    @Schema(description = "Hợp đồng chuẩn hóa phần hiển thị tương thích ngược (v1.1)")
+    private ChatDisplayContract display;
 
     @Data
     @Builder
