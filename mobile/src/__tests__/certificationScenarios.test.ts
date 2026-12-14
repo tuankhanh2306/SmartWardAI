@@ -132,4 +132,30 @@ describe('M2-02 Certification Scenarios (Mobile)', () => {
     expect(CERTIFICATION_LEGAL_SOURCES.every((s) => !s.scope.includes('1.001590') && !s.scope.includes('1.001606'))).toBe(true);
     expect(CERTIFICATION_LEGAL_SOURCES.every((s) => !s.scope.includes('Phòng Tư pháp cấp huyện'))).toBe(true);
   });
+
+  it('FIX-02: isolates EVAL-28/29 from death scenario while handling real death & deceased+lost-doc disambiguation', () => {
+    const t28 = advanceContextOnUserInput(
+      createEmptyChatContextFrame(),
+      'Bản gốc giấy phép lái xe mất ở quê, mình chỉ còn bản photocopy thì có đi chứng thực được không?'
+    );
+    expect(t28.nextFrame.activeScenario).toBe('CERTIFICATION_DOC_SITUATION');
+
+    const t29 = advanceContextOnUserInput(
+      createEmptyChatContextFrame(),
+      'Văn bản mình tự viết mang ra phường ký trước mặt cán bộ để chứng thực chữ ký được không?'
+    );
+    expect(t29.nextFrame.activeScenario).toBe('CERTIFICATION_DOC_SITUATION');
+    expect(resolvePostDecisionPresentation(t29, null).displayTextOverride).toContain('2.000884');
+
+    const tDeath = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Ông mình vừa qua đời thì làm thủ tục gì?');
+    expect(tDeath.nextFrame.activeScenario).toBe('DEATH_REGISTRATION_SITUATION');
+
+    const tLostExtract = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Mất trích lục khai tử thì xin lại ở đâu?');
+    expect(tLostExtract.nextFrame.activeScenario).toBe('DEATH_REGISTRATION_SITUATION');
+    expect(tLostExtract.nextFrame.confirmedFacts.deathSituation).toBe('LOST_EXTRACT');
+
+    const tCoexist = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Mất giấy tờ của người đã mất thì giải quyết sao?');
+    expect(tCoexist.nextFrame.activeScenario).toBe('DEATH_REGISTRATION_SITUATION');
+    expect(tCoexist.nextFrame.confirmedFacts.deathSituation).toBe('DISAMBIGUATE_LOST_DOC');
+  });
 });

@@ -49,6 +49,15 @@ export type ChatAnswerOrigin =
   | 'FALLBACK_OVERLOAD'
   | 'UNKNOWN';
 
+export interface VerifiedFieldFact {
+  value: string;
+  sourceCode: string | null;
+  sourceTitle: string | null;
+  verified: boolean;
+  procedureCode: string | null;
+  wardScope: string | null;
+}
+
 export interface ChatDisplayContract {
   contractVersion: string;
   rawDecision: ChatDecision;
@@ -63,6 +72,8 @@ export interface ChatDisplayContract {
   showProcedureMenu: boolean;
   verifiedProcedureCode: string | null;
   sourceCount: number;
+  verifiedFacts?: Record<string, VerifiedFieldFact>;
+  renderMode?: string;
 }
 
 export interface AgentChatResponse {

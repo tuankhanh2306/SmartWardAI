@@ -214,6 +214,26 @@ test('keeps FAQ/out-of-scope controls isolated, enforces safety precedence, and 
   );
 });
 
+test('FIX-04: uncertified disability (Mẫu số 01), central vs local payout phrasing, start-month rule & BT-05 pending verification', () => {
+  // Uncertified severe disability -> ineligible for immediate monthly social assistance until Hội đồng cấp xã issues certificate
+  const tUncert = advanceContextOnUserInput(
+    createEmptyChatContextFrame(),
+    'Em mình bị khuyết tật nặng nhưng chưa có Giấy xác nhận mức độ khuyết tật thì có được nhận trợ cấp ngay không?'
+  );
+  assertEqual(tUncert.nextFrame.activeScenario, 'SOCIAL_ASSISTANCE_ELIGIBILITY', 'activates social assistance scenario');
+  assertEqual(tUncert.nextFrame.confirmedFacts.socialDisabilityPendingCertificate, true, 'marks uncertified disability slot');
+  const pUncert = resolvePostDecisionPresentation(tUncert, { abstained: true });
+  assert(Boolean(pUncert.displayTextOverride?.includes('Giấy xác nhận mức độ khuyết tật') && pUncert.displayTextOverride?.includes('Mẫu số 01')), 'requires disability certificate per Mẫu số 01');
+  assertNoPayoutNumbers(pUncert.displayTextOverride, 'uncertified disability');
+
+  // Central baseline vs local payout phrasing on eligible 76y
+  const tElig = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Bà 76 tuổi, không có lương hưu, ở An Giang');
+  const pElig = resolvePostDecisionPresentation(tElig, null);
+  assert(Boolean(pElig.displayTextOverride?.includes('mức chuẩn trung ương') && pElig.displayTextOverride?.includes('mức thực nhận')), 'separates central baseline vs local payout wording');
+  assert(Boolean(pElig.displayTextOverride?.includes('tháng Chủ tịch UBND cấp xã ký quyết định')), 'states NĐ 176/2025 start-month rule');
+  assert(Boolean(pElig.displayTextOverride?.includes('chưa xác minh')), 'keeps An Giang local add-on chưa xác minh');
+});
+
 async function main(): Promise<void> {
   let passed = 0;
   let failed = 0;

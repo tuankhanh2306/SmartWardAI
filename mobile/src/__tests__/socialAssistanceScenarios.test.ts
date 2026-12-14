@@ -135,4 +135,24 @@ describe('M2-02 / M2-04C Social Assistance Scenarios (Mobile)', () => {
     expect(SOCIAL_ASSISTANCE_LEGAL_SOURCES.some((s) => s.sourceUrl?.includes('176nd.signed.pdf'))).toBe(true);
     expect(SOCIAL_ASSISTANCE_LEGAL_SOURCES.some((s) => s.sourceUrl?.includes('470340-1787910774'))).toBe(true);
   });
+
+  it('FIX-04: requires disability certificate (Mẫu số 01), distinguishes central vs local rates, and states start-month rule', () => {
+    const tUncert = advanceContextOnUserInput(
+      createEmptyChatContextFrame(),
+      'Em mình bị khuyết tật nhưng chưa có Giấy xác nhận mức độ khuyết tật thì có được nhận trợ cấp ngay không?'
+    );
+    expect(tUncert.nextFrame.confirmedFacts.socialDisabilityPendingCertificate).toBe(true);
+    const pUncert = resolvePostDecisionPresentation(tUncert, null);
+    expect(pUncert.displayTextOverride).toContain('Mẫu số 01');
+    expect(pUncert.displayTextOverride).toContain('Giấy xác nhận mức độ khuyết tật');
+    expectNoPayoutFigures(pUncert.displayTextOverride);
+
+    const pElig = resolvePostDecisionPresentation(
+      advanceContextOnUserInput(createEmptyChatContextFrame(), 'Bà 76 tuổi, không có lương hưu, ở An Giang'),
+      null
+    );
+    expect(pElig.displayTextOverride).toContain('mức chuẩn trung ương');
+    expect(pElig.displayTextOverride).toContain('mức thực nhận');
+    expect(pElig.displayTextOverride).toContain('tháng Chủ tịch UBND cấp xã ký quyết định');
+  });
 });

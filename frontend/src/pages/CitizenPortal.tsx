@@ -886,7 +886,10 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
         return;
       }
 
-      const presentation = resolvePostDecisionPresentation(turnResolution, resp);
+      const presentation = resolvePostDecisionPresentation(turnResolution, {
+        ...resp,
+        activeWardCode: currentWard.code,
+      });
       contextFrameRef.current = updateContextAfterBotReply(contextFrameRef.current, {
         ...resp,
         scenarioMatched: Boolean(presentation.scenarioMatched),

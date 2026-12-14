@@ -331,19 +331,34 @@ public class RagQueryService {
         String supportedFormType = mapProcedureToSupportedFormType(resolvedProcCode);
 
         ChatAnswerOrigin finalOrigin = generatedResult.origin();
-        if (chatAnswerLayer != null && chatAnswerLayer.isEnabled()) {
-            AdminProcedure verifiedProcedure = (procedureRepository != null && resolvedProcCode != null && !resolvedProcCode.isBlank())
-                    ? procedureRepository.findByProcedureCode(resolvedProcCode).orElse(null)
-                    : null;
-            boolean wardVerified = resolvedWard != null && resolvedWard.wardCode() != null && !resolvedWard.wardCode().isBlank();
-            VerifiedAnswerFacts verifiedFacts = VerifiedAnswerFacts.from(
-                    llmChunks, verifiedCitations, verifiedProcedure, resolvedWard, wardVerified, resolvedProcCode
-            );
-            ChatAnswerLayer.Result layerResult = chatAnswerLayer.composeGrounded(verifiedFacts, generatedAnswer, true, rawQuery);
-            generatedAnswer = layerResult.answer();
-            finalOrigin = layerResult.mode() == ChatAnswerLayer.RenderMode.LLM
-                    ? ChatAnswerOrigin.LLM_GENERATED
-                    : ChatAnswerOrigin.TEMPLATE_VERIFIED;
+        Map<String, vn.edu.uth.smartward.rag.dto.ChatDisplayContract.VerifiedFieldFactDto> verifiedFieldFacts = null;
+        String renderMode = (chatAnswerLayer != null && chatAnswerLayer.isEnabled()) ? null : "LEGACY";
+        try {
+            if (resolvedProcCode != null && !resolvedProcCode.isBlank()) {
+                AdminProcedure verifiedProcedure = procedureRepository != null
+                        ? procedureRepository.findByProcedureCode(resolvedProcCode).orElse(null)
+                        : null;
+                boolean wardVerified = resolvedWard != null && resolvedWard.wardCode() != null && !resolvedWard.wardCode().isBlank();
+                VerifiedAnswerFacts verifiedFacts = VerifiedAnswerFacts.from(
+                        llmChunks, verifiedCitations, verifiedProcedure, resolvedWard, wardVerified, resolvedProcCode
+                );
+                verifiedFieldFacts = verifiedFacts.toVerifiedFieldFactsMap();
+                if (chatAnswerLayer != null && chatAnswerLayer.isEnabled()) {
+                    ChatAnswerLayer.Result layerResult = chatAnswerLayer.composeGrounded(verifiedFacts, generatedAnswer, true, rawQuery);
+                    generatedAnswer = layerResult.answer();
+                    renderMode = layerResult.mode().name();
+                    finalOrigin = layerResult.mode() == ChatAnswerLayer.RenderMode.LLM
+                            ? ChatAnswerOrigin.LLM_GENERATED
+                            : ChatAnswerOrigin.TEMPLATE_VERIFIED;
+                }
+            } else if (chatAnswerLayer != null && chatAnswerLayer.isEnabled()) {
+                renderMode = "LEGACY";
+            }
+        } catch (Exception ex) {
+            log.warn("[RAG_VERIFIED_FACTS] Non-fatal error assembling field facts: {}", ex.getClass().getSimpleName());
+            if (renderMode == null) {
+                renderMode = "FALLBACK";
+            }
         }
 
         RagAskResponse response = ChatDisplayContractMapper.enrich(RagAskResponse.builder()
@@ -363,6 +378,14 @@ public class RagQueryService {
                 .responseTimeMs(System.currentTimeMillis() - startTime)
                 .disclaimer(LEGAL_DISCLAIMER)
                 .build(), false, finalOrigin);
+        if (response.getDisplay() != null) {
+            if (verifiedFieldFacts != null && !verifiedFieldFacts.isEmpty()) {
+                response.getDisplay().setVerifiedFacts(verifiedFieldFacts);
+            }
+            if (renderMode != null) {
+                response.getDisplay().setRenderMode(renderMode);
+            }
+        }
 
         boolean isTruncated = generatedAnswer != null && (
                 generatedAnswer.contains(GeminiAiClient.TRUNCATION_FALLBACK_NOTICE)

@@ -710,6 +710,24 @@ function resolveDeathRegistrationScenario(resolution: ContextTurnResolution): Po
     recordLookupUnavailable,
   } = frame.confirmedFacts;
 
+  if (deathSituation === 'DISAMBIGUATE_LOST_DOC') {
+    return {
+      displayTextOverride:
+        'Câu hỏi của bạn vừa nhắc đến **người đã mất**, vừa nhắc đến **mất giấy tờ / thủ tục liên quan** — hiện có **02 hướng xử lý hoàn toàn khác nhau**:\n\n' +
+        '• **1. Nhóm Khai tử / Trích lục khai tử (`1.000656` / `2.000635`):** Nếu gia đình cần **đăng ký khai tử**, **cấp lại / xin bản sao Trích lục khai tử** do bị thất lạc, hoặc làm liên thông mai táng phí (`NĐ 301/2026`).\n' +
+        '• **2. Nhóm giấy tờ tùy thân, chứng thực hoặc di sản / đất đai của người đã mất:** Nếu cần xử lý **di sản thừa kế** (`TTHC-CT-04/07/08`), **sang tên biến động đất đai** (`TTHC-DC-01`) hoặc giấy tờ đứng tên người đã mất *(không phải làm khai tử mới)*.\n\n' +
+        '**Cho mình hỏi để hướng dẫn đúng cửa:** Bạn đang cần **xin lại Trích lục / đăng ký khai tử**, hay cần **xử lý giấy tờ cá nhân / tài sản thừa kế** của người đã mất ạ?',
+      overrideSuggestions: [
+        'Mất trích lục khai tử đã đăng ký trước đây',
+        'Người nhà mới mất tại nhà chưa có giấy báo tử',
+        'Xử lý văn bản phân chia di sản hoặc sang tên đất',
+      ],
+      pendingQuestionSignal: 'DEATH_SITUATION_KIND',
+      preferredSectionId: null,
+      scenarioMatched: true,
+    };
+  }
+
   if (deathSituation === 'FOREIGN_ELEMENT') {
     return {
       displayTextOverride:

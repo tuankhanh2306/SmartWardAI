@@ -35,15 +35,31 @@ describe('M2-04D Land, Environment & Construction Scenarios (Mobile)', () => {
     expect(pVar.displayTextOverride).toContain('Văn phòng Đăng ký đất đai');
   });
 
-  it('handles construction exemption (<7 floors, <500m2 -> 3.000785 notice), GPXD (3.000761), env reg (1.010839), multi-intent, dispute & safety', () => {
-    const tExempt = advanceContextOnUserInput(
+  it('handles construction exemption (FIX-03 Đ48 VBHN 146/VBHN-VPQH household vs org 3.000785), GPXD (3.000761), env reg (1.010839), disputes & safety', () => {
+    const tHousehold = advanceContextOnUserInput(
       createEmptyChatContextFrame(),
-      'Xây nhà dưới 7 tầng ở nông thôn, dưới 500 m², ngoài khu quy hoạch có cần giấy phép không?'
+      'Hộ gia đình xây nhà dưới 7 tầng ở nông thôn, dưới 500 m², ngoài khu quy hoạch trên đất ở hợp pháp có cần giấy phép hay thông báo khởi công không?'
     );
-    const pExempt = resolvePostDecisionPresentation(tExempt, null);
-    expect(pExempt.displayTextOverride).toContain('135/2025/QH15');
-    expect(pExempt.displayTextOverride).toContain('3.000785');
-    expect(pExempt.displayTextOverride).toContain('Thông báo khởi công');
+    const pHousehold = resolvePostDecisionPresentation(tHousehold, null);
+    expect(pHousehold.displayTextOverride).toContain('146/VBHN-VPQH');
+    expect(pHousehold.displayTextOverride).toContain('ĐƯỢC MIỄN gửi Thông báo khởi công');
+
+    const tOrg = advanceContextOnUserInput(
+      createEmptyChatContextFrame(),
+      'Công trình dự án của doanh nghiệp được miễn giấy phép xây dựng thì có phải gửi thông báo khởi công không?'
+    );
+    const pOrg = resolvePostDecisionPresentation(tOrg, null);
+    expect(pOrg.displayTextOverride).toContain('3.000785');
+    expect(pOrg.displayTextOverride).toContain('Thông báo khởi công');
+
+    const tContractDispute = advanceContextOnUserInput(
+      createEmptyChatContextFrame(),
+      'Tranh chấp hợp đồng đặt cọc chuyển nhượng quyền sử dụng đất có bắt buộc hòa giải tại UBND xã không?'
+    );
+    expect(tContractDispute.nextFrame.confirmedFacts.landConstructionIntent).toBe('LAND_CONTRACT_DISPUTE');
+    const pContractDispute = resolvePostDecisionPresentation(tContractDispute, null);
+    expect(pContractDispute.displayTextOverride).toContain('04/2017/NQ-HĐTP');
+    expect(pContractDispute.displayTextOverride?.toLowerCase()).toContain('không bắt buộc');
 
     const tPermit = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Xây nhà ở riêng lẻ có cần xin giấy phép không?');
     const pPermit = resolvePostDecisionPresentation(tPermit, null);

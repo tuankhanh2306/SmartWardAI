@@ -545,7 +545,13 @@ export const askLegalRag = async (
         procedureName: item.name,
         title: `${item.name} - ${item.category}`,
         legalReference: item.legalBasis,
-        content: item.keyRules.join(' '),
+        content: [
+          ...item.keyRules,
+          `Thành phần hồ sơ: ${item.dossier.join('; ')}`,
+          `Thời hạn: ${item.timeLimit}`,
+          `Lệ phí: ${item.fee}`,
+          `Nơi nộp: ${item.authority || currentWardName}`,
+        ].join(' '),
         relevanceScore: decision.maxScore,
       }));
 

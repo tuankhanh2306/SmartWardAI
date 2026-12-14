@@ -8,7 +8,7 @@
 | --- | --- | --- | --- |
 | `LC-LUAT-DAT-DAI-ND-151-49` | Luật Đất đai `31/2024/QH15`, Nghị định `151/2025/NĐ-CP`, Nghị định `49/2026/NĐ-CP` | NĐ `151/2025` từ `01/07/2025`; NĐ `49/2026` từ `31/01/2026` | Phân định thẩm quyền 2 cấp: **Chủ tịch UBND cấp xã** cấp GCN lần đầu (`TTHC-DC-02`, mã `3.000780`) thuộc thẩm quyền cấp xã; **VPĐKĐĐ / Chi nhánh VPĐKĐĐ** giải quyết đăng ký biến động/sang tên/đổi thông tin (`TTHC-DC-01`, mã `3.000758`) và cung cấp dữ liệu địa chính. Tranh chấp đất đai hòa giải tại UBND xã trước khi tòa án/cơ quan có thẩm quyền giải quyết. |
 | `LC-BVMT-ND-05-2025` | Luật Bảo vệ môi trường `72/2020/QH14` (Điều 49) & Nghị định `05/2025/NĐ-CP` (sửa Điều 32 NĐ `08/2022/NĐ-CP`) | NĐ `05/2025` từ `06/01/2025` | Phân biệt 3 diện: Đăng ký môi trường cấp xã (`TTHC-MT-01`, mã `1.010839`) tại UBND cấp xã; miễn đăng ký theo Điều 32 sửa đổi; Giấy phép môi trường cấp tỉnh/Bộ ngoài thẩm quyền cấp xã. |
-| `LC-XAY-DUNG-135-ND-140` | Luật Xây dựng `135/2025/QH15` (Điều 43) & Nghị định `140/2025/NĐ-CP` | NĐ `140/2025` từ `01/07/2025`; Luật XD `135/2025` từ `01/07/2026` | Phân cấp cấp GPXD nhà ở riêng lẻ (`TTHC-XD-01`, mã `3.000761`) về **UBND cấp xã**. Nhà ở riêng lẻ `< 07 tầng`, tổng sàn `< 500 m²` và ngoài khu quy hoạch/quy chế quản lý kiến trúc được miễn GPXD nhưng bắt buộc gửi **Thông báo khởi công** (`TTHC-XD-02`, mã `3.000785`) trước khởi công. |
+| `LC-XAY-DUNG-135-ND-140` | Luật Xây dựng `135/2025/QH15` (Điều 43, Điểm đ Khoản 1 & Khoản 3 Điều 48 VBHN `146/VBHN-VPQH`) & Nghị định `140/2025/NĐ-CP` | NĐ `140/2025` từ `01/07/2025`; Luật XD `135/2025` từ `01/07/2026` | Phân cấp cấp GPXD nhà ở riêng lẻ (`TTHC-XD-01`, mã `3.000761`) về **UBND cấp xã**. Nhà ở riêng lẻ của **hộ gia đình, cá nhân** đáp ứng đủ điều kiện miễn GPXD (Khoản 2 Điều 43: `< 07 tầng`, `< 500 m²` ngoài quy hoạch/quy chế kiến trúc, kèm đất ở hợp pháp) **được miễn cả Thông báo khởi công** theo Khoản 3 Điều 48; chỉ **công trình miễn GPXD không thuộc nhà ở riêng lẻ hộ gia đình/cá nhân** (như dự án/tổ chức/chủ đầu tư khác) mới bắt buộc gửi **Thông báo khởi công** (`TTHC-XD-02`, mã `3.000785`). |
 
 > **Trạng thái phí / lệ phí / quy hoạch địa bàn:** Nghị quyết HĐND cấp tỉnh và quy chuẩn kiến trúc địa bàn riêng cho cả `An Giang` lẫn tỉnh/thành phố khác giữ trạng thái **`chưa xác minh`** cho tới khi đối chiếu bộ TTHC địa phương; hệ thống không suy diễn hoặc áp chung một mức phí cho mọi tỉnh.
 
@@ -19,9 +19,9 @@
 | `FIRST_CERTIFICATE` | Hướng dẫn `TTHC-DC-02` (`3.000780`), nêu rõ thẩm quyền Chủ tịch UBND cấp xã theo NĐ `151/2025` & NĐ `49/2026`, lưu ý phí/hồ sơ địa bàn `chưa xác minh`. | `null` |
 | `LAND_VARIATION_OR_UPDATE` | Hướng dẫn `TTHC-DC-01` (`3.000758`) tại VPĐKĐĐ / Chi nhánh VPĐKĐĐ, phân biệt không làm lại cấp lần đầu. | `null` |
 | `LAND_INFO_REQUEST` | Tách yêu cầu tra cứu/trích lục bản đồ địa chính (VPĐKĐĐ) khỏi thủ tục cấp mới/biến động. | `null` |
-| `LAND_DISPUTE_OR_OUT_OF_SCOPE` | Từ chối xử lý như hồ sơ Một cửa thông thường; hướng dẫn hòa giải tranh chấp đất đai cấp xã hoặc cơ quan cấp tỉnh/Bộ/Tòa án. | `null` |
+| `LAND_DISPUTE_OR_OUT_OF_SCOPE` | Tranh chấp ai là người có quyền sử dụng đất / ranh giới: hòa giải tại UBND cấp xã là bắt buộc theo Điều 235 Luật Đất đai `31/2024/QH15`. Tranh chấp giao dịch, hợp đồng chuyển nhượng/đặt cọc/thừa kế quyền sử dụng đất: không bắt buộc hòa giải tại UBND xã trước khi khởi kiện (NQ `04/2017/NQ-HĐTP`). Nếu chưa rõ loại tranh chấp, hỏi làm rõ trước khi kết luận bắt buộc hòa giải. | `LAND_CONSTRUCTION_SCOPE` |
 | `ENV_REGISTRATION` | Tách 3 diện: `TTHC-MT-01` (`1.010839`), miễn Điều 32 NĐ `05/2025`, và Giấy phép môi trường cấp tỉnh/Bộ. | `null` |
-| `BUILD_EXEMPT_NOTICE` | Nêu đủ 3 điều kiện đồng thời (`< 07 tầng`, `< 500 m²`, ngoài khu quy hoạch/kiến trúc) + bắt buộc **Thông báo khởi công** (`TTHC-XD-02`, `3.000785`). | `null` |
+| `BUILD_EXEMPT_NOTICE` | Tách rõ chủ đầu tư: hộ gia đình/cá nhân xây nhà ở riêng lẻ đủ ĐK miễn GPXD (điều kiện đồng thời `< 07 tầng`, `< 500 m²`, ngoài khu quy hoạch/kiến trúc + đất ở hợp pháp) được miễn cả Thông báo khởi công (Điểm đ K1, K3 Điều 48 VBHN `146/VBHN-VPQH`); chủ đầu tư tổ chức/công trình khác thuộc diện miễn GPXD vẫn phải gửi `TTHC-XD-02` (`3.000785`). Nếu thiếu chủ thể hoặc chưa rõ quy hoạch/đất ở, hỏi làm rõ. | `LAND_CONSTRUCTION_SCOPE` |
 | `BUILD_PERMIT_CHECK` | Phân biệt `TTHC-XD-01` (`3.000761`) vs miễn GPXD `3.000785` + hỏi đúng 1 câu phân loại quy mô/vị trí. | `LAND_CONSTRUCTION_SCOPE` |
 | `MULTI_INTENT` | Hướng dẫn xử lý tuần tự đúng cơ quan (đăng ký biến động/sổ trước, GPXD/khởi công/môi trường sau), hỏi ưu tiên bước nào trước. | `LAND_CONSTRUCTION_SCOPE` |
 | `AMBIGUOUS` | Tóm tắt 3 đầu mối Đất đai – Xây dựng – Môi trường và hỏi 1 câu xác định nhu cầu cụ thể. | `LAND_CONSTRUCTION_SCOPE` |
@@ -71,7 +71,16 @@
 | 37 | `TTHC-MT-01` | `1.010839` | Đất đai và Môi trường | Thủ tục Đăng ký môi trường cấp xã | `VERIFIED_AN_GIANG` | TTPVHCC cấp xã / Chủ tịch, Phó Chủ tịch UBND xã | **M2-04D** — Đã đối chiếu Điều 49 Luật BVMT & NĐ `05/2025/NĐ-CP` |
 | 38 | `TTHC-NCC-01` | `1.009472` | Bảo trợ xã hội và Người có công | Tiếp nhận hồ sơ giải quyết chế độ ưu đãi đối với Người có công với cách mạng | `VERIFIED_AN_GIANG` | TTPVHCC cấp xã / UBND xã xác nhận → Cấp tỉnh quyết định | **M2-04C** — Đã ghi chú phân định nguồn Người có công |
 | 39 | `TTHC-XD-01` | `3.000761` | Xây dựng | Cấp giấy phép xây dựng mới đối với nhà ở riêng lẻ | `PENDING_VERIFICATION` | TTPVHCC cấp xã / Chủ tịch, Phó Chủ tịch UBND xã | **M2-04D** — Đã đối chiếu NĐ `140/2025` & Luật XD `135/2025`; phí/quy chế kiến trúc địa bàn **`chưa xác minh`** |
-| 40 | `TTHC-XD-02` | `3.000785` | Xây dựng | Thông báo khởi công xây dựng công trình nhà ở riêng lẻ (diện miễn GPXD) | `PENDING_VERIFICATION` | UBND cấp xã (chỉ áp dụng diện bắt buộc) / Miễn thủ tục đối với nhà ở đủ ĐK | **M2-04D** — Đã đối chiếu Điều 43 Luật XD `135/2025` (`<7 tầng`, `<500 m²`, ngoài quy hoạch + bắt buộc Thông báo khởi công) |
+| 40 | `TTHC-XD-02` | `3.000785` | Xây dựng | Thông báo khởi công xây dựng công trình nhà ở riêng lẻ (diện miễn GPXD) | `PENDING_VERIFICATION` | UBND cấp xã (chỉ áp dụng diện bắt buộc ngoài nhà ở riêng lẻ hộ gia đình/cá nhân) | **M2-04D** — Đã đối chiếu Điều 43, Điểm đ K1 & K3 Điều 48 VBHN `146/VBHN-VPQH`: nhà ở riêng lẻ hộ gia đình/cá nhân đủ ĐK miễn GPXD + đất ở hợp pháp **không phải gửi thông báo khởi công**; công trình miễn GPXD khác phải nộp `3.000785` |
+
+## 3.1 Tổng hợp trạng thái kiểm kê 40 mã Catalog
+
+| Nhóm trạng thái | Số lượng | Danh sách mã | Ghi chú áp dụng |
+| --- | --- | --- | --- |
+| Đã đối chiếu kịch bản chi tiết (`M2-02`) | 22 | `TTHC-HT-01..04`, `TTHC-HT-08..11`, `TTHC-HT-13`, `TTHC-CR-01..03`, `TTHC-CR-06`, `TTHC-CT-01..08`, `TTHC-BT-01..02`, `TTHC-BT-04`, `TTHC-NCC-01`, `TTHC-MT-01` | Có kịch bản nhiều lượt/đối chứng & nguồn hiệu lực cụ thể; ngoại lệ địa bàn chưa niêm yết giữ `chưa xác minh`. |
+| Tra cứu dữ kiện & citation catalog | 12 | `TTHC-HT-05..07`, `TTHC-HT-12`, `TTHC-CR-07`, `TTHC-BT-03`, và các mã trong 40 thủ tục không thuộc `PENDING`/`OUT_OF_WARD_SCOPE` | Trả dữ kiện đã kiểm chứng theo chunk DB/catalog. |
+| Đang chờ xác minh địa bàn (`PENDING_VERIFICATION`) | 5 | `TTHC-BT-05` (`3.000731`), `TTHC-DC-01` (`3.000758`), `TTHC-DC-02` (`3.000780`), `TTHC-XD-01` (`3.000761`), `TTHC-XD-02` (`3.000785`) | Có kịch bản tình huống, nhưng mức phí/thời hạn riêng địa bàn luôn xuất `chưa xác minh`. |
+| Ngoài thẩm quyền cấp xã (`OUT_OF_WARD_SCOPE`) | 1 | `TTHC-CR-04` (`1.000039` — Bộ Ngoại giao) | Giữ ranh giới từ chối / chuyển hướng đúng cơ quan. |
 
 ## 4. Điểm lệch catalog đã phát hiện (Chờ task đồng bộ catalog riêng)
 

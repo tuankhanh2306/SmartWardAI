@@ -5,6 +5,7 @@ import {
   resolvePostDecisionPresentation,
 } from '../chatContextFrame';
 import { buildBotChatMessage } from '../../pages/CitizenPortal';
+import { stripMixedProcedureBullets } from '../verifiedFactLead';
 
 function assert(condition: unknown, message: string): void {
   if (!condition) {
@@ -35,7 +36,11 @@ function makeGroundedReply(code: string, name: string, body: string, ref = 'Lu�
         procedureName: name,
         title: `${name} — Mục quy định`,
         legalReference: ref,
-        content: 'Nội dung quy định đã đối chiếu.',
+        content:
+          'Thành phần hồ sơ: - Tờ khai theo mẫu và giấy tờ tùy thân CCCD/VNeID\n' +
+          'Thời hạn giải quyết: 03 ngày làm việc\n' +
+          'Lệ phí: Miễn lệ phí (0đ)\n' +
+          'Nơi tiếp nhận: UBND / TTPVHCC Phường Rạch Giá',
         relevanceScore: 0.91,
       },
     ],
@@ -224,6 +229,115 @@ test('M2-03: handles warm "còn phí?", cold/post-reset clarify, Q04/Q11 missing
   assert(Boolean(pQ08.displayTextOverride?.startsWith('**Lệ phí (TTHC-HT-01):** Miễn lệ phí (TTHC-HT-01)')), 'Q08 keeps only resolved procedure fee');
   assert(!pQ08.displayTextOverride?.includes('TTHC-CT-01_C2'), 'Q08 excludes citations from second procedure');
   assert(!pQ08.displayTextOverride?.includes('2.000đ/trang'), 'Q08 strips bullet from second procedure');
+});
+
+test('FIX-01: rejects unverified 999.000 đồng, missing chunkCode, wrong-ward source, empty mixed-bullet strip, and non-UBND agency claims', () => {
+  // 1) Fake 999.000 đồng in prose while citation only has overview text -> must NOT promote 999.000 đồng
+  const fakeFeeReply = {
+    ...makeGroundedReply(
+      'TTHC-HT-01',
+      'Đăng ký khai sinh',
+      '1. TÓM TẮT:\nThủ tục.\n3. THỜI HẠN GIẢI QUYẾT & LỆ PHÍ:\n• Lệ phí: 999.000 đồng\n4. NƠI TIẾP NHẬN:\nUBND Phường Rạch Giá'
+    ),
+    citations: [
+      {
+        chunkCode: 'TTHC-HT-01_OVERVIEW',
+        procedureCode: 'TTHC-HT-01',
+        procedureName: 'Đăng ký khai sinh',
+        title: 'Đăng ký khai sinh — Giới thiệu chung',
+        legalReference: 'Luật Hộ tịch',
+        content: 'Thủ tục hành chính thực hiện tại UBND cấp xã.',
+        relevanceScore: 0.89,
+      },
+    ],
+  };
+  const tFakeFee = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Đăng ký khai sinh mất bao nhiêu tiền?');
+  const pFakeFee = resolvePostDecisionPresentation(tFakeFee, { ...fakeFeeReply, activeWardCode: 'WARD-AG-01' });
+  assertEqual(pFakeFee.factLeadApplied, true, 'fake fee enters verified lead path');
+  assert(Boolean(pFakeFee.displayTextOverride?.startsWith('**Lệ phí (TTHC-HT-01):** chưa xác minh')), 'fake 999.000 đồng must render "chưa xác minh"');
+  assert(!pFakeFee.displayTextOverride?.includes('999.000 đồng'), 'displayTextOverride drops unverified 999.000 đồng');
+
+  // 2) Missing chunkCode in citation without display.verifiedFacts -> refuses unverified value
+  const noChunkReply = {
+    ...makeGroundedReply('TTHC-HT-01', 'Đăng ký khai sinh', SAMPLE_BODY),
+    citations: [
+      {
+        procedureCode: 'TTHC-HT-01',
+        procedureName: 'Đăng ký khai sinh',
+        title: 'Lệ phí',
+        legalReference: 'Luật Hộ tịch',
+        content: 'Lệ phí: 500.000đ',
+        relevanceScore: 0.9,
+      },
+    ],
+  };
+  const pNoChunk = resolvePostDecisionPresentation(tFakeFee, noChunkReply);
+  assert(Boolean(pNoChunk.displayTextOverride?.includes('chưa xác minh')), 'citation without chunkCode cannot verify fee lead');
+
+  // 3) Mixed-procedure bullet stripping returns '' when all lines belong to another procedure (never leaks raw text)
+  const onlyOtherProc = '- Thủ tục TTHC-CT-01 cần mang bản chính (TTHC-CT-01)\n• Lệ phí TTHC-CT-02 10.000đ';
+  assertEqual(stripMixedProcedureBullets(onlyOtherProc, 'TTHC-HT-01'), '', 'mixed-procedure strip returns empty instead of raw mixed text');
+
+  // 4) Wrong wardCode on citation while UI is WARD-AG-01 -> cannot trust source for location/fee
+  const wrongWardReply = {
+    ...makeGroundedReply('TTHC-HT-01', 'Đăng ký khai sinh', SAMPLE_BODY),
+    citations: [
+      {
+        chunkCode: 'TTHC-HT-01_C9',
+        procedureCode: 'TTHC-HT-01',
+        procedureName: 'Đăng ký khai sinh',
+        title: 'Đăng ký khai sinh — Nơi nộp',
+        legalReference: 'VBHN 401',
+        wardCode: 'WARD-OTHER-99',
+        content: 'Lệ phí: Miễn lệ phí (0đ)\nNơi tiếp nhận: UBND Phường Khác',
+        relevanceScore: 0.88,
+      },
+    ],
+    activeWardCode: 'WARD-AG-01',
+  };
+  const pWrongWard = resolvePostDecisionPresentation(tFakeFee, wrongWardReply);
+  assert(Boolean(pWrongWard.displayTextOverride?.startsWith('**Lệ phí (TTHC-HT-01):** chưa xác minh')), 'wrong-ward citation renders chưa xác minh');
+
+  // 5) Non-UBND procedure (TTHC-CR-03 Công an xã) while UI ward is UBND -> must NEVER assert UBND receives it
+  const congAnReply = makeGroundedReply(
+    'TTHC-CR-03',
+    'Đăng ký tạm trú',
+    '1. TÓM TẮT:\nĐăng ký tạm trú.\n4. NƠI TIẾP NHẬN & GIẢI QUYẾT:\nUBND / TTPVHCC Phường Rạch Giá\n5. CĂN CỨ:\nLuật Cư trú.'
+  );
+  congAnReply.citations[0].content = 'Cơ quan tiếp nhận: Công an cấp xã hoặc Cổng DVC Bộ Công an.';
+  const tCongAn = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Đăng ký tạm trú nộp ở đâu?');
+  const pCongAnFallback = resolvePostDecisionPresentation(tCongAn, { ...congAnReply, activeWardCode: 'WARD-AG-01' });
+  assert(Boolean(pCongAnFallback.displayTextOverride?.includes('chưa xác minh')), 'conflicting UBND prose vs Công an citation becomes chưa xác minh');
+  assert(!pCongAnFallback.displayTextOverride?.startsWith('**Nơi tiếp nhận & giải quyết (TTHC-CR-03):** UBND'), 'does not falsely claim UBND receives TTHC-CR-03');
+
+  const pCongAnStructured = resolvePostDecisionPresentation(tCongAn, {
+    ...congAnReply,
+    activeWardCode: 'WARD-AG-01',
+    display: {
+      ...congAnReply.display,
+      verifiedFacts: {
+        LOCATION: {
+          value: 'Công an cấp xã hoặc Cổng DVC Bộ Công an',
+          sourceCode: 'TTHC-CR-03_C4',
+          sourceTitle: 'Cơ quan thực hiện',
+          verified: true,
+          procedureCode: 'TTHC-CR-03',
+          wardScope: 'POLICE',
+        },
+      },
+    },
+  });
+  assert(Boolean(pCongAnStructured.displayTextOverride?.startsWith('**Nơi tiếp nhận & giải quyết (TTHC-CR-03):** Công an cấp xã')), 'uses Công an cấp xã from structured verifiedFacts');
+  const congAnMsg = buildBotChatMessage({
+    id: 'fix01-congan',
+    userQuestion: 'Đăng ký tạm trú nộp ở đâu?',
+    resp: congAnReply,
+    wardName: 'Phường Rạch Giá',
+    phoneNumber: '0297',
+    timestamp: '10:00',
+    postDecisionPresentation: pCongAnStructured,
+  });
+  assertEqual(congAnMsg.text, pCongAnStructured.displayTextOverride, 'Display = TTS = Copy canonical parity on FIX-01');
 });
 
 async function main(): Promise<void> {

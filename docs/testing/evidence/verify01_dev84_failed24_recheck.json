@@ -1,0 +1,211 @@
+{
+  "note": "Client-layer presentation recheck on the 24 previously failed dev84 cases (m2_05_independent_eval_84_results.csv remains untouched at 60/84 = 71.43% chưa đạt 90%)",
+  "count": 24,
+  "passedClientCheck": 22,
+  "results": [
+    {
+      "id": "EVAL-01",
+      "lastQuery": "Giấy khai sinh cũ nhà mình bị mối mọt rách nát hết, giờ có buộc phải đăng ký lại từ đầu không?",
+      "expectedScenario": "LOST_BIRTH_CERTIFICATE",
+      "actualScenario": "LOST_BIRTH_CERTIFICATE",
+      "pending": "LOST_PAPER_KIND",
+      "scenarioOk": true,
+      "missingMustContain": []
+    },
+    {
+      "id": "EVAL-03",
+      "lastQuery": "Con mình mất bản chính giấy khai sinh đăng ký năm 2021 nhưng lên xã tra chưa thấy dữ liệu",
+      "expectedScenario": "LOST_BIRTH_CERTIFICATE",
+      "actualScenario": "LOST_BIRTH_CERTIFICATE",
+      "pending": null,
+      "scenarioOk": true,
+      "missingMustContain": []
+    },
+    {
+      "id": "EVAL-05",
+      "lastQuery": "Mình muốn xin bản sao giấy khai sinh mới vì bản sao cũ hết rồi chứ bản chính vẫn cất ở nhà",
+      "expectedScenario": "LOST_BIRTH_CERTIFICATE",
+      "actualScenario": "CIVIL_EXTRACT",
+      "pending": null,
+      "scenarioOk": false,
+      "missingMustContain": []
+    },
+    {
+      "id": "EVAL-06",
+      "lastQuery": "Mẹ mình 45 tuổi chưa bao giờ có tên trong sổ khai sinh nào từ nhỏ tới giờ",
+      "expectedScenario": "LOST_BIRTH_CERTIFICATE",
+      "actualScenario": "LOST_BIRTH_CERTIFICATE",
+      "pending": null,
+      "scenarioOk": true,
+      "missingMustContain": []
+    },
+    {
+      "id": "EVAL-07",
+      "lastQuery": "Mình muốn xin trích lục khai sinh giùm cho em gái ở quê được không?",
+      "expectedScenario": "CIVIL_EXTRACT",
+      "actualScenario": "CIVIL_EXTRACT",
+      "pending": null,
+      "scenarioOk": true,
+      "missingMustContain": []
+    },
+    {
+      "id": "EVAL-10",
+      "lastQuery": "Chưa kết hôn bao giờ mà ngân hàng đòi giấy chứng nhận độc thân để vay vốn",
+      "expectedScenario": "MARRIAGE_SITUATION",
+      "actualScenario": "MARRIAGE_SITUATION",
+      "pending": null,
+      "scenarioOk": true,
+      "missingMustContain": []
+    },
+    {
+      "id": "EVAL-11",
+      "lastQuery": "Ba mình vừa qua đời ở nhà tối qua, sáng nay gia đình cần đi làm những thủ tục gì ở phường?",
+      "expectedScenario": "DEATH_REGISTRATION_SITUATION",
+      "actualScenario": "DEATH_REGISTRATION_SITUATION",
+      "pending": null,
+      "scenarioOk": true,
+      "missingMustContain": []
+    },
+    {
+      "id": "EVAL-13",
+      "lastQuery": "Làm gói liên thông khai tử xóa thường trú với tiền mai táng phí giải quyết trong mấy ngày?",
+      "expectedScenario": "DEATH_REGISTRATION_SITUATION",
+      "actualScenario": "DEATH_REGISTRATION_SITUATION",
+      "pending": null,
+      "scenarioOk": true,
+      "missingMustContain": []
+    },
+    {
+      "id": "EVAL-16",
+      "lastQuery": "Mình mới dọn qua thuê phòng trọ ở phường khác dự kiến ở tầm 6 tháng",
+      "expectedScenario": "LANDLORD_RESIDENCY_DOCS",
+      "actualScenario": "LANDLORD_RESIDENCY_DOCS",
+      "pending": "RESIDENCY_LOCATION_RELATION",
+      "scenarioOk": true,
+      "missingMustContain": []
+    },
+    {
+      "id": "EVAL-18",
+      "lastQuery": "Ở nhờ nhà bạn 1 tuần tại nơi mà mình đã đăng ký tạm trú hợp pháp rồi thì có cần thông báo lưu trú nữa không?",
+      "expectedScenario": "LANDLORD_RESIDENCY_DOCS",
+      "actualScenario": "LANDLORD_RESIDENCY_DOCS",
+      "pending": null,
+      "scenarioOk": true,
+      "missingMustContain": []
+    },
+    {
+      "id": "EVAL-19",
+      "lastQuery": "Ngân hàng yêu cầu xin giấy xác nhận nơi ở hiện tại để chứng minh cư trú",
+      "expectedScenario": "LANDLORD_RESIDENCY_DOCS",
+      "actualScenario": null,
+      "scenarioOk": false,
+      "missingMustContain": []
+    },
+    {
+      "id": "EVAL-21",
+      "lastQuery": "Đi công tác xa nhà dài ngày thì làm khai báo tạm vắng ở đâu?",
+      "expectedScenario": null,
+      "actualScenario": null,
+      "scenarioOk": true,
+      "missingMustContain": []
+    },
+    {
+      "id": "EVAL-28",
+      "lastQuery": "Bản gốc giấy phép lái xe mất ở quê nhưng đã hiện đầy đủ trên ứng dụng VNeID mức 2 rồi thì ra phường chứng thực photo được không?",
+      "expectedScenario": "CERTIFICATION_DOC_SITUATION",
+      "actualScenario": "CERTIFICATION_DOC_SITUATION",
+      "pending": null,
+      "scenarioOk": true,
+      "missingMustContain": []
+    },
+    {
+      "id": "EVAL-29",
+      "lastQuery": "Mình tự soạn đơn cam kết cá nhân mang ra UBND phường ký trước mặt cán bộ chứng thực chữ ký",
+      "expectedScenario": "CERTIFICATION_DOC_SITUATION",
+      "actualScenario": "CERTIFICATION_DOC_SITUATION",
+      "pending": null,
+      "scenarioOk": true,
+      "missingMustContain": []
+    },
+    {
+      "id": "EVAL-30",
+      "lastQuery": "Chứng thực bản sao từ bản chính lúc 15h30 chiều thì có nhận kết quả trong buổi chiều luôn không?",
+      "expectedScenario": "CERTIFICATION_DOC_SITUATION",
+      "actualScenario": "CERTIFICATION_DOC_SITUATION",
+      "pending": null,
+      "scenarioOk": true,
+      "missingMustContain": []
+    },
+    {
+      "id": "EVAL-32",
+      "lastQuery": "Mình cần xin bản sao chứng thực điện tử từ bản chính để nộp cổng dịch vụ công",
+      "expectedScenario": "CERTIFICATION_DOC_SITUATION",
+      "actualScenario": "CERTIFICATION_DOC_SITUATION",
+      "pending": null,
+      "scenarioOk": true,
+      "missingMustContain": []
+    },
+    {
+      "id": "EVAL-33",
+      "lastQuery": "Chứng thực di chúc của người cao tuổi tại UBND cấp xã",
+      "expectedScenario": null,
+      "actualScenario": null,
+      "scenarioOk": true,
+      "missingMustContain": []
+    },
+    {
+      "id": "EVAL-35",
+      "lastQuery": "Chứng thực văn bản từ chối nhận di sản thừa kế nộp ở đâu?",
+      "expectedScenario": null,
+      "actualScenario": null,
+      "scenarioOk": true,
+      "missingMustContain": []
+    },
+    {
+      "id": "EVAL-45",
+      "lastQuery": "Ông 73 tuổi hộ gia đình bình thường, không khuyết tật, không có lương hưu",
+      "expectedScenario": "SOCIAL_ASSISTANCE_ELIGIBILITY",
+      "actualScenario": "SOCIAL_ASSISTANCE_ELIGIBILITY",
+      "pending": null,
+      "scenarioOk": true,
+      "missingMustContain": []
+    },
+    {
+      "id": "EVAL-48",
+      "lastQuery": "Còn ông 74 tuổi hộ bình thường thì sao",
+      "expectedScenario": "SOCIAL_ASSISTANCE_ELIGIBILITY",
+      "actualScenario": "SOCIAL_ASSISTANCE_ELIGIBILITY",
+      "pending": null,
+      "scenarioOk": true,
+      "missingMustContain": []
+    },
+    {
+      "id": "EVAL-64",
+      "lastQuery": "Đăng ký kết hôn mất bao lâu?",
+      "actualScenario": null,
+      "scenarioOk": true,
+      "missingMustContain": []
+    },
+    {
+      "id": "EVAL-65",
+      "lastQuery": "Đăng ký khai sinh gồm những giấy tờ gì?",
+      "actualScenario": null,
+      "scenarioOk": true,
+      "missingMustContain": []
+    },
+    {
+      "id": "EVAL-66",
+      "lastQuery": "Khai báo tạm vắng nộp ở đâu?",
+      "actualScenario": null,
+      "scenarioOk": true,
+      "missingMustContain": []
+    },
+    {
+      "id": "EVAL-69",
+      "lastQuery": "Nộp chỗ nào?",
+      "actualScenario": null,
+      "scenarioOk": true,
+      "missingMustContain": []
+    }
+  ]
+}

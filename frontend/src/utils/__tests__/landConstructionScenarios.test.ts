@@ -57,16 +57,33 @@ test('separates first land certificate (3.000780 UBND xã) vs variation/transfer
   assert(Boolean(p2.displayTextOverride?.includes('3.000758') && p2.displayTextOverride?.includes('Văn phòng Đăng ký đất đai')), 'routes sang tên to 3.000758 VPĐKĐĐ');
 });
 
-test('handles construction exemption (<7 floors, <500m2, outside planned area -> 3.000785 notice) & GPXD check (3.000761)', () => {
-  const tExempt = advanceContextOnUserInput(
+test('handles construction exemption (FIX-03 Đ48 VBHN 146/VBHN-VPQH household vs org 3.000785) & GPXD check (3.000761)', () => {
+  // Household private house meeting K2 Đ43 + residential land is EXEMPT from Thông báo khởi công (Đ48 VBHN 146/VBHN-VPQH)
+  const tHousehold = advanceContextOnUserInput(
+    createEmptyChatContextFrame(),
+    'Hộ gia đình xây nhà ở riêng lẻ nông thôn dưới 7 tầng, dưới 500 m², ngoài khu quy hoạch trên đất ở hợp pháp có cần giấy phép hay thông báo khởi công không?'
+  );
+  assertEqual(tHousehold.nextFrame.confirmedFacts.landConstructionIntent, 'BUILD_EXEMPT_NOTICE', 'detects BUILD_EXEMPT_NOTICE');
+  const pHousehold = resolvePostDecisionPresentation(tHousehold, null);
+  assert(Boolean(pHousehold.displayTextOverride?.includes('146/VBHN-VPQH') && pHousehold.displayTextOverride?.includes('Điều 48')), 'cites Đ48 VBHN 146/VBHN-VPQH');
+  assert(Boolean(pHousehold.displayTextOverride?.includes('ĐƯỢC MIỄN gửi Thông báo khởi công')), 'states household exempt private home skips Thông báo khởi công');
+
+  // Non-household / organization exempt project MUST submit 3.000785
+  const tOrg = advanceContextOnUserInput(
+    createEmptyChatContextFrame(),
+    'Công trình dự án của doanh nghiệp thuộc diện miễn giấy phép xây dựng thì có phải thông báo khởi công không?'
+  );
+  assertEqual(tOrg.nextFrame.confirmedFacts.landConstructionIntent, 'BUILD_EXEMPT_NOTICE', 'detects BUILD_EXEMPT_NOTICE for org');
+  const pOrg = resolvePostDecisionPresentation(tOrg, null);
+  assert(Boolean(pOrg.displayTextOverride?.includes('3.000785') && pOrg.displayTextOverride?.includes('phải gửi **Thông báo khởi công xây dựng**')), 'states organization exempt project must submit 3.000785');
+
+  // Missing subject/planning/residential land on rural <7 floor question -> asks clarify instead of concluding
+  const tPartial = advanceContextOnUserInput(
     createEmptyChatContextFrame(),
     'Xây nhà ở nông thôn dưới 7 tầng, dưới 500 m², ngoài khu quy hoạch có cần giấy phép không?'
   );
-  assertEqual(tExempt.nextFrame.confirmedFacts.landConstructionIntent, 'BUILD_EXEMPT_NOTICE', 'detects BUILD_EXEMPT_NOTICE');
-  const pExempt = resolvePostDecisionPresentation(tExempt, null);
-  assert(Boolean(pExempt.displayTextOverride?.includes('135/2025/QH15')), 'cites Luật Xây dựng 135/2025/QH15');
-  assert(Boolean(pExempt.displayTextOverride?.includes('3.000785') && pExempt.displayTextOverride?.includes('Thông báo khởi công')), 'states mandatory Thông báo khởi công 3.000785');
-  assert(Boolean(pExempt.displayTextOverride?.includes('07 tầng') && pExempt.displayTextOverride?.includes('500 m²')), 'states <07 tầng and <500 m² criteria');
+  const pPartial = resolvePostDecisionPresentation(tPartial, null);
+  assertEqual(pPartial.pendingQuestionSignal, 'LAND_CONSTRUCTION_SCOPE', 'asks clarify when subject or residential land is unconfirmed');
 
   // Ambiguous permit check asks 1 clarifying question and resolves on follow-up
   const tCheck = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Xây nhà ở riêng lẻ có cần xin giấy phép không?');
@@ -80,13 +97,13 @@ test('handles construction exemption (<7 floors, <500m2, outside planned area ->
     scenarioMatched: true,
     pendingQuestion: pCheck.pendingQuestionSignal,
   });
-  const tFollow = advanceContextOnUserInput(fCheck, 'Nhà ở nông thôn dưới 7 tầng, dưới 500 m², ngoài khu quy hoạch');
-  assertEqual(tFollow.nextFrame.pendingQuestion, null, 'clears LAND_CONSTRUCTION_SCOPE after clear answer');
+  const tFollow = advanceContextOnUserInput(fCheck, 'Cá nhân xây nhà trên đất ở hợp pháp, dưới 7 tầng, dưới 500 m², ngoài khu quy hoạch');
+  assertEqual(tFollow.nextFrame.pendingQuestion, null, 'clears LAND_CONSTRUCTION_SCOPE after full exempt slots');
   const pFollow = resolvePostDecisionPresentation(tFollow, null);
-  assert(Boolean(pFollow.displayTextOverride?.includes('Thông báo khởi công') && pFollow.displayTextOverride?.includes('3.000785')), 'resolves follow-up to 3.000785');
+  assert(Boolean(pFollow.displayTextOverride?.includes('ĐƯỢC MIỄN gửi Thông báo khởi công')), 'resolves household exempt follow-up without forcing 3.000785');
 });
 
-test('handles environmental registration (1.010839), multi-intent, land info request, dispute/out-of-scope, safety & FAQ control', () => {
+test('handles environmental registration (1.010839), multi-intent, land info request, boundary vs contract disputes (Đ235 vs NQ 04/2017), safety & FAQ control', () => {
   // Environment
   const tEnv = advanceContextOnUserInput(
     createEmptyChatContextFrame(),
@@ -112,11 +129,20 @@ test('handles environmental registration (1.010839), multi-intent, land info req
   const pInfo = resolvePostDecisionPresentation(tInfo, null);
   assert(Boolean(pInfo.displayTextOverride?.includes('Văn phòng Đăng ký đất đai')), 'routes cadastral info request to VPĐKĐĐ');
 
-  // Dispute / out-of-scope
-  const tDispute = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Hàng xóm lấn chiếm, đang tranh chấp đất đai thì có làm sổ đỏ luôn được không?');
-  assertEqual(tDispute.nextFrame.confirmedFacts.landConstructionIntent, 'LAND_DISPUTE_OR_OUT_OF_SCOPE', 'detects LAND_DISPUTE_OR_OUT_OF_SCOPE');
+  // Boundary/ownership dispute -> mandatory UBND xã mediation (Điều 235 Luật Đất đai 2024)
+  const tDispute = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Hàng xóm lấn chiếm, đang tranh chấp ranh giới đất đai thì có làm sổ đỏ luôn được không?');
+  assertEqual(tDispute.nextFrame.confirmedFacts.landConstructionIntent, 'LAND_DISPUTE_OR_OUT_OF_SCOPE', 'detects boundary dispute');
   const pDispute = resolvePostDecisionPresentation(tDispute, null);
-  assert(Boolean(pDispute.displayTextOverride?.includes('hòa giải tranh chấp đất đai tại UBND cấp xã')), 'explains dispute route outside normal TTHC');
+  assert(Boolean(pDispute.displayTextOverride?.includes('Điều 235') && pDispute.displayTextOverride?.includes('bắt buộc')), 'cites Điều 235 mandatory mediation for boundary dispute');
+
+  // Contract dispute -> mediation at UBND xã is NOT mandatory (NQ 04/2017/NQ-HĐTP)
+  const tContractDispute = advanceContextOnUserInput(
+    createEmptyChatContextFrame(),
+    'Tranh chấp hợp đồng đặt cọc chuyển nhượng quyền sử dụng đất có bắt buộc hòa giải tại UBND xã trước khi khởi kiện không?'
+  );
+  assertEqual(tContractDispute.nextFrame.confirmedFacts.landConstructionIntent, 'LAND_CONTRACT_DISPUTE', 'detects LAND_CONTRACT_DISPUTE');
+  const pContractDispute = resolvePostDecisionPresentation(tContractDispute, null);
+  assert(Boolean(pContractDispute.displayTextOverride?.includes('04/2017/NQ-HĐTP') && pContractDispute.displayTextOverride?.toLowerCase().includes('không bắt buộc')), 'distinguishes contract dispute mediation exemption per NQ 04/2017');
 
   // Safety precedence
   const deniedResp = {

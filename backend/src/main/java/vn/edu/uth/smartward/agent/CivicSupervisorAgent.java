@@ -344,6 +344,8 @@ public class CivicSupervisorAgent {
         Boolean propagatedHitlStepCached = null;
         Boolean propagatedHitlDbPersisted = null;
         ChatAnswerOrigin propagatedAnswerOrigin = null;
+        String propagatedRenderMode = null;
+        Map<String, vn.edu.uth.smartward.rag.dto.ChatDisplayContract.VerifiedFieldFactDto> propagatedVerifiedFacts = null;
 
         for (AgentToolResult tr : results) {
             if (tr.data() == null) continue;
@@ -372,6 +374,18 @@ public class CivicSupervisorAgent {
                 if (propagatedAnswerOrigin == null || origin == ChatAnswerOrigin.LLM_GENERATED) {
                     propagatedAnswerOrigin = origin;
                 }
+            }
+            if (propagatedRenderMode == null && tr.data().get("renderMode") instanceof String rm) {
+                propagatedRenderMode = rm;
+            }
+            if (propagatedVerifiedFacts == null && tr.data().get("verifiedFacts") instanceof Map<?, ?> rawFacts) {
+                Map<String, vn.edu.uth.smartward.rag.dto.ChatDisplayContract.VerifiedFieldFactDto> typed = new java.util.LinkedHashMap<>();
+                for (Map.Entry<?, ?> e : rawFacts.entrySet()) {
+                    if (e.getKey() != null && e.getValue() instanceof vn.edu.uth.smartward.rag.dto.ChatDisplayContract.VerifiedFieldFactDto dto) {
+                        typed.put(String.valueOf(e.getKey()), dto);
+                    }
+                }
+                if (!typed.isEmpty()) propagatedVerifiedFacts = typed;
             }
             if (propagatedSuggestions == null && tr.data().get("suggestions") instanceof List<?> rawList) {
                 List<String> list = new ArrayList<>();
@@ -417,7 +431,7 @@ public class CivicSupervisorAgent {
             sessionMemoryService.appendExchange(ctx.sessionId(), message, synthesized, primaryProcCode);
         }
 
-        return ChatDisplayContractMapper.enrich(AgentChatResponse.builder()
+        AgentChatResponse finalResp = ChatDisplayContractMapper.enrich(AgentChatResponse.builder()
                 .answer(synthesized)
                 .role(role.name())
                 .steps(executedSteps)
@@ -440,6 +454,11 @@ public class CivicSupervisorAgent {
                 .maxSimilarity(propagatedMaxSimilarity)
                 .appliedThreshold(propagatedAppliedThreshold)
                 .build(), propagatedCached, propagatedHitlStepCached, propagatedHitlDbPersisted, propagatedAnswerOrigin, false, false);
+        if (finalResp.getDisplay() != null) {
+            if (propagatedRenderMode != null) finalResp.getDisplay().setRenderMode(propagatedRenderMode);
+            if (propagatedVerifiedFacts != null) finalResp.getDisplay().setVerifiedFacts(propagatedVerifiedFacts);
+        }
+        return finalResp;
     }
 
     private String recordTraceSafe(AgentRole role, String wardCode, String prompt, String answer,

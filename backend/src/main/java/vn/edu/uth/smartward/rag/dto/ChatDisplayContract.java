@@ -7,6 +7,8 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.Map;
+
 /**
  * Backward-compatible display metadata derived strictly after RAG/Agent decision points.
  */
@@ -57,4 +59,24 @@ public class ChatDisplayContract {
 
     @Schema(description = "Số lượng nguồn căn cứ hợp lệ đi kèm")
     private int sourceCount;
+
+    @Schema(description = "Dữ kiện xác minh theo từng trường (FEE | TIME | DOCUMENTS | LOCATION)")
+    private Map<String, VerifiedFieldFactDto> verifiedFacts;
+
+    @Schema(description = "Chế độ kết xuất thực tế của lớp diễn đạt (LEGACY | LLM | TEMPLATE_REJECTED | FALLBACK_PROVIDER)")
+    private String renderMode;
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class VerifiedFieldFactDto {
+        private String value;
+        private String sourceCode;
+        private String sourceTitle;
+        private boolean verified;
+        private String procedureCode;
+        private String wardScope;
+    }
 }

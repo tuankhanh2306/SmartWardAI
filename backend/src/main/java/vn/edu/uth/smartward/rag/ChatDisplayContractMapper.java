@@ -96,6 +96,7 @@ public final class ChatDisplayContractMapper {
 
         boolean showProcedureMenu = !isScopeRedirect(response.getAbstentionReason())
                 && hasItems(response.getSuggestions());
+        ChatDisplayContract previous = response.getDisplay();
 
         response.setDisplay(ChatDisplayContract.builder()
                 .contractVersion(CONTRACT_VERSION)
@@ -111,6 +112,8 @@ public final class ChatDisplayContractMapper {
                 .showProcedureMenu(showProcedureMenu)
                 .verifiedProcedureCode(response.getResolvedProcedureCode())
                 .sourceCount(sourceCount)
+                .verifiedFacts(previous != null ? previous.getVerifiedFacts() : null)
+                .renderMode(previous != null ? previous.getRenderMode() : null)
                 .build());
         return response;
     }
@@ -184,6 +187,7 @@ public final class ChatDisplayContractMapper {
                 || overloadFallback
                 || isScopeRedirect(response.getAbstentionReason());
         boolean showProcedureMenu = !suppressMenu && hasItems(response.getSuggestions());
+        ChatDisplayContract previous = response.getDisplay();
 
         response.setDisplay(ChatDisplayContract.builder()
                 .contractVersion(CONTRACT_VERSION)
@@ -199,6 +203,8 @@ public final class ChatDisplayContractMapper {
                 .showProcedureMenu(showProcedureMenu)
                 .verifiedProcedureCode(response.getResolvedProcedureCode())
                 .sourceCount(sourceCount)
+                .verifiedFacts(previous != null ? previous.getVerifiedFacts() : null)
+                .renderMode(previous != null ? previous.getRenderMode() : null)
                 .build());
         return response;
     }

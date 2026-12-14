@@ -569,7 +569,10 @@ export const LegalRagChatScreen: React.FC = () => {
             )
           : undefined;
 
-        const presentation = resolvePostDecisionPresentation(turnResolution, onlineResp);
+        const presentation = resolvePostDecisionPresentation(turnResolution, {
+          ...onlineResp,
+          activeWardCode: currentWard.code,
+        });
         const presentedResp = applyPostDecisionPresentationToMobile(
           { ...onlineResp, fiveParts },
           presentation
@@ -617,7 +620,10 @@ export const LegalRagChatScreen: React.FC = () => {
           return;
         }
         if (hasConfidentLocalPreview && instantPreview) {
-          const presentation = resolvePostDecisionPresentation(turnResolution, instantPreview);
+          const presentation = resolvePostDecisionPresentation(turnResolution, {
+            ...instantPreview,
+            activeWardCode: currentWard.code,
+          });
           const presentedPreview = applyPostDecisionPresentationToMobile(instantPreview, presentation);
           contextFrameRef.current = updateContextAfterBotReply(contextFrameRef.current, {
             ...presentedPreview,

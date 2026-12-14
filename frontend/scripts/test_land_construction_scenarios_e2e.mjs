@@ -216,23 +216,31 @@ async function run() {
 
     await resetChatSession(page);
 
-    // Chain 2: Construction exemption + Multi-intent + Environment + Dispute
-    await submitAndWaitReply(page, 'Xây nhà ở nông thôn dưới 7 tầng, dưới 500 m², ngoài khu quy hoạch có cần giấy phép không?', 1, capturedAgentPayloads);
-    const exemptText = await getLatestBotBubbleText(page);
-    assert(exemptText.includes('135/2025/QH15') && exemptText.includes('3.000785') && exemptText.includes('Thông báo khởi công'), 'Exempt home under 7 floors & 500m2 explains 3.000785 notice');
+    // Chain 2: Construction exemption (FIX-03 household vs org 3.000785) + Multi-intent + Environment + Boundary vs Contract dispute
+    await submitAndWaitReply(page, 'Hộ gia đình xây nhà ở riêng lẻ nông thôn dưới 7 tầng, dưới 500 m², ngoài khu quy hoạch trên đất ở hợp pháp có cần thông báo khởi công không?', 1, capturedAgentPayloads);
+    const householdExemptText = await getLatestBotBubbleText(page);
+    assert(householdExemptText.includes('146/VBHN-VPQH') && householdExemptText.includes('ĐƯỢC MIỄN gửi Thông báo khởi công'), 'Household exempt private home skips Thông báo khởi công per Đ48 VBHN 146/VBHN-VPQH');
 
-    await submitAndWaitReply(page, 'Vừa muốn sang tên sổ đỏ vừa xin giấy phép xây dựng luôn thì làm sao?', 2, capturedAgentPayloads);
+    await submitAndWaitReply(page, 'Công trình dự án của doanh nghiệp được miễn giấy phép xây dựng thì có phải gửi thông báo khởi công không?', 2, capturedAgentPayloads);
+    const orgExemptText = await getLatestBotBubbleText(page);
+    assert(orgExemptText.includes('3.000785') && orgExemptText.includes('phải gửi Thông báo khởi công xây dựng'), 'Org exempt project requires 3.000785 notice');
+
+    await submitAndWaitReply(page, 'Vừa muốn sang tên sổ đỏ vừa xin giấy phép xây dựng luôn thì làm sao?', 3, capturedAgentPayloads);
     const multiText = await getLatestBotBubbleText(page);
     assert(multiText.includes('tuần tự đúng cơ quan thẩm quyền'), 'Multi-intent explains sequential handling');
 
-    await submitAndWaitReply(page, 'Cơ sở nhỏ phát sinh chất thải thì đăng ký môi trường cấp xã thế nào?', 3, capturedAgentPayloads);
+    await submitAndWaitReply(page, 'Cơ sở nhỏ phát sinh chất thải thì đăng ký môi trường cấp xã thế nào?', 4, capturedAgentPayloads);
     const envText = await getLatestBotBubbleText(page);
     assert(envText.includes('1.010839') && envText.includes('05/2025/NĐ-CP'), 'Environment registration cites 1.010839 & NĐ 05/2025');
 
-    await submitAndWaitReply(page, 'Đất đang tranh chấp ranh giới thì làm sổ đỏ được không?', 4, capturedAgentPayloads);
+    await submitAndWaitReply(page, 'Đất đang tranh chấp ranh giới thì làm sổ đỏ được không?', 5, capturedAgentPayloads);
     const disputeText = await getLatestBotBubbleText(page);
-    assert(disputeText.includes('hòa giải tranh chấp đất đai tại UBND cấp xã'), 'Dispute query explains out-of-scope mediation rule');
-    console.log('PASS 2: Construction exempt (3.000785), Multi-intent, Environment (1.010839), Dispute out-of-scope');
+    assert(disputeText.includes('Điều 235') && disputeText.includes('hòa giải'), 'Boundary dispute cites Điều 235 mediation');
+
+    await submitAndWaitReply(page, 'Tranh chấp hợp đồng đặt cọc chuyển nhượng quyền sử dụng đất có bắt buộc hòa giải ở UBND xã không?', 6, capturedAgentPayloads);
+    const contractDisputeText = await getLatestBotBubbleText(page);
+    assert(contractDisputeText.includes('04/2017/NQ-HĐTP') && contractDisputeText.toLowerCase().includes('không bắt buộc'), 'Contract dispute cites NQ 04/2017 exemption');
+    console.log('PASS 2: Construction exempt (household vs org 3.000785), Multi-intent, Environment (1.010839), Boundary vs Contract dispute');
 
     await resetChatSession(page);
 

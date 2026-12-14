@@ -5,6 +5,7 @@ import {
   resetChatContextFrame,
   resolvePostDecisionPresentation,
 } from '../core/chatContextFrame';
+import { stripMixedProcedureBullets } from '../core/verifiedFactLead';
 
 function makeGroundedReply(code: string, name: string, body: string) {
   return {
@@ -19,6 +20,11 @@ function makeGroundedReply(code: string, name: string, body: string) {
         procedureName: name,
         title: `${name} — Căn cứ`,
         legalReference: 'Văn bản hiện hành',
+        content:
+          'Thành phần hồ sơ: - Tờ khai mẫu và CCCD\n' +
+          'Thời hạn giải quyết: 03 ngày làm việc\n' +
+          'Lệ phí: Miễn lệ phí (0đ)\n' +
+          'Nơi tiếp nhận: UBND Phường Rạch Giá',
       },
     ],
     display: {
@@ -74,6 +80,7 @@ describe('M2-03 Verified Facts Lead (Mobile)', () => {
       procedureName: 'Chứng thực',
       title: 'Chứng thực',
       legalReference: 'TT 226',
+      content: 'Phí sao y.',
     });
     const pMixed = resolvePostDecisionPresentation(
       advanceContextOnUserInput(createEmptyChatContextFrame(), 'Đăng ký khai sinh mất bao nhiêu tiền?'),
@@ -85,5 +92,60 @@ describe('M2-03 Verified Facts Lead (Mobile)', () => {
     const tReset = advanceContextOnUserInput(resetChatContextFrame(), 'Còn phí?');
     const pReset = resolvePostDecisionPresentation(tReset, { abstained: true, needsClarification: true });
     expect(pReset.pendingQuestionSignal).toBe('WHICH_PROCEDURE');
+  });
+
+  it('FIX-01: rejects unverified 999.000 đồng, missing chunkCode, wrong-ward source, empty mixed-bullet strip, and non-UBND agency claims', () => {
+    const tFee = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Đăng ký khai sinh hết bao nhiêu tiền?');
+    const fakeFeeReply = makeGroundedReply(
+      'TTHC-HT-01',
+      'Đăng ký khai sinh',
+      '• Lệ phí: 999.000 đồng'
+    );
+    fakeFeeReply.citations[0].content = 'Thủ tục hành chính cấp xã.';
+    const pFake = resolvePostDecisionPresentation(tFee, { ...fakeFeeReply, activeWardCode: 'WARD-AG-01' });
+    expect(pFake.displayTextOverride?.startsWith('**Lệ phí (TTHC-HT-01):** chưa xác minh')).toBe(true);
+    expect(pFake.displayTextOverride).not.toContain('999.000 đồng');
+
+    const noChunkReply = makeGroundedReply('TTHC-HT-01', 'Đăng ký khai sinh', SAMPLE_BODY);
+    delete (noChunkReply.citations[0] as any).chunkCode;
+    const pNoChunk = resolvePostDecisionPresentation(tFee, noChunkReply);
+    expect(pNoChunk.displayTextOverride).toContain('chưa xác minh');
+
+    expect(stripMixedProcedureBullets('- Thủ tục TTHC-CT-01 phí 2.000đ', 'TTHC-HT-01')).toBe('');
+
+    const wrongWardReply = makeGroundedReply('TTHC-HT-01', 'Đăng ký khai sinh', SAMPLE_BODY);
+    (wrongWardReply.citations[0] as any).wardCode = 'WARD-OTHER';
+    const pWrongWard = resolvePostDecisionPresentation(tFee, { ...wrongWardReply, activeWardCode: 'WARD-AG-01' });
+    expect(pWrongWard.displayTextOverride?.startsWith('**Lệ phí (TTHC-HT-01):** chưa xác minh')).toBe(true);
+
+    const congAnReply = makeGroundedReply(
+      'TTHC-CR-03',
+      'Đăng ký tạm trú',
+      '4. NƠI TIẾP NHẬN:\nUBND Phường Rạch Giá'
+    );
+    congAnReply.citations[0].content = 'Cơ quan tiếp nhận: Công an cấp xã hoặc VNeID.';
+    const tCongAn = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Đăng ký tạm trú nộp ở đâu?');
+    const pCongAnFallback = resolvePostDecisionPresentation(tCongAn, { ...congAnReply, activeWardCode: 'WARD-AG-01' });
+    expect(pCongAnFallback.displayTextOverride).toContain('chưa xác minh');
+    expect(pCongAnFallback.displayTextOverride?.startsWith('**Nơi tiếp nhận & giải quyết (TTHC-CR-03):** UBND')).toBe(false);
+
+    const pCongAnStructured = resolvePostDecisionPresentation(tCongAn, {
+      ...congAnReply,
+      activeWardCode: 'WARD-AG-01',
+      display: {
+        ...congAnReply.display,
+        verifiedFacts: {
+          LOCATION: {
+            value: 'Công an cấp xã hoặc VNeID',
+            sourceCode: 'TTHC-CR-03_C4',
+            sourceTitle: 'Cơ quan thực hiện',
+            verified: true,
+            procedureCode: 'TTHC-CR-03',
+            wardScope: 'POLICE',
+          },
+        },
+      },
+    });
+    expect(pCongAnStructured.displayTextOverride).toContain('Công an cấp xã');
   });
 });

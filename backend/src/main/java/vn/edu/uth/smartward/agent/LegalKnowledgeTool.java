@@ -90,6 +90,12 @@ public class LegalKnowledgeTool implements CivicAgentTool {
             if (ragResp.getDisplay().getAnswerOrigin() != null) {
                 data.put("answerOrigin", ragResp.getDisplay().getAnswerOrigin());
             }
+            if (ragResp.getDisplay().getRenderMode() != null) {
+                data.put("renderMode", ragResp.getDisplay().getRenderMode());
+            }
+            if (ragResp.getDisplay().getVerifiedFacts() != null && !ragResp.getDisplay().getVerifiedFacts().isEmpty()) {
+                data.put("verifiedFacts", ragResp.getDisplay().getVerifiedFacts());
+            }
         }
         if (ragResp.getSuggestions() != null) {
             data.put("suggestions", ragResp.getSuggestions());

@@ -1,11 +1,11 @@
 /**
- * Verified Situation-Based Land, Environment & Construction Guidance (M2-04D) for Web & Mobile:
+ * Verified Situation-Based Land, Environment & Construction Guidance (M2-04D + FIX-03) for Web & Mobile:
  *   Group: LAND_CONSTRUCTION_SITUATION — 5 mục catalog:
  *     1. TTHC-DC-02 (3.000780): Đăng ký đất đai, tài sản gắn liền với đất, cấp GCN lần đầu
  *     2. TTHC-DC-01 (3.000758): Đăng ký biến động QSDĐ / sang tên / sửa thông tin
  *     3. TTHC-MT-01 (1.010839): Đăng ký môi trường cấp xã
  *     4. TTHC-XD-01 (3.000761): Cấp giấy phép xây dựng nhà ở riêng lẻ
- *     5. TTHC-XD-02 (3.000785): Miễn GPXD & Thông báo khởi công nhà ở riêng lẻ
+ *     5. TTHC-XD-02 (3.000785): Miễn GPXD & Thông báo khởi công (tách rõ ngoại lệ hộ gia đình/cá nhân tại Đ48 VBHN 146/VBHN-VPQH)
  *
  * Pure TypeScript module with zero runtime or storage dependencies.
  * Active statutory check date: 14/12/2026.
@@ -25,6 +25,7 @@ export type LandConstructionIntent =
   | 'LAND_VARIATION_OR_UPDATE'
   | 'LAND_INFO_REQUEST'
   | 'LAND_DISPUTE_OR_OUT_OF_SCOPE'
+  | 'LAND_CONTRACT_DISPUTE'
   | 'ENV_REGISTRATION'
   | 'BUILD_PERMIT_CHECK'
   | 'BUILD_EXEMPT_NOTICE'
@@ -44,40 +45,44 @@ export interface VerifiedLandConstructionSource {
 export const LAND_CONSTRUCTION_LEGAL_SOURCES: VerifiedLandConstructionSource[] = [
   {
     id: 'LC-LUAT-DAT-DAI-ND-151-49',
-    documentNumber: 'Luật Đất đai 31/2024/QH15, Nghị định 151/2025/NĐ-CP và Nghị định 49/2026/NĐ-CP',
-    effectiveStatus: 'NĐ 151/2025 hiệu lực 01/07/2025; NĐ 49/2026 hiệu lực 31/01/2026',
-    provisions: 'TTHC-DC-02 (3.000780) & TTHC-DC-01 (3.000758)',
+    documentNumber:
+      'Luật Đất đai 31/2024/QH15, Nghị định 151/2025/NĐ-CP, Nghị định 49/2026/NĐ-CP & Nghị quyết 04/2017/NQ-HĐTP',
+    effectiveStatus:
+      'Luật Đất đai 31/2024 (hiệu lực 01/08/2024); NĐ 151/2025 (hiệu lực 01/07/2025); NĐ 49/2026 (hiệu lực 31/01/2026)',
+    provisions:
+      'Điều 235 (Khoản 2), Khoản 47 Điều 3 Luật Đất đai 2024; Nghị quyết 04/2017/NQ-HĐTP; TTHC-DC-02 (3.000780) & TTHC-DC-01 (3.000758)',
     verifiedAsOf: LAND_CONSTRUCTION_SOURCE_VERIFIED_DATE,
     scope:
-      'Phân định thẩm quyền 2 cấp: Chủ tịch UBND cấp xã cấp Giấy chứng nhận lần đầu (TTHC-DC-02, 3.000780) đối với trường hợp giao đất, cho thuê, công nhận quyền sử dụng đất thuộc thẩm quyền cấp xã cho cá nhân, hộ gia đình, cộng đồng dân cư. Đăng ký biến động (sang tên, chuyển nhượng, tặng cho, thừa kế, đổi thông tin — TTHC-DC-01, 3.000758) và cung cấp dữ liệu đất đai do Văn phòng Đăng ký đất đai / Chi nhánh VPĐKĐĐ giải quyết; UBND cấp xã phối hợp xác nhận khi có yêu cầu. Tranh chấp đất đai hoặc hồ sơ tổ chức/doanh nghiệp thuộc cấp tỉnh hoặc tòa án ngoài TTHC cấp xã thông thường. Phí/thời hạn cụ thể phụ thuộc Nghị quyết HĐND và bộ TTHC từng tỉnh/thành phố (giữ trạng thái chưa xác minh cho tới khi đối chiếu địa bàn).',
+      'Chủ tịch UBND cấp xã cấp Giấy chứng nhận lần đầu (TTHC-DC-02, 3.000780) đối với trường hợp giao đất, cho thuê, công nhận quyền sử dụng đất thuộc thẩm quyền cấp xã cho cá nhân, hộ gia đình, cộng đồng dân cư. Đăng ký biến động (TTHC-DC-01, 3.000758) và cung cấp dữ liệu địa chính thuộc Văn phòng Đăng ký đất đai / Chi nhánh VPĐKĐĐ. Về tranh chấp: tranh chấp ai có quyền sử dụng đất (ranh giới, mốc giới, lấn chiếm) BẮT BUỘC hòa giải tại UBND cấp xã theo Khoản 2 Điều 235 trước khi khởi kiện; ngược lại tranh chấp hợp đồng/giao dịch liên quan QSDĐ (chuyển nhượng, đặt cọc, tặng cho) là tranh chấp dân sự/hợp đồng, KHÔNG bắt buộc hòa giải tại UBND cấp xã theo NQ 04/2017/NQ-HĐTP. Phí/thời hạn cấp tỉnh là chưa xác minh theo HĐND từng địa bàn.',
     sourceUrl: 'https://dichvucong.gov.vn',
   },
   {
     id: 'LC-BVMT-ND-05-2025',
     documentNumber: 'Luật Bảo vệ môi trường 72/2020/QH14 & Nghị định 05/2025/NĐ-CP (sửa đổi Nghị định 08/2022/NĐ-CP)',
-    effectiveStatus: 'NĐ 05/2025 hiệu lực từ 06/01/2025',
+    effectiveStatus: 'Luật BVMT 72/2020 hiệu lực 01/01/2022; NĐ 05/2025 hiệu lực từ 06/01/2025',
     provisions: 'Điều 49 Luật BVMT; Điều 32 Nghị định 08/2022 (sửa bởi NĐ 05/2025) — TTHC-MT-01 (1.010839)',
     verifiedAsOf: LAND_CONSTRUCTION_SOURCE_VERIFIED_DATE,
     scope:
-      'Đăng ký môi trường cấp xã (TTHC-MT-01, 1.010839): dự án, cơ sở có phát sinh chất thải nhưng không thuộc đối tượng phải có Giấy phép môi trường nộp tại UBND cấp xã (nếu nằm trên >= 02 xã thì được chọn một UBND cấp xã). Trường hợp không phát sinh chất thải hoặc quy mô rất nhỏ đạt ngưỡng Điều 32 sửa đổi được miễn đăng ký môi trường; cơ sở xả thải quy mô lớn phải xin Giấy phép môi trường cấp tỉnh/Bộ.',
+      'Đăng ký môi trường cấp xã (TTHC-MT-01, 1.010839): dự án, cơ sở có phát sinh chất thải nhưng không thuộc đối tượng phải có Giấy phép môi trường nộp tại UBND cấp xã (nếu nằm trên >= 02 xã thì được chọn một UBND cấp xã). Trường hợp không phát sinh chất thải hoặc quy mô rất nhỏ đạt ngưỡng Điều 32 sửa đổi được miễn đăng ký môi trường; cơ sở xả thải quy mô lớn thuộc cấp tỉnh/Bộ.',
     sourceUrl: 'https://chinhphu.vn',
   },
   {
     id: 'LC-XAY-DUNG-135-ND-140',
-    documentNumber: 'Luật Xây dựng 135/2025/QH15 & Nghị định 140/2025/NĐ-CP',
-    effectiveStatus: 'NĐ 140/2025 hiệu lực từ 01/07/2025; Luật Xây dựng 135/2025 hiệu lực từ 01/07/2026',
-    provisions: 'Điều 43 Luật Xây dựng 2025; NĐ 140/2025 — TTHC-XD-01 (3.000761) & TTHC-XD-02 (3.000785)',
+    documentNumber: 'Văn bản hợp nhất 146/VBHN-VPQH (Luật Xây dựng 135/2025/QH15) & Nghị định 140/2025/NĐ-CP',
+    effectiveStatus: 'NĐ 140/2025 hiệu lực 01/07/2025; Luật Xây dựng 135/2025 hiệu lực 01/07/2026 (VBHN 146/2026)',
+    provisions: 'Khoản 2, Khoản 3 Điều 43 và Điểm đ Khoản 1, Khoản 3 Điều 48 VBHN 146/VBHN-VPQH; TTHC-XD-01 (3.000761) & TTHC-XD-02 (3.000785)',
     verifiedAsOf: LAND_CONSTRUCTION_SOURCE_VERIFIED_DATE,
     scope:
-      'Cấp giấy phép xây dựng nhà ở riêng lẻ (TTHC-XD-01, 3.000761) phân cấp về UBND cấp xã theo NĐ 140/2025/NĐ-CP. Điều 43 Luật Xây dựng 2025: nhà ở riêng lẻ quy mô dưới 07 tầng, tổng diện tích sàn dưới 500 m², KHÔNG thuộc khu chức năng/đô thị có quy hoạch hoặc khu có quy chế quản lý kiến trúc được miễn GPXD nhưng phải gửi Thông báo khởi công (TTHC-XD-02, 3.000785) kèm tài liệu thiết kế tới UBND cấp xã trước khi khởi công. Lệ phí và quy chuẩn kiến trúc cụ thể từng địa bàn là chưa xác minh theo quy định riêng của tỉnh/thành phố.',
-    sourceUrl: 'https://chinhphu.vn',
+      'Cấp GPXD nhà ở riêng lẻ (TTHC-XD-01, 3.000761) phân cấp về UBND cấp xã theo NĐ 140/2025/NĐ-CP. Điều 43 Khoản 2 quy định miễn GPXD đối với nhà ở riêng lẻ dưới 07 tầng, tổng diện tích sàn dưới 500 m² KHÔNG thuộc khu chức năng/đô thị có quy hoạch chung hoặc khu đã có quy chế quản lý kiến trúc. Về Thông báo khởi công (Điểm đ Khoản 1 & Khoản 3 Điều 48 VBHN 146/VBHN-VPQH): NHÀ Ở RIÊNG LẺ CỦA HỘ GIA ĐÌNH, CÁ NHÂN được MIỄN gửi Thông báo khởi công — điều kiện khởi công là có GPXD (hoặc thuộc diện miễn K2 Đ43) VÀ được xây dựng trên ĐẤT Ở HỢP PHÁP. Ngược lại, công trình thuộc diện miễn GPXD của CHỦ ĐẦU TƯ KHÁC (tổ chức/doanh nghiệp/dự án không phải nhà ở riêng lẻ của hộ gia đình, cá nhân) vẫn phải gửi Thông báo khởi công (3.000785) kèm tài liệu thiết kế theo K3 Đ43 & Điểm đ K1 Đ48. Lệ phí và quy chuẩn kiến trúc cụ thể từng địa bàn là chưa xác minh.',
+    sourceUrl: 'https://datafiles.chinhphu.vn/cpp/files/vbpq/2026/10/146-vbhn-vpqh.signed.pdf#page=26',
   },
 ];
 
 function buildLocalityDisclaimer(localityName?: string): string {
   const areaText = localityName ? `tại **${localityName}**` : 'tại từng tỉnh/thành phố';
   return (
-    `• **Lưu ý địa bàn (${localityName || 'chưa xác định tỉnh/thành phố'}):** Mức phí/lệ phí (lệ phí cấp GCN, lệ phí cấp GPXD theo Nghị quyết HĐND cấp tỉnh), quy hoạch kiến trúc địa phương và thời hạn giải quyết chi tiết ${areaText} hiện là **chưa xác minh theo biểu mức riêng của địa phương** — hệ thống **không áp mặc định một mức phí/nơi nộp chung cho mọi địa bàn**; bạn đối chiếu trực tiếp tại **UBND/TTPVHCC cấp xã** hoặc **Chi nhánh VPĐKĐĐ** nơi có thửa đất/công trình.`
+    `• **Lưu ý địa bàn (${localityName || 'chưa xác định tỉnh/thành phố'}):** Mức phí/lệ phí (lệ phí cấp GCN, lệ phí cấp GPXD theo Nghị quyết HĐND cấp tỉnh), quy hoạch kiến trúc địa phương và bộ thủ tục ` +
+    `\`TTHC-DC-01/02\`, \`TTHC-XD-01/02\` chi tiết ${areaText} hiện là **chưa xác minh theo công bố riêng của địa phương** — hệ thống **không áp mặc định một mức phí/quy chuẩn chung**; bạn đối chiếu trực tiếp tại **UBND/TTPVHCC cấp xã** hoặc **Chi nhánh VPĐKĐĐ** nơi có đất/công trình.`
   );
 }
 
@@ -103,16 +108,34 @@ export function resolveLandConstructionScenario(
     return {
       displayTextOverride:
         'Vì bạn đang hỏi **nhiều nhu cầu kết hợp** (liên quan đất đai và xây dựng/môi trường), cần thực hiện **tuần tự đúng cơ quan thẩm quyền** thay vì gộp chung một bộ hồ sơ:\n\n' +
-        '• **1. Nếu sang tên / cập nhật quyền sử dụng đất (`TTHC-DC-01`, mã `3.000758`):** Hoàn tất đăng ký biến động trước tại **Văn phòng Đăng ký đất đai / Chi nhánh VPĐKĐĐ** *(hoặc UBND cấp xã nếu thuộc diện cấp sổ đỏ lần đầu `TTHC-DC-02`, mã `3.000780`)* để chủ sở hữu đứng tên hợp pháp trên Giấy chứng nhận.\n' +
-        '• **2. Sau đó xử lý thủ tục xây dựng (`TTHC-XD-01` `3.000761` hoặc `TTHC-XD-02` `3.000785`):** Kiểm tra quy mô công trình (`< 7 tầng`, `< 500 m²` và khu vực quy hoạch theo Điều 43 Luật Xây dựng `135/2025/QH15`) để nộp hồ sơ **xin GPXD** hoặc **Thông báo khởi công** tại **UBND/TTPVHCC cấp xã** *(theo NĐ `140/2025/NĐ-CP`)*.\n' +
+        '• **1. Nếu sang tên / cập nhật quyền sử dụng đất (`TTHC-DC-01`, mã `3.000758`):** Hoàn tất đăng ký biến động trước tại **Văn phòng Đăng ký đất đai / Chi nhánh VPĐKĐĐ** *(hoặc UBND cấp xã nếu thuộc diện cấp sổ đỏ lần đầu `TTHC-DC-02`, mã `3.000780`)* để chủ sở hữu đứng tên hợp pháp trên Giấy chứng nhận **đất ở**.\n' +
+        '• **2. Sau đó xử lý thủ tục xây dựng (`TTHC-XD-01` `3.000761` hoặc diện miễn tại `VBHN 146/VBHN-VPQH`):** Kiểm tra quy hoạch/quy chế kiến trúc, loại chủ thể (**hộ gia đình, cá nhân** được miễn Thông báo khởi công theo Điểm đ K1 & K3 Điều 48 nếu xây trên **đất ở hợp pháp**; **tổ chức/chủ đầu tư khác** miễn GPXD vẫn phải gửi Thông báo khởi công `TTHC-XD-02`, mã `3.000785`).\n' +
         `• **3. Nếu có hoạt động kinh doanh phát sinh chất thải (\`TTHC-MT-01\`, mã \`1.010839\`):** Kiểm tra ngưỡng miễn theo Điều 32 NĐ \`08/2022/NĐ-CP\` (sửa bởi NĐ \`05/2025/NĐ-CP\`) hoặc đăng ký môi trường tại **UBND cấp xã**.\n${localityNote}\n\n` +
-        '**Cho mình hỏi bạn muốn ưu tiên làm bước nào trước** *(cấp sổ mới, sang tên, xin GPXD hay đăng ký môi trường)* để mình hướng dẫn chi tiết bước đó ạ?',
+        '**Cho mình hỏi bạn muốn ưu tiên làm bước nào trước** *(cấp sổ mới, sang tên, xây dựng hay đăng ký môi trường)* để mình hướng dẫn chi tiết bước đó ạ?',
       overrideSuggestions: [
         'Mình muốn cấp sổ đỏ lần đầu',
         'Mình muốn sang tên sổ đỏ',
-        'Xây nhà dưới 7 tầng ở nông thôn có cần giấy phép không?',
+        'Hộ gia đình xây nhà dưới 7 tầng ngoài khu quy hoạch trên đất ở hợp pháp có cần giấy phép hay thông báo khởi công không?',
       ],
       pendingQuestionSignal: 'LAND_CONSTRUCTION_SCOPE',
+      preferredSectionId: null,
+      scenarioMatched: true,
+    };
+  }
+
+  if (intent === 'LAND_CONTRACT_DISPUTE') {
+    return {
+      displayTextOverride:
+        'Tranh chấp bạn nêu thuộc nhóm **tranh chấp hợp đồng / giao dịch dân sự liên quan quyền sử dụng đất** *(hợp đồng chuyển nhượng, đặt cọc, tặng cho, vay thế chấp...)*:\n\n' +
+        '• **Không bắt buộc hòa giải tại UBND cấp xã theo thủ tục đất đai:** Theo **Nghị quyết `04/2017/NQ-HĐTP`** của Hội đồng Thẩm phán TAND tối cao, tranh chấp giao dịch/hợp đồng liên quan quyền sử dụng đất **không phải là tranh chấp ai có quyền sử dụng đất** theo Khoản 2 Điều 235 Luật Đất đai `31/2024/QH15`, nên **không bắt buộc** phải qua thủ tục hòa giải tại UBND cấp xã trước khi khởi kiện.\n' +
+        '• **Hướng xử lý:** Hai bên có thể thương lượng hoặc nộp đơn khởi kiện trực tiếp tại **Tòa án có thẩm quyền** *(kèm hợp đồng, biên nhận đặt cọc và tài liệu liên quan)*; thủ tục đăng ký biến động (`TTHC-DC-01`) không dùng để giải quyết tranh chấp hợp đồng.\n' +
+        `${localityNote}`,
+      overrideSuggestions: [
+        'Tranh chấp ranh giới, lấn chiếm đất thì sao?',
+        'Mình muốn sang tên sổ đỏ không tranh chấp',
+        'Hỏi thủ tục khác',
+      ],
+      pendingQuestionSignal: null,
       preferredSectionId: null,
       scenarioMatched: true,
     };
@@ -121,13 +144,14 @@ export function resolveLandConstructionScenario(
   if (intent === 'LAND_DISPUTE_OR_OUT_OF_SCOPE') {
     return {
       displayTextOverride:
-        'Tình huống bạn hỏi thuộc nhóm **ngoài phạm vi thủ tục cấp GCN / biến động thông thường tại bộ phận Một cửa** *(hoặc vượt thẩm quyền cấp xã)*:\n\n' +
-        '• **Tranh chấp đất đai / ranh giới đất:** Không giải quyết bằng thủ tục đăng ký biến động (`TTHC-DC-01`) hay cấp mới (`TTHC-DC-02`); bước bắt buộc trước tiên là gửi đơn đề nghị **hòa giải tranh chấp đất đai tại UBND cấp xã** nơi có đất theo Luật Đất đai `31/2024/QH15` trước khi khởi kiện Tòa án hoặc đề nghị cơ quan có thẩm quyền giải quyết.\n' +
-        '• **Đất doanh nghiệp / tổ chức hoặc dự án cấp tỉnh, cơ sở xả thải công nghiệp quy mô lớn:** Thuộc thẩm quyền cơ quan quản lý đất đai/môi trường **cấp tỉnh hoặc Bộ**, không nộp theo thủ tục cấp xã.\n' +
+        'Tình huống bạn hỏi thuộc nhóm **ngoài phạm vi thủ tục Một cửa cấp GCN/biến động thông thường** *(cần phân loại đúng đường xử lý)*:\n\n' +
+        '• **1. Tranh chấp ai là người có quyền sử dụng đất (ranh giới, mốc giới, lấn chiếm):** Theo **Khoản 2 Điều 235 Luật Đất đai `31/2024/QH15`**, các bên **BẮT BUỘC phải thực hiện hòa giải tranh chấp đất đai tại UBND cấp xã** nơi có đất trước khi yêu cầu cơ quan có thẩm quyền giải quyết hoặc khởi kiện Tòa án *(không giải quyết qua thủ tục biến động `TTHC-DC-01`)*.\n' +
+        '• **2. Lưu ý ngoại lệ tranh chấp hợp đồng liên quan QSDĐ:** Nếu chỉ là tranh chấp hợp đồng mua bán, chuyển nhượng, đặt cọc *(không tranh chấp ranh giới/quyền sử dụng gốc)* thì theo **Nghị quyết `04/2017/NQ-HĐTP`**, **không bắt buộc** hòa giải tại UBND cấp xã trước khi khởi kiện Tòa án.\n' +
+        '• **3. Đất doanh nghiệp / tổ chức hoặc cơ sở xả thải quy mô lớn:** Thuộc thẩm quyền cơ quan quản lý **cấp tỉnh hoặc Bộ**, không nộp theo thủ tục cấp xã.\n' +
         `${localityNote}`,
       overrideSuggestions: [
+        'Tranh chấp hợp đồng đặt cọc mua đất thì sao?',
         'Mình muốn sang tên sổ đỏ không tranh chấp',
-        'Mình muốn cấp sổ đỏ lần đầu',
         'Hỏi thủ tục khác',
       ],
       pendingQuestionSignal: null,
@@ -157,8 +181,8 @@ export function resolveLandConstructionScenario(
     return {
       displayTextOverride:
         'Trường hợp bạn hỏi thuộc thủ tục **Đăng ký đất đai, tài sản gắn liền với đất, cấp Giấy chứng nhận lần đầu** *(`TTHC-DC-02`, mã **`3.000780`**, Luật Đất đai `31/2024/QH15`, Nghị định `151/2025/NĐ-CP` hiệu lực `01/07/2025` & Nghị định `49/2026/NĐ-CP` hiệu lực `31/01/2026`)*:\n\n' +
-        '• **Phân định thẩm quyền theo NĐ `151/2025` & NĐ `49/2026`:** **Chủ tịch UBND cấp xã** có thẩm quyền cấp Giấy chứng nhận lần đầu đối với hộ gia đình, cá nhân, cộng đồng dân cư trong nước thuộc các trường hợp cấp xã quyết định giao đất, cho thuê đất, công nhận quyền sử dụng đất hoặc xác định lại diện tích đất ở. Các trường hợp thuộc thẩm quyền giao/thuê của **cấp tỉnh** hoặc đối tượng là **tổ chức/doanh nghiệp** nằm ngoài thẩm quyền cấp xã.\n' +
-        '• **Lưu ý giấy tờ gốc:** Chuẩn bị đơn đăng ký đất đai, giấy tờ chứng minh nguồn gốc sử dụng đất/nhà ở và giấy tờ nhân thân (CCCD/VNeID); UBND cấp xã kiểm tra nguồn gốc, tình trạng không tranh chấp và quy hoạch.\n' +
+        '• **Phân định thẩm quyền theo NĐ `151/2025` & NĐ `49/2026`:** **Chủ tịch UBND cấp xã** có thẩm quyền cấp Giấy chứng nhận lần đầu đối với hộ gia đình, cá nhân, cộng đồng dân cư trong nước thuộc các trường hợp cấp xã quyết định giao đất, cho thuê đất, công nhận quyền sử dụng đất hoặc xác định lại diện tích đất ở. Hồ sơ của tổ chức/doanh nghiệp hoặc thẩm quyền giao/thuê cấp tỉnh nằm ngoài thẩm quyền cấp xã.\n' +
+        '• **Lưu ý giấy tờ gốc:** Chuẩn bị đơn đăng ký đất đai, giấy tờ chứng minh nguồn gốc sử dụng đất/nhà ở và giấy tờ nhân thân (CCCD/VNeID); UBND cấp xã kiểm tra nguồn gốc, tình trạng không tranh chấp và phù hợp quy hoạch.\n' +
         `${localityNote}`,
       overrideSuggestions: [
         'Sổ đã có rồi, mình muốn sang tên hoặc đổi thông tin',
@@ -208,19 +232,68 @@ export function resolveLandConstructionScenario(
   }
 
   if (intent === 'BUILD_EXEMPT_NOTICE') {
+    const buildSubject = facts.landBuildSubject;
+    const residentialLegal = facts.landResidentialLegal;
+    const planningStatus = facts.landBuildPlanningStatus;
+
+    // 1. Non-household/non-individual investor (enterprise/organization) exempt from permit -> MUST send start notice (3.000785)
+    if (buildSubject === 'ORGANIZATION_OTHER') {
+      return {
+        displayTextOverride:
+          'Vì công trình thuộc **chủ đầu tư khác (tổ chức / doanh nghiệp / dự án — KHÔNG phải nhà ở riêng lẻ của hộ gia đình, cá nhân)**, nếu thuộc diện miễn giấy phép xây dựng theo **Điều 43 Luật Xây dựng `135/2025/QH15` (`146/VBHN-VPQH`)**, chủ đầu tư **KHÔNG được miễn nghĩa vụ thông báo khởi công**:\n\n' +
+          '• **Nghĩa vụ bắt buộc (`TTHC-XD-02`, mã `3.000785`):** Theo **Điểm đ Khoản 1 Điều 48 & Khoản 3 Điều 43 VBHN `146/VBHN-VPQH`**, chủ đầu tư phải gửi **Thông báo khởi công xây dựng** *(kèm tài liệu thiết kế tương ứng)* đến **UBND cấp xã / cơ quan quản lý trật tự xây dựng** tại địa bàn trước khi khởi công.\n' +
+          '• **Phân cấp GPXD (`TTHC-XD-01`, `3.000761`):** Nếu công trình nằm ngoài diện miễn GPXD hoặc cần thẩm định dự án, thực hiện xin GPXD theo đúng phân cấp tại **Nghị định `140/2025/NĐ-CP`**.\n' +
+          `${localityNote}`,
+        overrideSuggestions: [
+          'Hộ gia đình cá nhân xây nhà ở riêng lẻ thì sao?',
+          'Nhà nằm trong khu đô thị có quy hoạch cần xin GPXD',
+          'Hỏi thủ tục khác',
+        ],
+        pendingQuestionSignal: null,
+        preferredSectionId: null,
+        scenarioMatched: true,
+      };
+    }
+
+    // 2. Household/individual private dwelling explicitly confirming outside planned area & legal residential land -> Exempt BOTH GPXD and Start Notice!
+    if (
+      buildSubject === 'HOUSEHOLD_INDIVIDUAL' &&
+      residentialLegal === 'VERIFIED_RESIDENTIAL' &&
+      planningStatus === 'OUTSIDE_PLANNED_AND_ARCH'
+    ) {
+      return {
+        displayTextOverride:
+          'Theo **Khoản 2 Điều 43** và **Điểm đ Khoản 1, Khoản 3 Điều 48 Văn bản hợp nhất `146/VBHN-VPQH` (Luật Xây dựng `135/2025/QH15`, hiệu lực `01/07/2026`)**, trường hợp **hộ gia đình, cá nhân xây dựng nhà ở riêng lẻ**:\n\n' +
+          '• **1. Điều kiện miễn Giấy phép xây dựng (Khoản 2 Điều 43):** Quy mô **dưới `07 tầng`**, tổng diện tích sàn **dưới `500 m²`**, **KHÔNG** thuộc khu chức năng/đô thị có quy hoạch chung, khu dân cư nông thôn đã xác định quy hoạch hoặc khu đã có **quy chế quản lý kiến trúc**.\n' +
+          '• **2. Ngoại lệ miễn Thông báo khởi công (Điểm đ Khoản 1 & Khoản 3 Điều 48):** **Nhà ở riêng lẻ của hộ gia đình, cá nhân ĐƯỢC MIỄN gửi Thông báo khởi công** — không áp dụng chung nghĩa vụ nộp thông báo khởi công như chủ đầu tư tổ chức/dự án (`TTHC-XD-02` `3.000785`).\n' +
+          '• **3. Điều kiện bắt buộc khi khởi công (Khoản 3 Điều 48):** Dù thuộc diện miễn GPXD và miễn thông báo khởi công, công trình **BẮT BUỘC phải xây dựng trên đất ở hợp pháp** *(đất trồng cây/nông nghiệp chưa chuyển mục đích sang đất ở không được khởi công)* và vẫn phải kiểm tra quy hoạch/quy chế kiến trúc địa bàn tại **UBND cấp xã** *(chưa xác minh cho từng xã/phường cụ thể)*.\n' +
+          `${localityNote}`,
+        overrideSuggestions: [
+          'Công trình miễn GPXD của doanh nghiệp/tổ chức thì sao?',
+          'Nếu đất chưa phải đất ở hợp pháp thì làm thế nào?',
+          'Hỏi thủ tục khác',
+        ],
+        pendingQuestionSignal: null,
+        preferredSectionId: null,
+        scenarioMatched: true,
+      };
+    }
+
+    // 3. Missing subject, planning status, or verified residential land purpose -> DO NOT conclude just from <7 floors / <500m²! Ask 1 clarifying question.
     return {
       displayTextOverride:
-        'Theo **Điều 43 Luật Xây dựng `135/2025/QH15`** *(hiệu lực `01/07/2026`)* và phân cấp tại **Nghị định `140/2025/NĐ-CP`**, nhà ở riêng lẻ chỉ được **miễn giấy phép xây dựng (`TTHC-XD-02`, mã `3.000785`)** khi đáp ứng **ĐỒNG THỜI** các điều kiện:\n\n' +
-        '• **Quy mô:** Dưới **`07 tầng`** VÀ tổng diện tích sàn xây dựng **dưới `500 m²`**;\n' +
-        '• **Vị trí quy hoạch:** **KHÔNG** thuộc khu chức năng/khu phát triển đô thị có quy hoạch chung, khu dân cư nông thôn đã xác định quy hoạch chung xã/khu kinh tế/du lịch, và **KHÔNG** thuộc khu vực đã có **quy chế quản lý kiến trúc**.\n' +
-        '• **Nghĩa vụ bắt buộc khi được miễn GPXD (`TTHC-XD-02`):** Trước khi khởi công, chủ đầu tư **vẫn phải gửi Thông báo khởi công xây dựng** *(kèm tài liệu thiết kế tương ứng)* đến **UBND cấp xã / cơ quan quản lý trật tự xây dựng** tại địa bàn. Nếu thuộc khu quy hoạch hoặc quy mô từ `7 tầng` / `>= 500 m²` thì phải làm thủ tục **Cấp GPXD (`TTHC-XD-01`, mã `3.000761`)**.\n' +
-        `${localityNote}`,
+        'Chưa thể kết luận ngay việc xây nhà quy mô dưới `07 tầng` / dưới `500 m²` có được miễn giấy phép hay miễn thông báo khởi công hay không chỉ từ số tầng/diện tích, vì **Khoản 2 Điều 43 & Khoản 3 Điều 48 VBHN `146/VBHN-VPQH` (Luật Xây dựng `135/2025/QH15`)** yêu cầu đủ các điều kiện sau:\n\n' +
+        '• **1. Điều kiện quy hoạch & địa bàn (chưa xác minh riêng):** Chỉ miễn GPXD khi **KHÔNG** thuộc khu đô thị/khu chức năng có quy hoạch chung hoặc khu đã có **quy chế quản lý kiến trúc** — quy hoạch cụ thể từng thửa cần đối chiếu trực tiếp tại **UBND cấp xã**.\n' +
+        '• **2. Phân biệt chủ thể & Thông báo khởi công (`3.000785`, Điểm đ K1 & K3 Đ48):** **Nhà ở riêng lẻ của hộ gia đình, cá nhân** thuộc ngoại lệ **được miễn gửi Thông báo khởi công**; ngược lại, **công trình miễn GPXD của tổ chức / chủ đầu tư khác** vẫn **phải gửi Thông báo khởi công (`TTHC-XD-02`, `3.000785`)**.\n' +
+        '• **3. Điều kiện đất ở hợp pháp (Khoản 3 Điều 48):** Bắt buộc công trình xây dựng trên **đất ở hợp pháp** theo pháp luật đất đai *(chưa rõ mục đích đất ở thì chưa đủ điều kiện khởi công)*.\n' +
+        `${localityNote}\n\n` +
+        '**Cho mình hỏi thêm để kết luận đúng quy định:** Đây là **nhà ở riêng lẻ của hộ gia đình/cá nhân trên đất ở hợp pháp** *(ngoài khu quy hoạch)*, hay **công trình của tổ chức/doanh nghiệp**, hay thửa đất **chưa xác minh quy hoạch / mục đích đất ở** ạ?',
       overrideSuggestions: [
-        'Nhà nằm trong khu đô thị có quy hoạch, cần xin GPXD',
-        'Xây ở An Giang thì nộp ở đâu?',
-        'Hỏi thủ tục khác',
+        'Hộ gia đình xây nhà ở riêng lẻ trên đất ở hợp pháp, ngoài khu quy hoạch',
+        'Công trình miễn GPXD của doanh nghiệp / chủ đầu tư khác',
+        'Đất chưa rõ quy hoạch hoặc chưa phải đất ở hợp pháp',
       ],
-      pendingQuestionSignal: null,
+      pendingQuestionSignal: 'LAND_CONSTRUCTION_SCOPE',
       preferredSectionId: null,
       scenarioMatched: true,
     };
@@ -229,15 +302,15 @@ export function resolveLandConstructionScenario(
   if (intent === 'BUILD_PERMIT_CHECK') {
     return {
       displayTextOverride:
-        'Việc **xây dựng nhà ở riêng lẻ** thuộc diện phải **xin Giấy phép xây dựng (`TTHC-XD-01`, mã `3.000761`)** hay chỉ cần **Thông báo khởi công diện miễn GPXD (`TTHC-XD-02`, mã `3.000785`)** phụ thuộc trực tiếp vào quy mô và quy hoạch vị trí đất theo **Điều 43 Luật Xây dựng `135/2025/QH15`** và **Nghị định `140/2025/NĐ-CP`**:\n\n' +
-        '• **Cơ quan giải quyết:** Theo phân định thẩm quyền 2 cấp tại **NĐ `140/2025/NĐ-CP`**, thẩm quyền tiếp nhận và giải quyết cấp GPXD nhà ở riêng lẻ / tiếp nhận thông báo khởi công được phân cấp về **UBND cấp xã** *(tại TTPVHCC cấp xã)*.\n' +
-        '• **Điều kiện miễn GPXD (`3.000785`):** Nhà ở riêng lẻ **dưới `07 tầng`**, tổng diện tích sàn **dưới `500 m²`** và **không** nằm trong khu vực có quy hoạch đô thị/nông thôn/khu chức năng hoặc quy chế quản lý kiến trúc.\n' +
+        'Việc **xây dựng nhà ở riêng lẻ** thuộc diện phải **xin Giấy phép xây dựng (`TTHC-XD-01`, mã `3.000761`)** hay thuộc diện miễn theo **Điều 43 & Điều 48 Văn bản hợp nhất `146/VBHN-VPQH` (Luật Xây dựng `135/2025/QH15`)** và **Nghị định `140/2025/NĐ-CP`** phụ thuộc vào **quy mô, quy hoạch, loại đất ở hợp pháp và chủ thể xây dựng**:\n\n' +
+        '• **Thẩm quyền cấp GPXD (`3.000761`):** Theo **NĐ `140/2025/NĐ-CP`**, thẩm quyền cấp GPXD nhà ở riêng lẻ được phân cấp về **UBND cấp xã** *(tại TTPVHCC cấp xã)*.\n' +
+        '• **Điều kiện miễn GPXD & ngoại lệ Thông báo khởi công:** Nhà ở riêng lẻ `< 07 tầng`, `< 500 m²` và ngoài khu quy hoạch/quy chế kiến trúc được miễn GPXD (K2 Đ43). Nếu là **hộ gia đình, cá nhân** xây trên **đất ở hợp pháp**, được **miễn cả Thông báo khởi công** (Điểm đ K1 & K3 Đ48); chỉ **tổ chức / chủ đầu tư khác** mới phải gửi Thông báo khởi công (`TTHC-XD-02`, `3.000785`).\n' +
         `${localityNote}\n\n` +
-        '**Cho mình hỏi một thông tin để phân loại đúng thủ tục:** Công trình của bạn quy mô **dưới 7 tầng / dưới 500 m² ngoài khu quy hoạch**, hay nằm **trong khu đô thị / khu có quy chế kiến trúc** ạ?',
+        '**Cho mình hỏi để phân loại đúng thủ tục:** Công trình là **nhà ở của hộ gia đình/cá nhân trên đất ở hợp pháp** *(trong hay ngoài khu quy hoạch)*, hay thuộc **chủ đầu tư là tổ chức/doanh nghiệp** ạ?',
       overrideSuggestions: [
-        'Nhà ở nông thôn dưới 7 tầng, dưới 500 m², ngoài khu quy hoạch',
+        'Hộ gia đình xây nhà dưới 7 tầng trên đất ở hợp pháp, ngoài khu quy hoạch',
         'Nhà ở nằm trong khu quy hoạch đô thị cần xin giấy phép xây dựng',
-        'Hỏi thủ tục khác',
+        'Công trình miễn GPXD của doanh nghiệp / chủ đầu tư khác',
       ],
       pendingQuestionSignal: 'LAND_CONSTRUCTION_SCOPE',
       preferredSectionId: null,
@@ -251,9 +324,9 @@ export function resolveLandConstructionScenario(
       'Nhóm thủ tục **Địa chính – Đất đai – Môi trường – Xây dựng** có các đầu mối và thẩm quyền khác nhau tùy việc bạn cần làm:\n\n' +
       '• **1. Cấp Sổ đỏ lần đầu (`TTHC-DC-02`, mã `3.000780`):** Cho thửa đất chưa từng cấp GCN — **Chủ tịch UBND cấp xã** giải quyết với trường hợp thuộc thẩm quyền cấp xã *(NĐ `151/2025` & NĐ `49/2026`)*.\n' +
       '• **2. Đăng ký biến động / sang tên / sửa thông tin (`TTHC-DC-01`, mã `3.000758`):** Cho đất đã có sổ — giải quyết tại **Văn phòng Đăng ký đất đai / Chi nhánh VPĐKĐĐ** *(UBND cấp xã phối hợp khi có yêu cầu)*.\n' +
-      '• **3. Xây dựng nhà ở riêng lẻ (`TTHC-XD-01` `3.000761` / `TTHC-XD-02` `3.000785`) & Đăng ký môi trường (`TTHC-MT-01` `1.010839`):** Phân cấp về **UBND cấp xã** *(Điều 43 Luật Xây dựng `135/2025` & Điều 49 Luật BVMT)*.\n' +
+      '• **3. Xây dựng (`TTHC-XD-01` `3.000761` / miễn theo Đ43 & Đ48 VBHN `146/VBHN-VPQH`) & Đăng ký môi trường (`TTHC-MT-01` `1.010839`):** Phân cấp về **UBND cấp xã** *(tách rõ hộ gia đình/cá nhân với tổ chức khác)*.\n' +
       `${localityNote}\n\n` +
-      '**Cho mình hỏi một thông tin để đi đúng cửa:** Bạn đang muốn **cấp sổ đỏ lần đầu**, **sang tên/sửa thông tin sổ**, **xin GPXD/thông báo khởi công**, hay **đăng ký môi trường** ạ?',
+      '**Cho mình hỏi một thông tin để đi đúng cửa:** Bạn đang muốn **cấp sổ đỏ lần đầu**, **sang tên/sửa thông tin sổ**, **xin GPXD / kiểm tra điều kiện khởi công**, hay **đăng ký môi trường** ạ?',
     overrideSuggestions: [
       'Mình muốn cấp sổ đỏ lần đầu',
       'Mình muốn sang tên sổ đỏ',

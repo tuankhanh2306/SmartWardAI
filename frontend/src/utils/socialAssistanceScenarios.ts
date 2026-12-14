@@ -85,12 +85,12 @@ function capitalizeWord(word: string): string {
 
 function buildLocalityNote(mentionedAnGiang?: boolean, localityName?: string): string {
   if (mentionedAnGiang) {
-    return '*(Mức tiền trên tính theo **mức chuẩn trung ương `540.000đ/tháng`** tại Nghị định `335/2026/NĐ-CP`. Tại **An Giang**, mức hỗ trợ bổ sung riêng từ HĐND tỉnh (nếu có ban hành mới) hiện **chưa xác minh** trên dữ liệu số hóa địa phương — vui lòng đối chiếu trực tiếp tại **UBND/TTPVHCC xã, phường** nơi cư trú để biết mức chi trả thực tế).*';
+    return '*(Mức tiền trên là **mức chuẩn trung ương `540.000đ/tháng`** theo Nghị định `335/2026/NĐ-CP`. Tại **An Giang**, mức thực nhận / hỗ trợ bổ sung riêng từ HĐND tỉnh hiện **`chưa xác minh`** trên dữ liệu số hóa địa phương, và khoản hỗ trợ địa phương nếu có cũng **không tự động thay đổi ngưỡng đủ điều kiện hưởng chung** — vui lòng đối chiếu trực tiếp tại **UBND/TTPVHCC xã, phường** nơi cư trú).*';
   }
   if (localityName) {
-    return `*(Lưu ý địa bàn **${localityName}**: Mức tiền trên tính theo **mức chuẩn trung ương \`540.000đ/tháng\`** tại Nghị định \`335/2026/NĐ-CP\`. Mức chuẩn/hỗ trợ riêng theo Nghị quyết HĐND cấp tỉnh tại **${localityName}** hiện **chưa xác minh** — một số tỉnh/thành phố có mức cao hơn chuẩn trung ương, nên cần đối chiếu trực tiếp tại **UBND/TTPVHCC cấp xã nơi cư trú**).*`;
+    return `*(Lưu ý địa bàn **${localityName}**: Mức tiền trên là **mức chuẩn trung ương \`540.000đ/tháng\`** theo Nghị định \`335/2026/NĐ-CP\`. Mức thực nhận / hỗ trợ riêng theo Nghị quyết HĐND cấp tỉnh tại **${localityName}** hiện **\`chưa xác minh\`**, và khoản hỗ trợ thêm tại địa phương không tự suy diễn thành ngưỡng đủ điều kiện chung — cần đối chiếu trực tiếp tại **UBND/TTPVHCC cấp xã nơi cư trú**).*`;
   }
-  return '*(Lưu ý địa bàn: Đây là **mức chuẩn trung ương** theo Nghị định `335/2026/NĐ-CP`; mức thực nhận cụ thể tại tỉnh/thành phố nơi cư trú hiện **chưa xác minh** vì có thể cao hơn nếu **HĐND cấp tỉnh** có nghị quyết nâng chuẩn hoặc hỗ trợ thêm — cần đối chiếu tại **UBND/TTPVHCC cấp xã** nơi cư trú).*';
+  return '*(Lưu ý địa bàn: Đây là **mức chuẩn trung ương** theo Nghị định `335/2026/NĐ-CP`; **mức thực nhận** cụ thể tại tỉnh/thành phố nơi cư trú hiện **`chưa xác minh`** vì có thể cao hơn nếu **HĐND cấp tỉnh** có nghị quyết hỗ trợ thêm, nhưng khoản địa phương không tự suy diễn thành ngưỡng đủ điều kiện hưởng — cần đối chiếu tại **UBND/TTPVHCC cấp xã** nơi cư trú).*';
 }
 
 function buildSubmissionFooter(procedureLabel: string, extraDocs?: string): string {
@@ -99,7 +99,8 @@ function buildSubmissionFooter(procedureLabel: string, extraDocs?: string): stri
     : '**Mẫu số 01** (*Tờ khai đề nghị trợ cấp xã hội, trợ cấp hưu trí xã hội* theo NĐ `335/2026/NĐ-CP`) + thông tin CCCD/`VNeID` để đối chiếu CSDLQG về dân cư.';
   return (
     `• **Hồ sơ & nơi nộp (${procedureLabel}):** ${docsText} Nộp trực tiếp tại **UBND/TTPVHCC cấp xã**, qua **dịch vụ bưu chính** hoặc trực tuyến trên **Cổng DVCQG**.\n` +
-    '• **Thời hạn & lệ phí:** **Chủ tịch UBND cấp xã** giải quyết trong **`07 ngày làm việc`** kể từ ngày nhận đủ hồ sơ hợp lệ *(Khoản 2 Điều 8 NĐ `335/2026/NĐ-CP` / Quyết định `4595/QĐ-UBND`)*; **lệ phí `0đ`**; hưởng từ tháng ký quyết định và được cấp **thẻ BHYT** (ngân sách đóng) + hỗ trợ chi phí mai táng theo quy định.'
+    '• **Thời hạn, lệ phí & mốc bắt đầu hưởng:** **Chủ tịch UBND cấp xã** giải quyết trong **`07 ngày làm việc`** kể từ ngày nhận đủ hồ sơ hợp lệ *(Khoản 2 Điều 8 NĐ `335/2026/NĐ-CP` / Quyết định `4595/QĐ-UBND`)*; **lệ phí `0đ`**; thời điểm hưởng tính từ **tháng Chủ tịch UBND cấp xã ký quyết định** *(Điểm b Khoản 1 Điều 4 NĐ `176/2025/NĐ-CP` — không tính theo tháng sinh hay tháng nộp đơn)* và được cấp **thẻ BHYT** (ngân sách đóng) + hỗ trợ chi phí mai táng theo quy định.\n' +
+    '• **Lưu ý mã chờ xác minh (`TTHC-BT-05`):** Thủ tục `TTHC-BT-05` (`3.000731` — hỗ trợ mai táng/đột xuất địa phương) hiện giữ trạng thái **`chưa xác minh`** tại An Giang cho tới khi đối chiếu đủ QĐ công bố địa phương.'
   );
 }
 
@@ -127,7 +128,27 @@ export function resolveSocialAssistanceScenario(
   const noCaregiver = facts.socialNoCaregiver;
   const caregiverReceivingAllowance = facts.socialCaregiverReceivingAllowance;
   const disability = facts.socialDisabilityLevel;
+  const disabilityPendingCert = facts.socialDisabilityPendingCertificate;
   const localityNote = buildLocalityNote(facts.socialMentionedAnGiang, facts.socialLocalityName);
+
+  // 0. Disability claimed WITHOUT a verified disability certificate yet (Mẫu số 01 requires certificate!) -> do NOT state payout figures yet
+  if (disabilityPendingCert && disability !== 'SEVERE' && disability !== 'EXTREME') {
+    return {
+      displayTextOverride:
+        `Nếu ${subj} **chưa có Giấy xác nhận mức độ khuyết tật** do **Hội đồng xác định mức độ khuyết tật cấp xã** cấp, ${subj} **chưa đủ căn cứ pháp lý nộp Mẫu số 01** *(Tờ khai NĐ \`335/2026/NĐ-CP\` yêu cầu điền số, ngày cấp, dạng tật và mức độ khuyết tật)* để hưởng **Trợ cấp xã hội hằng tháng (\`TTHC-BT-01\`, mã \`1.116909\`)** theo diện khuyết tật.\n\n` +
+        '• **Bước cần làm trước tiên:** Gia đình nộp đơn đề nghị **UBND cấp xã thành lập Hội đồng xác định mức độ khuyết tật** để đánh giá và cấp **Giấy xác nhận khuyết tật** *(chỉ diện **nặng** hoặc **đặc biệt nặng** mới thuộc nhóm hưởng trợ cấp hằng tháng)*.\n' +
+        '• **Hướng rà soát song song (nếu cao tuổi):** Nếu đồng thời thuộc diện **người cao tuổi (`>= 75 tuổi`, hoặc `70–dưới 75 tuổi` hộ nghèo/cận nghèo)** và không có lương hưu (hoặc lương hưu thấp hơn mức quy định theo Điều 2 NĐ `176/2025/NĐ-CP`), vẫn có thể xem xét **Trợ cấp hưu trí xã hội (`1.014027`)**.\n\n' +
+        `**Cho mình hỏi thêm:** ${Subj} năm nay **bao nhiêu tuổi**, có thuộc **hộ nghèo/cận nghèo** hoặc đang hưởng **lương hưu/BHXH** không để mình kiểm tra song song trong lúc chờ giám định khuyết tật ạ?`,
+      overrideSuggestions: [
+        `${Subj} 76 tuổi, không có lương hưu`,
+        `${Subj} 55 tuổi, chỉ đang chờ xác nhận khuyết tật`,
+        'Hỏi thủ tục khác',
+      ],
+      pendingQuestionSignal: 'SOCIAL_ASSISTANCE_PROFILE',
+      preferredSectionId: null,
+      scenarioMatched: true,
+    };
+  }
 
   // 1. Severe or extreme disability -> Social Assistance monthly allowance (1.116909), independent of age 75 or poor household
   if (disability === 'SEVERE' || disability === 'EXTREME') {

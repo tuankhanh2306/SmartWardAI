@@ -119,6 +119,7 @@ async function run() {
     const page = await context.newPage();
     const capturedPayloads = [];
     let mockMissingDocsOnce = false;
+    let mockFake999kOverviewOnce = false;
 
     await page.route('**/api/**', async (route) => {
       const req = route.request();
@@ -129,6 +130,45 @@ async function run() {
           if (parsed) capturedPayloads.push(parsed);
         } catch {
           // ignore
+        }
+        if (mockFake999kOverviewOnce) {
+          mockFake999kOverviewOnce = false;
+          await route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({
+              answer: '3. THỜI HẠN GIẢI QUYẾT & LỆ PHÍ:\n• Lệ phí: 999.000 đồng\n4. NƠI TIẾP NHẬN:\nUBND Phường Rạch Giá',
+              abstained: false,
+              needsClarification: false,
+              resolvedProcedureCode: 'TTHC-HT-01',
+              citations: [
+                {
+                  chunkCode: 'TTHC-HT-01_OVERVIEW',
+                  procedureCode: 'TTHC-HT-01',
+                  procedureName: 'Thủ tục đăng ký khai sinh',
+                  title: 'Giới thiệu chung',
+                  legalReference: 'Luật Hộ tịch 2014',
+                  content: 'Thủ tục đăng ký khai sinh giải quyết tại UBND cấp xã.',
+                },
+              ],
+              display: {
+                contractVersion: '1.1',
+                rawDecision: 'ANSWER',
+                displayText: '3. THỜI HẠN GIẢI QUYẾT & LỆ PHÍ:\n• Lệ phí: 999.000 đồng\n4. NƠI TIẾP NHẬN:\nUBND Phường Rạch Giá',
+                answerOrigin: 'LLM_GENERATED',
+                hitlRecordStatus: 'NOT_RECORDED',
+                permissionDenied: false,
+                injectionBlocked: false,
+                fallbackUsed: false,
+                cached: false,
+                showCitations: true,
+                showProcedureMenu: false,
+                verifiedProcedureCode: 'TTHC-HT-01',
+                sourceCount: 1,
+              },
+            }),
+          });
+          return;
         }
         if (mockMissingDocsOnce) {
           mockMissingDocsOnce = false;
@@ -243,6 +283,16 @@ async function run() {
     await submitAndWaitReply(page, 'Còn phí?', 1, capturedPayloads);
     await page.locator('text=/thủ tục nào/i').first().waitFor({ state: 'visible', timeout: 5000 });
     console.log('  ✓ [PASS] 6. Warm "còn phí?" keeps TTHC-HT-01 & post-reset "còn phí?" clarifies procedure');
+
+    // 7. FIX-01: Fake 999.000 đồng with overview-only citation renders "chưa xác minh"
+    await resetChatSession(page);
+    mockFake999kOverviewOnce = true;
+    await submitAndWaitReply(page, 'Đăng ký khai sinh hết bao nhiêu tiền?', 1, capturedPayloads);
+    await page.locator('text=/Lệ phí \\(TTHC-HT-01\\):/').first().waitFor({ state: 'visible', timeout: 5000 });
+    const fakeBubble = await getLatestBotBubbleText(page);
+    assert(fakeBubble.includes('chưa xác minh'), 'Fake 999.000 đồng must render "chưa xác minh"');
+    assert(!fakeBubble.includes('999.000 đồng'), 'UI must NOT promote unverified 999.000 đồng');
+    console.log('  ✓ [PASS] 7. FIX-01 rejects fake 999.000 đồng with overview-only citation');
 
     await context.close();
     console.log('\nALL PLAYWRIGHT M2-03 VERIFIED FACT LEAD TESTS PASSED.');

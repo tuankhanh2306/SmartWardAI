@@ -198,6 +198,37 @@ test('standard certification FAQ controls stay off scenario, safety precedence (
   );
 });
 
+test('FIX-02: EVAL-28/EVAL-29 never misroute to DEATH_REGISTRATION_SITUATION, while real death / lost death extract / coexistence work', () => {
+  // EVAL-28: "bản gốc giấy phép lái xe mất ở quê..." must stay clear of DEATH_REGISTRATION_SITUATION and guide CERTIFICATION
+  const eval28 = 'Bản gốc giấy phép lái xe mất ở quê, mình chỉ còn bản photocopy thì có đi chứng thực được không?';
+  const t28 = advanceContextOnUserInput(createEmptyChatContextFrame(), eval28);
+  assert(t28.nextFrame.activeScenario !== 'DEATH_REGISTRATION_SITUATION', 'EVAL-28 must NOT route to death scenario');
+  assertEqual(t28.nextFrame.activeScenario, 'CERTIFICATION_DOC_SITUATION', 'EVAL-28 enters CERTIFICATION_DOC_SITUATION');
+
+  // EVAL-29: "ký trước mặt cán bộ..." must stay clear of DEATH_REGISTRATION_SITUATION and explain 2.000884
+  const eval29 = 'Văn bản mình tự viết mang ra phường ký trước mặt cán bộ để chứng thực chữ ký được không?';
+  const t29 = advanceContextOnUserInput(createEmptyChatContextFrame(), eval29);
+  assert(t29.nextFrame.activeScenario !== 'DEATH_REGISTRATION_SITUATION', 'EVAL-29 must NOT route to death scenario');
+  assertEqual(t29.nextFrame.activeScenario, 'CERTIFICATION_DOC_SITUATION', 'EVAL-29 enters CERTIFICATION_DOC_SITUATION');
+  const p29 = resolvePostDecisionPresentation(t29, { abstained: true });
+  assert(Boolean(p29.displayTextOverride?.includes('2.000884') && p29.displayTextOverride?.includes('ký trực tiếp trước mặt cán bộ')), 'EVAL-29 renders 2.000884 guidance');
+
+  // Controls & coexistence:
+  const tDeceased = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Ông mình vừa qua đời thì làm thủ tục khai tử thế nào?');
+  assertEqual(tDeceased.nextFrame.activeScenario, 'DEATH_REGISTRATION_SITUATION', 'explicit death still opens DEATH_REGISTRATION_SITUATION');
+
+  const tLostExtract = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Mất trích lục khai tử thì xin lại ở đâu?');
+  assertEqual(tLostExtract.nextFrame.activeScenario, 'DEATH_REGISTRATION_SITUATION', 'lost death extract opens DEATH_REGISTRATION_SITUATION');
+  assertEqual(tLostExtract.nextFrame.confirmedFacts.deathSituation, 'LOST_EXTRACT', 'selects LOST_EXTRACT');
+
+  const tCoexist = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Mất giấy tờ của người đã mất thì giải quyết sao?');
+  assertEqual(tCoexist.nextFrame.activeScenario, 'DEATH_REGISTRATION_SITUATION', 'deceased + lost doc enters disambiguation');
+  assertEqual(tCoexist.nextFrame.confirmedFacts.deathSituation, 'DISAMBIGUATE_LOST_DOC', 'selects DISAMBIGUATE_LOST_DOC');
+  const pCoexist = resolvePostDecisionPresentation(tCoexist, { abstained: true });
+  assertEqual(pCoexist.pendingQuestionSignal, 'DEATH_SITUATION_KIND', 'DISAMBIGUATE_LOST_DOC asks 1 clarify question');
+  assert(Boolean(pCoexist.displayTextOverride?.includes('02 hướng xử lý hoàn toàn khác nhau')), 'DISAMBIGUATE_LOST_DOC separates death extract vs estate/ID docs');
+});
+
 async function main(): Promise<void> {
   let passed = 0;
   let failed = 0;
