@@ -2,19 +2,23 @@
  * run_verify02_latency_and_blind.mjs — VERIFY-02 Stage Timing (Cold vs Warm, 30 Queries)
  * & Un-truncated 30-Pair Blind Grading Draft Export.
  *
- * Precondition for Cold pass:
- *   docker exec smartward-redis redis-cli FLUSHALL
+ * Precondition (ISOLATED BENCHMARK ONLY — NEVER touches core smartward-redis):
+ *   Use frontend/scripts/run_r2_isolated_bench_env.ps1 which provisions a brand-new empty
+ *   ephemeral Redis container (`smartward-bench-redis-<runId>`, label
+ *   `smartward.role=ephemeral-benchmark-redis`) wired into `smartward-m2-verify` (port 18094).
  *
  * Captures per-query:
- *   plannerLatencyMs, ragLatencyMs, wordingLatencyMs, totalLatencyMs, clientTotalMs,
+ *   plannerLatencyMs, ragLatencyMs, wordingLatencyMs, totalLatencyMs, httpRoundTripMs,
  *   renderMode, cached, fallbackUsed, httpStatus, http429, http503, timeouts, errorCode.
  *
  * Note: Timeout configuration is NOT altered (uses observation timeout 20000ms).
+ *       httpRoundTripMs measures HTTP round-trip only (NOT browser DOM/UI render latency).
  *       Benchmark container runs with RATE_LIMIT_RPM=600 (documented in summary JSON).
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
   advanceContextOnUserInput,
@@ -26,12 +30,50 @@ const currentDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(currentDir, '..', '..');
 
 const API_BASE = (process.env.M2_API_BASE_URL || 'http://127.0.0.1:18094').replace(/\/+$/, '');
+const VERIFY_CONTAINER = process.env.VERIFY_CONTAINER || 'smartward-m2-verify';
 const WARD_CODE = process.env.M2_WARD_CODE || 'AG_P_RACHGIA';
 const PACING_MS = Number(process.env.VERIFY02_PACING_MS || 500);
 const OUT_LATENCY_CSV = path.join(repoRoot, 'docs', 'testing', 'evidence', 'verify02_latency_flag_off_30.csv');
 const OUT_SUMMARY_JSON = path.join(repoRoot, 'docs', 'testing', 'evidence', 'verify02_latency_summary.json');
-const OUT_BLIND_SHEET = path.join(repoRoot, 'docs', 'testing', 'evidence', 'verify02_blind_30_sheet.csv');
-const OUT_BLIND_KEY = path.join(repoRoot, 'docs', 'testing', 'evidence', 'verify02_blind_30_key.csv');
+const OUT_BLIND_SHEET = path.join(repoRoot, 'docs', 'testing', 'evidence', 'verify02_blind_30_DRAFT_sheet.csv');
+const OUT_BLIND_KEY = path.join(repoRoot, 'docs', 'testing', 'evidence', 'verify02_blind_30_DRAFT_key.csv');
+
+function assertIsolatedBenchmarkRedis() {
+  const apiEnvRaw = execFileSync(
+    'docker',
+    ['inspect', VERIFY_CONTAINER, '--format', '{{range .Config.Env}}{{println .}}{{end}}'],
+    { encoding: 'utf8' }
+  );
+  let redisHost = '';
+  for (const line of apiEnvRaw.split(/\r?\n/)) {
+    if (line.startsWith('REDIS_HOST=')) {
+      redisHost = line.slice('REDIS_HOST='.length).trim();
+    }
+  }
+  if (!redisHost || redisHost === 'smartward-redis' || redisHost === 'redis' || !redisHost.startsWith('smartward-bench-redis-')) {
+    throw new Error(
+      `ABORTED (R2-03 guard): Container "${VERIFY_CONTAINER}" REDIS_HOST="${redisHost}" is NOT an isolated ephemeral benchmark Redis (must start with "smartward-bench-redis-"). Core Redis is protected.`
+    );
+  }
+  const labelsRaw = execFileSync(
+    'docker',
+    ['inspect', redisHost, '--format', '{{json .Config.Labels}}'],
+    { encoding: 'utf8' }
+  ).trim();
+  const labels = JSON.parse(labelsRaw || '{}');
+  if (labels['smartward.role'] !== 'ephemeral-benchmark-redis' || !labels['smartward.bench.run']) {
+    throw new Error(
+      `ABORTED (R2-03 guard): Redis container "${redisHost}" lacks required ephemeral labels (smartward.role=ephemeral-benchmark-redis & smartward.bench.run).`
+    );
+  }
+  return {
+    verifyContainer: VERIFY_CONTAINER,
+    redisContainer: redisHost,
+    benchRunId: labels['smartward.bench.run'],
+    benchRoleLabel: labels['smartward.role'],
+    coreRedisUntouchedProof: process.env.CORE_REDIS_DBSIZE_PROOF || 'verified-by-harness',
+  };
+}
 
 const QUERIES_30 = [
   { id: 'LAT-01', category: 'Hành chính chuẩn', q: 'Thủ tục đăng ký khai sinh cần chuẩn bị giấy tờ gì?' },
@@ -128,7 +170,7 @@ async function callOne(item, passLabel) {
     errorCode = timedOut ? 'CLIENT_TIMEOUT' : String(err?.name || 'FETCH_ERROR');
   }
 
-  const clientTotalMs = Date.now() - t0;
+  const httpRoundTripMs = Date.now() - t0;
   const rawDecision =
     d?.display?.rawDecision ||
     (d?.hitlQueued ? 'HITL' : d?.needsClarification ? 'CLARIFY' : d?.abstained ? 'ABSTAIN' : 'ANSWER');
@@ -162,7 +204,7 @@ async function callOne(item, passLabel) {
     ragLatencyMs: typeof d?.ragLatencyMs === 'number' ? d.ragLatencyMs : null,
     wordingLatencyMs: typeof d?.wordingLatencyMs === 'number' ? d.wordingLatencyMs : null,
     totalLatencyMs: typeof d?.totalLatencyMs === 'number' ? d.totalLatencyMs : null,
-    clientTotalMs,
+    httpRoundTripMs,
     renderMode: d?.display?.renderMode || '',
     cached: Boolean(d?.display?.cached ?? d?.cached),
     fallbackUsed: Boolean(d?.display?.fallbackUsed ?? d?.fallbackUsed),
@@ -187,11 +229,12 @@ function summarizePass(rows) {
     ragLatencyMs: stageSummary(rows.map((x) => x.ragLatencyMs)),
     wordingLatencyMs: stageSummary(rows.map((x) => x.wordingLatencyMs)),
     totalLatencyMs: stageSummary(rows.map((x) => x.totalLatencyMs)),
-    clientTotalMs: stageSummary(rows.map((x) => x.clientTotalMs)),
+    httpRoundTripMs: stageSummary(rows.map((x) => x.httpRoundTripMs)),
   };
 }
 
 async function main() {
+  const envProof = assertIsolatedBenchmarkRedis();
   const coldRows = [];
   const warmRows = [];
 
@@ -206,7 +249,7 @@ async function main() {
 
   const allRows = [...coldRows, ...warmRows];
   const header =
-    'id,pass,category,httpStatus,timedOut,errorCode,plannerLatencyMs,ragLatencyMs,wordingLatencyMs,totalLatencyMs,clientTotalMs,renderMode,cached,fallbackUsed,answerOrigin,rawDecision,resolvedProcedureCode,query';
+    'id,pass,category,httpStatus,timedOut,errorCode,plannerLatencyMs,ragLatencyMs,wordingLatencyMs,totalLatencyMs,httpRoundTripMs,renderMode,cached,fallbackUsed,answerOrigin,rawDecision,resolvedProcedureCode,query';
   const csvLines = [header];
   for (const r of allRows) {
     csvLines.push(
@@ -221,7 +264,7 @@ async function main() {
         r.ragLatencyMs ?? '',
         r.wordingLatencyMs ?? '',
         r.totalLatencyMs ?? '',
-        r.clientTotalMs,
+        r.httpRoundTripMs,
         r.renderMode,
         r.cached,
         r.fallbackUsed,
@@ -243,21 +286,23 @@ async function main() {
     apiBase: API_BASE,
     wardCode: WARD_CODE,
     pacingMs: PACING_MS,
-    coldReproCommand:
-      '$pw = (docker inspect smartward-m2-verify --format "{{range .Config.Env}}{{println .}}{{end}}" | Select-String "^REDIS_PASSWORD=").ToString().Split("=",2)[1]; docker exec smartward-redis redis-cli --no-auth-warning -a $pw FLUSHALL && node frontend/node_modules/tsx/dist/cli.mjs frontend/scripts/run_verify02_latency_and_blind.mjs',
+    coldMethod: 'Fresh empty ephemeral Redis container per benchmark run (ZERO FLUSHALL on core smartward-redis)',
+    coldReproCommand: 'powershell -File frontend/scripts/run_r2_isolated_bench_env.ps1 -Command "node frontend/node_modules/tsx/dist/cli.mjs frontend/scripts/run_verify02_latency_and_blind.mjs"',
+    environmentProof: envProof,
     containerConfigNote:
       'smartward-m2-verify (-m 640m, SPRING_PROFILES_ACTIVE=dev, SMARTWARD_CHAT_LLM_ANSWER_ENABLED=false, RATE_LIMIT_RPM=600, timeout config unchanged)',
-    m3FlagOffJarSha256: '7BCC30769A9FBB1DB7115301A00293056A2BE3A0185DDFEB91A7B50009709EA4',
+    jarSha256: process.env.R2_JAR_SHA256 || 'pending-jar-build',
+    timingCaveat: 'httpRoundTripMs measures Node HTTP fetch round-trip, NOT browser DOM/UI render latency; browser render timing is measured separately via Playwright.',
     sampleSizeCaveat: 'n=30 queries (small benchmark sample; real Gemini Flag-ON arm NOT executed yet)',
     cold: summarizePass(coldRows),
     warm: summarizePass(warmRows),
   };
   fs.writeFileSync(OUT_SUMMARY_JSON, `${JSON.stringify(summary, null, 2)}\n`, 'utf8');
 
-  // Un-truncated 30-pair blind grading sheet & key (seed=20261214)
+  // Un-truncated 30-pair DRAFT sheet & key (seed=20261214; strictly draft until real Gemini M3-02 runs)
   const rng = createRng(20261214);
   const sheetLines = ['pairId,category,multiTurnHistory,query,optionA,optionB,winnerChoice(A/B/TIE),notes'];
-  const keyLines = ['pairId,seed,optionAMode,optionBMode,flagOnStatus,flagOffDecision,flagOffOrigin,flagOffRenderMode'];
+  const keyLines = ['pairId,seed,optionAMode,optionBMode,draftStatus,flagOffDecision,flagOffOrigin,flagOffRenderMode'];
   const flagOnPlaceholder =
     '[PENDING_USER_APPROVAL_REAL_GEMINI: Chưa chạy Gemini thật vì đang chờ Khánh phê duyệt bật smartward.chat.llm-answer.enabled=true trên môi trường thử có API key]';
 
