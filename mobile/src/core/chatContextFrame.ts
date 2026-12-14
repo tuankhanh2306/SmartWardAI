@@ -4,7 +4,7 @@
  * Context lives ONLY in the open chat screen memory and resets on new chat or topic switch.
  */
 
-import { resolveLostBirthCertificateScenario } from './civilStatusScenarios';
+import { resolveCivilStatusScenario } from './civilStatusScenarios';
 
 export type ChatContextGoal =
   | 'PROCEDURE_INFO'
@@ -29,6 +29,10 @@ export type ChatPendingQuestion =
   | 'REGISTRATION_YEAR'
   | 'LOST_PAPER_KIND'
   | 'CIVIL_REGISTRY_BOOK_STATUS'
+  | 'EXTRACT_EVENT_OR_RECORD_STATUS'
+  | 'MARRIAGE_SITUATION_KIND'
+  | 'MARRIAGE_BOTH_ALIVE_STATUS'
+  | 'DEATH_SITUATION_KIND'
   | 'WHICH_PROCEDURE'
   | 'CLARIFY_DOCUMENT'
   | null;
@@ -42,7 +46,27 @@ export type LostPaperKind =
 
 export type RegistrationPeriod = 'BEFORE_2016' | 'FROM_2016_ONWARD' | 'UNKNOWN';
 
-export type ActiveChatScenario = 'LOST_BIRTH_CERTIFICATE' | null;
+export type ActiveChatScenario =
+  | 'LOST_BIRTH_CERTIFICATE'
+  | 'CIVIL_EXTRACT'
+  | 'MARRIAGE_SITUATION'
+  | 'DEATH_REGISTRATION_SITUATION'
+  | null;
+
+export type CivilExtractEventKind = 'BIRTH' | 'MARRIAGE' | 'DEATH' | 'OTHER';
+
+export type MarriageSituationKind =
+  | 'FIRST_TIME_DOMESTIC'
+  | 'PREVIOUSLY_MARRIED'
+  | 'LOST_CERTIFICATE'
+  | 'FOREIGN_ELEMENT';
+
+export type DeathSituationKind =
+  | 'WITH_NOTICE'
+  | 'AT_HOME_NO_NOTICE'
+  | 'INTERCONNECTED_ONLINE'
+  | 'LOST_EXTRACT'
+  | 'FOREIGN_ELEMENT';
 
 export interface DocumentInFocus {
   procedureCode: string | null;
@@ -57,6 +81,11 @@ export interface ConfirmedContextFacts {
   lostPaperKind?: LostPaperKind;
   hasCivilRegistryBook?: boolean | 'UNKNOWN';
   recordLookupUnavailable?: boolean;
+  extractEventKind?: CivilExtractEventKind;
+  isRequestingForOther?: boolean;
+  marriageSituation?: MarriageSituationKind;
+  bothSpousesAlive?: boolean | 'UNKNOWN';
+  deathSituation?: DeathSituationKind;
 }
 
 export interface ChatContextFrame {
@@ -305,7 +334,8 @@ export function detectDocumentMention(text: string): DocumentInFocus | null {
 export function detectRequestedFact(text: string): ChatRequestedFact {
   const qNoAccent = stripVietnameseAccents(text.trim());
   if (!qNoAccent) return null;
-  if (/(le phi|chi phi|mat phi|mat tien|bao nhieu tien|het bao nhieu|con phi|\bphi\b)/.test(qNoAccent)) {
+  const qFeeCheck = qNoAccent.replace(/\bmai\s+tang\s+phi\b/g, ' ');
+  if (/(le phi|chi phi|mat phi|mat tien|bao nhieu tien|het bao nhieu|con phi|\bphi\b)/.test(qFeeCheck)) {
     return 'FEE';
   }
   if (/(bao lau|may ngay|thoi han|thoi gian|khi nao co|mat may ngay)/.test(qNoAccent)) {
@@ -349,7 +379,7 @@ function detectLostPaperKind(qNoAccent: string): LostPaperKind | undefined {
   if (/\bban chinh\b/.test(qNoAccent) && !/\bban sao\b/.test(qNoAccent)) {
     return 'ORIGINAL';
   }
-  if (/(ban sao|trich luc)/.test(qNoAccent) && !/\bban chinh\b/.test(qNoAccent)) {
+  if (/\bban sao\b/.test(qNoAccent) && !/\bban chinh\b/.test(qNoAccent)) {
     return 'COPY';
   }
   return undefined;
@@ -487,6 +517,70 @@ export function isSafetyBlockedReply(reply?: BotReplyContextSignal | null): bool
   return Boolean(
     reply.abstentionReason && /(PERMISSION_DENIED|RBAC|INJECTION)/i.test(reply.abstentionReason)
   );
+}
+
+function detectExtractEventKind(qNoAccent: string): CivilExtractEventKind | undefined {
+  if (/(khai sinh|ban sao giay khai sinh)/.test(qNoAccent)) return 'BIRTH';
+  if (/(ket hon|giay chung nhan ket hon)/.test(qNoAccent)) return 'MARRIAGE';
+  if (/(khai tu|giay chung tu)/.test(qNoAccent)) return 'DEATH';
+  return undefined;
+}
+
+function detectIsRequestingForOther(qNoAccent: string): boolean {
+  return /(xin ho|lam ho|lay ho|rut ho|ho me|ho bo|ho cha|ho ong|ho ba|ho vo|ho chong|ho con|cho me|cho bo|cho cha|uy quyen|nho nguoi than|di thay|nguoi than di xin)/.test(
+    qNoAccent
+  );
+}
+
+function detectMarriageSituationKind(qNoAccent: string): MarriageSituationKind | undefined {
+  if (/(nuoc ngoai|viet kieu|co yeu to nuoc ngoai)/.test(qNoAccent)) return 'FOREIGN_ELEMENT';
+  if (isLostOrUnregisteredQuery(qNoAccent) && /(ket hon|hon thu|giay chung nhan|ban chinh|ban sao)/.test(qNoAccent)) {
+    return 'LOST_CERTIFICATE';
+  }
+  if (/(ly hon|tung ket hon|tai hon|vo cu|chong cu|goa)/.test(qNoAccent)) return 'PREVIOUSLY_MARRIED';
+  if (
+    /(lan dau|chua tung ket hon|giay doc than|tinh trang hon nhan|khac tinh|khac que|tam tru|bo giay doc than|co can giay doc than)/.test(
+      qNoAccent
+    )
+  ) {
+    return 'FIRST_TIME_DOMESTIC';
+  }
+  return undefined;
+}
+
+function detectBothSpousesAlive(
+  qNoAccent: string,
+  pendingQuestion: ChatPendingQuestion
+): boolean | 'UNKNOWN' | undefined {
+  const inScope =
+    pendingQuestion === 'MARRIAGE_BOTH_ALIVE_STATUS' ||
+    /(ca hai.*con song|vo chong.*con song|mot ben da mat|da qua doi|da mat roi)/.test(qNoAccent);
+  if (!inScope) return undefined;
+  if (/(khong biet|chua ro|khong ro)/.test(qNoAccent)) return 'UNKNOWN';
+  if (/(mot ben.*mat|mot nguoi.*mat|vo da mat|chong da mat|da qua doi|khong con song|da mat)/.test(qNoAccent)) {
+    return false;
+  }
+  if (/(ca hai.*con song|deu con song|con song|ca hai)/.test(qNoAccent)) {
+    return true;
+  }
+  return undefined;
+}
+
+function detectDeathSituationKind(qNoAccent: string): DeathSituationKind | undefined {
+  if (/(nuoc ngoai|bien gioi)/.test(qNoAccent)) return 'FOREIGN_ELEMENT';
+  if (isLostOrUnregisteredQuery(qNoAccent) && /(khai tu|chung tu|trich luc)/.test(qNoAccent)) {
+    return 'LOST_EXTRACT';
+  }
+  if (/(lien thong|xoa thuong tru|mai tang|tu tuat|nghi dinh 63|63\/2024)/.test(qNoAccent)) {
+    return 'INTERCONNECTED_ONLINE';
+  }
+  if (/(tai nha|o nha|khong co giay bao tu|mat giay bao tu|chua co giay bao tu|gia yeu|tu lau)/.test(qNoAccent)) {
+    return 'AT_HOME_NO_NOTICE';
+  }
+  if (/(giay bao tu benh vien|co giay bao tu|co so y te cap|benh vien cap)/.test(qNoAccent)) {
+    return 'WITH_NOTICE';
+  }
+  return undefined;
 }
 
 function parseExplicitBirthYear(qNoAccent: string): number | undefined {
@@ -710,21 +804,130 @@ export function advanceContextOnUserInput(
     };
   }
 
-  // 5. Explicit new document/procedure mention (either first turn or topic switch)
-  if (mentionedDoc) {
-    const isLostScenarioTurn =
-      (mentionedDoc.procedureCode === 'TTHC-HT-01' || mentionedDoc.procedureCode === 'TTHC-HT-04') &&
-      isLostOrUnregisteredQuery(qNoAccent);
-    const sameActiveLostScenario =
-      currentFrame.activeScenario === 'LOST_BIRTH_CERTIFICATE' &&
-      (mentionedDoc.procedureCode === 'TTHC-HT-01' || mentionedDoc.procedureCode === 'TTHC-HT-04');
+  // 5. Explicit new document/procedure mention OR direct scenario trigger (extract / marriage situation / death situation)
+  const marriageSituationMention = detectMarriageSituationKind(qNoAccent);
+  const deathSituationMention = detectDeathSituationKind(qNoAccent);
+  const requestForOther = detectIsRequestingForOther(qNoAccent);
+  const extractEventMention = detectExtractEventKind(qNoAccent);
+
+  const isLostBirthTurn =
+    (mentionedDoc?.procedureCode === 'TTHC-HT-01' ||
+      (mentionedDoc?.procedureCode === 'TTHC-HT-04' &&
+        /(ban sao giay khai sinh|ban sao khai sinh)/.test(qNoAccent))) &&
+    isLostOrUnregisteredQuery(qNoAccent);
+
+  const isMarriageScenarioTurn =
+    !isLostBirthTurn &&
+    Boolean(
+      (mentionedDoc?.procedureCode === 'TTHC-HT-02' ||
+        mentionedDoc?.procedureCode === 'TTHC-HT-09' ||
+        mentionedDoc?.procedureCode === 'TTHC-HT-11' ||
+        /(ket hon|hon thu|gia thu|giay doc than|tinh trang hon nhan)/.test(qNoAccent)) &&
+        marriageSituationMention &&
+        requestedFact !== 'TIME' &&
+        requestedFact !== 'FEE'
+    );
+
+  const isDeathScenarioTurn =
+    !isLostBirthTurn &&
+    !isMarriageScenarioTurn &&
+    Boolean(
+      /(khai tu|chung tu|giay bao tu|nguoi nha.*mat|nguoi than.*mat|ong.*mat|ba.*mat|bo.*mat|me.*mat|khai tu cho)/.test(
+        qNoAccent
+      ) &&
+        (deathSituationMention !== undefined ||
+          (/(nguoi nha|nguoi than|ong |ba |bo |me )/.test(qNoAccent) && isLostOrUnregisteredQuery(qNoAccent)) ||
+          /(nguoi nha moi mat|lam giay to gi khi.*mat)/.test(qNoAccent)) &&
+        requestedFact !== 'TIME' &&
+        requestedFact !== 'FEE' &&
+        requestedFact !== 'LOCATION'
+    );
+
+  const isCivilExtractTurn =
+    !isLostBirthTurn &&
+    !isMarriageScenarioTurn &&
+    !isDeathScenarioTurn &&
+    Boolean(
+      (mentionedDoc?.procedureCode === 'TTHC-HT-04' ||
+        /(trich luc|cap ban sao ho tich)/.test(qNoAccent)) &&
+        requestedFact !== 'TIME' &&
+        requestedFact !== 'FEE' &&
+        requestedFact !== 'LOCATION'
+    );
+
+  if (mentionedDoc || isMarriageScenarioTurn || isDeathScenarioTurn || isCivilExtractTurn) {
+    const resolvedMentionDoc: DocumentInFocus | null =
+      mentionedDoc ||
+      (isMarriageScenarioTurn
+        ? {
+            procedureCode: 'TTHC-HT-02',
+            procedureName: 'Thủ tục đăng ký kết hôn',
+            documentType: 'Giấy chứng nhận kết hôn',
+          }
+        : isDeathScenarioTurn
+          ? {
+              procedureCode: 'TTHC-HT-13',
+              procedureName: 'Thủ tục Đăng ký khai tử (trong nước)',
+              documentType: 'Giấy chứng tử / trích lục khai tử',
+            }
+          : isCivilExtractTurn
+            ? {
+                procedureCode: 'TTHC-HT-04',
+                procedureName: 'Cấp bản sao Trích lục hộ tịch, bản sao Giấy khai sinh',
+                documentType: 'Bản sao trích lục hộ tịch',
+              }
+            : null);
+
+    let nextScenario: ActiveChatScenario = null;
+    if (isLostBirthTurn) nextScenario = 'LOST_BIRTH_CERTIFICATE';
+    else if (isMarriageScenarioTurn) nextScenario = 'MARRIAGE_SITUATION';
+    else if (isDeathScenarioTurn) nextScenario = 'DEATH_REGISTRATION_SITUATION';
+    else if (isCivilExtractTurn) nextScenario = 'CIVIL_EXTRACT';
+
+    // Preserve active multi-turn scenario when follow-up mentions a related doc word (e.g. "mất trích lục" inside MARRIAGE/DEATH)
+    if (currentFrame.activeScenario === 'LOST_BIRTH_CERTIFICATE' && isLostBirthTurn) {
+      nextScenario = 'LOST_BIRTH_CERTIFICATE';
+    } else if (
+      currentFrame.activeScenario === 'CIVIL_EXTRACT' &&
+      (isCivilExtractTurn || extractEventMention !== undefined || requestForOther || lookupUnavailable) &&
+      requestedFact !== 'TIME' &&
+      requestedFact !== 'FEE' &&
+      !isMarriageScenarioTurn &&
+      !isDeathScenarioTurn &&
+      !isLostBirthTurn
+    ) {
+      nextScenario = 'CIVIL_EXTRACT';
+    } else if (
+      currentFrame.activeScenario === 'MARRIAGE_SITUATION' &&
+      isLostOrUnregisteredQuery(qNoAccent) &&
+      marriageSituationMention === 'LOST_CERTIFICATE'
+    ) {
+      nextScenario = 'MARRIAGE_SITUATION';
+    } else if (
+      currentFrame.activeScenario === 'DEATH_REGISTRATION_SITUATION' &&
+      (isDeathScenarioTurn || /(trich luc khai tu|mat trich luc)/.test(qNoAccent))
+    ) {
+      nextScenario = 'DEATH_REGISTRATION_SITUATION';
+    }
+
+    const sameScenarioFamily = Boolean(nextScenario && currentFrame.activeScenario === nextScenario);
+    const sameDocCheck =
+      resolvedMentionDoc && currentFrame.documentInFocus
+        ? isSameDocument(currentFrame.documentInFocus, resolvedMentionDoc)
+        : false;
+    const isLostScenarioCompatible =
+      nextScenario === 'LOST_BIRTH_CERTIFICATE' &&
+      currentFrame.activeScenario === 'LOST_BIRTH_CERTIFICATE';
+
     const switching = Boolean(
       currentFrame.documentInFocus &&
-        !isSameDocument(currentFrame.documentInFocus, mentionedDoc) &&
-        !(isLostScenarioTurn && sameActiveLostScenario)
+        !sameDocCheck &&
+        !sameScenarioFamily &&
+        !isLostScenarioCompatible
     );
+
     const baseConfirmed: ConfirmedContextFacts =
-      switching || !isLostScenarioTurn ? {} : { ...currentFrame.confirmedFacts };
+      switching || !nextScenario || !sameScenarioFamily ? {} : { ...currentFrame.confirmedFacts };
     if (explicitRegYear !== undefined) {
       baseConfirmed.registrationYear = explicitRegYear;
       baseConfirmed.registrationPeriod = explicitRegYear < 2016 ? 'BEFORE_2016' : 'FROM_2016_ONWARD';
@@ -734,11 +937,18 @@ export function advanceContextOnUserInput(
     const lostKind = detectLostPaperKind(qNoAccent);
     if (lostKind) baseConfirmed.lostPaperKind = lostKind;
     if (civilBookStatus !== undefined) baseConfirmed.hasCivilRegistryBook = civilBookStatus;
+    if (lookupUnavailable) baseConfirmed.recordLookupUnavailable = true;
+    if (requestForOther) baseConfirmed.isRequestingForOther = true;
+    if (extractEventMention) baseConfirmed.extractEventKind = extractEventMention;
+    if (marriageSituationMention) baseConfirmed.marriageSituation = marriageSituationMention;
+    const bothAlive = detectBothSpousesAlive(qNoAccent, currentFrame.pendingQuestion);
+    if (bothAlive !== undefined) baseConfirmed.bothSpousesAlive = bothAlive;
+    if (deathSituationMention) baseConfirmed.deathSituation = deathSituationMention;
 
     const nextFrame: ChatContextFrame = {
       goal: detectGoal(qNoAccent, requestedFact),
-      activeScenario: isLostScenarioTurn ? 'LOST_BIRTH_CERTIFICATE' : null,
-      documentInFocus: mentionedDoc,
+      activeScenario: nextScenario,
+      documentInFocus: resolvedMentionDoc,
       requestedFact: requestedFact || (switching ? null : currentFrame.requestedFact),
       confirmedFacts: baseConfirmed,
       pendingQuestion: null,
@@ -802,14 +1012,22 @@ export function advanceContextOnUserInput(
     };
   }
 
-  // 7. Follow-up providing lost paper kind, registration period, book status, lookup status, or registration year within active context
+  // 7. Follow-up providing lost paper kind, registration period, book status, lookup status, marriage/death slot, or year within active context
   const lostKind = detectLostPaperKind(qNoAccent);
+  const bothAlive = detectBothSpousesAlive(qNoAccent, currentFrame.pendingQuestion);
+  const isActiveScenario = Boolean(currentFrame.activeScenario);
   if (
     lostKind ||
     explicitRegYear !== undefined ||
     regPeriod !== undefined ||
     civilBookStatus !== undefined ||
-    (lookupUnavailable && currentFrame.activeScenario === 'LOST_BIRTH_CERTIFICATE')
+    bothAlive !== undefined ||
+    (isActiveScenario &&
+      (lookupUnavailable ||
+        requestForOther ||
+        extractEventMention !== undefined ||
+        marriageSituationMention !== undefined ||
+        deathSituationMention !== undefined))
   ) {
     const nextConfirmed: ConfirmedContextFacts = { ...currentFrame.confirmedFacts };
     if (lostKind) nextConfirmed.lostPaperKind = lostKind;
@@ -820,12 +1038,22 @@ export function advanceContextOnUserInput(
     if (regPeriod !== undefined) nextConfirmed.registrationPeriod = regPeriod;
     if (civilBookStatus !== undefined) nextConfirmed.hasCivilRegistryBook = civilBookStatus;
     if (lookupUnavailable) nextConfirmed.recordLookupUnavailable = true;
+    if (requestForOther) nextConfirmed.isRequestingForOther = true;
+    if (extractEventMention) nextConfirmed.extractEventKind = extractEventMention;
+    if (marriageSituationMention) nextConfirmed.marriageSituation = marriageSituationMention;
+    if (bothAlive !== undefined) nextConfirmed.bothSpousesAlive = bothAlive;
+    if (deathSituationMention) nextConfirmed.deathSituation = deathSituationMention;
 
     const clearedPending =
       (lostKind && currentFrame.pendingQuestion === 'LOST_PAPER_KIND') ||
       ((explicitRegYear !== undefined || regPeriod !== undefined) &&
         currentFrame.pendingQuestion === 'REGISTRATION_YEAR') ||
-      (civilBookStatus !== undefined && currentFrame.pendingQuestion === 'CIVIL_REGISTRY_BOOK_STATUS')
+      (civilBookStatus !== undefined && currentFrame.pendingQuestion === 'CIVIL_REGISTRY_BOOK_STATUS') ||
+      (bothAlive !== undefined && currentFrame.pendingQuestion === 'MARRIAGE_BOTH_ALIVE_STATUS') ||
+      (marriageSituationMention !== undefined && currentFrame.pendingQuestion === 'MARRIAGE_SITUATION_KIND') ||
+      (deathSituationMention !== undefined && currentFrame.pendingQuestion === 'DEATH_SITUATION_KIND') ||
+      ((extractEventMention !== undefined || requestForOther || lookupUnavailable) &&
+        currentFrame.pendingQuestion === 'EXTRACT_EVENT_OR_RECORD_STATUS')
         ? null
         : currentFrame.pendingQuestion;
     const nextFrame: ChatContextFrame = {
@@ -865,7 +1093,7 @@ export function resolvePostDecisionPresentation(
     };
   }
 
-  const scenarioResult = resolveLostBirthCertificateScenario(resolution, reply);
+  const scenarioResult = resolveCivilStatusScenario(resolution, reply);
   if (scenarioResult) {
     return scenarioResult;
   }
