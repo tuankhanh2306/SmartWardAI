@@ -68,14 +68,14 @@ test('handles construction exemption (FIX-03 Đ48 VBHN 146/VBHN-VPQH household v
   assert(Boolean(pHousehold.displayTextOverride?.includes('146/VBHN-VPQH') && pHousehold.displayTextOverride?.includes('Điều 48')), 'cites Đ48 VBHN 146/VBHN-VPQH');
   assert(Boolean(pHousehold.displayTextOverride?.includes('ĐƯỢC MIỄN gửi Thông báo khởi công')), 'states household exempt private home skips Thông báo khởi công');
 
-  // Non-household / organization exempt project MUST submit 3.000785
+  // Non-household / organization exempt project -> notice depends on category under khoản 3 Điều 43 & Điều 48 (3.000785)
   const tOrg = advanceContextOnUserInput(
     createEmptyChatContextFrame(),
     'Công trình dự án của doanh nghiệp thuộc diện miễn giấy phép xây dựng thì có phải thông báo khởi công không?'
   );
   assertEqual(tOrg.nextFrame.confirmedFacts.landConstructionIntent, 'BUILD_EXEMPT_NOTICE', 'detects BUILD_EXEMPT_NOTICE for org');
   const pOrg = resolvePostDecisionPresentation(tOrg, null);
-  assert(Boolean(pOrg.displayTextOverride?.includes('3.000785') && pOrg.displayTextOverride?.includes('phải gửi **Thông báo khởi công xây dựng**')), 'states organization exempt project must submit 3.000785');
+  assert(Boolean(pOrg.displayTextOverride?.includes('3.000785') && pOrg.displayTextOverride?.includes('khoản 3 Điều 43')), 'states organization exempt project depends on khoản 3 Điều 43 for 3.000785');
 
   // Missing subject/planning/residential land on rural <7 floor question -> asks clarify instead of concluding
   const tPartial = advanceContextOnUserInput(

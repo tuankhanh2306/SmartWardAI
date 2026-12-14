@@ -399,6 +399,25 @@ function resolveCivilExtractScenario(resolution: ContextTurnResolution): PostDec
     };
   }
 
+  const isDamagedExtract =
+    /(hư hỏng|hu hong|rách|rach|mốc|moc|nhòe|nhoe|chữ mờ|chu mo|mờ chữ|mo chu|không đọc được|khong doc duoc)/i.test(
+      resolution.outboundQuery || ''
+    );
+
+  if (isDamagedExtract && !recordLookupUnavailable && !isRequestingForOther) {
+    return {
+      displayTextOverride:
+        'Trường hợp **bản sao / trích lục hộ tịch bị hư hỏng, rách, mốc hoặc mờ chữ**, bạn **KHÔNG bắt buộc phải đăng ký lại hộ tịch từ đầu** nếu **Sổ hộ tịch** tại UBND hoặc **Cơ sở dữ liệu hộ tịch điện tử** vẫn còn lưu thông tin:\n\n' +
+        '• **Hướng xử lý thông thường:** Làm thủ tục **Cấp bản sao Trích lục hộ tịch** (`TTHC-HT-04`, mã DVCQG `2.000635`, phí **8.000đ/bản sao** theo Điều 4 Thông tư `281/2016/TT-BTC`) để được cấp bản sao mới rõ nét khi tra cứu được bản ghi.\n' +
+        '• **Chỉ xét Điều 24 `401/VBHN-BTP` (Đăng ký lại):** Khi sự kiện đã đăng ký **trước `01/01/2016`** VÀ **cả bản chính lẫn Sổ hộ tịch đều bị mất / không thể tra cứu được thông tin**.\n\n' +
+        '**Cho mình hỏi một thông tin:** Bản trích lục bị hư hỏng là giấy tờ **khai sinh**, **kết hôn** hay **khai tử**, và UBND nơi đã đăng ký có còn lưu thông tin trên sổ/hệ thống không ạ?',
+      overrideSuggestions: ['Trích lục khai sinh', 'Trích lục kết hôn', 'Chưa tra được dữ liệu trên hệ thống'],
+      pendingQuestionSignal: 'EXTRACT_EVENT_OR_RECORD_STATUS',
+      preferredSectionId: null,
+      scenarioMatched: true,
+    };
+  }
+
   if (isRequestingForOther) {
     return {
       displayTextOverride:

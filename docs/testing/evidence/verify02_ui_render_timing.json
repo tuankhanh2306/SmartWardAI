@@ -1,0 +1,101 @@
+{
+  "timestamp": "2026-12-14T14:43:53.755Z",
+  "apiBase": "http://127.0.0.1:18094",
+  "mode": "Playwright browser click/Enter -> /api/v1/agent/chat -> assistant bubble DOM render (flag OFF)",
+  "sampleCount": 5,
+  "summary": {
+    "httpRoundTripMs": {
+      "count": 5,
+      "minMs": 67.3,
+      "p50Ms": 77.5,
+      "p95Ms": 152.6,
+      "maxMs": 152.6
+    },
+    "domCommitDeltaMs": {
+      "count": 5,
+      "minMs": 7.1,
+      "p50Ms": 13.3,
+      "p95Ms": 24.2,
+      "maxMs": 24.2
+    },
+    "uiRenderTotalMs": {
+      "count": 5,
+      "minMs": 74.4,
+      "p50Ms": 89.2,
+      "p95Ms": 176.8,
+      "maxMs": 176.8
+    }
+  },
+  "samples": [
+    {
+      "index": 1,
+      "query": "Thủ tục đăng ký khai sinh cần giấy tờ gì?",
+      "httpStatus": 200,
+      "cached": false,
+      "renderMode": "UNKNOWN",
+      "httpRoundTripMs": 152.6,
+      "domCommitDeltaMs": 24.2,
+      "uiRenderTotalMs": 176.8,
+      "backendTotalMs": null,
+      "plannerMs": null,
+      "ragMs": null,
+      "wordingMs": null
+    },
+    {
+      "index": 2,
+      "query": "Hôm nay thời tiết thế nào?",
+      "httpStatus": 200,
+      "cached": false,
+      "renderMode": "UNKNOWN",
+      "httpRoundTripMs": 67.3,
+      "domCommitDeltaMs": 7.1,
+      "uiRenderTotalMs": 74.4,
+      "backendTotalMs": null,
+      "plannerMs": null,
+      "ragMs": null,
+      "wordingMs": null
+    },
+    {
+      "index": 3,
+      "query": "Tôi bị mất bản chính giấy khai sinh thì có phải đăng ký lại không?",
+      "httpStatus": 200,
+      "cached": false,
+      "renderMode": "UNKNOWN",
+      "httpRoundTripMs": 84.1,
+      "domCommitDeltaMs": 13.5,
+      "uiRenderTotalMs": 97.6,
+      "backendTotalMs": null,
+      "plannerMs": null,
+      "ragMs": null,
+      "wordingMs": null
+    },
+    {
+      "index": 4,
+      "query": "Bà mình 76 tuổi không có lương hưu thì có được hưởng trợ cấp không?",
+      "httpStatus": 200,
+      "cached": false,
+      "renderMode": "UNKNOWN",
+      "httpRoundTripMs": 72.6,
+      "domCommitDeltaMs": 13.3,
+      "uiRenderTotalMs": 86,
+      "backendTotalMs": null,
+      "plannerMs": null,
+      "ragMs": null,
+      "wordingMs": null
+    },
+    {
+      "index": 5,
+      "query": "Đất chưa từng có sổ đỏ thì nộp hồ sơ cấp lần đầu ở đâu?",
+      "httpStatus": 200,
+      "cached": false,
+      "renderMode": "UNKNOWN",
+      "httpRoundTripMs": 77.5,
+      "domCommitDeltaMs": 11.7,
+      "uiRenderTotalMs": 89.2,
+      "backendTotalMs": null,
+      "plannerMs": null,
+      "ragMs": null,
+      "wordingMs": null
+    }
+  ]
+}

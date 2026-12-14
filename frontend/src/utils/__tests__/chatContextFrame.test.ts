@@ -3,6 +3,7 @@ import path from 'node:path';
 import {
   advanceContextOnUserInput,
   createEmptyChatContextFrame,
+  detectRequestedFact,
   resetChatContextFrame,
   resolvePostDecisionPresentation,
   updateContextAfterBotReply,
@@ -279,6 +280,53 @@ test('P0 emergency hotlines trigger post-decision on real emergencies when CLARI
     });
     assert(!adminPres.displayTextOverride?.includes('HỖ TRỢ KHẨN CẤP'), `admin counter-example must not trigger emergency: ${adminQ}`);
   }
+});
+
+test('generalized paraphrase routing handles damaged extract, marriage lost book, late death, self-written signature & uncertified Mẫu 01', () => {
+  const damagedExt = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Trích lục hộ tịch bản chính bị hư hỏng mốc chữ mờ, có bắt buộc xin cấp lại sổ mới không?');
+  assertEqual(damagedExt.nextFrame.activeScenario, 'CIVIL_EXTRACT', 'routes damaged extract to CIVIL_EXTRACT');
+  const pExt = resolvePostDecisionPresentation(damagedExt, { abstained: true });
+  assert(Boolean(pExt.displayTextOverride?.includes('2.000635') && pExt.displayTextOverride?.includes('Điều 24')), 'damaged extract cites copy & Điều 24 rule');
+
+  const marriagePre = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Vợ chồng đăng ký kết hôn năm 2012, nay mất cả giấy gốc lẫn sổ hộ tịch');
+  assertEqual(marriagePre.nextFrame.activeScenario, 'MARRIAGE_SITUATION', 'routes marriage lost both to MARRIAGE_SITUATION');
+  assertEqual(resolvePostDecisionPresentation(marriagePre, { abstained: true }).pendingQuestionSignal, 'MARRIAGE_BOTH_ALIVE_STATUS', 'asks both spouses alive');
+
+  const selfSig = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Tôi tự soạn văn bản cam kết rồi mang ra UBND phường ký trực tiếp trước mặt cán bộ');
+  assertEqual(selfSig.nextFrame.activeScenario, 'CERTIFICATION_DOC_SITUATION', 'routes self-written signature despite UBND');
+  assert(Boolean(resolvePostDecisionPresentation(selfSig, { abstained: true }).displayTextOverride?.includes('2.000884')), 'cites 2.000884');
+
+  const uncertDisab = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Bác mình khuyết tật nặng nhưng chưa có Giấy xác nhận mức độ khuyết tật thì nộp Mẫu số 01 nhận tiền được chưa?');
+  assertEqual(uncertDisab.nextFrame.activeScenario, 'SOCIAL_ASSISTANCE_ELIGIBILITY', 'routes uncertified Mẫu số 01');
+  assert(Boolean(resolvePostDecisionPresentation(uncertDisab, { abstained: true }).displayTextOverride?.includes('Mẫu số 01')), 'explains Mẫu số 01 requirement');
+
+  const socialHcm = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Bà 76 tuổi không lương hưu ở TP. Hồ Chí Minh thì mức thực nhận mỗi tháng bao nhiêu?');
+  assertEqual(socialHcm.nextFrame.activeScenario, 'SOCIAL_ASSISTANCE_ELIGIBILITY', 'keeps social scenario when asking amount with locality');
+  assert(Boolean(resolvePostDecisionPresentation(socialHcm, { abstained: true }).displayTextOverride?.includes('TP. Hồ Chí Minh')), 'keeps locality unverified check');
+});
+
+test('v3-uncovered general fixes: LOCATION before DOCUMENTS, bao nhiêu ngày TIME, sổ đó != sổ đỏ, damaged ID', () => {
+  assertEqual(detectRequestedFact('Muốn nộp hồ sơ đăng ký tạm trú thì đến cơ quan nào?'), 'LOCATION', 'detects LOCATION when asking nộp hồ sơ đến cơ quan nào');
+  assertEqual(detectRequestedFact('Hồ sơ đăng ký tạm trú gồm những giấy tờ gì?'), 'DOCUMENTS', 'keeps DOCUMENTS for pure hồ sơ giấy tờ gì');
+  assertEqual(detectRequestedFact('Thủ tục đăng ký kết hôn giải quyết trong bao nhiêu ngày?'), 'TIME', 'detects TIME for bao nhiêu ngày');
+
+  // "sổ đó" in active CIVIL_REGISTRY_BOOK_STATUS must NOT hijack into LAND_CONSTRUCTION_SITUATION
+  const b1 = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Tôi bị mất bản chính giấy khai sinh ở quê');
+  const b2 = advanceContextOnUserInput(
+    updateContextAfterBotReply(b1.nextFrame, { abstained: true, needsClarification: true, scenarioMatched: true, pendingQuestion: 'REGISTRATION_YEAR' }),
+    'Đăng ký hồi năm 2003'
+  );
+  const b3 = advanceContextOnUserInput(
+    updateContextAfterBotReply(b2.nextFrame, { abstained: true, needsClarification: true, scenarioMatched: true, pendingQuestion: 'CIVIL_REGISTRY_BOOK_STATUS' }),
+    'Giờ không chắc UBND xã còn giữ quyển sổ đó không'
+  );
+  assertEqual(b3.nextFrame.activeScenario, 'LOST_BIRTH_CERTIFICATE', 'sổ đó stays in LOST_BIRTH_CERTIFICATE');
+
+  const unreg = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Ông ngoại hơn 80 tuổi từ xưa tới nay chưa hề đăng ký khai sinh lần nào');
+  assertEqual(unreg.nextFrame.activeScenario, 'LOST_BIRTH_CERTIFICATE', 'detects chưa hề đăng ký khai sinh lần nào');
+
+  const dmg = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Bằng tốt nghiệp bản gốc bị ố mờ nhòe mất một phần chữ có đi sao y bản sao được không?');
+  assertEqual(dmg.nextFrame.confirmedFacts.certificationDocState, 'ORIGINAL_DAMAGED_OR_ALTERED', 'damaged blurred original takes priority over lost');
 });
 
 async function main(): Promise<void> {

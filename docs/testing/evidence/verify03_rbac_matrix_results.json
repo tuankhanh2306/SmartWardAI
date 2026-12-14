@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-14T04:19:34.872Z",
+  "timestamp": "2026-12-14T14:44:45.624Z",
   "apiBase": "http://127.0.0.1:18094",
   "containerName": "smartward-m2-verify",
   "matrixPassed": true,
@@ -182,7 +182,7 @@
     "httpStatus": 200,
     "rawDecision": "HITL",
     "hitlQueued": true,
-    "hitlRecordStatus": "CACHED_PREVIOUSLY",
+    "hitlRecordStatus": "UNCONFIRMED",
     "leaksInternalNumber": false,
     "passed": true,
     "redactedDisplayText": "Hệ thống chưa tìm thấy thông tin thủ tục đủ độ tin cậy để trả lời chắc chắn cho câu hỏi này. Bạn có thể chọn thủ tục gợi ý bên dưới hoặc liên hệ trực tiếp Bộ phận Một cửa UBND xã/phường để được hướng dẫn chính xác."

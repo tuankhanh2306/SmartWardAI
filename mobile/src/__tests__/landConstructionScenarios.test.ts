@@ -50,7 +50,7 @@ describe('M2-04D Land, Environment & Construction Scenarios (Mobile)', () => {
     );
     const pOrg = resolvePostDecisionPresentation(tOrg, null);
     expect(pOrg.displayTextOverride).toContain('3.000785');
-    expect(pOrg.displayTextOverride).toContain('Thông báo khởi công');
+    expect(pOrg.displayTextOverride).toContain('khoản 3 Điều 43');
 
     const tContractDispute = advanceContextOnUserInput(
       createEmptyChatContextFrame(),

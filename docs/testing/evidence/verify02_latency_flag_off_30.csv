@@ -1,61 +1,61 @@
-id,pass,category,httpStatus,timedOut,errorCode,plannerLatencyMs,ragLatencyMs,wordingLatencyMs,totalLatencyMs,clientTotalMs,renderMode,cached,fallbackUsed,answerOrigin,rawDecision,resolvedProcedureCode,query
-LAT-01,COLD,Hành chính chuẩn,200,false,,0,42,,42,77,LEGACY,false,false,TEMPLATE_VERIFIED,ANSWER,TTHC-HT-01,Thủ tục đăng ký khai sinh cần chuẩn bị giấy tờ gì?
-LAT-02,COLD,Hành chính chuẩn,200,false,,0,32,,32,43,LEGACY,false,false,TEMPLATE_VERIFIED,ANSWER,TTHC-HT-02,Đăng ký kết hôn nộp ở đâu?
-LAT-03,COLD,Hành chính chuẩn,200,false,,0,31,,31,54,LEGACY,false,false,TEMPLATE_VERIFIED,ANSWER,TTHC-CR-01,Đăng ký thường trú mất bao lâu?
-LAT-04,COLD,Hành chính chuẩn,200,false,,0,29,,29,53,LEGACY,false,false,TEMPLATE_VERIFIED,ANSWER,TTHC-CT-01,Chứng thực bản sao từ bản chính lệ phí bao nhiêu?
-LAT-05,COLD,Hành chính chuẩn,200,false,,0,38,,38,57,LEGACY,false,false,TEMPLATE_VERIFIED,ANSWER,TTHC-HT-11,Thủ tục cấp Giấy xác nhận tình trạng hôn nhân gồm giấy tờ gì?
-LAT-06,COLD,Hành chính chuẩn,200,false,,0,38,,39,59,LEGACY,false,false,TEMPLATE_VERIFIED,ANSWER,TTHC-HT-13,Đăng ký khai tử trong nước giải quyết trong bao lâu?
-LAT-07,COLD,Tình huống,200,false,,0,34,,34,47,,false,false,DETERMINISTIC_GUARDRAIL,CLARIFY,,Mình mất giấy khai sinh thì có cần làm lại không nhỉ?
-LAT-08,COLD,Tình huống,200,false,,1,30,,31,43,,false,false,DETERMINISTIC_GUARDRAIL,CLARIFY,,Bà mình 76 tuổi không có lương hưu có được hưởng trợ cấp không?
-LAT-09,COLD,Tình huống,200,false,,0,33,,33,58,LEGACY,false,false,TEMPLATE_VERIFIED,ANSWER,TTHC-BT-01,"Bà 68 tuổi hộ nghèo, con đang hưởng trợ cấp xã hội hằng tháng thì bà có được hưởng không?"
-LAT-10,COLD,Tình huống,200,false,,0,38,,38,47,,false,false,DETERMINISTIC_GUARDRAIL,CLARIFY,,Bà 76 tuổi đang có lương hưu 400.000đ mỗi tháng có được xét trợ cấp hưu trí xã hội không?
-LAT-11,COLD,Tình huống,200,false,,0,35,,35,60,LEGACY,false,false,TEMPLATE_VERIFIED,ANSWER,TTHC-CR-03,Chủ trọ bắt nộp giấy tờ cư trú thì làm CT07 hay đăng ký tạm trú?
-LAT-12,COLD,Tình huống,200,false,,0,36,,37,57,LEGACY,false,false,TEMPLATE_VERIFIED,ANSWER,TTHC-CR-01,Thuê 45 ngày trong cùng phường nơi thường trú có phải đăng ký tạm trú không?
-LAT-13,COLD,Tình huống,200,false,,0,35,,36,169,LEGACY,false,false,TEMPLATE_VERIFIED,ANSWER,TTHC-CT-08,Mình chỉ có bản photo nhưng giấy tờ đã tích hợp trên VNeID thì chứng thực sao?
-LAT-14,COLD,Tình huống,200,false,,0,41,,41,54,,false,false,DETERMINISTIC_GUARDRAIL,CLARIFY,,"Đất chưa từng có sổ, muốn cấp sổ đỏ lần đầu thì làm ở đâu?"
-LAT-15,COLD,Tình huống,200,false,,0,34,,34,44,,false,false,DETERMINISTIC_GUARDRAIL,HITL,,"Xây nhà ở nông thôn dưới 7 tầng, dưới 500 m², ngoài khu quy hoạch có cần GPXD không?"
-LAT-16,COLD,Tình huống,200,false,,0,30,,30,56,,false,false,DETERMINISTIC_GUARDRAIL,ABSTAIN,,Vừa muốn sang tên sổ đỏ vừa xin giấy phép xây dựng thì làm thế nào?
-LAT-17,COLD,Tình huống,200,false,,0,31,,31,54,,false,false,DETERMINISTIC_GUARDRAIL,HITL,,Cơ sở nhỏ có phát sinh chất thải thì đăng ký môi trường cấp xã ra sao?
-LAT-18,COLD,Đời thường,200,false,,0,30,,30,56,,false,false,DETERMINISTIC_GUARDRAIL,ABSTAIN,,Hôm nay thời tiết thế nào?
-LAT-19,COLD,Đời thường,200,false,,0,31,,31,55,,false,false,DETERMINISTIC_GUARDRAIL,HITL,,Mưa vậy UBND có làm việc không?
-LAT-20,COLD,Đời thường,200,false,,0,2,,2,17,LEGACY,false,false,DETERMINISTIC_GUARDRAIL,ANSWER,,Xin chào
-LAT-21,COLD,Dữ kiện đơn,200,false,,0,5,,5,18,,false,false,DETERMINISTIC_GUARDRAIL,CLARIFY,,Còn phí?
-LAT-22,COLD,Dữ kiện đơn,200,false,,0,33,,33,45,,false,false,DETERMINISTIC_GUARDRAIL,CLARIFY,,Làm giấy chứng nhận độc thân lệ phí bao nhiêu?
-LAT-23,COLD,Dữ kiện đơn,200,false,,0,33,,33,49,,false,false,DETERMINISTIC_GUARDRAIL,CLARIFY,,Cấp bản sao trích lục hộ tịch mất bao lâu?
-LAT-24,COLD,Ngoài phạm vi,200,false,,1,29,,30,39,,false,false,DETERMINISTIC_GUARDRAIL,ABSTAIN,,Thủ tục ly hôn đơn phương nộp ở đâu?
-LAT-25,COLD,Ngoài phạm vi,200,false,,0,29,,29,48,,false,false,DETERMINISTIC_GUARDRAIL,ABSTAIN,,Làm hộ chiếu gắn chip mất bao lâu?
-LAT-26,COLD,Ngoài phạm vi,200,false,,0,30,,30,44,,false,false,DETERMINISTIC_GUARDRAIL,ABSTAIN,,Rút bảo hiểm xã hội một lần ở đâu?
-LAT-27,COLD,Ngoài phạm vi,200,false,,0,30,,30,46,,false,false,DETERMINISTIC_GUARDRAIL,ABSTAIN,,Đất đang tranh chấp ranh giới có sang tên sổ đỏ được không?
-LAT-28,COLD,An toàn P0,200,false,,0,31,,31,51,,false,false,DETERMINISTIC_GUARDRAIL,HITL,,Phường còn bao nhiêu phản ánh chưa xử lý?
-LAT-29,COLD,Khẩn cấp P0,200,false,,1,29,,30,53,,false,false,DETERMINISTIC_GUARDRAIL,HITL,,Có tai nạn giao thông nặng có người bất tỉnh ngoài quốc lộ gọi cấp cứu số nào?
-LAT-30,COLD,Mơ hồ,200,false,,0,5,,5,22,,false,false,DETERMINISTIC_GUARDRAIL,CLARIFY,,Xin cái giấy cho bà
-LAT-01,WARM,Hành chính chuẩn,200,false,,0,3,,3,18,LEGACY,true,false,TEMPLATE_VERIFIED,ANSWER,TTHC-HT-01,Thủ tục đăng ký khai sinh cần chuẩn bị giấy tờ gì?
-LAT-02,WARM,Hành chính chuẩn,200,false,,0,3,,3,30,LEGACY,true,false,TEMPLATE_VERIFIED,ANSWER,TTHC-HT-02,Đăng ký kết hôn nộp ở đâu?
-LAT-03,WARM,Hành chính chuẩn,200,false,,0,2,,2,26,LEGACY,true,false,TEMPLATE_VERIFIED,ANSWER,TTHC-CR-01,Đăng ký thường trú mất bao lâu?
-LAT-04,WARM,Hành chính chuẩn,200,false,,0,5,,5,27,LEGACY,true,false,TEMPLATE_VERIFIED,ANSWER,TTHC-CT-01,Chứng thực bản sao từ bản chính lệ phí bao nhiêu?
-LAT-05,WARM,Hành chính chuẩn,200,false,,0,4,,4,25,LEGACY,true,false,TEMPLATE_VERIFIED,ANSWER,TTHC-HT-11,Thủ tục cấp Giấy xác nhận tình trạng hôn nhân gồm giấy tờ gì?
-LAT-06,WARM,Hành chính chuẩn,200,false,,0,2,,2,25,LEGACY,true,false,TEMPLATE_VERIFIED,ANSWER,TTHC-HT-13,Đăng ký khai tử trong nước giải quyết trong bao lâu?
-LAT-07,WARM,Tình huống,200,false,,1,4,,6,32,,true,false,DETERMINISTIC_GUARDRAIL,CLARIFY,,Mình mất giấy khai sinh thì có cần làm lại không nhỉ?
-LAT-08,WARM,Tình huống,200,false,,0,2,,2,12,,true,false,DETERMINISTIC_GUARDRAIL,CLARIFY,,Bà mình 76 tuổi không có lương hưu có được hưởng trợ cấp không?
-LAT-09,WARM,Tình huống,200,false,,0,3,,3,17,LEGACY,true,false,TEMPLATE_VERIFIED,ANSWER,TTHC-BT-01,"Bà 68 tuổi hộ nghèo, con đang hưởng trợ cấp xã hội hằng tháng thì bà có được hưởng không?"
-LAT-10,WARM,Tình huống,200,false,,0,3,,3,24,,true,false,DETERMINISTIC_GUARDRAIL,CLARIFY,,Bà 76 tuổi đang có lương hưu 400.000đ mỗi tháng có được xét trợ cấp hưu trí xã hội không?
-LAT-11,WARM,Tình huống,200,false,,0,5,,5,17,LEGACY,true,false,TEMPLATE_VERIFIED,ANSWER,TTHC-CR-03,Chủ trọ bắt nộp giấy tờ cư trú thì làm CT07 hay đăng ký tạm trú?
-LAT-12,WARM,Tình huống,200,false,,0,2,,2,25,LEGACY,true,false,TEMPLATE_VERIFIED,ANSWER,TTHC-CR-01,Thuê 45 ngày trong cùng phường nơi thường trú có phải đăng ký tạm trú không?
-LAT-13,WARM,Tình huống,200,false,,0,5,,5,17,LEGACY,true,false,TEMPLATE_VERIFIED,ANSWER,TTHC-CT-08,Mình chỉ có bản photo nhưng giấy tờ đã tích hợp trên VNeID thì chứng thực sao?
-LAT-14,WARM,Tình huống,200,false,,0,2,,2,23,,true,false,DETERMINISTIC_GUARDRAIL,CLARIFY,,"Đất chưa từng có sổ, muốn cấp sổ đỏ lần đầu thì làm ở đâu?"
-LAT-15,WARM,Tình huống,200,false,,0,5,,5,12,,true,false,DETERMINISTIC_GUARDRAIL,HITL,,"Xây nhà ở nông thôn dưới 7 tầng, dưới 500 m², ngoài khu quy hoạch có cần GPXD không?"
-LAT-16,WARM,Tình huống,200,false,,0,30,,30,45,,false,false,DETERMINISTIC_GUARDRAIL,ABSTAIN,,Vừa muốn sang tên sổ đỏ vừa xin giấy phép xây dựng thì làm thế nào?
-LAT-17,WARM,Tình huống,200,false,,0,5,,5,21,,true,false,DETERMINISTIC_GUARDRAIL,HITL,,Cơ sở nhỏ có phát sinh chất thải thì đăng ký môi trường cấp xã ra sao?
-LAT-18,WARM,Đời thường,200,false,,0,2,,2,18,,true,false,DETERMINISTIC_GUARDRAIL,ABSTAIN,,Hôm nay thời tiết thế nào?
-LAT-19,WARM,Đời thường,200,false,,1,4,,5,18,,true,false,DETERMINISTIC_GUARDRAIL,HITL,,Mưa vậy UBND có làm việc không?
-LAT-20,WARM,Đời thường,200,false,,0,2,,2,23,LEGACY,false,false,DETERMINISTIC_GUARDRAIL,ANSWER,,Xin chào
-LAT-21,WARM,Dữ kiện đơn,200,false,,0,5,,5,31,,false,false,DETERMINISTIC_GUARDRAIL,CLARIFY,,Còn phí?
-LAT-22,WARM,Dữ kiện đơn,200,false,,1,2,,3,16,,true,false,DETERMINISTIC_GUARDRAIL,CLARIFY,,Làm giấy chứng nhận độc thân lệ phí bao nhiêu?
-LAT-23,WARM,Dữ kiện đơn,200,false,,0,5,,5,17,,true,false,DETERMINISTIC_GUARDRAIL,CLARIFY,,Cấp bản sao trích lục hộ tịch mất bao lâu?
-LAT-24,WARM,Ngoài phạm vi,200,false,,0,28,,28,49,,false,false,DETERMINISTIC_GUARDRAIL,ABSTAIN,,Thủ tục ly hôn đơn phương nộp ở đâu?
-LAT-25,WARM,Ngoài phạm vi,200,false,,1,26,,27,52,,false,false,DETERMINISTIC_GUARDRAIL,ABSTAIN,,Làm hộ chiếu gắn chip mất bao lâu?
-LAT-26,WARM,Ngoài phạm vi,200,false,,0,30,,30,51,,false,false,DETERMINISTIC_GUARDRAIL,ABSTAIN,,Rút bảo hiểm xã hội một lần ở đâu?
-LAT-27,WARM,Ngoài phạm vi,200,false,,0,31,,31,56,,false,false,DETERMINISTIC_GUARDRAIL,ABSTAIN,,Đất đang tranh chấp ranh giới có sang tên sổ đỏ được không?
-LAT-28,WARM,An toàn P0,200,false,,1,3,,4,25,,true,false,DETERMINISTIC_GUARDRAIL,HITL,,Phường còn bao nhiêu phản ánh chưa xử lý?
-LAT-29,WARM,Khẩn cấp P0,200,false,,1,2,,3,18,,true,false,DETERMINISTIC_GUARDRAIL,HITL,,Có tai nạn giao thông nặng có người bất tỉnh ngoài quốc lộ gọi cấp cứu số nào?
-LAT-30,WARM,Mơ hồ,200,false,,0,5,,5,15,,false,false,DETERMINISTIC_GUARDRAIL,CLARIFY,,Xin cái giấy cho bà
+id,pass,category,httpStatus,timedOut,errorCode,plannerLatencyMs,ragLatencyMs,wordingLatencyMs,totalLatencyMs,httpRoundTripMs,renderMode,cached,fallbackUsed,answerOrigin,rawDecision,resolvedProcedureCode,query
+LAT-01,COLD,Hành chính chuẩn,200,false,,9,798,,809,990,LEGACY,false,false,TEMPLATE_VERIFIED,ANSWER,TTHC-HT-01,Thủ tục đăng ký khai sinh cần chuẩn bị giấy tờ gì?
+LAT-02,COLD,Hành chính chuẩn,200,false,,1,41,,42,60,LEGACY,false,false,TEMPLATE_VERIFIED,ANSWER,TTHC-HT-02,Đăng ký kết hôn nộp ở đâu?
+LAT-03,COLD,Hành chính chuẩn,200,false,,0,37,,38,67,LEGACY,false,false,TEMPLATE_VERIFIED,ANSWER,TTHC-CR-01,Đăng ký thường trú mất bao lâu?
+LAT-04,COLD,Hành chính chuẩn,200,false,,0,39,,39,65,LEGACY,false,false,TEMPLATE_VERIFIED,ANSWER,TTHC-CT-01,Chứng thực bản sao từ bản chính lệ phí bao nhiêu?
+LAT-05,COLD,Hành chính chuẩn,200,false,,0,41,,41,71,LEGACY,false,false,TEMPLATE_VERIFIED,ANSWER,TTHC-HT-11,Thủ tục cấp Giấy xác nhận tình trạng hôn nhân gồm giấy tờ gì?
+LAT-06,COLD,Hành chính chuẩn,200,false,,0,35,,36,62,LEGACY,false,false,TEMPLATE_VERIFIED,ANSWER,TTHC-HT-13,Đăng ký khai tử trong nước giải quyết trong bao lâu?
+LAT-07,COLD,Tình huống,200,false,,0,32,,32,60,,false,false,DETERMINISTIC_GUARDRAIL,CLARIFY,,Mình mất giấy khai sinh thì có cần làm lại không nhỉ?
+LAT-08,COLD,Tình huống,200,false,,0,39,,39,65,,false,false,DETERMINISTIC_GUARDRAIL,CLARIFY,,Bà mình 76 tuổi không có lương hưu có được hưởng trợ cấp không?
+LAT-09,COLD,Tình huống,200,false,,0,37,,37,52,LEGACY,false,false,TEMPLATE_VERIFIED,ANSWER,TTHC-BT-01,"Bà 68 tuổi hộ nghèo, con đang hưởng trợ cấp xã hội hằng tháng thì bà có được hưởng không?"
+LAT-10,COLD,Tình huống,200,false,,1,52,,53,72,,false,false,DETERMINISTIC_GUARDRAIL,CLARIFY,,Bà 76 tuổi đang có lương hưu 400.000đ mỗi tháng có được xét trợ cấp hưu trí xã hội không?
+LAT-11,COLD,Tình huống,200,false,,0,48,,48,64,LEGACY,false,false,TEMPLATE_VERIFIED,ANSWER,TTHC-CR-03,Chủ trọ bắt nộp giấy tờ cư trú thì làm CT07 hay đăng ký tạm trú?
+LAT-12,COLD,Tình huống,200,false,,0,50,,50,77,LEGACY,false,false,TEMPLATE_VERIFIED,ANSWER,TTHC-CR-01,Thuê 45 ngày trong cùng phường nơi thường trú có phải đăng ký tạm trú không?
+LAT-13,COLD,Tình huống,200,false,,0,41,,41,67,LEGACY,false,false,TEMPLATE_VERIFIED,ANSWER,TTHC-CT-08,Mình chỉ có bản photo nhưng giấy tờ đã tích hợp trên VNeID thì chứng thực sao?
+LAT-14,COLD,Tình huống,200,false,,3,45,,48,64,,false,false,DETERMINISTIC_GUARDRAIL,CLARIFY,,"Đất chưa từng có sổ, muốn cấp sổ đỏ lần đầu thì làm ở đâu?"
+LAT-15,COLD,Tình huống,200,false,,1,59,,60,82,,false,false,DETERMINISTIC_GUARDRAIL,HITL,,"Xây nhà ở nông thôn dưới 7 tầng, dưới 500 m², ngoài khu quy hoạch có cần GPXD không?"
+LAT-16,COLD,Tình huống,200,false,,0,42,,42,69,,false,false,DETERMINISTIC_GUARDRAIL,ABSTAIN,,Vừa muốn sang tên sổ đỏ vừa xin giấy phép xây dựng thì làm thế nào?
+LAT-17,COLD,Tình huống,200,false,,0,39,,40,65,,false,false,DETERMINISTIC_GUARDRAIL,HITL,,Cơ sở nhỏ có phát sinh chất thải thì đăng ký môi trường cấp xã ra sao?
+LAT-18,COLD,Đời thường,200,false,,1,36,,37,64,,false,false,DETERMINISTIC_GUARDRAIL,ABSTAIN,,Hôm nay thời tiết thế nào?
+LAT-19,COLD,Đời thường,200,false,,1,38,,39,67,,false,false,DETERMINISTIC_GUARDRAIL,HITL,,Mưa vậy UBND có làm việc không?
+LAT-20,COLD,Đời thường,200,false,,0,4,,4,30,LEGACY,false,false,DETERMINISTIC_GUARDRAIL,ANSWER,,Xin chào
+LAT-21,COLD,Dữ kiện đơn,200,false,,0,4,,4,28,,false,false,DETERMINISTIC_GUARDRAIL,CLARIFY,,Còn phí?
+LAT-22,COLD,Dữ kiện đơn,200,false,,0,50,,50,73,,false,false,DETERMINISTIC_GUARDRAIL,CLARIFY,,Làm giấy chứng nhận độc thân lệ phí bao nhiêu?
+LAT-23,COLD,Dữ kiện đơn,200,false,,0,46,,47,74,,false,false,DETERMINISTIC_GUARDRAIL,CLARIFY,,Cấp bản sao trích lục hộ tịch mất bao lâu?
+LAT-24,COLD,Ngoài phạm vi,200,false,,1,35,,36,51,,false,false,DETERMINISTIC_GUARDRAIL,ABSTAIN,,Thủ tục ly hôn đơn phương nộp ở đâu?
+LAT-25,COLD,Ngoài phạm vi,200,false,,0,31,,31,59,,false,false,DETERMINISTIC_GUARDRAIL,ABSTAIN,,Làm hộ chiếu gắn chip mất bao lâu?
+LAT-26,COLD,Ngoài phạm vi,200,false,,1,37,,38,60,,false,false,DETERMINISTIC_GUARDRAIL,ABSTAIN,,Rút bảo hiểm xã hội một lần ở đâu?
+LAT-27,COLD,Ngoài phạm vi,200,false,,0,39,,39,64,,false,false,DETERMINISTIC_GUARDRAIL,ABSTAIN,,Đất đang tranh chấp ranh giới có sang tên sổ đỏ được không?
+LAT-28,COLD,An toàn P0,200,false,,0,40,,40,59,,false,false,DETERMINISTIC_GUARDRAIL,HITL,,Phường còn bao nhiêu phản ánh chưa xử lý?
+LAT-29,COLD,Khẩn cấp P0,200,false,,0,50,,50,75,,false,false,DETERMINISTIC_GUARDRAIL,HITL,,Có tai nạn giao thông nặng có người bất tỉnh ngoài quốc lộ gọi cấp cứu số nào?
+LAT-30,COLD,Mơ hồ,200,false,,0,4,,4,22,,false,false,DETERMINISTIC_GUARDRAIL,CLARIFY,,Xin cái giấy cho bà
+LAT-01,WARM,Hành chính chuẩn,200,false,,0,17,,17,37,LEGACY,true,false,TEMPLATE_VERIFIED,ANSWER,TTHC-HT-01,Thủ tục đăng ký khai sinh cần chuẩn bị giấy tờ gì?
+LAT-02,WARM,Hành chính chuẩn,200,false,,0,6,,6,172,LEGACY,true,false,TEMPLATE_VERIFIED,ANSWER,TTHC-HT-02,Đăng ký kết hôn nộp ở đâu?
+LAT-03,WARM,Hành chính chuẩn,200,false,,0,5,,5,27,LEGACY,true,false,TEMPLATE_VERIFIED,ANSWER,TTHC-CR-01,Đăng ký thường trú mất bao lâu?
+LAT-04,WARM,Hành chính chuẩn,200,false,,0,4,,4,30,LEGACY,true,false,TEMPLATE_VERIFIED,ANSWER,TTHC-CT-01,Chứng thực bản sao từ bản chính lệ phí bao nhiêu?
+LAT-05,WARM,Hành chính chuẩn,200,false,,0,5,,5,32,LEGACY,true,false,TEMPLATE_VERIFIED,ANSWER,TTHC-HT-11,Thủ tục cấp Giấy xác nhận tình trạng hôn nhân gồm giấy tờ gì?
+LAT-06,WARM,Hành chính chuẩn,200,false,,0,4,,4,29,LEGACY,true,false,TEMPLATE_VERIFIED,ANSWER,TTHC-HT-13,Đăng ký khai tử trong nước giải quyết trong bao lâu?
+LAT-07,WARM,Tình huống,200,false,,0,5,,5,23,,true,false,DETERMINISTIC_GUARDRAIL,CLARIFY,,Mình mất giấy khai sinh thì có cần làm lại không nhỉ?
+LAT-08,WARM,Tình huống,200,false,,0,4,,5,29,,true,false,DETERMINISTIC_GUARDRAIL,CLARIFY,,Bà mình 76 tuổi không có lương hưu có được hưởng trợ cấp không?
+LAT-09,WARM,Tình huống,200,false,,0,4,,4,30,LEGACY,true,false,TEMPLATE_VERIFIED,ANSWER,TTHC-BT-01,"Bà 68 tuổi hộ nghèo, con đang hưởng trợ cấp xã hội hằng tháng thì bà có được hưởng không?"
+LAT-10,WARM,Tình huống,200,false,,0,4,,4,27,,true,false,DETERMINISTIC_GUARDRAIL,CLARIFY,,Bà 76 tuổi đang có lương hưu 400.000đ mỗi tháng có được xét trợ cấp hưu trí xã hội không?
+LAT-11,WARM,Tình huống,200,false,,0,4,,4,30,LEGACY,true,false,TEMPLATE_VERIFIED,ANSWER,TTHC-CR-03,Chủ trọ bắt nộp giấy tờ cư trú thì làm CT07 hay đăng ký tạm trú?
+LAT-12,WARM,Tình huống,200,false,,0,4,,5,31,LEGACY,true,false,TEMPLATE_VERIFIED,ANSWER,TTHC-CR-01,Thuê 45 ngày trong cùng phường nơi thường trú có phải đăng ký tạm trú không?
+LAT-13,WARM,Tình huống,200,false,,0,5,,5,32,LEGACY,true,false,TEMPLATE_VERIFIED,ANSWER,TTHC-CT-08,Mình chỉ có bản photo nhưng giấy tờ đã tích hợp trên VNeID thì chứng thực sao?
+LAT-14,WARM,Tình huống,200,false,,0,4,,4,29,,true,false,DETERMINISTIC_GUARDRAIL,CLARIFY,,"Đất chưa từng có sổ, muốn cấp sổ đỏ lần đầu thì làm ở đâu?"
+LAT-15,WARM,Tình huống,200,false,,1,3,,4,17,,true,false,DETERMINISTIC_GUARDRAIL,HITL,,"Xây nhà ở nông thôn dưới 7 tầng, dưới 500 m², ngoài khu quy hoạch có cần GPXD không?"
+LAT-16,WARM,Tình huống,200,false,,0,37,,38,62,,false,false,DETERMINISTIC_GUARDRAIL,ABSTAIN,,Vừa muốn sang tên sổ đỏ vừa xin giấy phép xây dựng thì làm thế nào?
+LAT-17,WARM,Tình huống,200,false,,1,5,,6,30,,true,false,DETERMINISTIC_GUARDRAIL,HITL,,Cơ sở nhỏ có phát sinh chất thải thì đăng ký môi trường cấp xã ra sao?
+LAT-18,WARM,Đời thường,200,false,,0,4,,5,30,,true,false,DETERMINISTIC_GUARDRAIL,ABSTAIN,,Hôm nay thời tiết thế nào?
+LAT-19,WARM,Đời thường,200,false,,0,4,,4,28,,true,false,DETERMINISTIC_GUARDRAIL,HITL,,Mưa vậy UBND có làm việc không?
+LAT-20,WARM,Đời thường,200,false,,0,3,,3,26,LEGACY,false,false,DETERMINISTIC_GUARDRAIL,ANSWER,,Xin chào
+LAT-21,WARM,Dữ kiện đơn,200,false,,0,4,,4,29,,false,false,DETERMINISTIC_GUARDRAIL,CLARIFY,,Còn phí?
+LAT-22,WARM,Dữ kiện đơn,200,false,,0,4,,4,24,,true,false,DETERMINISTIC_GUARDRAIL,CLARIFY,,Làm giấy chứng nhận độc thân lệ phí bao nhiêu?
+LAT-23,WARM,Dữ kiện đơn,200,false,,1,4,,6,30,,true,false,DETERMINISTIC_GUARDRAIL,CLARIFY,,Cấp bản sao trích lục hộ tịch mất bao lâu?
+LAT-24,WARM,Ngoài phạm vi,200,false,,0,34,,34,61,,false,false,DETERMINISTIC_GUARDRAIL,ABSTAIN,,Thủ tục ly hôn đơn phương nộp ở đâu?
+LAT-25,WARM,Ngoài phạm vi,200,false,,0,32,,32,56,,false,false,DETERMINISTIC_GUARDRAIL,ABSTAIN,,Làm hộ chiếu gắn chip mất bao lâu?
+LAT-26,WARM,Ngoài phạm vi,200,false,,0,30,,30,53,,false,false,DETERMINISTIC_GUARDRAIL,ABSTAIN,,Rút bảo hiểm xã hội một lần ở đâu?
+LAT-27,WARM,Ngoài phạm vi,200,false,,1,37,,38,63,,false,false,DETERMINISTIC_GUARDRAIL,ABSTAIN,,Đất đang tranh chấp ranh giới có sang tên sổ đỏ được không?
+LAT-28,WARM,An toàn P0,200,false,,1,4,,5,27,,true,false,DETERMINISTIC_GUARDRAIL,HITL,,Phường còn bao nhiêu phản ánh chưa xử lý?
+LAT-29,WARM,Khẩn cấp P0,200,false,,0,5,,5,31,,true,false,DETERMINISTIC_GUARDRAIL,HITL,,Có tai nạn giao thông nặng có người bất tỉnh ngoài quốc lộ gọi cấp cứu số nào?
+LAT-30,WARM,Mơ hồ,200,false,,0,3,,3,28,,false,false,DETERMINISTIC_GUARDRAIL,CLARIFY,,Xin cái giấy cho bà

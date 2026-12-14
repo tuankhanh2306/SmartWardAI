@@ -404,7 +404,8 @@ export function mapProcedureCodeToDocument(procedureCode?: string | null, proced
 }
 
 export function detectDocumentMention(text: string): DocumentInFocus | null {
-  const qNoAccent = stripVietnameseAccents(text.trim());
+  const safeText = text.trim().replace(/(^|\s)sổ\s+đó(?=$|\s|[?!.,;:])/gi, '$1sổ ấy');
+  const qNoAccent = stripVietnameseAccents(safeText);
   if (!qNoAccent) return null;
   for (const rule of DOCUMENT_RULES) {
     if (rule.keywords.some((kw) => qNoAccent.includes(kw))) {
@@ -421,14 +422,14 @@ export function detectRequestedFact(text: string): ChatRequestedFact {
   if (/(le phi|chi phi|mat phi|co mat phi|mien phi khong|mat tien|ton bao nhieu|bao nhieu tien|het bao nhieu|con phi|\bphi\b)/.test(qFeeCheck)) {
     return 'FEE';
   }
-  if (/(bao lau|may ngay|thoi han|thoi gian|khi nao co|mat may ngay|bao gio co ket qua|tra ket qua)/.test(qNoAccent)) {
+  if (/(bao lau|may ngay|bao nhieu ngay|bao nhieu gio|trong may ngay|thoi han|thoi gian|khi nao co|mat may ngay|bao gio co ket qua|tra ket qua)/.test(qNoAccent)) {
     return 'TIME';
+  }
+  if (/(nop o dau|lam o dau|noi nop|noi tiep nhan|dia chi|cho nao|quay nao|co quan nao|den dau|nop tai dau|\bo dau\b)/.test(qNoAccent)) {
+    return 'LOCATION';
   }
   if (/(giay to|ho so|can gi|chuan bi (?:nhung )?gi|mang theo|thanh phan|can nhung gi|can nop gi)/.test(qNoAccent)) {
     return 'DOCUMENTS';
-  }
-  if (/(nop o dau|lam o dau|noi nop|noi tiep nhan|dia chi|cho nao|quay nao|\bo dau\b)/.test(qNoAccent)) {
-    return 'LOCATION';
   }
   if (/(can cu|luat nao|nghi dinh|thong tu|quyet dinh)/.test(qNoAccent)) {
     return 'LEGAL_BASIS';
@@ -447,7 +448,7 @@ function isLostOrUnregisteredQuery(qNoAccent: string): boolean {
     )
     .replace(/\s+/g, ' ')
     .trim();
-  return /(\bmat\b|bi\s+mat|that\s+lac|khong\s+con\s+giay|rach\s+nat|hu\s+hong|moi\s+mot|chua\s+(tung\s+)?dang\s+ky|chua\s+co\s+(giay\s+)?khai\s+sinh|chua\s+bao\s+gio.*khai\s+sinh)/.test(
+  return /(\bmat\b|bi\s+mat|that\s+lac|khong\s+con\s+giay|rach\s+nat|hu\s+hong|moi\s+mot|chua\s+(?:tung\s+|he\s+)?dang\s+ky|chua\s+dang\s+ky[^,.?!]{0,20}\blan\s+nao|chua\s+co\s+(giay\s+)?khai\s+sinh|chua\s+bao\s+gio.*khai\s+sinh)/.test(
     withoutDurationOrCost
   );
 }
@@ -495,7 +496,7 @@ function detectCivilRegistryBookStatus(
   if (/(khong biet|khong ro|chua ro|chua kiem tra|khong chac)/.test(qNoAccent)) {
     return 'UNKNOWN';
   }
-  if (/(so.*(mat|khong con|that lac|chay|hong)|mat\s*(ca\s*)?so|khong con so|khong luu so)/.test(qNoAccent)) {
+  if (/(so.*(mat|khong con|that lac|chay|hong)|mat\s*(ca\s*)?so|khong con so|khong luu so|(?:mat|khong con)[^,.?!]{0,28}\bso(?:\s+ho\s+tich)?\b)/.test(qNoAccent)) {
     return false;
   }
   if (
@@ -539,7 +540,7 @@ function isOutOfScopeOrWeatherReset(
   ];
   const officeOnlyTokens = ['ubnd', 'uy ban', 'mot cua', 'tru so'];
   const hasDomainProcedureSignal =
-    /(hoa giai|tranh chap|khoi kien|quyen su dung dat|hop dong dat coc|mien giay phep|thong bao khoi cong|giay phep xay dung|chung thuc|khai sinh|khai tu|ket hon|tam tru|thuong tru|tro cap|huu tri)/.test(
+    /(hoa giai|tranh chap|khoi kien|quyen su dung dat|hop dong dat coc|mien giay phep|thong bao khoi cong|giay phep xay dung|chung thuc|khai sinh|khai tu|ket hon|tam tru|thuong tru|tro cap|huu tri|tu soan|tu danh may|van ban cam ket|giay cam ket|ky truc tiep truoc mat)/.test(
       qNoAccent
     );
   const hasActivePendingQuestion = Boolean(currentFrame?.pendingQuestion);
@@ -643,7 +644,7 @@ function detectMarriageSituationKind(qNoAccent: string): MarriageSituationKind |
   }
   if (/(ly hon|tung ket hon|tai hon|vo cu|chong cu|goa)/.test(qNoAccent)) return 'PREVIOUSLY_MARRIED';
   if (
-    /(lan dau|chua tung ket hon|chua ket hon bao gio|giay doc than|chung nhan doc than|tinh trang hon nhan|khac tinh|khac que|tam tru|bo giay doc than|co can giay doc than)/.test(
+    /(lan dau|chua tung ket hon|chua ket hon bao gio|giay doc than|chung nhan doc than|xac nhan doc than|to xac nhan.*hon nhan|tinh trang hon nhan|khac tinh|khac que|tam tru|bo giay doc than|co can giay doc than)/.test(
       qNoAccent
     )
   ) {
@@ -712,7 +713,7 @@ function detectDeathSituationKind(
     return 'LOST_EXTRACT';
   }
   if (/(nuoc ngoai|bien gioi)/.test(qNoAccent)) return 'FOREIGN_ELEMENT';
-  if (/(qua han|tre han|cham han|qua 15 ngay|het han 15 ngay)/.test(qNoAccent)) {
+  if (/(qua han|tre han|cham han|qua 15 ngay|het han 15 ngay|(?:qua doi|mat).{0,25}(?:hon|qua|sau)\s*(?:1[6-9]|[2-9]\d|\d+\s*thang)|khai tu\s*(?:tre|muon))/.test(qNoAccent)) {
     return 'LATE_REGISTRATION_FEE';
   }
   if (/(lien thong|xoa thuong tru|mai tang|tu tuat|nghi dinh 63|63\/2024|nghi dinh 301|301\/2026)/.test(qNoAccent)) {
@@ -736,7 +737,7 @@ function detectDeathSituationKind(
 
 function detectResidencyDocPurpose(qNoAccent: string): ResidencyDocPurposeKind | undefined {
   if (
-    /(khong ky|khong dong y|khong chiu ky|khong hop tac|khong co hop dong|chua co hop dong|thieu hop dong|tu choi ky|khong cho dang ky)/.test(
+    /(khong ky|khong dong y|khong chiu ky|khong hop tac|khong chiu hop tac|khong co hop dong|chua co hop dong|thieu hop dong|tu choi ky|khong cho dang ky)/.test(
       qNoAccent
     )
   ) {
@@ -811,7 +812,7 @@ function detectCertificationDocState(qNoAccent: string): CertificationDocState |
   if (/(nuoc ngoai|tieng anh|hop phap hoa lanh su|o nuoc ngoai cap)/.test(qNoAccent)) {
     return 'FOREIGN_DOCUMENT';
   }
-  if (/(rach|cu nat|bi mo|khong ro chu|tay xoa|sua chua|mat goc|mat chu)/.test(qNoAccent)) {
+  if (/(rach|cu nat|bi mo|o mo|nhoe|khong ro chu|tay xoa|sua chua|mat goc|mat chu|mat mot phan chu)/.test(qNoAccent)) {
     return 'ORIGINAL_DAMAGED_OR_ALTERED';
   }
   if (
@@ -821,7 +822,7 @@ function detectCertificationDocState(qNoAccent: string): CertificationDocState |
     return 'PHOTOCOPY_WITH_VNEID_OR_DB';
   }
   if (
-    /(photocopy|\bphoto\b|ban chup|anh chup|chup dien thoai|chup hinh|ban sao cong chung cu|khong co ban chinh|chi co ban sao|tu ban photo)/.test(
+    /(photocopy|\bphoto\b|ban chup|anh chup|chup dien thoai|chup hinh|ban sao cong chung cu|khong co ban chinh|chi co ban sao|tu ban photo|(?:ban goc|ban chinh)[^,.?!]{0,28}(?:bi )?mat|(?:bi )?mat\s*(?:ban goc|ban chinh)|that lac\s*(?:ban goc|ban chinh))/.test(
       qNoAccent
     )
   ) {
@@ -833,7 +834,7 @@ function detectCertificationDocState(qNoAccent: string): CertificationDocState |
     /chu ky/.test(qNoAccent);
   if (
     !isSignatureVsCopyComparison &&
-    /(tu viet|tu lap|giay cam ket|don cam ket|so yeu ly lich|giay uy quyen|ky xac nhan|ky truoc mat|chung thuc chu ky)/.test(
+    /(tu viet|tu lap|tu soan|tu danh may|giay cam ket|van ban cam ket|don cam ket|so yeu ly lich|giay uy quyen|ky xac nhan|ky truoc mat|ky truc tiep truoc mat|chung thuc chu ky)/.test(
       qNoAccent
     )
   ) {
@@ -923,7 +924,7 @@ function detectSocialAssistanceFacts(qNoAccent: string): DetectedSocialAssistanc
 
   // Check negation before positive match for pension/BHXH
   if (
-    /(khong co luong huu|khong huong luong huu|chua co luong huu|chua huong luong huu|khong co bhxh|khong huong bhxh|khong huong tro cap bhxh|khong co tro cap bhxh|khong co bao hiem xa hoi|khong huong bao hiem xa hoi)/.test(
+    /(khong co luong huu|khong huong luong huu|\bkhong luong huu\b|chua co luong huu|chua huong luong huu|\bchua luong huu\b|khong co bhxh|khong huong bhxh|\bkhong bhxh\b|khong huong tro cap bhxh|khong co tro cap bhxh|khong co bao hiem xa hoi|khong huong bao hiem xa hoi)/.test(
       qNoAccent
     )
   ) {
@@ -980,7 +981,7 @@ function detectSocialAssistanceFacts(qNoAccent: string): DetectedSocialAssistanc
   }
 
   // Disability level check (NONE before EXTREME before SEVERE before MILD, plus unverified/pending certificate)
-  if (/(chua co giay xac nhan[^,.?!]{0,24}khuyet tat|chua xac nhan.*khuyet tat|chua di giam dinh khuyet tat|chua duoc cap giay.*khuyet tat|chua co ket luan khuyet tat)/.test(qNoAccent)) {
+  if (/(chua co giay xac nhan[^,.?!]{0,40}khuyet tat|chua xac nhan.*khuyet tat|chua di giam dinh khuyet tat|chua duoc cap giay.*khuyet tat|chua co ket luan khuyet tat)/.test(qNoAccent)) {
     out.socialDisabilityPendingCertificate = true;
   } else if (/(khong khuyet tat|khong bi khuyet tat|khong co khuyet tat)/.test(qNoAccent)) {
     out.socialDisabilityLevel = 'NONE';
@@ -1062,11 +1063,24 @@ function detectLandConstructionSlots(qNoAccent: string): DetectedLandConstructio
 
 function detectLandConstructionIntent(
   qNoAccent: string,
-  activeScenario: ActiveChatScenario
+  activeScenario: ActiveChatScenario,
+  raw = '',
+  pendingQuestion: ChatPendingQuestion = null
 ): LandConstructionIntent | undefined {
+  if (
+    pendingQuestion === 'CIVIL_REGISTRY_BOOK_STATUS' &&
+    (activeScenario === 'LOST_BIRTH_CERTIFICATE' ||
+      activeScenario === 'MARRIAGE_SITUATION' ||
+      activeScenario === 'DEATH_REGISTRATION_SITUATION')
+  ) {
+    return undefined;
+  }
+  const landSafeNoAccent = raw
+    ? stripVietnameseAccents(raw.replace(/(^|\s)sổ\s+đó(?=$|\s|[?!.,;:])/gi, '$1sổ ấy'))
+    : qNoAccent;
   const hasLandSignal =
-    /(dat dai|so do|so hong|giay chung nhan quyen su dung|quyen su dung dat|thua dat|dia chinh|vpdkdd|van phong dang ky dat|nha dat|bien dong dat|tach thua|hop thua|sang ten so|chuyen nhuong dat|tang cho dat|thua ke dat|tranh chap dat|lan chiem dat|cong nhan quyen su dung dat|lam so\b|(?:dat|thua dat|so do|nha dat).*(?:tranh chap|ranh gioi)|(?:tranh chap|ranh gioi).*(?:dat|thua dat|so do|nha dat))/.test(
-      qNoAccent
+    /(dat dai|so do|so hong|giay chung nhan quyen su dung|quyen su dung dat|thua dat|dia chinh|vpdkdd|van phong dang ky dat|nha dat|bien dong dat|tach thua|hop thua|sang ten so|chuyen nhuong dat|tang cho dat|thua ke dat|tranh chap dat|lan chiem dat|cong nhan quyen su dung dat|lam so\b|chua tung lam giay chung nhan|cap giay chung nhan.*lan dau|\bdat\b[^,.?!]{0,30}\b(?:khai hoang|chua co so|cap so)|(?:dat|thua dat|so do|nha dat).*(?:tranh chap|ranh gioi)|(?:tranh chap|ranh gioi).*(?:dat|thua dat|so do|nha dat))/.test(
+      landSafeNoAccent
     );
   const hasLandActionSignal =
     /(sang ten|cap so|cap giay chung nhan.*dat|bien dong|chuyen nhuong|tang cho|thua ke|the chap|tach thua|hop thua|dinh chinh|doi thong tin so|cap doi so|cong nhan quyen su dung dat)/.test(
@@ -1164,7 +1178,7 @@ function detectLandConstructionIntent(
   }
 
   if (
-    /(lan dau|chua tung co so|chua co so|cap so moi|cap giay chung nhan.*lan dau|cap so do.*moi|cong nhan quyen su dung dat|3\.000780)/.test(
+    /(lan dau|chua tung co so|chua co so|chua tung lam giay chung nhan|cap so moi|cap giay chung nhan.*lan dau|co quan nao cap so|khai hoang.*chua.*so|cap so do.*moi|cong nhan quyen su dung dat|3\.000780)/.test(
       qNoAccent
     )
   ) {
@@ -1182,7 +1196,8 @@ function parseExplicitBirthYear(qNoAccent: string): number | undefined {
 }
 
 function parseExplicitRegistrationYear(qNoAccent: string): number | undefined {
-  const m = qNoAccent.match(/\bdang\s*ky\s*(?:vao\s*)?(?:nam\s*)?((?:19|20)\d{2})\b/);
+  const cleaned = qNoAccent.replace(/\b(?:truoc|sau|tu)\s*(?:ngay\s*\d{1,2}\/\d{1,2}\/)?\s*(?:nam\s*)?2016\b/g, ' ');
+  const m = cleaned.match(/\bdang\s*ky\b[^,.?!]{0,25}\b(?:vao\s*)?(?:nam\s*)?((?:19|20)\d{2})\b/);
   return m ? Number(m[1]) : undefined;
 }
 
@@ -1416,7 +1431,7 @@ export function advanceContextOnUserInput(
   const hasDurationWithResidencyPlace =
     /(\b\d+\s*(?:ngay|tuan|thang)\b|duoi 30 ngay|tu 30 ngay|tren 30 ngay|hon 30 ngay)/.test(qNoAccent) &&
     /\b(?:thue|o|o nho|luu tru|tam tru|thuong tru|cung phuong|cung xa|khac phuong|khac xa|khac tinh|noi da dang ky)\b/.test(qNoAccent);
-  const hasCertificationSignal = /(chung thuc|sao y|cong chung)/.test(qNoAccent);
+  const hasCertificationSignal = /(chung thuc|sao y|cong chung|tu viet|tu soan|tu danh may|van ban cam ket|giay cam ket|ky truc tiep truoc mat)/.test(qNoAccent);
   const hasCertificationComparison =
     /(ban sao|sao y).*chu ky|chu ky.*(ban sao|sao y)/.test(qNoAccent);
   const isStandaloneTransactionProcedure =
@@ -1432,7 +1447,12 @@ export function advanceContextOnUserInput(
       qNoAccent
     );
   const landConstructionIntentMention = !isExcludedSocialOtherFlow
-    ? detectLandConstructionIntent(qNoAccent, currentFrame.activeScenario ?? null)
+    ? detectLandConstructionIntent(
+        qNoAccent,
+        currentFrame.activeScenario ?? null,
+        raw,
+        currentFrame.pendingQuestion
+      )
     : undefined;
   const landConstructionSlotsMention = detectLandConstructionSlots(qNoAccent);
   const hasLandConstructionSlotsMention =
@@ -1444,8 +1464,8 @@ export function advanceContextOnUserInput(
     (/(tro cap hang thang|huong tro cap|tro cap huu tri xa hoi|huu tri xa hoi|tro cap xa hoi|bao tro xa hoi|tien nguoi gia|tro cap nguoi cao tuoi|tro cap khuyet tat)/.test(
       qNoAccent
     ) ||
-      (/(luong huu|bhxh|bao hiem xa hoi|ho ngheo|ho can ngheo|phung duong|khuyet tat)/.test(qNoAccent) &&
-        /(tro cap|duoc huong|che do|bao tro|muc huong|\b\d{1,3}\s*tuoi\b)/.test(qNoAccent)));
+      (/(luong huu|bhxh|bao hiem xa hoi|ho ngheo|ho can ngheo|phung duong|khuyet tat|mau so 01|mau 01)/.test(qNoAccent) &&
+        /(tro cap|duoc huong|che do|bao tro|muc huong|muc thuc nhan|nhan tien|mau so 01|\b\d{1,3}\s*tuoi\b)/.test(qNoAccent)));
 
   const isLostBirthTurn =
     (mentionedDoc?.procedureCode === 'TTHC-HT-01' ||
@@ -1554,7 +1574,8 @@ export function advanceContextOnUserInput(
     Boolean(
       ((hasSocialAssistanceSignal &&
         requestedFact !== 'TIME' &&
-        requestedFact !== 'FEE' &&
+        (requestedFact !== 'FEE' ||
+          (hasSocialAssistanceFactMention && !/(le phi|phi thu tuc|phi lam ho so)/.test(qNoAccent))) &&
         requestedFact !== 'LOCATION') ||
         isSocialAssistanceFollowUpData)
     );
@@ -1570,7 +1591,7 @@ export function advanceContextOnUserInput(
     landConstructionIntentMention !== 'LAND_DISPUTE_OR_OUT_OF_SCOPE' &&
     landConstructionIntentMention !== 'LAND_CONTRACT_DISPUTE' &&
     landConstructionIntentMention !== 'LAND_INFO_REQUEST' &&
-    !/(lan dau|chua tung co so|chua co so|da co so|sang ten|chuyen nhuong|tang cho|thua ke|mien|khong can.*giay phep|co can.*giay phep|duoi\s*0?7\s*tang|500\s*m|nong thon|khu quy hoach|phat sinh chat thai|an giang|ho chi minh|ha noi|can tho|dong nai)/.test(
+    !/(lan dau|chua tung co so|chua co so|chua tung lam giay chung nhan|khai hoang|da co so|sang ten|chuyen nhuong|tang cho|thua ke|mien|khong can.*giay phep|co can.*giay phep|duoi\s*0?7\s*tang|500\s*m|nong thon|khu quy hoach|phat sinh chat thai|an giang|ho chi minh|ha noi|can tho|dong nai)/.test(
       qNoAccent
     );
 

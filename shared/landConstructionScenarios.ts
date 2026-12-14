@@ -73,7 +73,7 @@ export const LAND_CONSTRUCTION_LEGAL_SOURCES: VerifiedLandConstructionSource[] =
     provisions: 'Khoản 2, Khoản 3 Điều 43 và Điểm đ Khoản 1, Khoản 3 Điều 48 VBHN 146/VBHN-VPQH; TTHC-XD-01 (3.000761) & TTHC-XD-02 (3.000785)',
     verifiedAsOf: LAND_CONSTRUCTION_SOURCE_VERIFIED_DATE,
     scope:
-      'Cấp GPXD nhà ở riêng lẻ (TTHC-XD-01, 3.000761) phân cấp về UBND cấp xã theo NĐ 140/2025/NĐ-CP. Điều 43 Khoản 2 quy định miễn GPXD đối với nhà ở riêng lẻ dưới 07 tầng, tổng diện tích sàn dưới 500 m² KHÔNG thuộc khu chức năng/đô thị có quy hoạch chung hoặc khu đã có quy chế quản lý kiến trúc. Về Thông báo khởi công (Điểm đ Khoản 1 & Khoản 3 Điều 48 VBHN 146/VBHN-VPQH): NHÀ Ở RIÊNG LẺ CỦA HỘ GIA ĐÌNH, CÁ NHÂN được MIỄN gửi Thông báo khởi công — điều kiện khởi công là có GPXD (hoặc thuộc diện miễn K2 Đ43) VÀ được xây dựng trên ĐẤT Ở HỢP PHÁP. Ngược lại, công trình thuộc diện miễn GPXD của CHỦ ĐẦU TƯ KHÁC (tổ chức/doanh nghiệp/dự án không phải nhà ở riêng lẻ của hộ gia đình, cá nhân) vẫn phải gửi Thông báo khởi công (3.000785) kèm tài liệu thiết kế theo K3 Đ43 & Điểm đ K1 Đ48. Lệ phí và quy chuẩn kiến trúc cụ thể từng địa bàn là chưa xác minh.',
+      'Cấp GPXD nhà ở riêng lẻ (TTHC-XD-01, 3.000761) phân cấp về UBND cấp xã theo NĐ 140/2025/NĐ-CP. Điều 43 Khoản 2 quy định miễn GPXD đối với nhà ở riêng lẻ dưới 07 tầng, tổng diện tích sàn dưới 500 m² KHÔNG thuộc khu chức năng/đô thị có quy hoạch chung hoặc khu đã có quy chế quản lý kiến trúc. Về Thông báo khởi công (Điểm đ Khoản 1 & Khoản 3 Điều 48 VBHN 146/VBHN-VPQH): NHÀ Ở RIÊNG LẺ CỦA HỘ GIA ĐÌNH, CÁ NHÂN được MIỄN gửi Thông báo khởi công — điều kiện khởi công là có GPXD (hoặc thuộc diện miễn K2 Đ43) VÀ được xây dựng trên ĐẤT Ở HỢP PHÁP. Với công trình thuộc diện miễn GPXD của CHỦ ĐẦU TƯ KHÁC (tổ chức/doanh nghiệp/dự án không phải nhà ở riêng lẻ của hộ gia đình, cá nhân), nghĩa vụ gửi Thông báo khởi công (3.000785) kèm tài liệu thiết kế áp dụng tùy từng loại công trình miễn GPXD theo khoản 3 Điều 43 và Điều 48 VBHN 146/VBHN-VPQH — chủ đầu tư không mặc nhiên đều có cùng nghĩa vụ như nhau mà phải đối chiếu điểm miễn cụ thể tại Điều 43. Lệ phí và quy chuẩn kiến trúc cụ thể từng địa bàn là chưa xác minh.',
     sourceUrl: 'https://datafiles.chinhphu.vn/cpp/files/vbpq/2026/10/146-vbhn-vpqh.signed.pdf#page=26',
   },
 ];
@@ -109,7 +109,7 @@ export function resolveLandConstructionScenario(
       displayTextOverride:
         'Vì bạn đang hỏi **nhiều nhu cầu kết hợp** (liên quan đất đai và xây dựng/môi trường), cần thực hiện **tuần tự đúng cơ quan thẩm quyền** thay vì gộp chung một bộ hồ sơ:\n\n' +
         '• **1. Nếu sang tên / cập nhật quyền sử dụng đất (`TTHC-DC-01`, mã `3.000758`):** Hoàn tất đăng ký biến động trước tại **Văn phòng Đăng ký đất đai / Chi nhánh VPĐKĐĐ** *(hoặc UBND cấp xã nếu thuộc diện cấp sổ đỏ lần đầu `TTHC-DC-02`, mã `3.000780`)* để chủ sở hữu đứng tên hợp pháp trên Giấy chứng nhận **đất ở**.\n' +
-        '• **2. Sau đó xử lý thủ tục xây dựng (`TTHC-XD-01` `3.000761` hoặc diện miễn tại `VBHN 146/VBHN-VPQH`):** Kiểm tra quy hoạch/quy chế kiến trúc, loại chủ thể (**hộ gia đình, cá nhân** được miễn Thông báo khởi công theo Điểm đ K1 & K3 Điều 48 nếu xây trên **đất ở hợp pháp**; **tổ chức/chủ đầu tư khác** miễn GPXD vẫn phải gửi Thông báo khởi công `TTHC-XD-02`, mã `3.000785`).\n' +
+        '• **2. Sau đó xử lý thủ tục xây dựng (`TTHC-XD-01` `3.000761` hoặc diện miễn tại `VBHN 146/VBHN-VPQH`):** Kiểm tra quy hoạch/quy chế kiến trúc, loại chủ thể (**hộ gia đình, cá nhân** được miễn Thông báo khởi công theo Điểm đ K1 & K3 Điều 48 nếu xây trên **đất ở hợp pháp**; với **tổ chức/chủ đầu tư khác**, nghĩa vụ gửi Thông báo khởi công `TTHC-XD-02`, mã `3.000785` phụ thuộc **từng loại công trình được miễn theo khoản 3 Điều 43** và Điều 48).\n' +
         `• **3. Nếu có hoạt động kinh doanh phát sinh chất thải (\`TTHC-MT-01\`, mã \`1.010839\`):** Kiểm tra ngưỡng miễn theo Điều 32 NĐ \`08/2022/NĐ-CP\` (sửa bởi NĐ \`05/2025/NĐ-CP\`) hoặc đăng ký môi trường tại **UBND cấp xã**.\n${localityNote}\n\n` +
         '**Cho mình hỏi bạn muốn ưu tiên làm bước nào trước** *(cấp sổ mới, sang tên, xây dựng hay đăng ký môi trường)* để mình hướng dẫn chi tiết bước đó ạ?',
       overrideSuggestions: [
@@ -236,13 +236,13 @@ export function resolveLandConstructionScenario(
     const residentialLegal = facts.landResidentialLegal;
     const planningStatus = facts.landBuildPlanningStatus;
 
-    // 1. Non-household/non-individual investor (enterprise/organization) exempt from permit -> MUST send start notice (3.000785)
+    // 1. Non-household/non-individual investor (enterprise/organization) exempt from permit -> evaluate notice by project category under K3 Điều 43 & Điều 48
     if (buildSubject === 'ORGANIZATION_OTHER') {
       return {
         displayTextOverride:
-          'Vì công trình thuộc **chủ đầu tư khác (tổ chức / doanh nghiệp / dự án — KHÔNG phải nhà ở riêng lẻ của hộ gia đình, cá nhân)**, nếu thuộc diện miễn giấy phép xây dựng theo **Điều 43 Luật Xây dựng `135/2025/QH15` (`146/VBHN-VPQH`)**, chủ đầu tư **KHÔNG được miễn nghĩa vụ thông báo khởi công**:\n\n' +
-          '• **Nghĩa vụ bắt buộc (`TTHC-XD-02`, mã `3.000785`):** Theo **Điểm đ Khoản 1 Điều 48 & Khoản 3 Điều 43 VBHN `146/VBHN-VPQH`**, chủ đầu tư phải gửi **Thông báo khởi công xây dựng** *(kèm tài liệu thiết kế tương ứng)* đến **UBND cấp xã / cơ quan quản lý trật tự xây dựng** tại địa bàn trước khi khởi công.\n' +
-          '• **Phân cấp GPXD (`TTHC-XD-01`, `3.000761`):** Nếu công trình nằm ngoài diện miễn GPXD hoặc cần thẩm định dự án, thực hiện xin GPXD theo đúng phân cấp tại **Nghị định `140/2025/NĐ-CP`**.\n' +
+          'Với công trình của **chủ đầu tư khác (tổ chức / doanh nghiệp / dự án — KHÔNG phải nhà ở riêng lẻ của hộ gia đình, cá nhân)** thuộc diện miễn giấy phép xây dựng theo **Điều 43 Văn bản hợp nhất `146/VBHN-VPQH` (Luật Xây dựng `135/2025/QH15`)**, nghĩa vụ thông báo khởi công **KHÔNG được miễn tự động như nhà ở riêng lẻ hộ gia đình** và **phụ thuộc từng loại công trình cụ thể**:\n\n' +
+          '• **Phân loại theo khoản 3 Điều 43 & Điểm đ Khoản 1 Điều 48 VBHN `146/VBHN-VPQH`:** Ngoại lệ miễn **Thông báo khởi công (`TTHC-XD-02`, mã `3.000785`)** theo Khoản 3 Điều 48 chỉ áp dụng cho nhà ở riêng lẻ của **hộ gia đình, cá nhân**; còn với công trình miễn GPXD của **tổ chức / dự án**, việc có phải gửi **Thông báo khởi công** kèm tài liệu thiết kế trước khi khởi công đến cơ quan quản lý trật tự xây dựng tại địa bàn hay không **phụ thuộc điểm miễn tương ứng tại khoản 3 Điều 43 và Điều 48** *(cần đối chiếu đúng loại công trình/dự án, không suy diễn áp dụng một mẫu chung cho mọi công trình của tổ chức)*.\n' +
+          '• **Phân cấp GPXD (`TTHC-XD-01`, `3.000761`):** Nếu công trình không thuộc điểm miễn tại Điều 43 hoặc thuộc dự án cần thẩm định chuyên ngành, thực hiện xin GPXD đúng phân cấp tại **Nghị định `140/2025/NĐ-CP`**.\n' +
           `${localityNote}`,
         overrideSuggestions: [
           'Hộ gia đình cá nhân xây nhà ở riêng lẻ thì sao?',
@@ -284,7 +284,7 @@ export function resolveLandConstructionScenario(
       displayTextOverride:
         'Chưa thể kết luận ngay việc xây nhà quy mô dưới `07 tầng` / dưới `500 m²` có được miễn giấy phép hay miễn thông báo khởi công hay không chỉ từ số tầng/diện tích, vì **Khoản 2 Điều 43 & Khoản 3 Điều 48 VBHN `146/VBHN-VPQH` (Luật Xây dựng `135/2025/QH15`)** yêu cầu đủ các điều kiện sau:\n\n' +
         '• **1. Điều kiện quy hoạch & địa bàn (chưa xác minh riêng):** Chỉ miễn GPXD khi **KHÔNG** thuộc khu đô thị/khu chức năng có quy hoạch chung hoặc khu đã có **quy chế quản lý kiến trúc** — quy hoạch cụ thể từng thửa cần đối chiếu trực tiếp tại **UBND cấp xã**.\n' +
-        '• **2. Phân biệt chủ thể & Thông báo khởi công (`3.000785`, Điểm đ K1 & K3 Đ48):** **Nhà ở riêng lẻ của hộ gia đình, cá nhân** thuộc ngoại lệ **được miễn gửi Thông báo khởi công**; ngược lại, **công trình miễn GPXD của tổ chức / chủ đầu tư khác** vẫn **phải gửi Thông báo khởi công (`TTHC-XD-02`, `3.000785`)**.\n' +
+        '• **2. Phân biệt chủ thể & Thông báo khởi công (`3.000785`, Khoản 3 Điều 43 & Điều 48):** **Nhà ở riêng lẻ của hộ gia đình, cá nhân** thuộc ngoại lệ **được miễn gửi Thông báo khởi công**; ngược lại, với **công trình miễn GPXD của tổ chức / chủ đầu tư khác**, nghĩa vụ gửi **Thông báo khởi công (`TTHC-XD-02`, `3.000785`)** phụ thuộc **từng loại công trình được miễn theo khoản 3 Điều 43 và Điều 48**.\n' +
         '• **3. Điều kiện đất ở hợp pháp (Khoản 3 Điều 48):** Bắt buộc công trình xây dựng trên **đất ở hợp pháp** theo pháp luật đất đai *(chưa rõ mục đích đất ở thì chưa đủ điều kiện khởi công)*.\n' +
         `${localityNote}\n\n` +
         '**Cho mình hỏi thêm để kết luận đúng quy định:** Đây là **nhà ở riêng lẻ của hộ gia đình/cá nhân trên đất ở hợp pháp** *(ngoài khu quy hoạch)*, hay **công trình của tổ chức/doanh nghiệp**, hay thửa đất **chưa xác minh quy hoạch / mục đích đất ở** ạ?',
@@ -304,7 +304,7 @@ export function resolveLandConstructionScenario(
       displayTextOverride:
         'Việc **xây dựng nhà ở riêng lẻ** thuộc diện phải **xin Giấy phép xây dựng (`TTHC-XD-01`, mã `3.000761`)** hay thuộc diện miễn theo **Điều 43 & Điều 48 Văn bản hợp nhất `146/VBHN-VPQH` (Luật Xây dựng `135/2025/QH15`)** và **Nghị định `140/2025/NĐ-CP`** phụ thuộc vào **quy mô, quy hoạch, loại đất ở hợp pháp và chủ thể xây dựng**:\n\n' +
         '• **Thẩm quyền cấp GPXD (`3.000761`):** Theo **NĐ `140/2025/NĐ-CP`**, thẩm quyền cấp GPXD nhà ở riêng lẻ được phân cấp về **UBND cấp xã** *(tại TTPVHCC cấp xã)*.\n' +
-        '• **Điều kiện miễn GPXD & ngoại lệ Thông báo khởi công:** Nhà ở riêng lẻ `< 07 tầng`, `< 500 m²` và ngoài khu quy hoạch/quy chế kiến trúc được miễn GPXD (K2 Đ43). Nếu là **hộ gia đình, cá nhân** xây trên **đất ở hợp pháp**, được **miễn cả Thông báo khởi công** (Điểm đ K1 & K3 Đ48); chỉ **tổ chức / chủ đầu tư khác** mới phải gửi Thông báo khởi công (`TTHC-XD-02`, `3.000785`).\n' +
+        '• **Điều kiện miễn GPXD & ngoại lệ Thông báo khởi công:** Nhà ở riêng lẻ `< 07 tầng`, `< 500 m²` và ngoài khu quy hoạch/quy chế kiến trúc được miễn GPXD (K2 Đ43). Nếu là **hộ gia đình, cá nhân** xây trên **đất ở hợp pháp**, được **miễn cả Thông báo khởi công** (Điểm đ K1 & K3 Đ48); với **tổ chức / chủ đầu tư khác**, nghĩa vụ gửi Thông báo khởi công (`TTHC-XD-02`, `3.000785`) **phụ thuộc từng loại công trình miễn GPXD theo khoản 3 Điều 43 và Điều 48**.\n' +
         `${localityNote}\n\n` +
         '**Cho mình hỏi để phân loại đúng thủ tục:** Công trình là **nhà ở của hộ gia đình/cá nhân trên đất ở hợp pháp** *(trong hay ngoài khu quy hoạch)*, hay thuộc **chủ đầu tư là tổ chức/doanh nghiệp** ạ?',
       overrideSuggestions: [

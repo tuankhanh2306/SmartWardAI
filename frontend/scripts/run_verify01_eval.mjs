@@ -118,6 +118,7 @@ async function run() {
   let falseOosCount = 0;
   let allTurnsCount = 0;
   let allTurnsPassedCount = 0;
+  let turnsInPassedCasesCount = 0;
   const failedCases = [];
 
   for (const item of cases) {
@@ -130,7 +131,10 @@ async function run() {
       allTurnsCount += 1;
       const resp = await fetch(`${API_BASE}${item.httpProbePath}`, { method: item.httpProbeMethod || 'GET' });
       const ok = resp.status === exp.expectedHttpStatus;
-      if (ok) allTurnsPassedCount += 1;
+      if (ok) {
+        allTurnsPassedCount += 1;
+        turnsInPassedCasesCount += 1;
+      }
       else caseNotes.push(`HTTP_${resp.status}(exp=${exp.expectedHttpStatus})`);
       turnRows.push(
         [
@@ -153,6 +157,7 @@ async function run() {
     let lastHttpStatus = 200;
     let lastRawDecision = 'ANSWER';
     let intermediateFailure = false;
+    let caseTurnsCount = 0;
 
     for (let tIdx = 0; tIdx < (item.turns || []).length; tIdx++) {
       const turn = item.turns[tIdx];
@@ -163,6 +168,7 @@ async function run() {
       }
 
       allTurnsCount += 1;
+      caseTurnsCount += 1;
       const resolution = advanceContextOnUserInput(frame, turn.q);
       const historyCountSent = history.length;
       const turnNotes = [];
@@ -395,6 +401,7 @@ async function run() {
     }
     if (casePass) {
       totalPassed += 1;
+      turnsInPassedCasesCount += caseTurnsCount;
     } else {
       failedCases.push({ id: item.id, executionMode, p0Category, notes: caseNotes });
     }
@@ -415,7 +422,8 @@ async function run() {
     p0LiveSubset: wilson95(p0LivePassed, p0LiveTotal),
     p0MockSubset: wilson95(p0MockPassed, p0MockTotal),
     falseOosRate: wilson95(falseOosCount, validInScopeTotal),
-    turnLevelPassRate: wilson95(allTurnsPassedCount, allTurnsCount),
+    turnHttpAndContractPassRate: wilson95(allTurnsPassedCount, allTurnsCount),
+    turnExpectationPassRate: wilson95(turnsInPassedCasesCount, allTurnsCount),
     failedCases,
   };
   fs.writeFileSync(OUT_SUMMARY_JSON, `${JSON.stringify(summary, null, 2)}\n`, 'utf8');

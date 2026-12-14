@@ -4,6 +4,7 @@ import path from 'node:path';
 import {
   advanceContextOnUserInput,
   createEmptyChatContextFrame,
+  detectRequestedFact,
   resetChatContextFrame,
   resolvePostDecisionPresentation,
   updateContextAfterBotReply,
@@ -186,5 +187,39 @@ describe('M2-01 shared chatContextFrame (Mobile)', () => {
       { abstained: true, needsClarification: true, display: { rawDecision: 'CLARIFY' } }
     );
     expect(adminFirePres.displayTextOverride || '').not.toContain('HỖ TRỢ KHẨN CẤP');
+  });
+
+  it('handles generalized paraphrases (damaged extract, self-written signature, uncertified Mẫu số 01, social locality amount)', () => {
+    const ext = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Trích lục hộ tịch bản chính bị hư hỏng mốc chữ mờ, có bắt buộc xin cấp lại sổ mới không?');
+    expect(ext.nextFrame.activeScenario).toBe('CIVIL_EXTRACT');
+    expect(resolvePostDecisionPresentation(ext, { abstained: true }).displayTextOverride).toContain('2.000635');
+
+    const sig = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Tôi tự soạn văn bản cam kết rồi mang ra UBND phường ký trực tiếp trước mặt cán bộ');
+    expect(sig.nextFrame.activeScenario).toBe('CERTIFICATION_DOC_SITUATION');
+    expect(resolvePostDecisionPresentation(sig, { abstained: true }).displayTextOverride).toContain('2.000884');
+
+    const soc = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Bà 76 tuổi không lương hưu ở TP. Hồ Chí Minh thì mức thực nhận mỗi tháng bao nhiêu?');
+    expect(soc.nextFrame.activeScenario).toBe('SOCIAL_ASSISTANCE_ELIGIBILITY');
+    expect(resolvePostDecisionPresentation(soc, { abstained: true }).displayTextOverride).toContain('TP. Hồ Chí Minh');
+  });
+
+  it('handles v3-uncovered general fixes (LOCATION before DOCUMENTS, bao nhiêu ngày TIME, sổ đó != sổ đỏ, chưa hề đăng ký, damaged original)', () => {
+    expect(detectRequestedFact('Muốn nộp hồ sơ đăng ký tạm trú thì đến cơ quan nào?')).toBe('LOCATION');
+    expect(detectRequestedFact('Hồ sơ đăng ký tạm trú gồm những giấy tờ gì?')).toBe('DOCUMENTS');
+    expect(detectRequestedFact('Thủ tục đăng ký kết hôn giải quyết trong bao nhiêu ngày?')).toBe('TIME');
+
+    const b1 = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Tôi bị mất bản chính giấy khai sinh ở quê');
+    const b2 = advanceContextOnUserInput(
+      updateContextAfterBotReply(b1.nextFrame, { abstained: true, needsClarification: true, scenarioMatched: true, pendingQuestion: 'REGISTRATION_YEAR' }),
+      'Đăng ký hồi năm 2003'
+    );
+    const b3 = advanceContextOnUserInput(
+      updateContextAfterBotReply(b2.nextFrame, { abstained: true, needsClarification: true, scenarioMatched: true, pendingQuestion: 'CIVIL_REGISTRY_BOOK_STATUS' }),
+      'Giờ không chắc UBND xã còn giữ quyển sổ đó không'
+    );
+    expect(b3.nextFrame.activeScenario).toBe('LOST_BIRTH_CERTIFICATE');
+
+    const dmg = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Bằng tốt nghiệp bản gốc bị ố mờ nhòe mất một phần chữ có đi sao y bản sao được không?');
+    expect(dmg.nextFrame.confirmedFacts.certificationDocState).toBe('ORIGINAL_DAMAGED_OR_ALTERED');
   });
 });

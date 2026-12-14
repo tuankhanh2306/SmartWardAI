@@ -223,7 +223,7 @@ async function run() {
 
     await submitAndWaitReply(page, 'Công trình dự án của doanh nghiệp được miễn giấy phép xây dựng thì có phải gửi thông báo khởi công không?', 2, capturedAgentPayloads);
     const orgExemptText = await getLatestBotBubbleText(page);
-    assert(orgExemptText.includes('3.000785') && orgExemptText.includes('phải gửi Thông báo khởi công xây dựng'), 'Org exempt project requires 3.000785 notice');
+    assert(orgExemptText.includes('3.000785') && orgExemptText.includes('khoản 3 Điều 43'), 'Org exempt project cites khoản 3 Điều 43 for 3.000785 notice');
 
     await submitAndWaitReply(page, 'Vừa muốn sang tên sổ đỏ vừa xin giấy phép xây dựng luôn thì làm sao?', 3, capturedAgentPayloads);
     const multiText = await getLatestBotBubbleText(page);

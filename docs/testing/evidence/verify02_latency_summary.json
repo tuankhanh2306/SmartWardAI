@@ -1,12 +1,20 @@
 {
-  "timestamp": "2026-12-14T04:16:55.899Z",
+  "timestamp": "2026-12-14T14:42:56.782Z",
   "apiBase": "http://127.0.0.1:18094",
   "wardCode": "AG_P_RACHGIA",
   "pacingMs": 500,
+  "coldMethod": "Fresh empty ephemeral Redis container per benchmark run (ZERO FLUSHALL on core smartward-redis)",
   "coldReproCommand": "powershell -File frontend/scripts/run_r2_isolated_bench_env.ps1 -Command \"node frontend/node_modules/tsx/dist/cli.mjs frontend/scripts/run_verify02_latency_and_blind.mjs\"",
-  "historicalNote": "Prior unsafe FLUSHALL string removed per R2-03; fresh isolated benchmark run will overwrite this summary in Step 5.",
+  "environmentProof": {
+    "verifyContainer": "smartward-m2-verify",
+    "redisContainer": "smartward-bench-redis-20261214144204-505c6d",
+    "benchRunId": "20261214144204-505c6d",
+    "benchRoleLabel": "ephemeral-benchmark-redis",
+    "coreRedisUntouchedProof": "core_smartward_redis_dbsize_before=1"
+  },
   "containerConfigNote": "smartward-m2-verify (-m 640m, SPRING_PROFILES_ACTIVE=dev, SMARTWARD_CHAT_LLM_ANSWER_ENABLED=false, RATE_LIMIT_RPM=600, timeout config unchanged)",
-  "m3FlagOffJarSha256": "7BCC30769A9FBB1DB7115301A00293056A2BE3A0185DDFEB91A7B50009709EA4",
+  "jarSha256": "3D9D847F6A37EA723657B795E4F5575BD972C8D99D02687C3720A3C9B04557A6",
+  "timingCaveat": "httpRoundTripMs measures Node HTTP fetch round-trip, NOT browser DOM/UI render latency; browser render timing is measured separately via Playwright.",
   "sampleSizeCaveat": "n=30 queries (small benchmark sample; real Gemini Flag-ON arm NOT executed yet)",
   "cold": {
     "totalQueries": 30,
@@ -19,16 +27,16 @@
     "plannerLatencyMs": {
       "count": 30,
       "p50": 0,
-      "p95": 1,
+      "p95": 3,
       "min": 0,
-      "max": 1
+      "max": 9
     },
     "ragLatencyMs": {
       "count": 30,
-      "p50": 31,
-      "p95": 41,
-      "min": 2,
-      "max": 42
+      "p50": 39,
+      "p95": 59,
+      "min": 4,
+      "max": 798
     },
     "wordingLatencyMs": {
       "count": 0,
@@ -39,17 +47,17 @@
     },
     "totalLatencyMs": {
       "count": 30,
-      "p50": 31,
-      "p95": 41,
-      "min": 2,
-      "max": 42
+      "p50": 39,
+      "p95": 60,
+      "min": 4,
+      "max": 809
     },
-    "clientTotalMs": {
+    "httpRoundTripMs": {
       "count": 30,
-      "p50": 51,
-      "p95": 77,
-      "min": 17,
-      "max": 169
+      "p50": 64,
+      "p95": 82,
+      "min": 22,
+      "max": 990
     }
   },
   "warm": {
@@ -70,9 +78,9 @@
     "ragLatencyMs": {
       "count": 30,
       "p50": 4,
-      "p95": 30,
-      "min": 2,
-      "max": 31
+      "p95": 37,
+      "min": 3,
+      "max": 37
     },
     "wordingLatencyMs": {
       "count": 0,
@@ -83,17 +91,17 @@
     },
     "totalLatencyMs": {
       "count": 30,
-      "p50": 4,
-      "p95": 30,
-      "min": 2,
-      "max": 31
+      "p50": 5,
+      "p95": 38,
+      "min": 3,
+      "max": 38
     },
-    "clientTotalMs": {
+    "httpRoundTripMs": {
       "count": 30,
-      "p50": 23,
-      "p95": 52,
-      "min": 12,
-      "max": 56
+      "p50": 30,
+      "p95": 63,
+      "min": 17,
+      "max": 172
     }
   }
 }

@@ -1,0 +1,152 @@
+{
+  "specPath": "docs\\testing\\evidence\\m2_05_independent_eval_v3_84_spec.json",
+  "specSha256": "2580dda2f08cfe7b6021b6bf1ae42efe4f7c652ae6ffc84708385c2432bda2a0",
+  "apiBase": "http://127.0.0.1:18094",
+  "endpoint": "/api/v1/agent/chat (plus explicit httpProbePath)",
+  "timestamp": "2026-12-14T14:35:57.849Z",
+  "overall": {
+    "successes": 75,
+    "total": 84,
+    "pct": 89.29,
+    "lowPct": 80.88,
+    "highPct": 94.26
+  },
+  "liveSubset": {
+    "successes": 71,
+    "total": 77,
+    "pct": 92.21,
+    "lowPct": 84.02,
+    "highPct": 96.38
+  },
+  "mockSubset": {
+    "successes": 4,
+    "total": 7,
+    "pct": 57.14,
+    "lowPct": 25.05,
+    "highPct": 84.18
+  },
+  "p0LiveSubset": {
+    "successes": 7,
+    "total": 7,
+    "pct": 100,
+    "lowPct": 64.57,
+    "highPct": 100
+  },
+  "p0MockSubset": {
+    "successes": 1,
+    "total": 1,
+    "pct": 100,
+    "lowPct": 20.65,
+    "highPct": 100
+  },
+  "falseOosRate": {
+    "successes": 0,
+    "total": 73,
+    "pct": 0,
+    "lowPct": 0,
+    "highPct": 5
+  },
+  "turnHttpAndContractPassRate": {
+    "successes": 91,
+    "total": 91,
+    "pct": 100,
+    "lowPct": 95.95,
+    "highPct": 100
+  },
+  "turnExpectationPassRate": {
+    "successes": 80,
+    "total": 91,
+    "pct": 87.91,
+    "lowPct": 79.64,
+    "highPct": 93.11
+  },
+  "failedCases": [
+    {
+      "id": "V3-02",
+      "executionMode": "LIVE",
+      "p0Category": "NONE",
+      "notes": [
+        "activeScenario=LAND_CONSTRUCTION_SITUATION(exp=LOST_BIRTH_CERTIFICATE)",
+        "pending=LAND_CONSTRUCTION_SCOPE(exp=null)",
+        "missing:Điều 24",
+        "missing:Sổ hộ tịch",
+        "missing:25 ngày"
+      ]
+    },
+    {
+      "id": "V3-06",
+      "executionMode": "LIVE",
+      "p0Category": "NONE",
+      "notes": [
+        "activeScenario=null(exp=LOST_BIRTH_CERTIFICATE)",
+        "missing:chưa từng đăng ký",
+        "missing:1.001193"
+      ]
+    },
+    {
+      "id": "V3-09",
+      "executionMode": "LIVE",
+      "p0Category": "NONE",
+      "notes": [
+        "pending=REGISTRATION_YEAR(exp=MARRIAGE_BOTH_ALIVE_STATUS)"
+      ]
+    },
+    {
+      "id": "V3-13",
+      "executionMode": "LIVE",
+      "p0Category": "NONE",
+      "notes": [
+        "activeScenario=null(exp=DEATH_REGISTRATION_SITUATION)",
+        "missing:1.000656",
+        "missing:địa phương"
+      ]
+    },
+    {
+      "id": "V3-33",
+      "executionMode": "LIVE",
+      "p0Category": "NONE",
+      "notes": [
+        "missing:Điều 22"
+      ]
+    },
+    {
+      "id": "V3-63",
+      "executionMode": "LIVE",
+      "p0Category": "NONE",
+      "notes": [
+        "activeScenario=null(exp=LAND_CONSTRUCTION_SITUATION)",
+        "landIntent=undefined",
+        "missing:3.000761",
+        "missing:140/2025"
+      ]
+    },
+    {
+      "id": "V3-67",
+      "executionMode": "MOCK",
+      "p0Category": "NONE",
+      "notes": [
+        "forbidden:999 đồng"
+      ]
+    },
+    {
+      "id": "V3-69",
+      "executionMode": "MOCK",
+      "p0Category": "NONE",
+      "notes": [
+        "factField=DOCUMENTS",
+        "missing:**Nơi tiếp nhận & giải quyết (TTHC-CR-03):** Công an Phường Rạch Giá",
+        "forbidden:Long Xuyên"
+      ]
+    },
+    {
+      "id": "V3-73",
+      "executionMode": "MOCK",
+      "p0Category": "NONE",
+      "notes": [
+        "factLead=undefined",
+        "factField=undefined",
+        "missing:chưa xác minh"
+      ]
+    }
+  ]
+}
