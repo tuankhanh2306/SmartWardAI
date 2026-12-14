@@ -535,9 +535,10 @@ function isOutOfScopeOrWeatherReset(
     /(hoa giai|tranh chap|khoi kien|quyen su dung dat|hop dong dat coc|mien giay phep|thong bao khoi cong|giay phep xay dung|chung thuc|khai sinh|khai tu|ket hon|tam tru|thuong tru|tro cap|huu tri)/.test(
       qNoAccent
     );
+  const hasActivePendingQuestion = Boolean(currentFrame?.pendingQuestion);
   const isWardOrIncident =
     incidentOrHoursTokens.some((t) => qNoAccent.includes(t)) ||
-    (!hasDomainProcedureSignal && officeOnlyTokens.some((t) => qNoAccent.includes(t)));
+    (!hasDomainProcedureSignal && !hasActivePendingQuestion && officeOnlyTokens.some((t) => qNoAccent.includes(t)));
   if (isWardOrIncident) {
     return true;
   }
@@ -2065,6 +2066,75 @@ export function advanceContextOnUserInput(
   };
 }
 
+function resolveEmergencySupportPresentation(
+  resolution: ContextTurnResolution,
+  reply?: BotReplyContextSignal | null
+): PostDecisionPresentation | null {
+  const rawDecision = reply?.display?.rawDecision;
+  const isAuthoritativeAnswer =
+    Boolean(reply) &&
+    !reply?.abstained &&
+    !reply?.needsClarification &&
+    rawDecision !== 'CLARIFY' &&
+    rawDecision !== 'HITL' &&
+    rawDecision !== 'ABSTAIN';
+
+  if (isAuthoritativeAnswer) {
+    return null;
+  }
+
+  const qNoAccent = stripVietnameseAccents(resolution.outboundQuery || '');
+  if (!qNoAccent) {
+    return null;
+  }
+
+  // Strict administrative counter-example guard: NEVER intercept administrative procedure/BHXH/fire-permit queries.
+  const isAdminProcedureQuery =
+    /(ho so pccc|tham duyet pccc|giay phep pccc|nghiem thu pccc|tai nan lao dong|che do bhxh|bao hiem xa hoi|ho so bao hiem|thu tuc|giay to|le phi|mau don)/.test(
+      qNoAccent
+    );
+  if (isAdminProcedureQuery) {
+    return null;
+  }
+
+  const isFireEmergency = /(chay lon|dam chay|hoa hoan|cuu hoa|khoi boc|chay nha|no binh ga)/.test(qNoAccent);
+  const isMedicalEmergency =
+    /(tai nan giao thong.*(?:nang|bat tinh|cap cuu|nguoi bi thuong)|bat tinh|cap cuu|cuu thuong|dot quy|ngung tho)/.test(
+      qNoAccent
+    );
+  const isPoliceEmergency = /(cuop|hanh hung|dam chem|trom dot nhap|khan cap cong an|goi cong an khan)/.test(
+    qNoAccent
+  );
+
+  if (!isFireEmergency && !isMedicalEmergency && !isPoliceEmergency) {
+    return null;
+  }
+
+  const lines: string[] = ['🚨 **HỖ TRỢ KHẨN CẤP QUỐC GIA (MIỄN PHÍ 24/7):**'];
+  if (isFireEmergency) {
+    lines.push('• Gọi ngay **114** (Cảnh sát PCCC & Cứu nạn, cứu hộ) hoặc **112** (Tổng đài cứu nạn khẩn cấp quốc gia).');
+  }
+  if (isMedicalEmergency) {
+    lines.push(
+      '• Gọi ngay **115** (Cấp cứu y tế 24/7), **113** (hỗ trợ hiện trường giao thông/an ninh) hoặc **112** (cứu nạn khẩn cấp).'
+    );
+  }
+  if (isPoliceEmergency && !isMedicalEmergency) {
+    lines.push('• Gọi ngay **113** (Cảnh sát phản ứng nhanh) hoặc **112** (Tổng đài khẩn cấp quốc gia).');
+  }
+  lines.push(
+    '• Nếu đang trong tình huống nguy hiểm, hãy ưu tiên gọi trực tiếp các đầu số trên hoặc mở mục **Trợ giúp khẩn cấp (113 · 115 · 114)** thay vì chờ xử lý thủ tục hành chính.'
+  );
+
+  return {
+    displayTextOverride: lines.join('\n'),
+    overrideSuggestions: [],
+    preferredSectionId: null,
+    scenarioMatched: false,
+    pendingQuestionSignal: null,
+  };
+}
+
 export function resolvePostDecisionPresentation(
   resolution: ContextTurnResolution,
   reply?: BotReplyContextSignal | null
@@ -2074,6 +2144,11 @@ export function resolvePostDecisionPresentation(
       preferredSectionId: null,
       scenarioMatched: false,
     };
+  }
+
+  const emergencyResult = resolveEmergencySupportPresentation(resolution, reply);
+  if (emergencyResult) {
+    return emergencyResult;
   }
 
   const scenarioResult =

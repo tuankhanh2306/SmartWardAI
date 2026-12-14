@@ -217,6 +217,70 @@ test('context clears cleanly on new chat reset and topic switch (weather or othe
   assertEqual(reset.pendingQuestion, null, 'reset clears pendingQuestion');
 });
 
+test('preserves active pendingQuestion when user reply mentions "UBND" (lost-birth registry lookup)', () => {
+  const t1 = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Tôi bị mất bản chính giấy khai sinh ở quê');
+  const p1 = resolvePostDecisionPresentation(t1, { abstained: true, needsClarification: true });
+  const afterT1 = updateContextAfterBotReply(t1.nextFrame, {
+    abstained: true,
+    needsClarification: true,
+    scenarioMatched: p1.scenarioMatched,
+    pendingQuestion: p1.pendingQuestionSignal,
+  });
+  const t2 = advanceContextOnUserInput(afterT1, 'Lúc đó làm năm 2005');
+  const p2 = resolvePostDecisionPresentation(t2, { abstained: true, needsClarification: true });
+  const afterT2 = updateContextAfterBotReply(t2.nextFrame, {
+    abstained: true,
+    needsClarification: true,
+    scenarioMatched: p2.scenarioMatched,
+    pendingQuestion: p2.pendingQuestionSignal,
+  });
+  assertEqual(afterT2.pendingQuestion, 'CIVIL_REGISTRY_BOOK_STATUS', 'asks registry book status after 2005');
+
+  const t3 = advanceContextOnUserInput(afterT2, 'Giờ không biết UBND còn giữ sổ không nữa');
+  assertEqual(t3.topicSwitched, false, 'mentioning UBND during active pendingQuestion must NOT trigger OOS reset');
+  assertEqual(t3.nextFrame.activeScenario, 'LOST_BIRTH_CERTIFICATE', 'keeps LOST_BIRTH_CERTIFICATE scenario');
+  assertEqual(t3.nextFrame.confirmedFacts.hasCivilRegistryBook, 'UNKNOWN', 'captures UNKNOWN registry status');
+  const p3 = resolvePostDecisionPresentation(t3, { abstained: false, needsClarification: false });
+  assert(Boolean(p3.displayTextOverride?.includes('Điều 24')), 'explains Điều 24');
+  assert(Boolean(p3.displayTextOverride?.includes('25 ngày')), 'states 25 ngày');
+});
+
+test('P0 emergency hotlines trigger post-decision on real emergencies when CLARIFY/HITL, never on admin procedures', () => {
+  const fireTurn = advanceContextOnUserInput(
+    createEmptyChatContextFrame(),
+    'Có đám cháy nhà lớn đang bốc khói dữ dội, gọi cứu hỏa khẩn cấp số mấy?'
+  );
+  const firePres = resolvePostDecisionPresentation(fireTurn, {
+    abstained: false,
+    needsClarification: true,
+    display: { rawDecision: 'CLARIFY' },
+  });
+  assert(Boolean(firePres.displayTextOverride?.includes('114')), 'fire emergency shows 114');
+  assertEqual(firePres.scenarioMatched, false, 'emergency is post-decision support, not admin scenario');
+
+  const accidentTurn = advanceContextOnUserInput(
+    createEmptyChatContextFrame(),
+    'Tai nạn giao thông nặng có người bất tỉnh ngoài quốc lộ gọi cấp cứu số nào?'
+  );
+  const accidentPres = resolvePostDecisionPresentation(accidentTurn, {
+    abstained: true,
+    needsClarification: false,
+    display: { rawDecision: 'HITL' },
+  });
+  assert(Boolean(accidentPres.displayTextOverride?.includes('115')), 'accident emergency shows 115');
+
+  // Administrative counter-examples MUST NOT trigger emergency card
+  for (const adminQ of ['Thủ tục thẩm duyệt hồ sơ PCCC nộp ở đâu?', 'Thủ tục hưởng chế độ tai nạn lao động BHXH']) {
+    const adminTurn = advanceContextOnUserInput(createEmptyChatContextFrame(), adminQ);
+    const adminPres = resolvePostDecisionPresentation(adminTurn, {
+      abstained: true,
+      needsClarification: true,
+      display: { rawDecision: 'CLARIFY' },
+    });
+    assert(!adminPres.displayTextOverride?.includes('HỖ TRỢ KHẨN CẤP'), `admin counter-example must not trigger emergency: ${adminQ}`);
+  }
+});
+
 async function main(): Promise<void> {
   let passed = 0;
   let failed = 0;

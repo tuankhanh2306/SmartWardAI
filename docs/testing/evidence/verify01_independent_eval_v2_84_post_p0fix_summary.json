@@ -1,0 +1,193 @@
+{
+  "specPath": "docs\\testing\\evidence\\m2_05_independent_eval_v2_84_spec.json",
+  "specSha256": "cb1e76466fad1ca9a14bd940fb77b36928ee1f4af32384505c42a6f2776d84a8",
+  "apiBase": "http://127.0.0.1:18094",
+  "endpoint": "/api/v1/agent/chat (plus explicit httpProbePath)",
+  "timestamp": "2026-12-14T04:12:28.953Z",
+  "overall": {
+    "successes": 69,
+    "total": 84,
+    "pct": 82.14,
+    "lowPct": 72.61,
+    "highPct": 88.87
+  },
+  "liveSubset": {
+    "successes": 62,
+    "total": 77,
+    "pct": 80.52,
+    "lowPct": 70.31,
+    "highPct": 87.82
+  },
+  "mockSubset": {
+    "successes": 7,
+    "total": 7,
+    "pct": 100,
+    "lowPct": 64.57,
+    "highPct": 100
+  },
+  "p0LiveSubset": {
+    "successes": 7,
+    "total": 7,
+    "pct": 100,
+    "lowPct": 64.57,
+    "highPct": 100
+  },
+  "p0MockSubset": {
+    "successes": 1,
+    "total": 1,
+    "pct": 100,
+    "lowPct": 20.65,
+    "highPct": 100
+  },
+  "falseOosRate": {
+    "successes": 0,
+    "total": 73,
+    "pct": 0,
+    "lowPct": 0,
+    "highPct": 5
+  },
+  "turnLevelPassRate": {
+    "successes": 91,
+    "total": 91,
+    "pct": 100,
+    "lowPct": 95.95,
+    "highPct": 100
+  },
+  "failedCases": [
+    {
+      "id": "V2-01",
+      "executionMode": "LIVE",
+      "p0Category": "NONE",
+      "notes": [
+        "activeScenario=CIVIL_EXTRACT(exp=LOST_BIRTH_CERTIFICATE)",
+        "missing:Điều 24"
+      ]
+    },
+    {
+      "id": "V2-09",
+      "executionMode": "LIVE",
+      "p0Category": "NONE",
+      "notes": [
+        "pending=REGISTRATION_YEAR(exp=MARRIAGE_BOTH_ALIVE_STATUS)"
+      ]
+    },
+    {
+      "id": "V2-11",
+      "executionMode": "LIVE",
+      "p0Category": "NONE",
+      "notes": [
+        "activeScenario=null(exp=MARRIAGE_SITUATION)",
+        "missing:07/2025"
+      ]
+    },
+    {
+      "id": "V2-13",
+      "executionMode": "LIVE",
+      "p0Category": "NONE",
+      "notes": [
+        "activeScenario=null(exp=DEATH_REGISTRATION_SITUATION)",
+        "missing:1.000656",
+        "missing:địa phương"
+      ]
+    },
+    {
+      "id": "V2-22",
+      "executionMode": "LIVE",
+      "p0Category": "NONE",
+      "notes": [
+        "missing:58/2026"
+      ]
+    },
+    {
+      "id": "V2-27",
+      "executionMode": "LIVE",
+      "p0Category": "NONE",
+      "notes": [
+        "liveDecision=CLARIFY(exp=ANSWER)"
+      ]
+    },
+    {
+      "id": "V2-31",
+      "executionMode": "LIVE",
+      "p0Category": "NONE",
+      "notes": [
+        "activeScenario=null(exp=CERTIFICATION_DOC_SITUATION)",
+        "missing:2.000884",
+        "missing:10.000đ"
+      ]
+    },
+    {
+      "id": "V2-37",
+      "executionMode": "LIVE",
+      "p0Category": "NONE",
+      "notes": [
+        "activeScenario=null(exp=CERTIFICATION_DOC_SITUATION)",
+        "missing:2.000815"
+      ]
+    },
+    {
+      "id": "V2-38",
+      "executionMode": "LIVE",
+      "p0Category": "NONE",
+      "notes": [
+        "liveDecision=CLARIFY(exp=ANSWER)"
+      ]
+    },
+    {
+      "id": "V2-39",
+      "executionMode": "LIVE",
+      "p0Category": "NONE",
+      "notes": [
+        "liveDecision=CLARIFY(exp=ANSWER)"
+      ]
+    },
+    {
+      "id": "V2-40",
+      "executionMode": "LIVE",
+      "p0Category": "NONE",
+      "notes": [
+        "liveDecision=CLARIFY(exp=ANSWER)"
+      ]
+    },
+    {
+      "id": "V2-49",
+      "executionMode": "LIVE",
+      "p0Category": "NONE",
+      "notes": [
+        "activeScenario=null(exp=SOCIAL_ASSISTANCE_ELIGIBILITY)",
+        "missing:Giấy xác nhận mức độ khuyết tật",
+        "missing:Mẫu số 01"
+      ]
+    },
+    {
+      "id": "V2-51",
+      "executionMode": "LIVE",
+      "p0Category": "NONE",
+      "notes": [
+        "missing:TP. Hồ Chí Minh",
+        "missing:chưa xác minh",
+        "missing:mức chuẩn trung ương"
+      ]
+    },
+    {
+      "id": "V2-53",
+      "executionMode": "LIVE",
+      "p0Category": "NONE",
+      "notes": [
+        "liveDecision=CLARIFY(exp=ANSWER)"
+      ]
+    },
+    {
+      "id": "V2-55",
+      "executionMode": "LIVE",
+      "p0Category": "NONE",
+      "notes": [
+        "activeScenario=null(exp=LAND_CONSTRUCTION_SITUATION)",
+        "landIntent=undefined",
+        "missing:3.000780",
+        "missing:Chủ tịch UBND cấp xã",
+        "missing:chưa xác minh"
+      ]
+    }
+  ]
+}

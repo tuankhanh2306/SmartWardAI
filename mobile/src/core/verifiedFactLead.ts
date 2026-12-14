@@ -117,7 +117,7 @@ function extractFieldValueFromGroundedText(text: string, field: VerifiedFactFiel
   if (field === 'FEE') {
     for (const line of normalizedLines) {
       const m = line.match(
-        /^(?:[-•*]\s*)?(?:\*\*)?(?:Lệ phí|Mức thu lệ phí|Phí(?:\s*\/\s*Lệ phí)?)(?:\*\*)?\s*:\s*(.+)$/i
+        /^(?:(?:\d+\.\s*)|(?:[-•*]\s*))?(?:\*\*)?(?:Lệ phí|Mức thu lệ phí|Phí(?:\s*\/\s*Lệ phí)?)(?:\*\*)?\s*:\s*(.+)$/i
       );
       if (m) return normalizeUnverifiedValue(m[1]);
     }
@@ -127,7 +127,7 @@ function extractFieldValueFromGroundedText(text: string, field: VerifiedFactFiel
   if (field === 'TIME') {
     for (const line of normalizedLines) {
       const m = line.match(
-        /^(?:[-•*]\s*)?(?:\*\*)?(?:Thời hạn(?:\s+giải quyết)?|Thời gian(?:\s+giải quyết)?)(?:\*\*)?\s*:\s*(.+)$/i
+        /^(?:(?:\d+\.\s*)|(?:[-•*]\s*))?(?:\*\*)?(?:Thời hạn(?:\s+giải quyết)?|Thời gian(?:\s+giải quyết)?)(?:\*\*)?\s*:\s*(.+)$/i
       );
       if (m) return normalizeUnverifiedValue(m[1]);
     }
@@ -137,7 +137,7 @@ function extractFieldValueFromGroundedText(text: string, field: VerifiedFactFiel
   if (field === 'DOCUMENTS') {
     for (const line of normalizedLines) {
       const inline = line.match(
-        /^(?:[-•*]\s*)?(?:\*\*)?(?:Thành phần hồ sơ|Giấy tờ(?:\s+cần chuẩn bị)?|Hồ sơ cần chuẩn bị)(?:\*\*)?\s*:\s*(.+)$/i
+        /^(?:(?:\d+\.\s*)|(?:[-•*]\s*))?(?:\*\*)?(?:Thành phần hồ sơ|Giấy tờ(?:\s+cần chuẩn bị)?|Hồ sơ cần chuẩn bị)(?:\*\*)?\s*:\s*(.+)$/i
       );
       if (inline && !/^2\.\s*THÀNH PHẦN HỒ SƠ/i.test(line.trim())) {
         return normalizeUnverifiedValue(inline[1]);
@@ -163,7 +163,7 @@ function extractFieldValueFromGroundedText(text: string, field: VerifiedFactFiel
   // LOCATION
   for (const line of normalizedLines) {
     const inline = line.match(
-      /^(?:[-•*]\s*)?(?:\*\*)?(?:Nơi tiếp nhận(?:\s*(?:&|và)\s*giải quyết)?|Nơi nộp(?:\s+hồ sơ)?|Địa điểm nộp)(?:\*\*)?\s*:\s*(.+)$/i
+      /^(?:(?:\d+\.\s*)|(?:[-•*]\s*))?(?:\*\*)?(?:Nơi tiếp nhận(?:\s*(?:&|và)\s*giải quyết)?|Nơi nộp(?:\s+hồ sơ)?|Địa điểm nộp)(?:\*\*)?\s*:\s*(.+)$/i
     );
     if (inline && !/^4\.\s*NƠI TIẾP NHẬN/i.test(line.trim())) {
       return normalizeUnverifiedValue(inline[1]);
@@ -290,10 +290,10 @@ function isEligibleFactField(fact: ChatRequestedFact): fact is VerifiedFactField
 
 function sanitizeUnverifiedBodyFieldLines(body: string, field: VerifiedFactFieldKey): string {
   const lineMatcher: Record<VerifiedFactFieldKey, RegExp> = {
-    FEE: /^(\s*(?:[-•*]\s*)?(?:\*\*)?(?:Lệ phí|Mức thu lệ phí|Phí(?:\s*\/\s*Lệ phí)?)(?:\*\*)?\s*:)\s*.+$/i,
-    TIME: /^(\s*(?:[-•*]\s*)?(?:\*\*)?(?:Thời hạn(?:\s+giải quyết)?|Thời gian(?:\s+giải quyết)?)(?:\*\*)?\s*:)\s*.+$/i,
-    DOCUMENTS: /^(\s*(?:[-•*]\s*)?(?:\*\*)?(?:Thành phần hồ sơ|Giấy tờ(?:\s+cần chuẩn bị)?|Hồ sơ cần chuẩn bị)(?:\*\*)?\s*:)\s*.+$/i,
-    LOCATION: /^(\s*(?:[-•*]\s*)?(?:\*\*)?(?:Nơi tiếp nhận(?:\s*(?:&|và)\s*giải quyết)?|Nơi nộp(?:\s+hồ sơ)?|Địa điểm nộp)(?:\*\*)?\s*:)\s*.+$/i,
+    FEE: /^(\s*(?:(?:\d+\.\s*)|(?:[-•*]\s*))?(?:\*\*)?(?:Lệ phí|Mức thu lệ phí|Phí(?:\s*\/\s*Lệ phí)?)(?:\*\*)?\s*:)\s*.+$/i,
+    TIME: /^(\s*(?:(?:\d+\.\s*)|(?:[-•*]\s*))?(?:\*\*)?(?:Thời hạn(?:\s+giải quyết)?|Thời gian(?:\s+giải quyết)?)(?:\*\*)?\s*:)\s*.+$/i,
+    DOCUMENTS: /^(\s*(?:(?:\d+\.\s*)|(?:[-•*]\s*))?(?:\*\*)?(?:Thành phần hồ sơ|Giấy tờ(?:\s+cần chuẩn bị)?|Hồ sơ cần chuẩn bị)(?:\*\*)?\s*:)\s*.+$/i,
+    LOCATION: /^(\s*(?:(?:\d+\.\s*)|(?:[-•*]\s*))?(?:\*\*)?(?:Nơi tiếp nhận(?:\s*(?:&|và)\s*giải quyết)?|Nơi nộp(?:\s+hồ sơ)?|Địa điểm nộp)(?:\*\*)?\s*:)\s*.+$/i,
   };
   return body
     .split(/\r?\n/)

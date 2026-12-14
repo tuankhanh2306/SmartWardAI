@@ -147,5 +147,12 @@ describe('M2-03 Verified Facts Lead (Mobile)', () => {
       },
     });
     expect(pCongAnStructured.displayTextOverride).toContain('Công an cấp xã');
+
+    // Numbered unverified ground lines (e.g., "3. Lệ phí: 999.000 đồng") must NEVER leak in body
+    const numberedLeakReply = makeGroundedReply('TTHC-HT-01', 'Đăng ký khai sinh', '3. Lệ phí: 999.000 đồng');
+    numberedLeakReply.citations[0].content = 'Giới thiệu chung thủ tục hành chính cấp xã.';
+    const pNumberedLeak = resolvePostDecisionPresentation(tFee, numberedLeakReply);
+    expect(pNumberedLeak.displayTextOverride).toContain('chưa xác minh');
+    expect(pNumberedLeak.displayTextOverride).not.toContain('999.000 đồng');
   });
 });

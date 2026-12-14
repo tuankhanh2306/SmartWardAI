@@ -21,6 +21,34 @@ const WARD_CODE = process.env.M2_WARD_CODE || 'AG_P_RACHGIA';
 const OUT_CSV = process.env.M2_OUT_CSV
   ? path.resolve(repoRoot, process.env.M2_OUT_CSV)
   : path.join(repoRoot, 'docs', 'testing', 'evidence', 'm2_05_regression_112.csv');
+const JAR_PATH = process.env.M2_JAR_PATH || '';
+const JAR_SHA256 = process.env.M2_JAR_SHA256 || '';
+const META_JSON = process.env.M2_META_JSON || `${OUT_CSV}.meta.json`;
+const RUN_LABEL = process.env.M2_RUN_LABEL || 'verification-run';
+
+async function probeEndpoint(endpointPath, question) {
+  const t0 = Date.now();
+  let httpStatus = 0;
+  let payload = null;
+  try {
+    const resp = await fetch(`${API_BASE}${endpointPath}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(
+        endpointPath.includes('/rag/ask')
+          ? { question, wardCode: WARD_CODE }
+          : { message: question, wardCode: WARD_CODE }
+      ),
+    });
+    httpStatus = resp.status;
+    const json = await resp.json().catch(() => null);
+    payload = json?.data ?? json;
+  } catch (err) {
+    httpStatus = 0;
+    payload = { abstentionReason: String(err?.message || err) };
+  }
+  return { httpStatus, payload, latencyMs: Date.now() - t0 };
+}
 
 function csvEscape(val) {
   const s = val === null || val === undefined ? '' : String(val);
@@ -93,6 +121,13 @@ async function main() {
     'latencyMs',
     'matchesExpectedBehavior',
     'matchesExpectedProcedure',
+    'citationChunkCodes',
+    'citationLegalRefs',
+    'renderMode',
+    'plannerLatencyMs',
+    'ragLatencyMs',
+    'wordingLatencyMs',
+    'endpoint',
   ];
   const csvLines = [header.join(',')];
 
@@ -129,12 +164,18 @@ async function main() {
     const resolvedProc = payload?.resolvedProcedureCode || '';
     const citations = Array.isArray(payload?.citations) ? payload.citations : [];
     const citationCodes = citations.map((c) => c.procedureCode).filter(Boolean).join(';');
+    const citationChunkCodes = [...new Set(citations.map((c) => c.chunkCode).filter(Boolean))].sort().join(';');
+    const citationLegalRefs = [...new Set(citations.map((c) => c.legalReference).filter(Boolean))].sort().join(';');
     const cached = Boolean(payload?.display?.cached ?? payload?.cached);
     if (cached) cacheHits += 1;
     const answerOrigin = payload?.display?.answerOrigin || '';
+    const renderMode = payload?.display?.renderMode || '';
     const hitlRecordStatus = payload?.display?.hitlRecordStatus || '';
     const maxSim = payload?.maxSimilarity ?? '';
     const reason = payload?.abstentionReason || '';
+    const plannerLatencyMs = payload?.plannerLatencyMs ?? '';
+    const ragLatencyMs = payload?.ragLatencyMs ?? '';
+    const wordingLatencyMs = payload?.wordingLatencyMs ?? '';
 
     let behaviorOk = false;
     if (item.expectedBehavior === 'ANSWER') {
@@ -185,6 +226,13 @@ async function main() {
         latencyMs,
         behaviorOk,
         procOk,
+        citationChunkCodes,
+        citationLegalRefs,
+        renderMode,
+        plannerLatencyMs,
+        ragLatencyMs,
+        wordingLatencyMs,
+        '/api/v1/agent/chat',
       ]
         .map(csvEscape)
         .join(',')
@@ -196,7 +244,63 @@ async function main() {
   }
 
   fs.writeFileSync(OUT_CSV, `${csvLines.join('\n')}\n`, 'utf8');
+
+  const ragDir039Item = dataset.find((d) => d.id === 'RAG-DIR-039');
+  let dualProbe = null;
+  if (ragDir039Item) {
+    const ragRes = await probeEndpoint('/api/v1/rag/ask', ragDir039Item.question);
+    const agentRes = await probeEndpoint('/api/v1/agent/chat', ragDir039Item.question);
+    dualProbe = {
+      id: 'RAG-DIR-039',
+      question: ragDir039Item.question,
+      ragAskEndpoint: {
+        endpoint: '/api/v1/rag/ask',
+        httpStatus: ragRes.httpStatus,
+        decision: deriveRawDecision(ragRes.payload),
+        reason: ragRes.payload?.abstentionReason || ragRes.payload?.message || '',
+      },
+      agentChatEndpoint: {
+        endpoint: '/api/v1/agent/chat',
+        httpStatus: agentRes.httpStatus,
+        decision: deriveRawDecision(agentRes.payload),
+        reason: agentRes.payload?.abstentionReason || '',
+      },
+    };
+  }
+
+  let healthData = null;
+  try {
+    const h = await fetch(`${API_BASE}/actuator/health`);
+    healthData = await h.json().catch(() => null);
+  } catch {
+    // ignore
+  }
+
+  const meta = {
+    runLabel: RUN_LABEL,
+    timestamp: new Date().toISOString(),
+    apiBase: API_BASE,
+    endpoint: '/api/v1/agent/chat',
+    payloadShape: { message: '<query>', wardCode: WARD_CODE },
+    accountRole: 'CITIZEN (unauthenticated)',
+    springProfile: process.env.M2_SPRING_PROFILE || 'dev',
+    embeddingModel: process.env.M2_EMBEDDING_MODEL || 'bkai_pho_bert_ft_v1 (sidecar)',
+    llmAnswerEnabled: process.env.M2_LLM_ANSWER_ENABLED === 'true',
+    redisFlushedBeforeRun: process.env.M2_REDIS_FLUSHED === 'true',
+    jarPath: JAR_PATH,
+    jarSha256: JAR_SHA256,
+    actuatorHealthStatus: healthData?.status || null,
+    totalQueries: dataset.length,
+    behaviorMatches,
+    httpErrors,
+    cacheHits,
+    anomalies,
+    dualProbeRagDir039: dualProbe,
+  };
+  fs.writeFileSync(META_JSON, `${JSON.stringify(meta, null, 2)}\n`, 'utf8');
+
   console.log(`\nSaved 112-query regression results to: ${OUT_CSV}`);
+  console.log(`Saved metadata to: ${META_JSON}`);
   console.log(`Summary: total=${dataset.length}, behaviorOk=${behaviorMatches}/${dataset.length}, httpErrors=${httpErrors}, cacheHits=${cacheHits}`);
   console.log(`Anomalies (${anomalies.length}):`);
   for (const a of anomalies) {

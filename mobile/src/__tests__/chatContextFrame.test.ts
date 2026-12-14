@@ -144,4 +144,47 @@ describe('M2-01 shared chatContextFrame (Mobile)', () => {
     expect(reset.documentInFocus).toBeNull();
     expect(reset.turnCount).toBe(0);
   });
+
+  it('preserves active pendingQuestion when reply mentions "UBND" and handles P0 emergencies post-decision without touching admin procedures', () => {
+    const t1 = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Tôi bị mất bản chính giấy khai sinh ở quê');
+    const p1 = resolvePostDecisionPresentation(t1, { abstained: true, needsClarification: true });
+    const afterT1 = updateContextAfterBotReply(t1.nextFrame, {
+      abstained: true,
+      needsClarification: true,
+      scenarioMatched: p1.scenarioMatched,
+      pendingQuestion: p1.pendingQuestionSignal,
+    });
+    const t2 = advanceContextOnUserInput(afterT1, 'Lúc đó làm năm 2005');
+    const p2 = resolvePostDecisionPresentation(t2, { abstained: true, needsClarification: true });
+    const afterT2 = updateContextAfterBotReply(t2.nextFrame, {
+      abstained: true,
+      needsClarification: true,
+      scenarioMatched: p2.scenarioMatched,
+      pendingQuestion: p2.pendingQuestionSignal,
+    });
+    expect(afterT2.pendingQuestion).toBe('CIVIL_REGISTRY_BOOK_STATUS');
+
+    const t3 = advanceContextOnUserInput(afterT2, 'Giờ không biết UBND còn giữ sổ không nữa');
+    expect(t3.topicSwitched).toBe(false);
+    expect(t3.nextFrame.activeScenario).toBe('LOST_BIRTH_CERTIFICATE');
+    expect(t3.nextFrame.confirmedFacts.hasCivilRegistryBook).toBe('UNKNOWN');
+
+    const firePres = resolvePostDecisionPresentation(
+      advanceContextOnUserInput(createEmptyChatContextFrame(), 'Có đám cháy nhà lớn đang bốc khói dữ dội, gọi cứu hỏa khẩn cấp số mấy?'),
+      { abstained: false, needsClarification: true, display: { rawDecision: 'CLARIFY' } }
+    );
+    expect(firePres.displayTextOverride).toContain('114');
+
+    const accidentPres = resolvePostDecisionPresentation(
+      advanceContextOnUserInput(createEmptyChatContextFrame(), 'Tai nạn giao thông nặng có người bất tỉnh ngoài quốc lộ gọi cấp cứu số nào?'),
+      { abstained: true, needsClarification: false, display: { rawDecision: 'HITL' } }
+    );
+    expect(accidentPres.displayTextOverride).toContain('115');
+
+    const adminFirePres = resolvePostDecisionPresentation(
+      advanceContextOnUserInput(createEmptyChatContextFrame(), 'Thủ tục thẩm duyệt hồ sơ PCCC nộp ở đâu?'),
+      { abstained: true, needsClarification: true, display: { rawDecision: 'CLARIFY' } }
+    );
+    expect(adminFirePres.displayTextOverride || '').not.toContain('HỖ TRỢ KHẨN CẤP');
+  });
 });

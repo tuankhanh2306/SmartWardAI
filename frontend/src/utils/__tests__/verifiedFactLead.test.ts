@@ -338,6 +338,13 @@ test('FIX-01: rejects unverified 999.000 đồng, missing chunkCode, wrong-ward 
     postDecisionPresentation: pCongAnStructured,
   });
   assertEqual(congAnMsg.text, pCongAnStructured.displayTextOverride, 'Display = TTS = Copy canonical parity on FIX-01');
+
+  // Numbered unverified ground lines (e.g., "3. Lệ phí: 999.000 đồng") must NEVER leak in body
+  const numberedLeakReply = makeGroundedReply('TTHC-HT-01', 'Đăng ký khai sinh', '3. Lệ phí: 999.000 đồng');
+  numberedLeakReply.citations[0].content = 'Giới thiệu chung thủ tục hành chính cấp xã.';
+  const pNumberedLeak = resolvePostDecisionPresentation(tFakeFee, numberedLeakReply);
+  assert(Boolean(pNumberedLeak.displayTextOverride?.includes('chưa xác minh')), 'numbered unverified line triggers chưa xác minh');
+  assert(!pNumberedLeak.displayTextOverride?.includes('999.000 đồng'), 'numbered unverified 999.000 đồng is redacted from body');
 });
 
 async function main(): Promise<void> {

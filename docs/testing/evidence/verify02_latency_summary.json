@@ -1,0 +1,98 @@
+{
+  "timestamp": "2026-12-14T04:16:55.899Z",
+  "apiBase": "http://127.0.0.1:18094",
+  "wardCode": "AG_P_RACHGIA",
+  "pacingMs": 500,
+  "coldReproCommand": "$pw = (docker inspect smartward-m2-verify --format \"{{range .Config.Env}}{{println .}}{{end}}\" | Select-String \"^REDIS_PASSWORD=\").ToString().Split(\"=\",2)[1]; docker exec smartward-redis redis-cli --no-auth-warning -a $pw FLUSHALL && node frontend/node_modules/tsx/dist/cli.mjs frontend/scripts/run_verify02_latency_and_blind.mjs",
+  "containerConfigNote": "smartward-m2-verify (-m 640m, SPRING_PROFILES_ACTIVE=dev, SMARTWARD_CHAT_LLM_ANSWER_ENABLED=false, RATE_LIMIT_RPM=600, timeout config unchanged)",
+  "m3FlagOffJarSha256": "7BCC30769A9FBB1DB7115301A00293056A2BE3A0185DDFEB91A7B50009709EA4",
+  "sampleSizeCaveat": "n=30 queries (small benchmark sample; real Gemini Flag-ON arm NOT executed yet)",
+  "cold": {
+    "totalQueries": 30,
+    "http200Count": 30,
+    "http429Count": 0,
+    "http503Count": 0,
+    "timeoutCount": 0,
+    "cacheHitCount": 0,
+    "fallbackCount": 0,
+    "plannerLatencyMs": {
+      "count": 30,
+      "p50": 0,
+      "p95": 1,
+      "min": 0,
+      "max": 1
+    },
+    "ragLatencyMs": {
+      "count": 30,
+      "p50": 31,
+      "p95": 41,
+      "min": 2,
+      "max": 42
+    },
+    "wordingLatencyMs": {
+      "count": 0,
+      "p50": null,
+      "p95": null,
+      "min": null,
+      "max": null
+    },
+    "totalLatencyMs": {
+      "count": 30,
+      "p50": 31,
+      "p95": 41,
+      "min": 2,
+      "max": 42
+    },
+    "clientTotalMs": {
+      "count": 30,
+      "p50": 51,
+      "p95": 77,
+      "min": 17,
+      "max": 169
+    }
+  },
+  "warm": {
+    "totalQueries": 30,
+    "http200Count": 30,
+    "http429Count": 0,
+    "http503Count": 0,
+    "timeoutCount": 0,
+    "cacheHitCount": 22,
+    "fallbackCount": 0,
+    "plannerLatencyMs": {
+      "count": 30,
+      "p50": 0,
+      "p95": 1,
+      "min": 0,
+      "max": 1
+    },
+    "ragLatencyMs": {
+      "count": 30,
+      "p50": 4,
+      "p95": 30,
+      "min": 2,
+      "max": 31
+    },
+    "wordingLatencyMs": {
+      "count": 0,
+      "p50": null,
+      "p95": null,
+      "min": null,
+      "max": null
+    },
+    "totalLatencyMs": {
+      "count": 30,
+      "p50": 4,
+      "p95": 30,
+      "min": 2,
+      "max": 31
+    },
+    "clientTotalMs": {
+      "count": 30,
+      "p50": 23,
+      "p95": 52,
+      "min": 12,
+      "max": 56
+    }
+  }
+}
