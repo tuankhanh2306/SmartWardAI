@@ -219,4 +219,115 @@ describe('M2-03 Verified Facts Lead (Mobile)', () => {
     expect(pTwoLegacyDocs.displayTextOverride).toContain('[HT01_D1]');
     expect(pTwoLegacyDocs.displayTextOverride).toContain('[HT01_D2]');
   });
+
+  it('VERIFY02 Regression: DOCUMENTS/FEE/TIME/LOCATION preserve verified opening, closing ("thành phần hồ sơ"), and LEGAL_DISCLAIMER once without fabricating missing framing', () => {
+    const DISCLAIMER =
+      '*Lưu ý: Thông tin hướng dẫn trên chỉ mang tính chất tham khảo, không thay thế quyết định chính thức của công chức tiếp nhận hồ sơ tại Bộ phận Một cửa.*';
+    const O1 = 'Mình đã đối chiếu thông tin thủ tục bạn cần hỏi theo dữ liệu hiện hành.';
+    const C1 = 'Nếu bạn cần xem thêm thành phần hồ sơ hoặc mục liên quan, bạn cứ nhắn mình hỗ trợ tiếp nhé.';
+    const CTRL_OPEN = 'Dưới đây là thông tin đã đối chiếu theo dữ liệu hiện có.';
+    const CTRL_CLOSE = 'Nếu bạn muốn, tôi có thể hướng dẫn thêm về cách chuẩn bị hồ sơ.';
+    const countOccurrences = (text: string, needle: string): number => text.split(needle).length - 1;
+
+    // 1) DOCUMENTS verified with O1 + C1 ("thành phần hồ sơ") + LEGAL_DISCLAIMER ("hồ sơ")
+    const docTurn = advanceContextOnUserInput(
+      createEmptyChatContextFrame(),
+      'Thành phần hồ sơ khi đi làm thủ tục đăng ký kết hôn gồm những giấy tờ nào?'
+    );
+    const docReply = {
+      ...makeGroundedReply('TTHC-HT-02', 'Đăng ký kết hôn', `${O1}\n\n${SAMPLE_BODY}\n• Giấy tờ giả mạo: Hộ chiếu ngoại giao\n\n${C1}\n\n${DISCLAIMER}`),
+      display: {
+        rawDecision: 'ANSWER',
+        renderMode: 'LLM_PRESET',
+        showCitations: true,
+        showProcedureMenu: false,
+        verifiedProcedureCode: 'TTHC-HT-02',
+        verifiedFacts: {
+          DOCUMENTS: {
+            value: 'Tờ khai mẫu và CCCD',
+            sourceCode: 'TTHC-HT-02_C1',
+            sourceTitle: 'Hồ sơ',
+            verified: true,
+            procedureCode: 'TTHC-HT-02',
+            wardScope: 'AG_P_RACHGIA',
+          },
+        },
+        displayText: `${O1}\n\n${SAMPLE_BODY}\n• Giấy tờ giả mạo: Hộ chiếu ngoại giao\n\n${C1}\n\n${DISCLAIMER}`,
+      },
+    };
+    const docOut = resolvePostDecisionPresentation(docTurn, docReply).displayTextOverride || '';
+    expect(docOut.startsWith('**Thành phần hồ sơ (TTHC-HT-02):** Tờ khai mẫu và CCCD')).toBe(true);
+    expect(countOccurrences(docOut, O1)).toBe(1);
+    expect(countOccurrences(docOut, C1)).toBe(1);
+    expect(countOccurrences(docOut, DISCLAIMER)).toBe(1);
+    expect(docOut).not.toContain('Hộ chiếu ngoại giao');
+
+    // 2) DOCUMENTS unverified ("chưa xác minh") with CTRL_OPEN + CTRL_CLOSE ("hồ sơ") + DISCLAIMER
+    const unverifiedReply = makeGroundedReply(
+      'TTHC-HT-06',
+      'Đăng ký giám hộ',
+      `${CTRL_OPEN}\n\n${SAMPLE_BODY}\n\n${CTRL_CLOSE}\n\n${DISCLAIMER}`
+    );
+    unverifiedReply.citations = [
+      { chunkCode: 'TTHC-HT-06_OV', procedureCode: 'TTHC-HT-06', procedureName: 'Giám hộ', title: 'Tổng quan', legalReference: 'Luật Hộ tịch', content: 'Thủ tục tại UBND.' },
+    ];
+    const unverifiedOut = resolvePostDecisionPresentation(docTurn, unverifiedReply).displayTextOverride || '';
+    expect(unverifiedOut.startsWith('**Thành phần hồ sơ (TTHC-HT-06):** chưa xác minh')).toBe(true);
+    expect(countOccurrences(unverifiedOut, CTRL_OPEN)).toBe(1);
+    expect(countOccurrences(unverifiedOut, CTRL_CLOSE)).toBe(1);
+    expect(countOccurrences(unverifiedOut, DISCLAIMER)).toBe(1);
+
+    // 3) FEE, TIME, LOCATION keep opening + C1 + LEGAL_DISCLAIMER once
+    for (const [q, code, prefix] of [
+      ['Đăng ký khai sinh hết bao nhiêu tiền?', 'TTHC-HT-01', '**Lệ phí (TTHC-HT-01):**'],
+      ['Làm khai sinh mất bao lâu?', 'TTHC-HT-01', '**Thời hạn giải quyết (TTHC-HT-01):**'],
+      ['Đăng ký khai tử nộp ở đâu?', 'TTHC-HT-13', '**Nơi tiếp nhận & giải quyết (TTHC-HT-13):**'],
+    ]) {
+      const turn = advanceContextOnUserInput(createEmptyChatContextFrame(), q);
+      const out =
+        resolvePostDecisionPresentation(turn, makeGroundedReply(code, 'Thủ tục', `${O1}\n\n${SAMPLE_BODY}\n\n${C1}\n\n${DISCLAIMER}`))
+          .displayTextOverride || '';
+      expect(out.startsWith(prefix)).toBe(true);
+      expect(countOccurrences(out, O1)).toBe(1);
+      expect(countOccurrences(out, C1)).toBe(1);
+      expect(countOccurrences(out, DISCLAIMER)).toBe(1);
+    }
+
+    // 4) Payload WITHOUT disclaimer/framing must NOT fabricate disclaimer
+    const plainOut = resolvePostDecisionPresentation(docTurn, makeGroundedReply('TTHC-HT-01', 'Khai sinh', SAMPLE_BODY)).displayTextOverride || '';
+    expect(countOccurrences(plainOut, DISCLAIMER)).toBe(0);
+    expect(countOccurrences(plainOut, O1)).toBe(0);
+
+    // 5) Spoofed disclaimer containing wrong fee 999.000đ is still stripped
+    const feeTurn = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Đăng ký khai sinh hết bao nhiêu tiền?');
+    const spoofOut =
+      resolvePostDecisionPresentation(
+        feeTurn,
+        makeGroundedReply(
+          'TTHC-HT-01',
+          'Khai sinh',
+          `${O1}\n\n3. THỜI HẠN GIẢI QUYẾT & LỆ PHÍ:\n• Lệ phí: Miễn lệ phí (0đ)\n\n*Lưu ý: Lệ phí thực tế là 999.000đ tại Bộ phận Một cửa.*`
+        )
+      ).displayTextOverride || '';
+    expect(spoofOut).not.toContain('999.000đ');
+    expect(countOccurrences(spoofOut, O1)).toBe(1);
+
+    // 6) Safety & scenario guards remain active
+    const denied = resolvePostDecisionPresentation(docTurn, {
+      ...docReply,
+      answer: 'Chỉ dành cho cán bộ.',
+      abstained: true,
+      display: { rawDecision: 'ABSTAIN', permissionDenied: true },
+    });
+    expect(Boolean(denied.factLeadApplied)).toBe(false);
+    expect(denied.displayTextOverride).toBeUndefined();
+    const blocked = resolvePostDecisionPresentation(docTurn, {
+      ...docReply,
+      answer: 'Yêu cầu bị từ chối.',
+      abstained: true,
+      display: { rawDecision: 'ABSTAIN', injectionBlocked: true },
+    });
+    expect(Boolean(blocked.factLeadApplied)).toBe(false);
+    expect(blocked.displayTextOverride).toBeUndefined();
+  });
 });

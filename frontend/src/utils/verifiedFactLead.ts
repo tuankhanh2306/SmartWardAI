@@ -40,6 +40,79 @@ const SECTION_IDS: Record<VerifiedFactFieldKey, PostDecisionSectionId> = {
   LOCATION: 4,
 };
 
+const VERIFIED_LEGAL_DISCLAIMER =
+  '*Lưu ý: Thông tin hướng dẫn trên chỉ mang tính chất tham khảo, không thay thế quyết định chính thức của công chức tiếp nhận hồ sơ tại Bộ phận Một cửa.*';
+
+const VERIFIED_OPENING_PARAGRAPHS = new Set<string>([
+  'Dưới đây là thông tin đã đối chiếu theo dữ liệu hiện có.',
+  'Mình đã đối chiếu thông tin thủ tục bạn cần hỏi theo dữ liệu hiện hành.',
+  'Dưới đây là các thông tin đã được đối chiếu cho nội dung bạn quan tâm.',
+  'Mình gửi bạn phần thông tin tổng hợp từ nguồn đã xác minh bên dưới nhé.',
+  'Mình đã kiểm tra các mục liên quan và trình bày ngắn gọn ngay sau đây.',
+]);
+
+const VERIFIED_CLOSING_PARAGRAPHS = new Set<string>([
+  'Nếu bạn muốn, tôi có thể hướng dẫn thêm về cách chuẩn bị hồ sơ.',
+  'Nếu bạn cần xem thêm thành phần hồ sơ hoặc mục liên quan, bạn cứ nhắn mình hỗ trợ tiếp nhé.',
+  'Bạn có thể đối chiếu thêm các căn cứ kèm theo bên dưới nếu cần kiểm tra chi tiết hơn.',
+  'Nếu còn điểm nào chưa rõ về cách tra cứu, bạn cứ hỏi tiếp để mình hỗ trợ ạ.',
+  'Chúc bạn chuẩn bị thông tin thuận lợi; cần hỏi thêm mục nào bạn cứ nhắn nhé.',
+]);
+
+interface SplitVerifiedFramingBlocks {
+  opening: string | null;
+  factualBody: string;
+  closing: string | null;
+  disclaimer: string | null;
+}
+
+/**
+ * Separates verified framing paragraphs (opening / closing) and the exact canonical disclaimer
+ * from the factual body so fact contradiction sanitization runs ONLY on `factualBody` and never
+ * strips verified framing or `LEGAL_DISCLAIMER` (e.g. closing/disclaimer containing "hồ sơ" on DOCUMENTS).
+ * Does NOT fabricate missing framing or shield modified/fake closing or disclaimer lines.
+ */
+function splitVerifiedFramingBlocks(text: string): SplitVerifiedFramingBlocks {
+  let remaining = text.replace(/\r\n/g, '\n').trim();
+  let disclaimer: string | null = null;
+  let closing: string | null = null;
+  let opening: string | null = null;
+
+  if (remaining === VERIFIED_LEGAL_DISCLAIMER) {
+    disclaimer = VERIFIED_LEGAL_DISCLAIMER;
+    remaining = '';
+  } else if (remaining.endsWith(`\n${VERIFIED_LEGAL_DISCLAIMER}`)) {
+    const idx = remaining.length - VERIFIED_LEGAL_DISCLAIMER.length;
+    remaining = remaining.slice(0, idx).replace(/\n+$/, '');
+    disclaimer = VERIFIED_LEGAL_DISCLAIMER;
+  }
+
+  if (remaining) {
+    const lastBreak = remaining.lastIndexOf('\n\n');
+    const lastParagraph = (lastBreak >= 0 ? remaining.slice(lastBreak + 2) : remaining).trim();
+    if (VERIFIED_CLOSING_PARAGRAPHS.has(lastParagraph)) {
+      closing = lastParagraph;
+      remaining = lastBreak >= 0 ? remaining.slice(0, lastBreak).trim() : '';
+    }
+  }
+
+  if (remaining) {
+    const firstBreak = remaining.indexOf('\n\n');
+    const firstParagraph = (firstBreak >= 0 ? remaining.slice(0, firstBreak) : remaining).trim();
+    if (VERIFIED_OPENING_PARAGRAPHS.has(firstParagraph)) {
+      opening = firstParagraph;
+      remaining = firstBreak >= 0 ? remaining.slice(firstBreak + 2).trim() : '';
+    }
+  }
+
+  return {
+    opening,
+    factualBody: remaining,
+    closing,
+    disclaimer,
+  };
+}
+
 export interface StructuredVerifiedFieldFact {
   value?: string | null;
   sourceCode?: string | null;
@@ -598,6 +671,8 @@ export function resolveVerifiedFactLead(
     null;
 
   const cleanSourceText = stripMixedProcedureBullets(sourceText, primaryCode);
+  const framing = splitVerifiedFramingBlocks(cleanSourceText);
+  const factualSourceText = framing.factualBody;
   const label = FACT_LABELS[fact];
   const procTag = primaryCode ? ` (${primaryCode})` : '';
 
@@ -647,7 +722,7 @@ export function resolveVerifiedFactLead(
       return true;
     });
 
-    const candidateBodyVal = extractFieldValueFromGroundedText(cleanSourceText, fact);
+    const candidateBodyVal = extractFieldValueFromGroundedText(factualSourceText, fact);
     if (candidateBodyVal !== 'chưa xác minh') {
       if (fact === 'DOCUMENTS') {
         const docEntries: Array<{ value: string; citation: ExtendedCitationSignal }> = [];
@@ -694,17 +769,20 @@ export function resolveVerifiedFactLead(
     }
   }
 
-  const strippedLead = cleanSourceText
+  const strippedLead = factualSourceText
     .replace(new RegExp(`^(?:\\*\\*)?${label}(?:\\s*\\([^)]*\\))?(?:\\*\\*)?\\s*:\\s*[^\\n]+\\n*`, 'i'), '')
     .trim();
 
-  const sanitizedBody = sanitizeBodyAgainstVerifiedFact(strippedLead, fact, finalValue);
+  const sanitizedFactualBody = sanitizeBodyAgainstVerifiedFact(strippedLead, fact, finalValue);
+  const reassembledBody = [framing.opening, sanitizedFactualBody, framing.closing, framing.disclaimer]
+    .filter((block): block is string => Boolean(block && block.length > 0))
+    .join('\n\n');
 
   const leadBlock =
     `**${label}${procTag}:** ${finalValue}\n` +
     `• **Nguồn đối chiếu:** ${sourceSummary}`;
 
-  const canonicalText = sanitizedBody ? `${leadBlock}\n\n${sanitizedBody}` : leadBlock;
+  const canonicalText = reassembledBody ? `${leadBlock}\n\n${reassembledBody}` : leadBlock;
 
   return {
     displayTextOverride: canonicalText,

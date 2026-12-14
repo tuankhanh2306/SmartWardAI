@@ -58,6 +58,13 @@ function assert(cond, message) {
   if (!cond) throw new Error(`ASSERTION FAILED: ${message}`);
 }
 
+function assertEqualCount(haystack, needle, expected, message) {
+  const count = String(haystack || '').split(needle).length - 1;
+  if (count !== expected) {
+    throw new Error(`ASSERTION FAILED: ${message} (expected ${expected} occurrences of ${JSON.stringify(needle)}, got ${count})`);
+  }
+}
+
 async function getLatestBotBubbleText(page) {
   return page.evaluate(() => {
     const btns = Array.from(document.querySelectorAll('button[title="Sao chép nội dung"]'));
@@ -122,6 +129,7 @@ async function run() {
     let mockFake999kOverviewOnce = false;
     let mockTimeUnitMismatchOnce = false;
     let mockLocWardMismatchOnce = false;
+    let mockDocsFramingOnce = false;
 
     await page.route('**/api/**', async (route) => {
       const req = route.request();
@@ -274,6 +282,63 @@ async function run() {
           });
           return;
         }
+        if (mockDocsFramingOnce) {
+          mockDocsFramingOnce = false;
+          const O1 = 'Mình đã đối chiếu thông tin thủ tục bạn cần hỏi theo dữ liệu hiện hành.';
+          const C1 = 'Nếu bạn cần xem thêm thành phần hồ sơ hoặc mục liên quan, bạn cứ nhắn mình hỗ trợ tiếp nhé.';
+          const DISCLAIMER =
+            '*Lưu ý: Thông tin hướng dẫn trên chỉ mang tính chất tham khảo, không thay thế quyết định chính thức của công chức tiếp nhận hồ sơ tại Bộ phận Một cửa.*';
+          const framedDocAnswer =
+            `${O1}\n\n` +
+            '1. TÓM TẮT THỦ TỤC:\nĐăng ký kết hôn trong nước.\n' +
+            '2. THÀNH PHẦN HỒ SƠ CẦN CHUẨN BỊ:\n- Tờ khai theo mẫu và CCCD\n• Giấy tờ giả mạo: Hộ chiếu ngoại giao\n' +
+            '3. THỜI HẠN GIẢI QUYẾT & LỆ PHÍ:\n• Lệ phí: Miễn lệ phí\n' +
+            '4. NƠI TIẾP NHẬN & GIẢI QUYẾT:\nUBND Phường Rạch Giá\n' +
+            `5. CĂN CỨ PHÁP LÝ & LƯU Ý QUAN TRỌNG:\n[TTHC-HT-02_C1] Luật Hộ tịch.\n\n${C1}\n\n${DISCLAIMER}`;
+          await route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({
+              answer: framedDocAnswer,
+              abstained: false,
+              needsClarification: false,
+              resolvedProcedureCode: 'TTHC-HT-02',
+              citations: [
+                {
+                  chunkCode: 'TTHC-HT-02_C1',
+                  chunkType: 'REQUIRED_DOCUMENTS',
+                  procedureCode: 'TTHC-HT-02',
+                  procedureName: 'Đăng ký kết hôn',
+                  title: 'Thành phần hồ sơ',
+                  legalReference: 'Luật Hộ tịch 2014',
+                  content: 'Thành phần hồ sơ: Tờ khai theo mẫu và CCCD',
+                },
+              ],
+              display: {
+                contractVersion: '1.1',
+                rawDecision: 'ANSWER',
+                renderMode: 'LLM_PRESET',
+                answerOrigin: 'TEMPLATE_VERIFIED',
+                fallbackUsed: false,
+                showCitations: true,
+                showProcedureMenu: false,
+                verifiedProcedureCode: 'TTHC-HT-02',
+                verifiedFacts: {
+                  DOCUMENTS: {
+                    value: 'Tờ khai theo mẫu và CCCD',
+                    sourceCode: 'TTHC-HT-02_C1',
+                    sourceTitle: 'Thành phần hồ sơ',
+                    verified: true,
+                    procedureCode: 'TTHC-HT-02',
+                    wardScope: 'AG_P_RACHGIA',
+                  },
+                },
+                displayText: framedDocAnswer,
+              },
+            }),
+          });
+          return;
+        }
       }
       if (!LIVE_API_BASE) {
         await route.abort('failed');
@@ -303,6 +368,14 @@ async function run() {
       localStorage.setItem('smartward_selected_ward_code', 'AG_P_RACHGIA');
       localStorage.setItem('smartward_user_role', 'citizen');
       localStorage.setItem('smartward_session_expires_at', String(Date.now() + 30 * 60 * 1000));
+      Object.defineProperty(navigator, 'clipboard', {
+        value: {
+          writeText: async (text) => {
+            window.__lastCopiedText = text;
+          },
+        },
+        configurable: true,
+      });
     });
 
     await page.goto(`${baseUrl}/citizen`, { waitUntil: 'networkidle' });
@@ -377,6 +450,41 @@ async function run() {
     assert(locProbeBubble.includes('Công an Phường Rạch Giá'), 'R2-01 UI shows citation Công an Phường Rạch Giá');
     assert(!locProbeBubble.includes('Long Xuyên'), 'R2-01 UI strips wrong Long Xuyên from body');
     console.log('  ✓ [PASS] 8. R2-01 strips wrong time unit (3 tháng) and wrong ward (Long Xuyên) across UI');
+
+    // 9. VERIFY02 DOCUMENTS framing + LEGAL_DISCLAIMER preservation + Copy/TTS canonical parity + citation preservation
+    await resetChatSession(page);
+    mockDocsFramingOnce = true;
+    await submitAndWaitReply(
+      page,
+      'Thành phần hồ sơ khi đi làm thủ tục đăng ký kết hôn gồm những giấy tờ nào?',
+      1,
+      capturedPayloads
+    );
+    await page.locator('text=/Thành phần hồ sơ \\(TTHC-HT-02\\):/').first().waitFor({ state: 'visible', timeout: 5000 });
+    const docsFramedBubble = await getLatestBotBubbleText(page);
+    const O1 = 'Mình đã đối chiếu thông tin thủ tục bạn cần hỏi theo dữ liệu hiện hành.';
+    const C1 = 'Nếu bạn cần xem thêm thành phần hồ sơ hoặc mục liên quan, bạn cứ nhắn mình hỗ trợ tiếp nhé.';
+    const DISCLAIMER_TEXT =
+      'Thông tin hướng dẫn trên chỉ mang tính chất tham khảo, không thay thế quyết định chính thức của công chức tiếp nhận hồ sơ tại Bộ phận Một cửa.';
+    assert(docsFramedBubble.includes(O1), 'Playwright UI renders O1 opening on DOCUMENTS');
+    assert(!docsFramedBubble.includes('Hộ chiếu ngoại giao'), 'Playwright UI strips ungrounded document line inside factualBody');
+
+    const sec5Btn = page.locator('button:has-text("5. CĂN CỨ PHÁP LÝ")').last();
+    await sec5Btn.click();
+    await page.locator(`text=${C1}`).last().waitFor({ state: 'visible', timeout: 5000 });
+    const expandedBubble = await getLatestBotBubbleText(page);
+    assertEqualCount(expandedBubble, C1, 1, 'Playwright UI renders C1 ("thành phần hồ sơ") exactly once');
+    assertEqualCount(expandedBubble, DISCLAIMER_TEXT, 1, 'Playwright UI renders LEGAL_DISCLAIMER ("hồ sơ") exactly once');
+
+    const copyBtn = page.locator('button[title="Sao chép nội dung"]').last();
+    await copyBtn.click();
+    const copiedText = await page.evaluate(() => window.__lastCopiedText || '');
+    assert(copiedText.includes('**Thành phần hồ sơ (TTHC-HT-02):** Tờ khai theo mẫu và CCCD'), 'Copy uses canonical leadBlock');
+    assertEqualCount(copiedText, O1, 1, 'Copied text keeps O1 once');
+    assertEqualCount(copiedText, C1, 1, 'Copied text keeps C1 once');
+    assertEqualCount(copiedText, DISCLAIMER_TEXT, 1, 'Copied text keeps LEGAL_DISCLAIMER once');
+    assert(!copiedText.includes('Hộ chiếu ngoại giao'), 'Copied text strips contradicting line');
+    console.log('  ✓ [PASS] 9. Playwright DOCUMENTS LLM_PRESET keeps O1, C1 ("thành phần hồ sơ"), LEGAL_DISCLAIMER ("hồ sơ") 1x on UI & Copy');
 
     await context.close();
     console.log('\nALL PLAYWRIGHT M2-03 VERIFIED FACT LEAD TESTS PASSED.');

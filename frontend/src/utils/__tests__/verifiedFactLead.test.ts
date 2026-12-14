@@ -475,6 +475,128 @@ test('R2-01: blocks 4 citation-contradiction probes in BOTH lead and body, rejec
   assert(Boolean(pTwoLegacyDocs.displayTextOverride?.includes('[HT01_D1]') && pTwoLegacyDocs.displayTextOverride?.includes('[HT01_D2]')), '2 independent legacy document chunks both cited');
 });
 
+test('VERIFY02 Regression: DOCUMENTS/FEE/TIME/LOCATION preserve verified opening, closing ("thành phần hồ sơ"), and LEGAL_DISCLAIMER exactly once without fabricating missing framing', () => {
+  const DISCLAIMER =
+    '*Lưu ý: Thông tin hướng dẫn trên chỉ mang tính chất tham khảo, không thay thế quyết định chính thức của công chức tiếp nhận hồ sơ tại Bộ phận Một cửa.*';
+  const O1 = 'Mình đã đối chiếu thông tin thủ tục bạn cần hỏi theo dữ liệu hiện hành.';
+  const C1 = 'Nếu bạn cần xem thêm thành phần hồ sơ hoặc mục liên quan, bạn cứ nhắn mình hỗ trợ tiếp nhé.';
+  const CTRL_OPEN = 'Dưới đây là thông tin đã đối chiếu theo dữ liệu hiện có.';
+  const CTRL_CLOSE = 'Nếu bạn muốn, tôi có thể hướng dẫn thêm về cách chuẩn bị hồ sơ.';
+  const countOccurrences = (text: string, needle: string): number => text.split(needle).length - 1;
+
+  // 1) DOCUMENTS with O1 + C1 ("thành phần hồ sơ") + LEGAL_DISCLAIMER ("hồ sơ"), verified via structured verifiedFacts
+  const docPrompt = advanceContextOnUserInput(
+    createEmptyChatContextFrame(),
+    'Thành phần hồ sơ khi đi làm thủ tục đăng ký kết hôn gồm những giấy tờ nào?'
+  );
+  const docFramedBody = `${O1}\n\n${SAMPLE_BODY}\n• Giấy tờ giả mạo: Hộ chiếu ngoại giao\n\n${C1}\n\n${DISCLAIMER}`;
+  const docReply = makeGroundedReply('TTHC-HT-02', 'Đăng ký kết hôn', docFramedBody);
+  docReply.display = {
+    ...docReply.display,
+    verifiedFacts: {
+      DOCUMENTS: {
+        value: 'Tờ khai theo mẫu và CCCD',
+        sourceCode: 'TTHC-HT-02_C1',
+        sourceTitle: 'Hồ sơ',
+        verified: true,
+        procedureCode: 'TTHC-HT-02',
+        wardScope: 'AG_P_RACHGIA',
+      },
+    },
+  } as typeof docReply.display & { verifiedFacts: Record<string, unknown> };
+  const docPres = resolvePostDecisionPresentation(docPrompt, docReply);
+  const docOut = docPres.displayTextOverride || '';
+  assert(docOut.startsWith('**Thành phần hồ sơ (TTHC-HT-02):** Tờ khai theo mẫu và CCCD'), 'DOCUMENTS leadBlock stays first');
+  assertEqual(countOccurrences(docOut, O1), 1, 'O1 opening kept exactly once on DOCUMENTS');
+  assertEqual(countOccurrences(docOut, C1), 1, 'C1 closing containing "thành phần hồ sơ" kept exactly once on DOCUMENTS');
+  assertEqual(countOccurrences(docOut, DISCLAIMER), 1, 'LEGAL_DISCLAIMER kept exactly once on DOCUMENTS');
+  assert(!docOut.includes('Hộ chiếu ngoại giao'), 'contradicting doc line inside factualBody is still sanitized');
+
+  const docMsg = buildBotChatMessage({
+    id: 'reg-doc-1',
+    userQuestion: 'Thành phần hồ sơ?',
+    resp: docReply as never,
+    wardName: 'Phường Rạch Giá',
+    phoneNumber: '0297123456',
+    timestamp: '2026-12-15T00:00:00Z',
+    postDecisionPresentation: docPres,
+  });
+  assertEqual(docMsg.text, docOut, 'Web canonical text for Display/TTS/Copy matches exact preserved output');
+  assertEqual(docMsg.ragData?.citations?.length, 1, 'Citations stay preserved');
+
+  // 2) DOCUMENTS unverified ("chưa xác minh") with default CTRL_OPEN + CTRL_CLOSE ("hồ sơ") + LEGAL_DISCLAIMER
+  const docUnverifiedBody = `${CTRL_OPEN}\n\n${SAMPLE_BODY}\n\n${CTRL_CLOSE}\n\n${DISCLAIMER}`;
+  const docUnverifiedReply = makeGroundedReply('TTHC-HT-06', 'Đăng ký giám hộ', docUnverifiedBody);
+  docUnverifiedReply.citations = [
+    { chunkCode: 'TTHC-HT-06_OV', procedureCode: 'TTHC-HT-06', procedureName: 'Giám hộ', title: 'Tổng quan', legalReference: 'Luật Hộ tịch', content: 'Thủ tục tại UBND.', relevanceScore: 0.9 },
+  ];
+  const docUnverifiedOut = resolvePostDecisionPresentation(docPrompt, docUnverifiedReply).displayTextOverride || '';
+  assert(docUnverifiedOut.startsWith('**Thành phần hồ sơ (TTHC-HT-06):** chưa xác minh'), 'unverified DOCUMENTS renders chưa xác minh');
+  assertEqual(countOccurrences(docUnverifiedOut, CTRL_OPEN), 1, 'CTRL_OPEN preserved once even when chưa xác minh');
+  assertEqual(countOccurrences(docUnverifiedOut, CTRL_CLOSE), 1, 'CTRL_CLOSE preserved once even when chưa xác minh');
+  assertEqual(countOccurrences(docUnverifiedOut, DISCLAIMER), 1, 'LEGAL_DISCLAIMER preserved once even when chưa xác minh');
+
+  // 3) FEE, TIME, LOCATION keep opening + C1 + LEGAL_DISCLAIMER exactly once
+  for (const [q, code, prefix] of [
+    ['Đăng ký khai sinh hết bao nhiêu tiền?', 'TTHC-HT-01', '**Lệ phí (TTHC-HT-01):**'],
+    ['Làm khai sinh mất bao lâu?', 'TTHC-HT-01', '**Thời hạn giải quyết (TTHC-HT-01):**'],
+    ['Đăng ký khai tử nộp ở đâu?', 'TTHC-HT-13', '**Nơi tiếp nhận & giải quyết (TTHC-HT-13):**'],
+  ]) {
+    const turn = advanceContextOnUserInput(createEmptyChatContextFrame(), q);
+    const body = `${O1}\n\n${SAMPLE_BODY}\n\n${C1}\n\n${DISCLAIMER}`;
+    const res = resolvePostDecisionPresentation(turn, makeGroundedReply(code, 'Thủ tục', body));
+    const out = res.displayTextOverride || '';
+    assert(out.startsWith(prefix), `${q} leads with ${prefix}`);
+    assertEqual(countOccurrences(out, O1), 1, `${q} keeps O1 once`);
+    assertEqual(countOccurrences(out, C1), 1, `${q} keeps C1 once`);
+    assertEqual(countOccurrences(out, DISCLAIMER), 1, `${q} keeps DISCLAIMER once`);
+  }
+
+  // 4) Payload WITHOUT disclaimer or framing MUST NOT fabricate DISCLAIMER or framing
+  const plainOut = resolvePostDecisionPresentation(
+    docPrompt,
+    makeGroundedReply('TTHC-HT-01', 'Đăng ký khai sinh', SAMPLE_BODY)
+  ).displayTextOverride || '';
+  assertEqual(countOccurrences(plainOut, DISCLAIMER), 0, 'does not inject LEGAL_DISCLAIMER into payload that lacked it');
+  assertEqual(countOccurrences(plainOut, O1), 0, 'does not inject O1 into payload that lacked it');
+
+  // 5) Mutated/spoofed disclaimer with fake fee MUST NOT be exempted from sanitization
+  const feeTurn = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Đăng ký khai sinh hết bao nhiêu tiền?');
+  const spoofedDisclaimer = '*Lưu ý: Lệ phí phải nộp là 999.000đ tại Bộ phận Một cửa.*';
+  const spoofReply = makeGroundedReply(
+    'TTHC-HT-01',
+    'Đăng ký khai sinh',
+    `${O1}\n\n3. THỜI HẠN GIẢI QUYẾT & LỆ PHÍ:\n• Lệ phí: Miễn lệ phí (0đ)\n\n${spoofedDisclaimer}`
+  );
+  const spoofOut = resolvePostDecisionPresentation(feeTurn, spoofReply).displayTextOverride || '';
+  assert(!spoofOut.includes('999.000đ'), 'spoofed disclaimer containing unverified fee 999.000đ is still stripped');
+  assertEqual(countOccurrences(spoofOut, O1), 1, 'legitimate O1 still preserved');
+
+  // 6) Safety & scenario override guards remain intact
+  const deniedOut = resolvePostDecisionPresentation(docPrompt, {
+    ...docReply,
+    answer: 'Chỉ dành cho cán bộ.',
+    abstained: true,
+    display: { rawDecision: 'ABSTAIN', permissionDenied: true },
+  });
+  assertEqual(Boolean(deniedOut.factLeadApplied), false, 'permissionDenied still suppresses factLead');
+  assertEqual(deniedOut.displayTextOverride, undefined, 'permissionDenied leaves displayTextOverride undefined');
+  const blockedOut = resolvePostDecisionPresentation(docPrompt, {
+    ...docReply,
+    answer: 'Yêu cầu bị từ chối.',
+    abstained: true,
+    display: { rawDecision: 'ABSTAIN', injectionBlocked: true },
+  });
+  assertEqual(Boolean(blockedOut.factLeadApplied), false, 'injectionBlocked still suppresses factLead');
+  assertEqual(blockedOut.displayTextOverride, undefined, 'injectionBlocked leaves displayTextOverride undefined');
+  const scenarioTurn = advanceContextOnUserInput(
+    createEmptyChatContextFrame(),
+    'Mình mất bản chính giấy khai sinh thì có cần làm lại không nhỉ?'
+  );
+  const scenarioOut = resolvePostDecisionPresentation(scenarioTurn, makeGroundedReply('TTHC-HT-04', 'Đăng ký lại', docFramedBody));
+  assertEqual(scenarioOut.scenarioMatched, true, 'civil-status scenario override still takes precedence');
+});
+
 async function main(): Promise<void> {
   let passed = 0;
   let failed = 0;
