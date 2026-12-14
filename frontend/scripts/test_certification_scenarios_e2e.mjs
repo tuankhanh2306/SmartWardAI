@@ -86,9 +86,11 @@ async function submitAndWaitReply(page, text, expectedBotCount, capturedPayloads
 async function resetChatSession(page) {
   const btn = page.getByRole('button', { name: 'Cuộc trò chuyện mới' }).first();
   await btn.waitFor({ state: 'visible', timeout: 8000 });
-  await btn.click({ force: true });
+  await btn.scrollIntoViewIfNeeded();
+  await btn.click();
   await page.waitForFunction(
     () => document.querySelectorAll('button[title="Sao chép nội dung"]').length === 0,
+    null,
     { timeout: 8000 }
   );
 }

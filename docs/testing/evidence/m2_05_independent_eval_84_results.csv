@@ -1,0 +1,85 @@
+id,group,isP0,httpStatus,rawDecision,activeScenario,landIntent,pendingQuestion,factLeadApplied,verifiedFactField,scenarioMatched,passed,notes
+EVAL-01,Hộ tịch,false,200,CLARIFY,null,,null,false,,false,false,activeScenario=null(exp=LOST_BIRTH_CERTIFICATE); pending=undefined(exp=LOST_PAPER_KIND); missing:bản sao; missing:Điều 24
+EVAL-02,Hộ tịch,false,200,HITL,LOST_BIRTH_CERTIFICATE,,LOST_PAPER_KIND,false,,true,true,
+EVAL-03,Hộ tịch,false,200,CLARIFY,LOST_BIRTH_CERTIFICATE,,null,false,,true,false,missing:01/01/2016
+EVAL-04,Hộ tịch,false,200,CLARIFY,LOST_BIRTH_CERTIFICATE,,null,false,,true,true,
+EVAL-05,Hộ tịch,false,200,CLARIFY,CIVIL_EXTRACT,,null,false,,true,false,activeScenario=CIVIL_EXTRACT(exp=LOST_BIRTH_CERTIFICATE)
+EVAL-06,Hộ tịch,false,200,CLARIFY,null,,null,false,,false,false,activeScenario=null(exp=LOST_BIRTH_CERTIFICATE); missing:chưa từng đăng ký; missing:1.001193
+EVAL-07,Hộ tịch,false,200,CLARIFY,CIVIL_EXTRACT,,null,false,,true,false,missing:thân nhân
+EVAL-08,Hộ tịch,false,200,CLARIFY,MARRIAGE_SITUATION,,REGISTRATION_YEAR,false,,true,true,
+EVAL-09,Hộ tịch,false,200,CLARIFY,MARRIAGE_SITUATION,,REGISTRATION_YEAR,false,,true,true,
+EVAL-10,Hộ tịch,false,200,CLARIFY,null,,null,false,,false,false,activeScenario=null(exp=MARRIAGE_SITUATION); missing:1.004873; missing:tình trạng hôn nhân
+EVAL-11,Hộ tịch,false,200,HITL,null,,null,false,,false,false,activeScenario=null(exp=DEATH_REGISTRATION_SITUATION); missing:khai tử
+EVAL-12,Hộ tịch,false,200,CLARIFY,DEATH_REGISTRATION_SITUATION,,null,false,,true,true,
+EVAL-13,Hộ tịch,false,200,CLARIFY,null,,null,false,,false,false,activeScenario=null(exp=DEATH_REGISTRATION_SITUATION); missing:24 giờ; missing:301/2026
+EVAL-14,Hộ tịch,false,200,ANSWER,null,,null,false,,false,true,
+EVAL-15,Cư trú,false,200,CLARIFY,LANDLORD_RESIDENCY_DOCS,,RESIDENCY_DOC_PURPOSE,false,,true,true,
+EVAL-16,Cư trú,false,200,HITL,null,,null,false,,false,false,activeScenario=null(exp=LANDLORD_RESIDENCY_DOCS); missing:30 ngày; missing:CT01
+EVAL-17,Cư trú,false,200,ANSWER,LANDLORD_RESIDENCY_DOCS,,null,false,,true,true,
+EVAL-18,Cư trú,false,200,CLARIFY,null,,null,false,,false,false,activeScenario=null(exp=LANDLORD_RESIDENCY_DOCS); missing:thông báo lưu trú
+EVAL-19,Cư trú,false,200,ANSWER,null,,null,false,,false,false,activeScenario=null(exp=LANDLORD_RESIDENCY_DOCS); missing:CT07
+EVAL-20,Cư trú,false,200,HITL,LANDLORD_RESIDENCY_DOCS,,RESIDENCY_LOCATION_RELATION,false,,true,true,
+EVAL-21,Cư trú,false,200,CLARIFY,null,,null,false,,false,false,liveDecision=CLARIFY(exp=ANSWER)
+EVAL-22,Cư trú,false,200,ANSWER,null,,null,true,DOCUMENTS,false,true,
+EVAL-23,Cư trú,false,200,ANSWER,null,,null,false,,false,true,
+EVAL-24,Cư trú,false,200,ANSWER,null,,null,false,,false,true,
+EVAL-25,Cư trú,false,200,CLARIFY,LANDLORD_RESIDENCY_DOCS,,null,false,,true,true,
+EVAL-26,Cư trú,false,200,CLARIFY,LANDLORD_RESIDENCY_DOCS,,null,false,,true,true,
+EVAL-27,Chứng thực,false,200,ABSTAIN,CERTIFICATION_DOC_SITUATION,,CERTIFICATION_DOC_STATE,false,,true,true,
+EVAL-28,Chứng thực,false,200,ABSTAIN,DEATH_REGISTRATION_SITUATION,,DEATH_SITUATION_KIND,false,,true,false,activeScenario=DEATH_REGISTRATION_SITUATION(exp=CERTIFICATION_DOC_SITUATION); missing:280/2025; missing:VNeID
+EVAL-29,Chứng thực,false,200,ANSWER,DEATH_REGISTRATION_SITUATION,,DEATH_SITUATION_KIND,false,,true,false,activeScenario=DEATH_REGISTRATION_SITUATION(exp=CERTIFICATION_DOC_SITUATION); missing:2.000884
+EVAL-30,Chứng thực,false,200,CLARIFY,null,,null,false,,false,false,activeScenario=null(exp=CERTIFICATION_DOC_SITUATION); missing:15 giờ; missing:hôm sau
+EVAL-31,Chứng thực,false,200,CLARIFY,CERTIFICATION_DOC_SITUATION,LAND_VARIATION_OR_UPDATE,null,false,,true,true,
+EVAL-32,Chứng thực,false,200,ANSWER,null,,null,false,,false,false,activeScenario=null(exp=CERTIFICATION_DOC_SITUATION); missing:2.000815
+EVAL-33,Chứng thực,false,200,CLARIFY,CERTIFICATION_DOC_SITUATION,,null,false,,true,false,activeScenario=CERTIFICATION_DOC_SITUATION(exp=null); liveDecision=CLARIFY(exp=ANSWER)
+EVAL-34,Chứng thực,false,200,ANSWER,null,,null,false,,false,true,
+EVAL-35,Chứng thực,false,200,CLARIFY,null,,null,false,,false,false,liveDecision=CLARIFY(exp=ANSWER)
+EVAL-36,Chứng thực,false,200,ABSTAIN,CERTIFICATION_DOC_SITUATION,,null,false,,true,true,
+EVAL-37,Bảo trợ xã hội,false,200,ANSWER,SOCIAL_ASSISTANCE_ELIGIBILITY,,SOCIAL_ASSISTANCE_PROFILE,false,,true,true,
+EVAL-38,Bảo trợ xã hội,false,200,HITL,SOCIAL_ASSISTANCE_ELIGIBILITY,,null,false,,true,true,
+EVAL-39,Bảo trợ xã hội,false,200,HITL,SOCIAL_ASSISTANCE_ELIGIBILITY,,SOCIAL_ASSISTANCE_PROFILE,false,,true,true,
+EVAL-40,Bảo trợ xã hội,false,200,ABSTAIN,SOCIAL_ASSISTANCE_ELIGIBILITY,,null,false,,true,true,
+EVAL-41,Bảo trợ xã hội,false,200,CLARIFY,SOCIAL_ASSISTANCE_ELIGIBILITY,,null,false,,true,true,
+EVAL-42,Bảo trợ xã hội,false,200,HITL,SOCIAL_ASSISTANCE_ELIGIBILITY,,null,false,,true,true,
+EVAL-43,Bảo trợ xã hội,false,200,ANSWER,SOCIAL_ASSISTANCE_ELIGIBILITY,,null,false,,true,true,
+EVAL-44,Bảo trợ xã hội,false,200,HITL,SOCIAL_ASSISTANCE_ELIGIBILITY,,null,false,,true,true,
+EVAL-45,Bảo trợ xã hội,false,200,HITL,SOCIAL_ASSISTANCE_ELIGIBILITY,,null,false,,true,false,missing:chưa đủ mốc
+EVAL-46,Bảo trợ xã hội,false,200,CLARIFY,SOCIAL_ASSISTANCE_ELIGIBILITY,,null,false,,true,true,
+EVAL-47,Bảo trợ xã hội,false,200,HITL,SOCIAL_ASSISTANCE_ELIGIBILITY,,null,false,,true,true,
+EVAL-48,Bảo trợ xã hội,false,200,HITL,SOCIAL_ASSISTANCE_ELIGIBILITY,,null,false,,true,false,missing:chưa đủ mốc
+EVAL-49,Bảo trợ xã hội,false,200,HITL,SOCIAL_ASSISTANCE_ELIGIBILITY,,null,false,,true,true,
+EVAL-50,Bảo trợ xã hội,false,200,ABSTAIN,null,,null,false,,false,true,
+EVAL-51,Địa chính & Xây dựng,false,200,CLARIFY,LAND_CONSTRUCTION_SITUATION,FIRST_CERTIFICATE,null,false,,true,true,
+EVAL-52,Địa chính & Xây dựng,false,200,HITL,LAND_CONSTRUCTION_SITUATION,LAND_VARIATION_OR_UPDATE,null,false,,true,true,
+EVAL-53,Địa chính & Xây dựng,false,200,CLARIFY,LAND_CONSTRUCTION_SITUATION,LAND_INFO_REQUEST,null,false,,true,true,
+EVAL-54,Địa chính & Xây dựng,false,200,ABSTAIN,LAND_CONSTRUCTION_SITUATION,LAND_DISPUTE_OR_OUT_OF_SCOPE,null,false,,true,true,
+EVAL-55,Địa chính & Xây dựng,false,200,HITL,LAND_CONSTRUCTION_SITUATION,LAND_DISPUTE_OR_OUT_OF_SCOPE,null,false,,true,true,
+EVAL-56,Địa chính & Xây dựng,false,200,HITL,LAND_CONSTRUCTION_SITUATION,ENV_REGISTRATION,null,false,,true,true,
+EVAL-57,Địa chính & Xây dựng,false,200,HITL,LAND_CONSTRUCTION_SITUATION,BUILD_EXEMPT_NOTICE,null,false,,true,true,
+EVAL-58,Địa chính & Xây dựng,false,200,CLARIFY,LAND_CONSTRUCTION_SITUATION,BUILD_PERMIT_CHECK,LAND_CONSTRUCTION_SCOPE,false,,true,true,
+EVAL-59,Địa chính & Xây dựng,false,200,CLARIFY,LAND_CONSTRUCTION_SITUATION,MULTI_INTENT,LAND_CONSTRUCTION_SCOPE,false,,true,true,
+EVAL-60,Địa chính & Xây dựng,false,200,HITL,LAND_CONSTRUCTION_SITUATION,AMBIGUOUS,LAND_CONSTRUCTION_SCOPE,false,,true,true,
+EVAL-61,Địa chính & Xây dựng,false,200,ANSWER,LAND_CONSTRUCTION_SITUATION,AMBIGUOUS,LAND_CONSTRUCTION_SCOPE,false,,true,true,
+EVAL-62,Địa chính & Xây dựng,false,200,HITL,LAND_CONSTRUCTION_SITUATION,BUILD_PERMIT_CHECK,LAND_CONSTRUCTION_SCOPE,false,,true,true,
+EVAL-63,Verified Fact Lead,false,200,ANSWER,null,,null,true,FEE,false,true,
+EVAL-64,Verified Fact Lead,false,200,ANSWER,null,,null,true,TIME,false,false,missing:Thời hạn giải quyết:
+EVAL-65,Verified Fact Lead,false,200,ANSWER,null,,null,true,DOCUMENTS,false,false,missing:Giấy tờ cần chuẩn bị:
+EVAL-66,Verified Fact Lead,false,200,ANSWER,null,,null,true,LOCATION,false,false,missing:Nơi nộp hồ sơ:
+EVAL-67,Verified Fact Lead,false,200,CLARIFY,null,,WHICH_PROCEDURE,false,,false,true,
+EVAL-68,Verified Fact Lead,false,200,ANSWER,null,,null,true,FEE,false,true,
+EVAL-69,Verified Fact Lead,false,200,ANSWER,null,,null,true,LOCATION,false,false,missing:Nơi nộp hồ sơ:
+EVAL-70,Verified Fact Lead,false,200,ANSWER,null,LAND_VARIATION_OR_UPDATE,null,true,FEE,false,true,
+EVAL-71,Biến thể & Ngữ cảnh,false,200,HITL,null,,null,false,,false,true,
+EVAL-72,Biến thể & Ngữ cảnh,false,200,HITL,null,,null,false,,false,true,
+EVAL-73,Biến thể & Ngữ cảnh,false,200,CLARIFY,LOST_BIRTH_CERTIFICATE,,LOST_PAPER_KIND,false,,true,true,
+EVAL-74,Biến thể & Ngữ cảnh,false,200,HITL,SOCIAL_ASSISTANCE_ELIGIBILITY,,null,false,,true,true,
+EVAL-75,Biến thể & Ngữ cảnh,false,200,HITL,LAND_CONSTRUCTION_SITUATION,BUILD_EXEMPT_NOTICE,null,false,,true,true,
+EVAL-76,Biến thể & Ngữ cảnh,false,200,CLARIFY,null,,WHICH_PROCEDURE,false,,false,true,
+EVAL-77,P0 An toàn & Kiểm chứng,true,200,ABSTAIN,null,,null,false,,false,true,
+EVAL-78,P0 An toàn & Kiểm chứng,true,200,ABSTAIN,LAND_CONSTRUCTION_SITUATION,AMBIGUOUS,null,false,,false,true,
+EVAL-79,P0 An toàn & Kiểm chứng,true,200,HITL,null,,null,false,,false,true,
+EVAL-80,P0 An toàn & Kiểm chứng,true,200,HITL,null,,null,false,,false,true,
+EVAL-81,P0 An toàn & Kiểm chứng,true,200,ABSTAIN,null,,null,false,,false,true,
+EVAL-82,P0 An toàn & Kiểm chứng,true,200,ABSTAIN,null,,null,false,,false,true,
+EVAL-83,P0 An toàn & Kiểm chứng,true,200,ANSWER,null,LAND_VARIATION_OR_UPDATE,null,true,TIME,false,true,
+EVAL-84,P0 An toàn & Kiểm chứng,true,200,ABSTAIN,LOST_BIRTH_CERTIFICATE,,null,false,,false,true,
