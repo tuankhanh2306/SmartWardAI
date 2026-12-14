@@ -90,6 +90,7 @@ export type ResidencyLocationRelation =
 
 export type CertificationDocState =
   | 'PHOTOCOPY_OR_PHOTO_ONLY'
+  | 'PHOTOCOPY_WITH_VNEID_OR_DB'
   | 'SELF_WRITTEN_FOR_SIGNATURE'
   | 'HAS_ORIGINAL_VALID'
   | 'ORIGINAL_DAMAGED_OR_ALTERED'
@@ -698,6 +699,12 @@ function detectCertificationDocState(qNoAccent: string): CertificationDocState |
     return 'ORIGINAL_DAMAGED_OR_ALTERED';
   }
   if (
+    /(vneid|tich hop.*vneid|khai thac.*co so du lieu|co so du lieu quoc gia ve dan cu|\bcsdl\b)/.test(qNoAccent) &&
+    /(photocopy|\bphoto\b|ban chup|anh chup|chung thuc|sao y|ban sao|ban chinh|\bgiay\b)/.test(qNoAccent)
+  ) {
+    return 'PHOTOCOPY_WITH_VNEID_OR_DB';
+  }
+  if (
     /(photocopy|\bphoto\b|ban chup|anh chup|chup dien thoai|chup hinh|ban sao cong chung cu|khong co ban chinh|chi co ban sao|tu ban photo)/.test(
       qNoAccent
     )
@@ -1027,6 +1034,10 @@ export function advanceContextOnUserInput(
         requestedFact !== 'LOCATION'
     );
 
+  const isStandalonePhotocopyVneidTurn =
+    certificationDocStateMention === 'PHOTOCOPY_WITH_VNEID_OR_DB' &&
+    /(photocopy|\bphoto\b|ban chup|anh chup|chung thuc|sao y|ban sao)/.test(qNoAccent);
+
   const isCertificationScenarioTurn =
     !isLostBirthTurn &&
     !isMarriageScenarioTurn &&
@@ -1036,6 +1047,7 @@ export function advanceContextOnUserInput(
     Boolean(
       ((hasCertificationSignal &&
         (certificationDocStateMention !== undefined || hasCertificationComparison)) ||
+        isStandalonePhotocopyVneidTurn ||
         (currentFrame.activeScenario === 'CERTIFICATION_DOC_SITUATION' &&
           certificationDocStateMention !== undefined)) &&
         requestedFact !== 'TIME' &&

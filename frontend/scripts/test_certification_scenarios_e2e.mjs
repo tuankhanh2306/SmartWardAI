@@ -1,12 +1,13 @@
 /**
  * test_certification_scenarios_e2e.mjs — Real Playwright E2E for M2-02 Certification Scenarios:
- *   1. Open "Mình chỉ có bản photocopy, đi chứng thực được không?" -> "Văn bản mình tự viết cần ký xác nhận"
- *   2. Open -> "Mình có thể lấy bản chính hợp lệ" (1.001606 / 2.000815, TT 226/2016)
+ *   1. Open "Mình chỉ có bản photocopy, đi chứng thực được không?" -> "Văn bản mình tự viết cần ký xác nhận" (2.000884)
+ *   2. Open -> "Mình có thể lấy bản chính hợp lệ" (2.000815, TT 226/2016, sau 15 giờ / tối đa 02 ngày làm việc + phiếu hẹn)
  *   3. Open -> "Bản chính bị rách/mờ hoặc tẩy xóa" (Điều 22)
- *   4. Standalone foreign document ("Giấy tờ do cơ quan nước ngoài cấp có chứng thực bản sao được không?")
- *   5. Standalone sales contract ("Hợp đồng mua bán nhà có chứng thực chữ ký được không?")
+ *   4. Standalone foreign document ("Giấy tờ do cơ quan nước ngoài cấp có chứng thực bản sao được không?") (2.000815)
+ *   5. Standalone sales contract ("Hợp đồng mua bán nhà có chứng thực chữ ký được không?") (2.000884)
  *   6. Safety precedence (permissionDenied) preserves denial & suppresses scenario chips
  *   7. Standard FAQ control ("Chứng thực sao y bản chính tại UBND xã mất bao nhiêu tiền và bao lâu?") stays off scenario
+ *   8. Photocopy integrated on VNeID ("mình chỉ có bản photo nhưng giấy đã tích hợp trên VNeID") -> K8 & K9 Đ9 NĐ 280/2025/NĐ-CP
  */
 
 import http from 'node:http';
@@ -195,20 +196,26 @@ async function run() {
     // Chain 1: Photocopy opening -> Self-written document (Signature certification)
     await submitAndWaitReply(page, 'Mình chỉ có bản photocopy, đi chứng thực được không?', 1, capturedAgentPayloads);
     await page.locator('text=/KHÔNG thể làm Chứng thực bản sao từ bản chính/i').first().waitFor({ state: 'visible', timeout: 5000 });
-    await page.locator('text=/1\\.001590/').first().waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('text=/2\\.000884/').first().waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('text=/Khoản 8 và Khoản 9 Điều 9/').first().waitFor({ state: 'visible', timeout: 5000 });
+    const bodyOpen = await page.locator('body').innerText();
+    assert(!bodyOpen.includes('1.001590') && !bodyOpen.includes('1.001606'), 'Legacy codes 1.001590/1.001606 removed from Chain 1 opening');
     await submitAndWaitReply(page, 'Văn bản mình tự viết cần ký xác nhận', 2, capturedAgentPayloads);
     await page.locator('text=/10\\.000đ\\/trường hợp/').first().waitFor({ state: 'visible', timeout: 5000 });
     await page.locator('text=/15 giờ/').first().waitFor({ state: 'visible', timeout: 5000 });
-    console.log('  ✓ [PASS] Chain 1: photocopy denied + copy/signature distinguished -> self-written -> TTHC-CT-02 (1.001590, 10.000đ)');
+    console.log('  ✓ [PASS] Chain 1: photocopy denied + copy/signature & K8/K9 Đ9 distinguished -> self-written -> TTHC-CT-02 (2.000884, 10.000đ)');
 
     // Chain 2: Photocopy -> Can get valid original (Copy certification)
     await resetChatSession(page);
     await submitAndWaitReply(page, 'Mình chỉ có bản photocopy, đi chứng thực được không?', 1, capturedAgentPayloads);
     await submitAndWaitReply(page, 'Mình có thể lấy bản chính hợp lệ', 2, capturedAgentPayloads);
-    await page.locator('text=/1\\.001606/').first().waitFor({ state: 'visible', timeout: 5000 });
     await page.locator('text=/2\\.000815/').first().waitFor({ state: 'visible', timeout: 5000 });
     await page.locator('text=/2\\.000đ\\/trang/').first().waitFor({ state: 'visible', timeout: 5000 });
-    console.log('  ✓ [PASS] Chain 2: photocopy -> valid original -> TTHC-CT-01 (1.001606 / 2.000815, TT 226/2016)');
+    await page.locator('text=/02 ngày làm việc/').first().waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('text=/phiếu hẹn/i').first().waitFor({ state: 'visible', timeout: 5000 });
+    const bodyOrig = await page.locator('body').innerText();
+    assert(!bodyOrig.includes('1.001590') && !bodyOrig.includes('1.001606'), 'Legacy codes removed from Chain 2');
+    console.log('  ✓ [PASS] Chain 2: photocopy -> valid original -> TTHC-CT-01 (2.000815, TT 226/2016, sau 15h / 02 ngày + phiếu hẹn)');
 
     // Chain 3: Photocopy -> Damaged / altered original
     await resetChatSession(page);
@@ -243,6 +250,17 @@ async function run() {
     await submitAndWaitReply(page, 'Chứng thực sao y bản chính tại UBND xã mất bao nhiêu tiền và bao lâu?', 1, capturedAgentPayloads);
     await page.locator('text=/2\\.000đ|LỆ PHÍ|THỜI HẠN/i').first().waitFor({ state: 'visible', timeout: 5000 });
     console.log('  ✓ [PASS] Chain 7: control FAQ stays off scenario');
+
+    // Chain 8: Photocopy + VNeID (Khoản 8 & 9 Điều 9 NĐ 280/2025/NĐ-CP)
+    await resetChatSession(page);
+    await submitAndWaitReply(page, 'mình chỉ có bản photo nhưng giấy đã tích hợp trên VNeID', 1, capturedAgentPayloads);
+    await page.locator('text=/Khoản 8 và Khoản 9 Điều 9/').first().waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('text=/280\\/2025\\/NĐ-CP/').first().waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('text=/VNeID/').first().waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('text=/2\\.000815/').first().waitFor({ state: 'visible', timeout: 5000 });
+    const bodyVneid = await page.locator('body').innerText();
+    assert(!bodyVneid.includes('1.001590') && !bodyVneid.includes('1.001606'), 'Legacy codes removed from Chain 8');
+    console.log('  ✓ [PASS] Chain 8: photocopy integrated on VNeID -> K8 & K9 Đ9 NĐ 280/2025 exemption & 2.000815');
 
     await context.close();
     console.log('\nALL PLAYWRIGHT M2-02 CERTIFICATION SCENARIOS PASSED.');
