@@ -139,11 +139,41 @@ test('DEATH_REGISTRATION_SITUATION: at home without notice, NĐ 63/2024 linked, 
   const pHome = resolvePostDecisionPresentation(tHome, { abstained: true });
   assert(Boolean(pHome.displayTextOverride?.includes('UBND cấp xã nơi người đó chết có trách nhiệm cấp Giấy báo tử')), 'cites Đ4 NĐ 123/2015');
   assert(Boolean(pHome.displayTextOverride?.includes('Điều 13 Thông tư 04/2020/TT-BTP')), 'cites Đ13 TT 04/2020');
+  assert(Boolean(pHome.displayTextOverride?.includes('1.000656')), 'shows official portal code 1.000656');
+  assert(!pHome.displayTextOverride?.includes('1.000874'), 'does not show legacy code 1.000874');
+  assert(Boolean(pHome.displayTextOverride?.includes('sau 15 giờ') && pHome.displayTextOverride?.includes('ngày làm việc tiếp theo')), 'states after-15h next working day rule');
+  assert(!pHome.displayTextOverride?.includes('(0đ)'), 'does not assert blanket 0đ fee');
 
-  // Linked online NĐ 63/2024
+  // With hospital notice
+  const tNotice = advanceContextOnUserInput(tOpen.nextFrame, 'có giấy báo tử bệnh viện');
+  const pNotice = resolvePostDecisionPresentation(tNotice, { abstained: true });
+  assert(Boolean(pNotice.displayTextOverride?.includes('1.000656')), 'WITH_NOTICE shows 1.000656');
+  assert(Boolean(pNotice.displayTextOverride?.includes('ma_thu_tuc=934')), 'WITH_NOTICE includes portal link');
+  assert(Boolean(pNotice.displayTextOverride?.includes('sau 15 giờ') && pNotice.displayTextOverride?.includes('ngày làm việc tiếp theo')), 'WITH_NOTICE states after-15h rule');
+
+  // Late death registration fee (standalone + follow-up)
+  const qLate = 'khai tử quá hạn có mất phí không?';
+  const tLateStandalone = advanceContextOnUserInput(createEmptyChatContextFrame(), qLate);
+  assertEqual(tLateStandalone.outboundQuery, qLate, 'keeps raw query for late death fee');
+  assertEqual(tLateStandalone.nextFrame.activeScenario, 'DEATH_REGISTRATION_SITUATION', 'routes late death fee to DEATH_REGISTRATION_SITUATION');
+  const pLate = resolvePostDecisionPresentation(tLateStandalone, { abstained: true });
+  assert(Boolean(pLate.displayTextOverride?.includes('1.000656')), 'late fee includes 1.000656');
+  assert(Boolean(pLate.displayTextOverride?.includes('đúng thời hạn') && pLate.displayTextOverride?.includes('đối tượng thuộc diện miễn')), 'explains timely/exempt free rule');
+  assert(Boolean(pLate.displayTextOverride?.includes('HĐND cấp tỉnh/thành phố')), 'explains local provincial fee rule when late');
+  assert(Boolean(pLate.displayTextOverride?.includes('sau 15 giờ') && pLate.displayTextOverride?.includes('ngày làm việc tiếp theo')), 'late fee states after-15h rule');
+
+  const tLateFollowUp = advanceContextOnUserInput(tOpen.nextFrame, 'nếu quá hạn có mất phí không?');
+  const pLateFollowUp = resolvePostDecisionPresentation(tLateFollowUp, { abstained: true });
+  assert(Boolean(pLateFollowUp.displayTextOverride?.includes('HĐND cấp tỉnh/thành phố')), 'follow-up late death fee handles local rule');
+
+  // Linked online NĐ 63/2024 amended by NĐ 301/2026
   const tLinked = advanceContextOnUserInput(createEmptyChatContextFrame(), 'làm liên thông khai tử xóa thường trú mai táng phí');
   const pLinked = resolvePostDecisionPresentation(tLinked, { abstained: false });
-  assert(Boolean(pLinked.displayTextOverride?.includes('Nghị định 63/2024/NĐ-CP')), 'cites NĐ 63/2024/NĐ-CP');
+  assert(Boolean(pLinked.displayTextOverride?.includes('Nghị định 301/2026/NĐ-CP')), 'cites NĐ 301/2026/NĐ-CP');
+  assert(Boolean(pLinked.displayTextOverride?.includes('01/09/2026')), 'cites effective date 01/09/2026');
+  assert(Boolean(pLinked.displayTextOverride?.includes('không bắt buộc người dân ký số')), 'reflects NĐ 301/2026 no forced e-signing');
+  assert(Boolean(pLinked.displayTextOverride?.includes('trả ngay kết quả sau khi hoàn thành từng thủ tục')), 'reflects NĐ 301/2026 partial result return');
+  assert(!pLinked.displayTextOverride?.includes('LĐTB&XH'), 'does not cite legacy LĐTB&XH agency');
   assert(Boolean(pLinked.displayTextOverride?.includes('dichvucong.gov.vn')), 'cites DVCQG/VNeID');
 
   // Lost death extract chain -> Điều 28 (không quá 10 ngày làm việc — NOT 25 ngày)
@@ -227,6 +257,10 @@ test('safety precedence & statutory source metadata hold across all 4 groups', (
     assert(items.length >= 2, `source table covers ${grp}`);
     assert(items.every((s) => s.reviewBefore === '2027-03-01'), `all sources in ${grp} require review before 01/03/2027`);
   }
+  const deathSources = CIVIL_STATUS_LEGAL_SOURCES.filter((s) => s.group === 'DEATH_REGISTRATION_SITUATION');
+  assert(deathSources.some((s) => s.scope.includes('1.000656') && s.sourceUrl?.includes('ma_thu_tuc=934')), 'death source table uses 1.000656');
+  assert(deathSources.some((s) => s.documentNumber.includes('301/2026/NĐ-CP') && s.sourceUrl?.includes('docid=219043')), 'death source table cites NĐ 301/2026/NĐ-CP');
+  assert(deathSources.every((s) => !s.scope.includes('1.000874')), 'death source table removed 1.000874');
 });
 
 async function main(): Promise<void> {

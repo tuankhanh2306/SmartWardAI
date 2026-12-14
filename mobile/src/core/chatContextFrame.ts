@@ -65,6 +65,7 @@ export type DeathSituationKind =
   | 'WITH_NOTICE'
   | 'AT_HOME_NO_NOTICE'
   | 'INTERCONNECTED_ONLINE'
+  | 'LATE_REGISTRATION_FEE'
   | 'LOST_EXTRACT'
   | 'FOREIGN_ELEMENT';
 
@@ -571,7 +572,10 @@ function detectDeathSituationKind(qNoAccent: string): DeathSituationKind | undef
   if (isLostOrUnregisteredQuery(qNoAccent) && /(khai tu|chung tu|trich luc)/.test(qNoAccent)) {
     return 'LOST_EXTRACT';
   }
-  if (/(lien thong|xoa thuong tru|mai tang|tu tuat|nghi dinh 63|63\/2024)/.test(qNoAccent)) {
+  if (/(qua han|tre han|cham han|qua 15 ngay|het han 15 ngay)/.test(qNoAccent)) {
+    return 'LATE_REGISTRATION_FEE';
+  }
+  if (/(lien thong|xoa thuong tru|mai tang|tu tuat|nghi dinh 63|63\/2024|nghi dinh 301|301\/2026)/.test(qNoAccent)) {
     return 'INTERCONNECTED_ONLINE';
   }
   if (/(tai nha|o nha|khong co giay bao tu|mat giay bao tu|chua co giay bao tu|gia yeu|tu lau)/.test(qNoAccent)) {
@@ -839,7 +843,7 @@ export function advanceContextOnUserInput(
           (/(nguoi nha|nguoi than|ong |ba |bo |me )/.test(qNoAccent) && isLostOrUnregisteredQuery(qNoAccent)) ||
           /(nguoi nha moi mat|lam giay to gi khi.*mat)/.test(qNoAccent)) &&
         requestedFact !== 'TIME' &&
-        requestedFact !== 'FEE' &&
+        (requestedFact !== 'FEE' || deathSituationMention === 'LATE_REGISTRATION_FEE') &&
         requestedFact !== 'LOCATION'
     );
 
@@ -964,7 +968,14 @@ export function advanceContextOnUserInput(
   }
 
   // 6. Follow-up fact query with NO document mentioned ("còn phí?", "mất bao lâu?", "nộp ở đâu?")
-  if (requestedFact && !isLostOrUnregisteredQuery(qNoAccent)) {
+  if (
+    requestedFact &&
+    !isLostOrUnregisteredQuery(qNoAccent) &&
+    !(
+      currentFrame.activeScenario === 'DEATH_REGISTRATION_SITUATION' &&
+      deathSituationMention === 'LATE_REGISTRATION_FEE'
+    )
+  ) {
     if (currentFrame.documentInFocus) {
       const nextFrame: ChatContextFrame = {
         ...currentFrame,

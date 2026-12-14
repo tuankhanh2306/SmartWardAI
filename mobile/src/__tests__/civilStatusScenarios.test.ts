@@ -95,12 +95,26 @@ describe('M2-02 Civil Status Scenarios: Trích lục, Kết hôn, Khai tử (Mob
       null
     );
     expect(pHome.displayTextOverride).toContain('Điều 13 Thông tư 04/2020/TT-BTP');
+    expect(pHome.displayTextOverride).toContain('1.000656');
+    expect(pHome.displayTextOverride).not.toContain('1.000874');
+    expect(pHome.displayTextOverride).toContain('sau 15 giờ');
+    expect(pHome.displayTextOverride).not.toContain('(0đ)');
+
+    const tLate = advanceContextOnUserInput(createEmptyChatContextFrame(), 'khai tử quá hạn có mất phí không?');
+    expect(tLate.outboundQuery).toBe('khai tử quá hạn có mất phí không?');
+    const pLate = resolvePostDecisionPresentation(tLate, null);
+    expect(pLate.displayTextOverride).toContain('1.000656');
+    expect(pLate.displayTextOverride).toContain('HĐND cấp tỉnh/thành phố');
+    expect(pLate.displayTextOverride).toContain('sau 15 giờ');
 
     const pLinked = resolvePostDecisionPresentation(
       advanceContextOnUserInput(createEmptyChatContextFrame(), 'làm liên thông khai tử xóa thường trú mai táng phí'),
       null
     );
-    expect(pLinked.displayTextOverride).toContain('Nghị định 63/2024/NĐ-CP');
+    expect(pLinked.displayTextOverride).toContain('Nghị định 301/2026/NĐ-CP');
+    expect(pLinked.displayTextOverride).toContain('01/09/2026');
+    expect(pLinked.displayTextOverride).toContain('không bắt buộc người dân ký số');
+    expect(pLinked.displayTextOverride).not.toContain('LĐTB&XH');
 
     let f = advanceContextOnUserInput(createEmptyChatContextFrame(), 'mất trích lục khai tử').nextFrame;
     f = updateContextAfterBotReply(f, { scenarioMatched: true, pendingQuestion: 'REGISTRATION_YEAR' });

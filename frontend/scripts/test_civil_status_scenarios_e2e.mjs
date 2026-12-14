@@ -210,9 +210,17 @@ async function run() {
     await submitAndWaitReply(page, 'người nhà mới mất cần làm giấy tờ gì', 1, capturedAgentPayloads);
     await submitAndWaitReply(page, 'mất tại nhà chưa có giấy báo tử', 2, capturedAgentPayloads);
     await page.locator('text=/Điều 13 Thông tư 04\\/2020\\/TT-BTP/i').first().waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('text=/1\\.000656/').first().waitFor({ state: 'visible', timeout: 5000 });
     await submitAndWaitReply(page, 'làm liên thông khai tử xóa thường trú mai táng phí', 3, capturedAgentPayloads);
-    await page.locator('text=/Nghị định 63\\/2024\\/NĐ-CP/i').first().waitFor({ state: 'visible', timeout: 5000 });
-    console.log('  ✓ [PASS] Khai tử: open -> at-home without notice (Đ4 NĐ 123 / Đ13 TT 04) -> NĐ 63/2024 linked online');
+    await page.locator('text=/Nghị định 301\\/2026\\/NĐ-CP/i').first().waitFor({ state: 'visible', timeout: 5000 });
+    console.log('  ✓ [PASS] Khai tử: open -> at-home without notice (1.000656, Đ4 NĐ 123 / Đ13 TT 04) -> NĐ 301/2026 linked online');
+
+    await page.getByRole('button', { name: 'Cuộc trò chuyện mới' }).first().click();
+    await submitAndWaitReply(page, 'khai tử quá hạn có mất phí không?', 1, capturedAgentPayloads);
+    await page.locator('text=/HĐND cấp tỉnh\\/thành phố/i').first().waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('text=/sau 15 giờ/i').first().waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('text=/1\\.000656/').first().waitFor({ state: 'visible', timeout: 5000 });
+    console.log('  ✓ [PASS] Khai tử quá hạn phí: explains timely/exempt free vs local fee + after-15h next working day rule (1.000656)');
 
     await page.getByRole('button', { name: 'Cuộc trò chuyện mới' }).first().click();
     await submitAndWaitReply(page, 'mất trích lục khai tử', 1, capturedAgentPayloads);

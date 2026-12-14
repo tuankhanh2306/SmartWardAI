@@ -33,6 +33,7 @@ export interface VerifiedLegalSource {
   provisions: string;
   reviewBefore: string;
   scope: string;
+  sourceUrl?: string;
 }
 
 export const CIVIL_STATUS_LEGAL_SOURCES: VerifiedLegalSource[] = [
@@ -136,11 +137,13 @@ export const CIVIL_STATUS_LEGAL_SOURCES: VerifiedLegalSource[] = [
   {
     id: 'DEATH-LHT-2014-D32-34',
     group: 'DEATH_REGISTRATION_SITUATION',
-    documentNumber: 'Luật Hộ tịch 60/2014/QH13',
+    documentNumber: 'Luật Hộ tịch 60/2014/QH13 & Cổng DVCQG (mã TTHC 1.000656)',
     effectiveStatus: 'Còn hiệu lực đến trước 01/03/2027',
     provisions: 'Điều 32, Điều 33, Điều 34',
     reviewBefore: CIVIL_STATUS_SOURCE_REVIEW_DEADLINE,
-    scope: 'Đăng ký khai tử trong nước (TTHC-HT-13, 1.000874) trong thời hạn 15 ngày kể từ ngày chết tại UBND nơi cư trú cuối cùng; miễn lệ phí (0đ), giải quyết trong ngày.',
+    scope:
+      'Đăng ký khai tử cấp xã (mã DVCQG 1.000656, ánh xạ nội bộ TTHC-HT-13) trong thời hạn 15 ngày tại UBND nơi cư trú cuối cùng: miễn lệ phí khi đăng ký đúng hạn và với đối tượng thuộc diện miễn (người có công, hộ nghèo, người khuyết tật...); quá hạn/ngoài diện miễn áp dụng mức thu do địa phương (HĐND cấp tỉnh) quy định. Giải quyết trong ngày tiếp nhận; nhận hồ sơ sau 15 giờ chưa giải quyết được ngay thì trả kết quả vào ngày làm việc tiếp theo.',
+    sourceUrl: 'https://vpcp.dichvucong.gov.vn/p/home/dvc-tthc-thu-tuc-hanh-chinh-chi-tiet.html?ma_thu_tuc=934',
   },
   {
     id: 'DEATH-ND-123-D4-TT04-D13',
@@ -154,11 +157,13 @@ export const CIVIL_STATUS_LEGAL_SOURCES: VerifiedLegalSource[] = [
   {
     id: 'DEATH-ND-63-2024-CP',
     group: 'DEATH_REGISTRATION_SITUATION',
-    documentNumber: 'Nghị định 63/2024/NĐ-CP',
-    effectiveStatus: 'Hiệu lực từ 10/06/2024',
-    provisions: 'Liên thông điện tử Khai tử – Xóa thường trú – Mai táng phí – Tử tuất',
+    documentNumber: 'Nghị định 63/2024/NĐ-CP (được sửa đổi, bổ sung bởi Nghị định 301/2026/NĐ-CP)',
+    effectiveStatus: 'Nghị định 301/2026/NĐ-CP có hiệu lực từ 01/09/2026 (sửa đổi NĐ 63/2024/NĐ-CP); rà soát trước 01/03/2027',
+    provisions: 'Liên thông điện tử: Đăng ký khai tử – Xóa đăng ký thường trú – Giải quyết mai táng phí, tử tuất',
     reviewBefore: CIVIL_STATUS_SOURCE_REVIEW_DEADLINE,
-    scope: 'Nộp 1 lần trực tuyến qua Cổng DVCQG / VNeID (chọn gói 2, 3 hoặc 4 thủ tục liên thông).',
+    scope:
+      'Nộp 1 lần trực tuyến qua Cổng DVCQG / VNeID; hệ thống tự động điền và tái sử dụng dữ liệu số (không yêu cầu nộp lại bản giấy đã số hóa, không bắt buộc ký số trên biểu mẫu điện tử tương tác), trả kết quả từng thủ tục ngay khi hoàn thành; đăng ký khai tử liên thông giải quyết trong 24 giờ (không quá 03 ngày làm việc nếu cần xác minh).',
+    sourceUrl: 'https://chinhphu.vn/?classid=1&docid=219043&orggroupid=2&pageid=27160',
   },
   {
     id: 'DEATH-ND-401-D24-28',
@@ -720,13 +725,15 @@ function resolveDeathRegistrationScenario(resolution: ContextTurnResolution): Po
   if (deathSituation === 'WITH_NOTICE') {
     return {
       displayTextOverride:
-        'Trường hợp người thân đã **có Giấy báo tử do cơ sở y tế (hoặc cơ quan có thẩm quyền) cấp**, bạn thực hiện **Đăng ký khai tử trong nước** (`TTHC-HT-13`, mã DVCQG `1.000874`):\n\n' +
-        '• **Thời hạn đi khai tử & cơ quan giải quyết (Điều 32, 33 Luật Hộ tịch 2014):** Trong vòng **15 ngày** kể từ ngày có người chết tại **UBND cấp xã nơi cư trú cuối cùng** của người đã mất.\n' +
+        'Trường hợp người thân đã **có Giấy báo tử do cơ sở y tế (hoặc cơ quan có thẩm quyền) cấp**, bạn thực hiện **Đăng ký khai tử** (mã DVCQG `1.000656`, ánh xạ nội bộ `TTHC-HT-13` — https://vpcp.dichvucong.gov.vn/p/home/dvc-tthc-thu-tuc-hanh-chinh-chi-tiet.html?ma_thu_tuc=934):\n\n' +
+        '• **Thời hạn đi khai tử & cơ quan giải quyết (Điều 32, 33 Luật Hộ tịch 2014):** Trong vòng **15 ngày** kể từ ngày có người chết tại **UBND cấp xã nơi cư trú cuối cùng** của người đã mất (rà soát quy định trước `01/03/2027` theo Luật Hộ tịch `03/2026/QH16`).\n' +
         '• **Hồ sơ (Điều 34):** Tờ khai đăng ký khai tử; bản chính Giấy báo tử; xuất trình CCCD của người đi khai tử (và giấy tờ nhân thân/nơi cư trú cuối cùng của người mất để đối chiếu).\n' +
-        '• **Thời gian xử lý & lệ phí:** Giải quyết **ngay trong ngày làm việc**; **miễn lệ phí (0đ)**.\n' +
-        '• *Mẹo tiết kiệm thời gian:* Nếu muốn giải quyết đồng thời xóa thường trú và trợ cấp mai táng/tử tuất, bạn có thể chọn nộp trực tuyến theo **liên thông điện tử (Nghị định 63/2024/NĐ-CP)** trên Cổng DVCQG / VNeID.',
+        '• **Thời gian trả kết quả:** Giải quyết **ngay trong ngày tiếp nhận** hồ sơ hợp lệ; trường hợp nhận hồ sơ **sau 15 giờ** mà chưa giải quyết được ngay thì **trả kết quả vào ngày làm việc tiếp theo**.\n' +
+        '• **Lệ phí:** **Miễn lệ phí** đối với trường hợp đăng ký **đúng hạn** (trong 15 ngày) và các đối tượng thuộc diện miễn (người có công với cách mạng, hộ nghèo, người khuyết tật...); nếu đăng ký **quá hạn / ngoài diện miễn**, mức thu do **địa phương (HĐND cấp tỉnh/thành phố) quy định** *(chưa xác minh mức cụ thể tại địa bàn — vui lòng kiểm tra tại bộ phận Tư pháp – Hộ tịch / TTPVHCC)*.\n' +
+        '• *Mẹo tiết kiệm thời gian:* Nếu muốn giải quyết đồng thời xóa thường trú và trợ cấp mai táng/tử tuất, bạn có thể chọn nộp trực tuyến theo **liên thông điện tử (Nghị định 63/2024/NĐ-CP được sửa đổi bởi Nghị định 301/2026/NĐ-CP, hiệu lực từ `01/09/2026`)** trên Cổng DVCQG / VNeID.',
       overrideSuggestions: [
         'Làm liên thông khai tử, xóa thường trú, mai táng phí',
+        'Khai tử quá hạn có mất phí không?',
         'Mất tại nhà chưa có Giấy báo tử',
         'Hỏi thủ tục khác',
       ],
@@ -739,11 +746,33 @@ function resolveDeathRegistrationScenario(resolution: ContextTurnResolution): Po
   if (deathSituation === 'AT_HOME_NO_NOTICE') {
     return {
       displayTextOverride:
-        'Trường hợp người thân **mất tại nhà (do già yếu, bệnh tật) hoặc mất đã lâu nên chưa có Giấy báo tử của bệnh viện**, pháp luật vẫn có cơ chế xử lý hợp lệ (`TTHC-HT-13`, mã `1.000874`):\n\n' +
+        'Trường hợp người thân **mất tại nhà (do già yếu, bệnh tật) hoặc mất đã lâu nên chưa có Giấy báo tử của bệnh viện**, pháp luật vẫn có cơ chế xử lý hợp lệ trong thủ tục **Đăng ký khai tử** (mã DVCQG `1.000656`, ánh xạ nội bộ `TTHC-HT-13` — https://vpcp.dichvucong.gov.vn/p/home/dvc-tthc-thu-tuc-hanh-chinh-chi-tiet.html?ma_thu_tuc=934):\n\n' +
         '• **Nếu mới mất tại nhà (Điểm đ Khoản 2 Điều 4 Nghị định 123/2015/NĐ-CP / `401/VBHN-BTP`):** **UBND cấp xã nơi người đó chết có trách nhiệm cấp Giấy báo tử** thay thế giấy báo tử bệnh viện để gia đình làm đăng ký khai tử tại UBND nơi cư trú cuối cùng của người mất.\n' +
         '• **Nếu mất tại nhà đã lâu hoặc không còn giấy y tế (Điều 13 Thông tư 04/2020/TT-BTP):** Gia đình cung cấp **giấy tờ, tài liệu, chứng cứ chứng minh sự kiện chết** (giấy tờ tùy thân/hộ khẩu cũ của người mất, hồ sơ quản lý, giấy xác nhận của chính quyền cơ sở/công an xã hoặc giấy mai táng/hỏa táng) kết hợp **lấy lời khai người làm chứng** để UBND cấp xã kiểm tra, xác minh thực tế.\n' +
-        '• **Thời hạn giải quyết & lệ phí:** Khi đủ căn cứ hợp lệ, `TTHC-HT-13` giải quyết trong ngày và **miễn lệ phí (0đ)**. Cách thức lập biên bản xác minh/mẫu lời khai làm chứng áp dụng trực tiếp theo hướng dẫn của **bộ phận Tư pháp – Hộ tịch UBND cấp xã nơi tiếp nhận**.',
-      overrideSuggestions: ['Làm liên thông khai tử, xóa thường trú, mai táng phí', 'Hỏi thủ tục khác'],
+        '• **Thời gian trả kết quả & lệ phí:** Khi đủ căn cứ hợp lệ, hồ sơ giải quyết **ngay trong ngày tiếp nhận** (nếu nhận **sau 15 giờ** mà chưa xử lý được ngay thì **trả kết quả vào ngày làm việc tiếp theo**). **Miễn lệ phí** khi đăng ký **đúng hạn** (trong 15 ngày) hoặc thuộc diện miễn; trường hợp **quá hạn / ngoài diện miễn** áp dụng mức thu theo **quy định của địa phương (HĐND cấp tỉnh)**. Cách thức lập biên bản xác minh/mẫu lời khai làm chứng áp dụng theo hướng dẫn trực tiếp của **bộ phận Tư pháp – Hộ tịch UBND cấp xã nơi tiếp nhận** *(rà soát trước `01/03/2027` theo Luật Hộ tịch `03/2026/QH16`)*.',
+      overrideSuggestions: [
+        'Khai tử quá hạn có mất phí không?',
+        'Làm liên thông khai tử, xóa thường trú, mai táng phí',
+        'Hỏi thủ tục khác',
+      ],
+      pendingQuestionSignal: null,
+      preferredSectionId: null,
+      scenarioMatched: true,
+    };
+  }
+
+  if (deathSituation === 'LATE_REGISTRATION_FEE') {
+    return {
+      displayTextOverride:
+        'Về **lệ phí khi đăng ký khai tử quá hạn** (theo thủ tục **Đăng ký khai tử** cấp xã mã DVCQG `1.000656`, ánh xạ nội bộ `TTHC-HT-13` — https://vpcp.dichvucong.gov.vn/p/home/dvc-tthc-thu-tuc-hanh-chinh-chi-tiet.html?ma_thu_tuc=934):\n\n' +
+        '• **Khi nào được miễn lệ phí:** Pháp luật **miễn lệ phí** đối với trường hợp đăng ký khai tử **đúng thời hạn** (trong vòng **15 ngày** kể từ ngày có người chết) và một số **đối tượng thuộc diện miễn** (người thuộc gia đình có công với cách mạng, hộ nghèo, người khuyết tật... theo quy định ưu đãi).\n' +
+        '• **Khi đăng ký khai tử quá hạn (quá 15 ngày) và không thuộc diện miễn:** Người đi khai tử **có thể phải nộp lệ phí** theo **mức thu do địa phương (HĐND cấp tỉnh/thành phố) quy định** *(chưa xác minh mức thu cụ thể tại từng địa bàn — bạn kiểm tra trực tiếp với bộ phận Tư pháp – Hộ tịch / TTPVHCC cấp xã hoặc Cổng DVC địa phương trước khi nộp)*.\n' +
+        '• **Thời gian trả kết quả & giấy tờ kèm theo:** Khi đủ hồ sơ hợp lệ, UBND cấp xã giải quyết **ngay trong ngày tiếp nhận**; nếu tiếp nhận **sau 15 giờ** mà chưa giải quyết được ngay thì **trả kết quả vào ngày làm việc tiếp theo**. Nếu mất đã lâu và không còn Giấy báo tử của bệnh viện, bạn chuẩn bị thêm tài liệu chứng minh sự kiện chết và người làm chứng để xác minh theo Điều 13 Thông tư 04/2020/TT-BTP *(rà soát quy định trước `01/03/2027` theo Luật Hộ tịch `03/2026/QH16`)*.',
+      overrideSuggestions: [
+        'Mất tại nhà chưa có Giấy báo tử',
+        'Làm liên thông khai tử, xóa thường trú, mai táng phí',
+        'Hỏi thủ tục khác',
+      ],
       pendingQuestionSignal: null,
       preferredSectionId: null,
       scenarioMatched: true,
@@ -753,13 +782,20 @@ function resolveDeathRegistrationScenario(resolution: ContextTurnResolution): Po
   if (deathSituation === 'INTERCONNECTED_ONLINE') {
     return {
       displayTextOverride:
-        'Theo **Nghị định 63/2024/NĐ-CP** (hiệu lực từ `10/06/2024`), khi có người thân qua đời, bạn có thể nộp **1 lần trực tuyến** trên **Cổng Dịch vụ công Quốc gia (`dichvucong.gov.vn`)** hoặc **VNeID** theo các gói liên thông điện tử:\n\n' +
-        '• **Các gói lựa chọn linh hoạt:**\n' +
-        '  1. Liên thông 2 thủ tục: **Đăng ký khai tử + Xóa đăng ký thường trú**.\n' +
-        '  2. Liên thông 3 thủ tục: **Đăng ký khai tử + Xóa thường trú + Giải quyết mai táng phí**.\n' +
-        '  3. Liên thông 4 thủ tục: **Đăng ký khai tử + Xóa thường trú + Mai táng phí + Tử tuất** (hệ thống tự chuyển sang cơ quan BHXH hoặc LĐTB&XH tùy đối tượng hưởng hưu trí/BHXH hay bảo trợ xã hội/người có công).\n' +
-        '• **Giấy tờ chính cần đính kèm bản điện tử:** Giấy báo tử hoặc giấy tờ thay thế hợp lệ + CCCD người yêu cầu + giấy tờ chứng minh quyền hưởng mai táng phí/tử tuất (nếu chọn gói 3–4 thủ tục). Phần đăng ký khai tử vẫn miễn lệ phí theo Luật Hộ tịch 2014.',
-      overrideSuggestions: ['Mất tại nhà chưa có Giấy báo tử', 'Có Giấy báo tử bệnh viện', 'Hỏi thủ tục khác'],
+        'Theo **Nghị định 63/2024/NĐ-CP được sửa đổi, bổ sung bởi Nghị định 301/2026/NĐ-CP** (hiệu lực từ **`01/09/2026`** — https://chinhphu.vn/?classid=1&docid=219043&orggroupid=2&pageid=27160), bạn có thể nộp **1 lần trực tuyến** trên **Cổng Dịch vụ công Quốc gia (`dichvucong.gov.vn`)** hoặc **VNeID** cho nhóm thủ tục **liên thông điện tử về khai tử** *(rà soát trước `01/03/2027` theo Luật Hộ tịch `03/2026/QH16`)*:\n\n' +
+        '• **Nhóm thủ tục liên thông phối hợp giải quyết (tùy đối tượng thụ hưởng):**\n' +
+        '  1. **Đăng ký khai tử + Xóa đăng ký thường trú** (Công an cấp xã xóa thường trú sau khi nhận kết quả khai tử điện tử).\n' +
+        '  2. Kết hợp (tùy diện hưởng): **Giải quyết trợ cấp tuất, trợ cấp mai táng** (qua cơ quan **Bảo hiểm xã hội**), **mai táng phí đối với người có công**, hoặc **hỗ trợ chi phí mai táng đối với đối tượng bảo trợ xã hội** (hệ thống tự động luân chuyển hồ sơ điện tử tới cơ quan **Nội vụ / Y tế / BHXH** có thẩm quyền).\n' +
+        '• **Quy định giấy tờ & thao tác điện tử theo NĐ 301/2026/NĐ-CP:**\n' +
+        '  - Kê khai 1 lần trên **Tờ khai điện tử tích hợp**; thông tin có sẵn trên CSDLQG về dân cư/hộ tịch/bảo hiểm được **tự động điền** và **không yêu cầu nộp lại bản giấy** cho dữ liệu đã số hóa, **không bắt buộc người dân ký số trên biểu mẫu điện tử tương tác** khi nộp qua VNeID/DVCQG.\n' +
+        '  - **Giấy báo tử:** Ưu tiên dùng **Giấy báo tử điện tử có ký số** chia sẻ từ cơ sở khám, chữa bệnh; nếu chưa có bản điện tử thì đính kèm bản chụp/scan Giấy báo tử hoặc giấy tờ thay thế hợp lệ (+ giấy tờ chứng minh quyền hưởng mai táng phí/tử tuất nếu dữ liệu chưa đồng bộ).\n' +
+        '• **Trả kết quả từng phần & lệ phí:** Cơ quan có thẩm quyền **trả ngay kết quả sau khi hoàn thành từng thủ tục thành phần** (không phải chờ xong toàn bộ chuỗi); đăng ký khai tử liên thông giải quyết trong **24 giờ** kể từ khi hệ thống hộ tịch điện tử nhận đủ hồ sơ hợp lệ (**không quá 03 ngày làm việc** nếu cần xác minh). Phần đăng ký khai tử **miễn lệ phí khi đúng hạn** (trong 15 ngày) hoặc thuộc diện miễn; quá hạn/ngoài diện miễn áp dụng theo quy định địa phương.',
+      overrideSuggestions: [
+        'Mất tại nhà chưa có Giấy báo tử',
+        'Khai tử quá hạn có mất phí không?',
+        'Có Giấy báo tử bệnh viện',
+        'Hỏi thủ tục khác',
+      ],
       pendingQuestionSignal: null,
       preferredSectionId: null,
       scenarioMatched: true,
@@ -897,12 +933,13 @@ function resolveDeathRegistrationScenario(resolution: ContextTurnResolution): Po
 
   return {
     displayTextOverride:
-      'Mình hỗ trợ bạn định hướng đúng thủ tục về **Khai tử** (tại UBND cấp xã nơi cư trú cuối cùng của người đã mất trong vòng **15 ngày**, hoặc liên thông trực tuyến theo **Nghị định 63/2024/NĐ-CP**; rà soát quy định trước `01/03/2027` theo Luật Hộ tịch `03/2026/QH16`).\n\n' +
-      '**Cho mình hỏi một thông tin:** Gia đình đang thuộc tình huống **đã có Giấy báo tử bệnh viện**, **mất tại nhà chưa có Giấy báo tử**, **làm liên thông khai tử – xóa thường trú – mai táng phí**, hay **bị mất Trích lục khai tử** đã đăng ký trước đây ạ?',
+      'Mình hỗ trợ bạn định hướng đúng thủ tục về **Khai tử** (mã DVCQG `1.000656`, tại UBND cấp xã nơi cư trú cuối cùng trong vòng **15 ngày**, hoặc liên thông trực tuyến theo **Nghị định 63/2024/NĐ-CP sửa đổi bởi Nghị định 301/2026/NĐ-CP** hiệu lực từ `01/09/2026`; rà soát quy định trước `01/03/2027` theo Luật Hộ tịch `03/2026/QH16`).\n\n' +
+      '**Cho mình hỏi một thông tin:** Gia đình đang thuộc tình huống **đã có Giấy báo tử bệnh viện**, **mất tại nhà chưa có Giấy báo tử**, **làm liên thông khai tử – xóa thường trú – mai táng phí**, **khai tử quá hạn**, hay **bị mất Trích lục khai tử** đã đăng ký trước đây ạ?',
     overrideSuggestions: [
       'Có Giấy báo tử bệnh viện',
       'Mất tại nhà chưa có Giấy báo tử',
       'Làm liên thông khai tử, xóa thường trú, mai táng phí',
+      'Khai tử quá hạn có mất phí không?',
       'Mất trích lục khai tử',
     ],
     pendingQuestionSignal: 'DEATH_SITUATION_KIND',
