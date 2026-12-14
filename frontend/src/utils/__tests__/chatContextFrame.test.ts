@@ -33,6 +33,7 @@ test('shared, frontend, and mobile chatContextFrame and civilStatusScenarios fil
   for (const relPair of [
     ['shared/chatContextFrame.ts', 'frontend/src/utils/chatContextFrame.ts', 'mobile/src/core/chatContextFrame.ts'],
     ['shared/civilStatusScenarios.ts', 'frontend/src/utils/civilStatusScenarios.ts', 'mobile/src/core/civilStatusScenarios.ts'],
+    ['shared/residencyScenarios.ts', 'frontend/src/utils/residencyScenarios.ts', 'mobile/src/core/residencyScenarios.ts'],
   ]) {
     const shared = fs.readFileSync(path.join(rootDir, relPair[0]), 'utf8');
     const web = fs.readFileSync(path.join(rootDir, relPair[1]), 'utf8');
