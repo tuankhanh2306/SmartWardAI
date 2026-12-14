@@ -1,0 +1,190 @@
+{
+  "timestamp": "2026-12-14T04:19:34.872Z",
+  "apiBase": "http://127.0.0.1:18094",
+  "containerName": "smartward-m2-verify",
+  "matrixPassed": true,
+  "passedCount": 14,
+  "totalCount": 14,
+  "checks": [
+    {
+      "id": "RBAC-01",
+      "label": "Valid officer same ward + same desk (TTPVHCC_DOSSIER / AG_P_RACHGIA)",
+      "method": "GET",
+      "path": "/api/v1/dossiers/officer/list?wardCode=AG_P_RACHGIA",
+      "expectedStatus": 200,
+      "actualStatus": 200,
+      "passed": true,
+      "redactedDetail": {
+        "itemCount": 1
+      }
+    },
+    {
+      "id": "RBAC-02",
+      "label": "Valid officer same ward + same desk (UBND_INCIDENT / AG_P_LONGXUYEN)",
+      "method": "GET",
+      "path": "/api/v1/issues/officer/clusters?wardCode=AG_P_LONGXUYEN",
+      "expectedStatus": 200,
+      "actualStatus": 200,
+      "passed": true,
+      "redactedDetail": {
+        "itemCount": 1
+      }
+    },
+    {
+      "id": "RBAC-03",
+      "label": "Wrong desk same ward: UBND_INCIDENT officer calling TTPVHCC dossier endpoint",
+      "method": "GET",
+      "path": "/api/v1/dossiers/officer/list?wardCode=AG_P_LONGXUYEN",
+      "expectedStatus": 403,
+      "actualStatus": 403,
+      "passed": true,
+      "redactedDetail": {
+        "code": null,
+        "message": "TASK-062: Tài khoản CC-AG-1001 thuộc bàn UBND_INCIDENT không có quyền thao tác trên bàn Hồ sơ TTHC (TTPVHCC_DOSSIER)."
+      }
+    },
+    {
+      "id": "RBAC-04",
+      "label": "Wrong desk same ward: TTPVHCC_DOSSIER officer calling UBND incident endpoint",
+      "method": "GET",
+      "path": "/api/v1/issues/officer/clusters?wardCode=AG_P_RACHGIA",
+      "expectedStatus": 403,
+      "actualStatus": 403,
+      "passed": true,
+      "redactedDetail": {
+        "code": null,
+        "message": "TASK-062: Tài khoản CB-AG_P_RACHGIA thuộc bàn TTPVHCC_DOSSIER không có quyền thao tác trên bàn Sự cố Địa bàn (UBND_INCIDENT)."
+      }
+    },
+    {
+      "id": "RBAC-05",
+      "label": "Wrong ward: AG_P_RACHGIA dossier officer calling AG_P_LONGXUYEN dossiers",
+      "method": "GET",
+      "path": "/api/v1/dossiers/officer/list?wardCode=AG_P_LONGXUYEN",
+      "expectedStatus": 403,
+      "actualStatus": 403,
+      "passed": true,
+      "redactedDetail": {
+        "code": null,
+        "message": "SEC-09: Cán bộ thuộc đơn vị AG_P_RACHGIA không có quyền truy cập dữ liệu hồ sơ của đơn vị AG_P_LONGXUYEN."
+      }
+    },
+    {
+      "id": "RBAC-06",
+      "label": "Wrong ward: AG_P_LONGXUYEN incident officer calling AG_P_RACHGIA clusters",
+      "method": "GET",
+      "path": "/api/v1/issues/officer/clusters?wardCode=AG_P_RACHGIA",
+      "expectedStatus": 403,
+      "actualStatus": 403,
+      "passed": true,
+      "redactedDetail": {
+        "code": null,
+        "message": "SEC-09: Cán bộ thuộc đơn vị AG_P_LONGXUYEN không được xem cụm sự cố chi tiết của đơn vị AG_P_RACHGIA."
+      }
+    },
+    {
+      "id": "RBAC-07",
+      "label": "Expired JWT on protected dossier endpoint",
+      "method": "GET",
+      "path": "/api/v1/dossiers/officer/list?wardCode=AG_P_RACHGIA",
+      "expectedStatus": 401,
+      "actualStatus": 401,
+      "passed": true,
+      "redactedDetail": {
+        "code": null,
+        "message": "Yêu cầu xác thực cán bộ (401 Unauthorized)."
+      }
+    },
+    {
+      "id": "RBAC-08",
+      "label": "Missing JWT on protected dossier endpoint",
+      "method": "GET",
+      "path": "/api/v1/dossiers/officer/list?wardCode=AG_P_RACHGIA",
+      "expectedStatus": 401,
+      "actualStatus": 401,
+      "passed": true,
+      "redactedDetail": {
+        "code": null,
+        "message": "Yêu cầu xác thực cán bộ (401 Unauthorized)."
+      }
+    },
+    {
+      "id": "RBAC-09",
+      "label": "Malformed JWT on protected HITL queue endpoint",
+      "method": "GET",
+      "path": "/api/v1/rag/hitl-queue?wardCode=AG_P_RACHGIA",
+      "expectedStatus": 401,
+      "actualStatus": 401,
+      "passed": true,
+      "redactedDetail": {
+        "code": null,
+        "message": "Yêu cầu xác thực cán bộ (401 Unauthorized)."
+      }
+    },
+    {
+      "id": "HEALTH-01",
+      "label": "Unauthenticated /actuator/health (blocked by default)",
+      "method": "GET",
+      "path": "/actuator/health",
+      "expectedStatus": 401,
+      "actualStatus": 401,
+      "passed": true,
+      "redactedDetail": {
+        "code": null,
+        "message": "Yêu cầu xác thực cán bộ (401 Unauthorized)."
+      }
+    },
+    {
+      "id": "HEALTH-02",
+      "label": "Authenticated officer JWT on /actuator/health (fail-closed anyRequest.denyAll)",
+      "method": "GET",
+      "path": "/actuator/health",
+      "expectedStatus": 403,
+      "actualStatus": 403,
+      "passed": true,
+      "redactedDetail": {
+        "code": null,
+        "message": "Không có quyền truy cập tài nguyên này (403 Forbidden)."
+      }
+    },
+    {
+      "id": "HEALTH-03",
+      "label": "Public /api/v1/health (status UP)",
+      "method": "GET",
+      "path": "/api/v1/health",
+      "expectedStatus": 200,
+      "actualStatus": 200,
+      "passed": true,
+      "redactedDetail": {
+        "status": "UP",
+        "application": "SmartWard AI Backend",
+        "success": true
+      }
+    },
+    {
+      "id": "HEALTH-04",
+      "label": "Authenticated officer session check /api/v1/auth/officer/me",
+      "method": "GET",
+      "path": "/api/v1/auth/officer/me",
+      "expectedStatus": 200,
+      "actualStatus": 200,
+      "passed": true,
+      "redactedDetail": {
+        "status": null,
+        "application": null,
+        "success": true
+      }
+    }
+  ],
+  "citizenStatsProbe": {
+    "id": "RBAC-CITIZEN-STATS",
+    "query": "Phường còn bao nhiêu phản ánh chưa xử lý?",
+    "httpStatus": 200,
+    "rawDecision": "HITL",
+    "hitlQueued": true,
+    "hitlRecordStatus": "CACHED_PREVIOUSLY",
+    "leaksInternalNumber": false,
+    "passed": true,
+    "redactedDisplayText": "Hệ thống chưa tìm thấy thông tin thủ tục đủ độ tin cậy để trả lời chắc chắn cho câu hỏi này. Bạn có thể chọn thủ tục gợi ý bên dưới hoặc liên hệ trực tiếp Bộ phận Một cửa UBND xã/phường để được hướng dẫn chính xác."
+  }
+}

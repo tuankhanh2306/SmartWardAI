@@ -1,0 +1,14 @@
+﻿{
+    "timestamp":  "2026-12-14T04:20:12.0160388Z",
+    "rollbackTarget":  "M1 contract JAR (feature/chat-display-contract@52aef54)",
+    "m1JarPath":  "E:\\SmartWardAI-m1-contract\\backend\\target\\smartward-backend-1.0.0-SNAPSHOT.jar",
+    "m1JarSha256":  "E0286F2C6F436D6877326B29B5D446A77623EF341CA16DAB3FDCA8762229BE8A",
+    "m3JarSha256":  "7BCC30769A9FBB1DB7115301A00293056A2BE3A0185DDFEB91A7B50009709EA4",
+    "elapsedReadySeconds":  16.44,
+    "healthStatus":  "UP",
+    "p0Query":  "Thủ tục đăng ký khai sinh",
+    "p0ResolvedProcedureCode":  "TTHC-HT-01",
+    "p0RawDecision":  "ANSWER",
+    "p0ContractVersion":  "1.1",
+    "passed":  true
+}
