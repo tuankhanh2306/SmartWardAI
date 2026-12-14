@@ -7,6 +7,7 @@
 import { resolveCivilStatusScenario } from './civilStatusScenarios';
 import { resolveResidencyScenario } from './residencyScenarios';
 import { resolveCertificationScenario } from './certificationScenarios';
+import { resolveSocialAssistanceScenario } from './socialAssistanceScenarios';
 
 export type ChatContextGoal =
   | 'PROCEDURE_INFO'
@@ -38,6 +39,7 @@ export type ChatPendingQuestion =
   | 'RESIDENCY_DOC_PURPOSE'
   | 'RESIDENCY_LOCATION_RELATION'
   | 'CERTIFICATION_DOC_STATE'
+  | 'SOCIAL_ASSISTANCE_PROFILE'
   | 'WHICH_PROCEDURE'
   | 'CLARIFY_DOCUMENT'
   | null;
@@ -58,6 +60,7 @@ export type ActiveChatScenario =
   | 'DEATH_REGISTRATION_SITUATION'
   | 'LANDLORD_RESIDENCY_DOCS'
   | 'CERTIFICATION_DOC_SITUATION'
+  | 'SOCIAL_ASSISTANCE_ELIGIBILITY'
   | null;
 
 export type CivilExtractEventKind = 'BIRTH' | 'MARRIAGE' | 'DEATH' | 'OTHER';
@@ -97,6 +100,10 @@ export type CertificationDocState =
   | 'FOREIGN_DOCUMENT'
   | 'CONTRACT_OR_TRANSACTION';
 
+export type SocialHouseholdType = 'POOR' | 'NEAR_POOR' | 'NORMAL';
+
+export type SocialDisabilityLevel = 'EXTREME' | 'SEVERE' | 'MILD' | 'NONE';
+
 export interface DocumentInFocus {
   procedureCode: string | null;
   procedureName: string | null;
@@ -118,6 +125,12 @@ export interface ConfirmedContextFacts {
   residencyPurpose?: ResidencyDocPurposeKind;
   residencyLocationRelation?: ResidencyLocationRelation;
   certificationDocState?: CertificationDocState;
+  socialAge?: number;
+  socialHasPensionOrBhxh?: boolean;
+  socialHouseholdType?: SocialHouseholdType;
+  socialNoCaregiver?: boolean;
+  socialDisabilityLevel?: SocialDisabilityLevel;
+  socialMentionedAnGiang?: boolean;
 }
 
 export interface ChatContextFrame {
@@ -473,7 +486,11 @@ function detectGoal(qNoAccent: string, requestedFact: ChatRequestedFact): ChatCo
   return 'PROCEDURE_INFO';
 }
 
-function isOutOfScopeOrWeatherReset(rawInput: string, docMention: DocumentInFocus | null): boolean {
+function isOutOfScopeOrWeatherReset(
+  rawInput: string,
+  docMention: DocumentInFocus | null,
+  currentFrame?: ChatContextFrame
+): boolean {
   if (docMention) return false;
   const qNoAccent = stripVietnameseAccents(rawInput.trim());
   if (!qNoAccent) return false;
@@ -496,9 +513,19 @@ function isOutOfScopeOrWeatherReset(rawInput: string, docMention: DocumentInFocu
     return true;
   }
 
+  const isExplicitBhxhOutOfScope =
+    /(rut\s*(tien\s*)?(bhxh|bao hiem xa hoi)|bao hiem xa hoi\s*(mot|1)\s*lan|chot so bhxh|tra cuu bhxh|tai nan lao dong|che do thai san|om dau|bao hiem that nghiep)/.test(
+      qNoAccent
+    );
+  const allowSocialPensionContext =
+    !isExplicitBhxhOutOfScope &&
+    (currentFrame?.activeScenario === 'SOCIAL_ASSISTANCE_ELIGIBILITY' ||
+      /(tro cap|huu tri|luong huu|bao tro|khuyet tat|ho ngheo|can ngheo|\b\d{2,3}\s*tuoi\b)/.test(qNoAccent));
+
   const outOfScopeKeywords = [
     'ho chieu', 'passport', 'visa', 'bang lai', 'giay phep lai xe', 'gplx',
-    'thue thu nhap ca nhan', 'hoan thue', 'bhxh', 'bao hiem xa hoi',
+    'thue thu nhap ca nhan', 'hoan thue',
+    ...(allowSocialPensionContext ? [] : ['bhxh', 'bao hiem xa hoi']),
     'ly lich tu phap', 'bien so xe', 'can cuoc cong dan', 'gia vang',
     'chung khoan', 'bitcoin', 'crypto', 'xo so', 'thanh lap cong ty',
   ];
@@ -729,6 +756,91 @@ function detectCertificationDocState(qNoAccent: string): CertificationDocState |
   return undefined;
 }
 
+interface DetectedSocialAssistanceFacts {
+  socialAge?: number;
+  socialHasPensionOrBhxh?: boolean;
+  socialHouseholdType?: SocialHouseholdType;
+  socialNoCaregiver?: boolean;
+  socialDisabilityLevel?: SocialDisabilityLevel;
+  socialMentionedAnGiang?: boolean;
+}
+
+function detectSocialAssistanceFacts(qNoAccent: string): DetectedSocialAssistanceFacts {
+  const out: DetectedSocialAssistanceFacts = {};
+
+  const ageMatch = qNoAccent.match(/\b(\d{1,3})\s*tuoi\b/);
+  if (ageMatch) {
+    const parsed = Number(ageMatch[1]);
+    if (parsed >= 1 && parsed <= 120) {
+      out.socialAge = parsed;
+    }
+  } else if (/(tu du|tren|hon)\s*80\s*tuoi/.test(qNoAccent)) {
+    out.socialAge = 80;
+  } else if (/(tu du|tren|hon)\s*75\s*tuoi/.test(qNoAccent)) {
+    out.socialAge = 75;
+  }
+
+  // Check negation before positive match for pension/BHXH
+  if (
+    /(khong co luong huu|khong huong luong huu|chua co luong huu|chua huong luong huu|khong co bhxh|khong huong bhxh|khong huong tro cap bhxh|khong co tro cap bhxh|khong co bao hiem xa hoi|khong huong bao hiem xa hoi)/.test(
+      qNoAccent
+    )
+  ) {
+    out.socialHasPensionOrBhxh = false;
+  } else if (
+    /(dang huong luong huu|co luong huu|huong luong huu|dang huong tro cap bhxh|co tro cap bhxh|dang huong bhxh|dang huong bao hiem xa hoi)/.test(
+      qNoAccent
+    )
+  ) {
+    out.socialHasPensionOrBhxh = true;
+  }
+
+  // Household check (NORMAL before NEAR_POOR before POOR)
+  if (/(ho binh thuong|ho gia dinh binh thuong|khong thuoc ho ngheo|khong phai ho ngheo|khong ngheo)/.test(qNoAccent)) {
+    out.socialHouseholdType = 'NORMAL';
+  } else if (/(ho can ngheo|can ngheo)/.test(qNoAccent)) {
+    out.socialHouseholdType = 'NEAR_POOR';
+  } else if (/\bho ngheo\b/.test(qNoAccent)) {
+    out.socialHouseholdType = 'POOR';
+  }
+
+  if (
+    /(khong co nguoi phung duong|khong nguoi phung duong|khong co nguoi co nghia vu.*phung duong|khong co con chau phung duong|neo don|song mot minh|o mot minh)/.test(
+      qNoAccent
+    )
+  ) {
+    out.socialNoCaregiver = true;
+  }
+
+  // Disability level check (NONE before EXTREME before SEVERE before MILD)
+  if (/(khong khuyet tat|khong bi khuyet tat|khong co khuyet tat)/.test(qNoAccent)) {
+    out.socialDisabilityLevel = 'NONE';
+  } else if (/khuyet tat dac biet nang/.test(qNoAccent)) {
+    out.socialDisabilityLevel = 'EXTREME';
+  } else if (/khuyet tat nang/.test(qNoAccent)) {
+    out.socialDisabilityLevel = 'SEVERE';
+  } else if (/khuyet tat nhe/.test(qNoAccent)) {
+    out.socialDisabilityLevel = 'MILD';
+  }
+
+  if (/(an giang|rach gia|long xuyen|chau doc|phu quoc|ha tien|kien hai)/.test(qNoAccent)) {
+    out.socialMentionedAnGiang = true;
+  }
+
+  return out;
+}
+
+function hasAnySocialAssistanceFact(facts: DetectedSocialAssistanceFacts): boolean {
+  return (
+    facts.socialAge !== undefined ||
+    facts.socialHasPensionOrBhxh !== undefined ||
+    facts.socialHouseholdType !== undefined ||
+    facts.socialNoCaregiver !== undefined ||
+    facts.socialDisabilityLevel !== undefined ||
+    facts.socialMentionedAnGiang !== undefined
+  );
+}
+
 function parseExplicitBirthYear(qNoAccent: string): number | undefined {
   const m = qNoAccent.match(/(?:toi|minh|em|chau|be|con|me|ba|ong|cha)?\s*\bsinh\s*(?:nam\s*)?((?:19|20)\d{2})\b/);
   if (m) return Number(m[1]);
@@ -780,7 +892,7 @@ export function advanceContextOnUserInput(
   const requestedFact = detectRequestedFact(raw);
 
   // 1. Out-of-scope, weather, small-talk, ward schedule, incident -> reset context cleanly
-  if (isOutOfScopeOrWeatherReset(raw, mentionedDoc) || isSmallTalkOrCatalogReset(raw, mentionedDoc)) {
+  if (isOutOfScopeOrWeatherReset(raw, mentionedDoc, currentFrame) || isSmallTalkOrCatalogReset(raw, mentionedDoc)) {
     const reason: ContextResetReason = isSmallTalkOrCatalogReset(raw, mentionedDoc)
       ? 'SMALL_TALK'
       : 'OUT_OF_SCOPE';
@@ -969,6 +1081,19 @@ export function advanceContextOnUserInput(
   const hasCertificationSignal = /(chung thuc|sao y|cong chung)/.test(qNoAccent);
   const hasCertificationComparison =
     /(ban sao|sao y).*chu ky|chu ky.*(ban sao|sao y)/.test(qNoAccent);
+  const socialAssistanceFactsMention = detectSocialAssistanceFacts(qNoAccent);
+  const hasSocialAssistanceFactMention = hasAnySocialAssistanceFact(socialAssistanceFactsMention);
+  const isExcludedSocialOtherFlow =
+    /(mai tang|chi phi mai tang|xoa thuong tru|tu tuat|that nghiep|thai san|om dau|tai nan lao dong|rut bhxh|rut.*bao hiem xa hoi|bao hiem xa hoi\s*(mot|1)\s*lan)/.test(
+      qNoAccent
+    );
+  const hasSocialAssistanceSignal =
+    !isExcludedSocialOtherFlow &&
+    (/(tro cap hang thang|huong tro cap|tro cap huu tri xa hoi|huu tri xa hoi|tro cap xa hoi|bao tro xa hoi|tien nguoi gia|tro cap nguoi cao tuoi|tro cap khuyet tat)/.test(
+      qNoAccent
+    ) ||
+      (/(luong huu|bhxh|bao hiem xa hoi|ho ngheo|ho can ngheo|phung duong|khuyet tat)/.test(qNoAccent) &&
+        /(tro cap|duoc huong|che do|bao tro|muc huong|\b\d{1,3}\s*tuoi\b)/.test(qNoAccent)));
 
   const isLostBirthTurn =
     (mentionedDoc?.procedureCode === 'TTHC-HT-01' ||
@@ -1055,13 +1180,30 @@ export function advanceContextOnUserInput(
         requestedFact !== 'LOCATION'
     );
 
+  const isSocialAssistanceScenarioTurn =
+    !isLostBirthTurn &&
+    !isMarriageScenarioTurn &&
+    !isDeathScenarioTurn &&
+    !isCivilExtractTurn &&
+    !isResidencyScenarioTurn &&
+    !isCertificationScenarioTurn &&
+    !isExcludedSocialOtherFlow &&
+    Boolean(
+      (hasSocialAssistanceSignal ||
+        (currentFrame.activeScenario === 'SOCIAL_ASSISTANCE_ELIGIBILITY' && hasSocialAssistanceFactMention)) &&
+        requestedFact !== 'TIME' &&
+        requestedFact !== 'FEE' &&
+        requestedFact !== 'LOCATION'
+    );
+
   if (
     mentionedDoc ||
     isMarriageScenarioTurn ||
     isDeathScenarioTurn ||
     isCivilExtractTurn ||
     isResidencyScenarioTurn ||
-    isCertificationScenarioTurn
+    isCertificationScenarioTurn ||
+    isSocialAssistanceScenarioTurn
   ) {
     const resolvedMentionDoc: DocumentInFocus | null =
       (isResidencyScenarioTurn && residencyPurposeMention === 'STAY_NOTICE_UNDER_30D'
@@ -1114,7 +1256,13 @@ export function advanceContextOnUserInput(
                     procedureName: 'Thủ tục Chứng thực bản sao từ bản chính',
                     documentType: 'Bản sao chứng thực',
                   }
-                : null);
+                : isSocialAssistanceScenarioTurn
+                  ? {
+                      procedureCode: 'TTHC-BT-01',
+                      procedureName: 'Thủ tục trợ cấp xã hội hằng tháng / Trợ cấp hưu trí xã hội',
+                      documentType: 'Hồ sơ bảo trợ xã hội / hưu trí xã hội',
+                    }
+                  : null);
 
     let nextScenario: ActiveChatScenario = null;
     if (isLostBirthTurn) nextScenario = 'LOST_BIRTH_CERTIFICATE';
@@ -1123,6 +1271,7 @@ export function advanceContextOnUserInput(
     else if (isCivilExtractTurn) nextScenario = 'CIVIL_EXTRACT';
     else if (isResidencyScenarioTurn) nextScenario = 'LANDLORD_RESIDENCY_DOCS';
     else if (isCertificationScenarioTurn) nextScenario = 'CERTIFICATION_DOC_SITUATION';
+    else if (isSocialAssistanceScenarioTurn) nextScenario = 'SOCIAL_ASSISTANCE_ELIGIBILITY';
 
     // Preserve active multi-turn scenario when follow-up mentions a related doc word (e.g. "mất trích lục" inside MARRIAGE/DEATH)
     if (currentFrame.activeScenario === 'LOST_BIRTH_CERTIFICATE' && isLostBirthTurn) {
@@ -1192,6 +1341,24 @@ export function advanceContextOnUserInput(
     }
     if (residencyLocationMention) baseConfirmed.residencyLocationRelation = residencyLocationMention;
     if (certificationDocStateMention) baseConfirmed.certificationDocState = certificationDocStateMention;
+    if (socialAssistanceFactsMention.socialAge !== undefined) {
+      baseConfirmed.socialAge = socialAssistanceFactsMention.socialAge;
+    }
+    if (socialAssistanceFactsMention.socialHasPensionOrBhxh !== undefined) {
+      baseConfirmed.socialHasPensionOrBhxh = socialAssistanceFactsMention.socialHasPensionOrBhxh;
+    }
+    if (socialAssistanceFactsMention.socialHouseholdType !== undefined) {
+      baseConfirmed.socialHouseholdType = socialAssistanceFactsMention.socialHouseholdType;
+    }
+    if (socialAssistanceFactsMention.socialNoCaregiver !== undefined) {
+      baseConfirmed.socialNoCaregiver = socialAssistanceFactsMention.socialNoCaregiver;
+    }
+    if (socialAssistanceFactsMention.socialDisabilityLevel !== undefined) {
+      baseConfirmed.socialDisabilityLevel = socialAssistanceFactsMention.socialDisabilityLevel;
+    }
+    if (socialAssistanceFactsMention.socialMentionedAnGiang !== undefined) {
+      baseConfirmed.socialMentionedAnGiang = socialAssistanceFactsMention.socialMentionedAnGiang;
+    }
 
     const nextFrame: ChatContextFrame = {
       goal: detectGoal(qNoAccent, requestedFact),
@@ -1285,7 +1452,8 @@ export function advanceContextOnUserInput(
         deathSituationMention !== undefined ||
         residencyPurposeMention !== undefined ||
         residencyLocationMention !== undefined ||
-        certificationDocStateMention !== undefined))
+        certificationDocStateMention !== undefined ||
+        hasSocialAssistanceFactMention))
   ) {
     const nextConfirmed: ConfirmedContextFacts = { ...currentFrame.confirmedFacts };
     if (lostKind) nextConfirmed.lostPaperKind = lostKind;
@@ -1309,6 +1477,24 @@ export function advanceContextOnUserInput(
     }
     if (residencyLocationMention) nextConfirmed.residencyLocationRelation = residencyLocationMention;
     if (certificationDocStateMention) nextConfirmed.certificationDocState = certificationDocStateMention;
+    if (socialAssistanceFactsMention.socialAge !== undefined) {
+      nextConfirmed.socialAge = socialAssistanceFactsMention.socialAge;
+    }
+    if (socialAssistanceFactsMention.socialHasPensionOrBhxh !== undefined) {
+      nextConfirmed.socialHasPensionOrBhxh = socialAssistanceFactsMention.socialHasPensionOrBhxh;
+    }
+    if (socialAssistanceFactsMention.socialHouseholdType !== undefined) {
+      nextConfirmed.socialHouseholdType = socialAssistanceFactsMention.socialHouseholdType;
+    }
+    if (socialAssistanceFactsMention.socialNoCaregiver !== undefined) {
+      nextConfirmed.socialNoCaregiver = socialAssistanceFactsMention.socialNoCaregiver;
+    }
+    if (socialAssistanceFactsMention.socialDisabilityLevel !== undefined) {
+      nextConfirmed.socialDisabilityLevel = socialAssistanceFactsMention.socialDisabilityLevel;
+    }
+    if (socialAssistanceFactsMention.socialMentionedAnGiang !== undefined) {
+      nextConfirmed.socialMentionedAnGiang = socialAssistanceFactsMention.socialMentionedAnGiang;
+    }
 
     const clearedPending =
       (lostKind && currentFrame.pendingQuestion === 'LOST_PAPER_KIND') ||
@@ -1321,6 +1507,7 @@ export function advanceContextOnUserInput(
       (residencyPurposeMention !== undefined && currentFrame.pendingQuestion === 'RESIDENCY_DOC_PURPOSE') ||
       (residencyLocationMention !== undefined && currentFrame.pendingQuestion === 'RESIDENCY_LOCATION_RELATION') ||
       (certificationDocStateMention !== undefined && currentFrame.pendingQuestion === 'CERTIFICATION_DOC_STATE') ||
+      (hasSocialAssistanceFactMention && currentFrame.pendingQuestion === 'SOCIAL_ASSISTANCE_PROFILE') ||
       ((extractEventMention !== undefined || requestForOther || lookupUnavailable) &&
         currentFrame.pendingQuestion === 'EXTRACT_EVENT_OR_RECORD_STATUS')
         ? null
@@ -1365,7 +1552,8 @@ export function resolvePostDecisionPresentation(
   const scenarioResult =
     resolveCivilStatusScenario(resolution, reply) ??
     resolveResidencyScenario(resolution, reply) ??
-    resolveCertificationScenario(resolution, reply);
+    resolveCertificationScenario(resolution, reply) ??
+    resolveSocialAssistanceScenario(resolution, reply);
   if (scenarioResult) {
     return scenarioResult;
   }
