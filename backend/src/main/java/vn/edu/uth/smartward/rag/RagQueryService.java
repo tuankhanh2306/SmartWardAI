@@ -393,6 +393,8 @@ public class RagQueryService {
                     llmMs += wordingLatencyMs;
                     generatedAnswer = layerResult.answer();
                     renderMode = layerResult.mode().name();
+                    // LLM_PRESET selects from approved deterministic opening/closing templates (TEMPLATE_VERIFIED),
+                    // keeping LLM_GENERATED strictly for actual free-form LLM text.
                     finalOrigin = layerResult.mode() == ChatAnswerLayer.RenderMode.LLM
                             ? ChatAnswerOrigin.LLM_GENERATED
                             : ChatAnswerOrigin.TEMPLATE_VERIFIED;

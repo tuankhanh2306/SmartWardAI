@@ -113,7 +113,7 @@ class RagQueryServiceM3CacheAndContractTest {
         ChatWordingClient wordingClient = mock(ChatWordingClient.class);
         when(wordingClient.isAvailable()).thenReturn(true);
         when(wordingClient.generateWording(anyString(), anyString()))
-                .thenReturn("{\"opening\":\"Mình gửi bạn thông tin đã đối chiếu nhé.\",\"closing\":\"Nếu cần thêm biểu mẫu, bạn cứ hỏi mình.\"}");
+                .thenReturn("{\"openingId\":\"O3\",\"closingId\":\"C1\"}");
 
         RagAskRequest req = RagAskRequest.builder()
                 .question("Thủ tục đăng ký khai sinh cần giấy tờ gì?")
@@ -134,11 +134,11 @@ class RagQueryServiceM3CacheAndContractTest {
         ragQueryService.setChatAnswerLayer(new ChatAnswerLayer(wordingClient, new ObjectMapper(), true));
         RagAskResponse onFirst = ragQueryService.askQuestion(req, "127.0.0.1");
         assertFalse(onFirst.isCached());
-        assertEquals("LLM", onFirst.getDisplay().getRenderMode());
-        assertEquals(ChatAnswerOrigin.LLM_GENERATED, onFirst.getDisplay().getAnswerOrigin());
+        assertEquals("LLM_PRESET", onFirst.getDisplay().getRenderMode());
+        assertEquals(ChatAnswerOrigin.TEMPLATE_VERIFIED, onFirst.getDisplay().getAnswerOrigin());
         assertEquals(offFirst.getResolvedProcedureCode(), onFirst.getResolvedProcedureCode());
         assertEquals(offFirst.getCitations().size(), onFirst.getCitations().size());
-        assertTrue(onFirst.getAnswer().contains("Mình gửi bạn thông tin đã đối chiếu nhé."));
+        assertTrue(onFirst.getAnswer().contains("Mình gửi bạn phần thông tin tổng hợp từ nguồn đã xác minh bên dưới nhé."));
         assertNotNull(onFirst.getWordingLatencyMs());
         verify(wordingClient, times(1)).generateWording(anyString(), anyString());
         verify(sidecarAiModelClient, times(2)).generateChatResponse(anyString(), anyString());
@@ -146,14 +146,14 @@ class RagQueryServiceM3CacheAndContractTest {
         // 3. Flag ON hit caches ::ANS_LLM_ON separately
         RagAskResponse onCached = ragQueryService.askQuestion(req, "127.0.0.1");
         assertTrue(onCached.isCached());
-        assertEquals("LLM", onCached.getDisplay().getRenderMode());
+        assertEquals("LLM_PRESET", onCached.getDisplay().getRenderMode());
 
         // 4. Flip Flag BACK OFF -> MUST serve LEGACY cache, NEVER leaked LLM wording
         ragQueryService.setChatAnswerLayer(new ChatAnswerLayer(wordingClient, new ObjectMapper(), false));
         RagAskResponse offAgain = ragQueryService.askQuestion(req, "127.0.0.1");
         assertTrue(offAgain.isCached());
         assertEquals("LEGACY", offAgain.getDisplay().getRenderMode());
-        assertFalse(offAgain.getAnswer().contains("Mình gửi bạn thông tin đã đối chiếu nhé."));
+        assertFalse(offAgain.getAnswer().contains("Mình gửi bạn phần thông tin tổng hợp từ nguồn đã xác minh bên dưới nhé."));
     }
 
     @Test
@@ -198,7 +198,7 @@ class RagQueryServiceM3CacheAndContractTest {
                 on.getCitations().stream().map(c -> c.getChunkCode()).toList());
         assertEquals(off.getSuggestions(), on.getSuggestions());
         assertEquals(off.getAlternativeProcedures(), on.getAlternativeProcedures());
-        assertEquals("LLM", on.getDisplay().getRenderMode());
+        assertEquals("LLM_PRESET", on.getDisplay().getRenderMode());
     }
 
     @Test
@@ -267,7 +267,7 @@ class RagQueryServiceM3CacheAndContractTest {
         ChatWordingClient wordingClient = mock(ChatWordingClient.class);
         when(wordingClient.isAvailable()).thenReturn(true);
         when(wordingClient.generateWording(anyString(), anyString()))
-                .thenReturn("{\"opening\":\"Mình gửi bạn thông tin đã đối chiếu.\",\"closing\":\"Chúc bạn thuận lợi.\"}");
+                .thenReturn("{\"openingId\":\"O2\",\"closingId\":\"C4\"}");
         ragQueryService.setChatAnswerLayer(new ChatAnswerLayer(wordingClient, new ObjectMapper(), true));
 
         // Force repository exception during VerifiedAnswerFacts assembly
@@ -300,7 +300,8 @@ class RagQueryServiceM3CacheAndContractTest {
                         "127.0.0.1", "sess-1", "Thủ tục đăng ký khai sinh cần giấy tờ gì và lệ phí thế nào?", null, null,
                         System.currentTimeMillis() + 10000L));
 
-        assertEquals("LLM", agentResp.getDisplay().getRenderMode());
+        assertEquals("LLM_PRESET", agentResp.getDisplay().getRenderMode());
+        assertEquals(ChatAnswerOrigin.TEMPLATE_VERIFIED, agentResp.getDisplay().getAnswerOrigin());
         assertNotNull(agentResp.getPlannerLatencyMs());
         assertNotNull(agentResp.getRagLatencyMs());
         assertNotNull(agentResp.getWordingLatencyMs());

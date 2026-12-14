@@ -16,4 +16,18 @@ public interface ChatWordingClient {
      * Generates a JSON-formatted wording response for the given system and redacted user prompts.
      */
     String generateWording(String systemPrompt, String userPrompt);
+
+    /**
+     * Generates wording capped by the caller's remaining latency budget (in milliseconds).
+     */
+    default String generateWording(String systemPrompt, String userPrompt, long timeoutMs) {
+        return generateWording(systemPrompt, userPrompt);
+    }
+
+    /**
+     * @return true when this implementation enforces the explicit per-call timeout cap.
+     */
+    default boolean supportsPerCallTimeout() {
+        return false;
+    }
 }

@@ -34,6 +34,7 @@ public class GeminiChatWordingClient implements ChatWordingClient {
     private final String apiKey;
     private final String chatModel;
     private final int thinkingBudget;
+    private final long configuredBudgetMs;
     private final RestClient restClient;
 
     @Autowired
@@ -47,15 +48,8 @@ public class GeminiChatWordingClient implements ChatWordingClient {
         this.apiKey = apiKey == null ? "" : apiKey.trim();
         this.chatModel = (chatModel == null || chatModel.isBlank()) ? "gemini-3.5-flash-lite" : chatModel.trim();
         this.thinkingBudget = thinkingBudget;
-
-        long safeReadMs = Math.max(500L, Math.min(budgetMs, 15000L));
-        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(Duration.ofMillis(Math.min(2500L, safeReadMs)));
-        factory.setReadTimeout(Duration.ofMillis(safeReadMs));
-        this.restClient = RestClient.builder()
-                .baseUrl(GEMINI_BASE_URL)
-                .requestFactory(factory)
-                .build();
+        this.configuredBudgetMs = Math.max(500L, Math.min(budgetMs, 15000L));
+        this.restClient = buildClientWithReadTimeout(this.configuredBudgetMs);
     }
 
     GeminiChatWordingClient(ObjectMapper objectMapper, String apiKey, String chatModel, RestClient restClient) {
@@ -63,7 +57,19 @@ public class GeminiChatWordingClient implements ChatWordingClient {
         this.apiKey = apiKey == null ? "" : apiKey.trim();
         this.chatModel = (chatModel == null || chatModel.isBlank()) ? "gemini-3.5-flash-lite" : chatModel.trim();
         this.thinkingBudget = -1;
+        this.configuredBudgetMs = 8000L;
         this.restClient = restClient;
+    }
+
+    private RestClient buildClientWithReadTimeout(long readTimeoutMs) {
+        long safeReadMs = Math.max(500L, Math.min(readTimeoutMs, 15000L));
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(Duration.ofMillis(Math.min(2500L, safeReadMs)));
+        factory.setReadTimeout(Duration.ofMillis(safeReadMs));
+        return RestClient.builder()
+                .baseUrl(GEMINI_BASE_URL)
+                .requestFactory(factory)
+                .build();
     }
 
     @Override
@@ -73,10 +79,24 @@ public class GeminiChatWordingClient implements ChatWordingClient {
     }
 
     @Override
+    public boolean supportsPerCallTimeout() {
+        return true;
+    }
+
+    @Override
     public String generateWording(String systemPrompt, String userPrompt) {
+        return generateWording(systemPrompt, userPrompt, configuredBudgetMs);
+    }
+
+    @Override
+    public String generateWording(String systemPrompt, String userPrompt, long timeoutMs) {
         if (!isAvailable() || restClient == null) {
             return GeminiAiClient.SERVICE_UNAVAILABLE_NOTICE;
         }
+        long effectiveTimeoutMs = Math.max(500L, Math.min(configuredBudgetMs, timeoutMs));
+        RestClient activeClient = (effectiveTimeoutMs < configuredBudgetMs)
+                ? buildClientWithReadTimeout(effectiveTimeoutMs)
+                : restClient;
         try {
             Map<String, Object> body = new HashMap<>();
             body.put("systemInstruction", Map.of(
@@ -94,7 +114,7 @@ public class GeminiChatWordingClient implements ChatWordingClient {
             }
             body.put("generationConfig", genConfig);
 
-            String response = restClient.post()
+            String response = activeClient.post()
                     .uri(uriBuilder -> uriBuilder
                             .path("/models/" + chatModel + ":generateContent")
                             .queryParam("key", apiKey)

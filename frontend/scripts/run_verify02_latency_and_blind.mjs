@@ -1,81 +1,31 @@
 /**
- * run_verify02_latency_and_blind.mjs — VERIFY-02 Stage Timing (Cold vs Warm, 30 Queries)
- * & Un-truncated 30-Pair Blind Grading Draft Export.
+ * run_verify02_latency_and_blind.mjs — VERIFY-02 Stage Timing & Two-Mode A/B Runner.
  *
- * Precondition (ISOLATED BENCHMARK ONLY — NEVER touches core smartward-redis):
- *   Use frontend/scripts/run_r2_isolated_bench_env.ps1 which provisions a brand-new empty
- *   ephemeral Redis container (`smartward-bench-redis-<runId>`, label
- *   `smartward.role=ephemeral-benchmark-redis`) wired into `smartward-m2-verify` (port 18094).
+ * Isolation (Section A): Calls assertIsolatedBenchEnvironment() to verify container labels,
+ * air-gapped network, isolated PostgreSQL & Redis, isolated sidecar, planner=false, loopback port binding,
+ * and live /api/v1/health readiness before issuing any benchmark query.
  *
- * Captures per-query:
- *   plannerLatencyMs, ragLatencyMs, wordingLatencyMs, totalLatencyMs, httpRoundTripMs,
- *   renderMode, cached, fallbackUsed, httpStatus, http429, http503, timeouts, errorCode.
- *
- * Note: Timeout configuration is NOT altered (uses observation timeout 20000ms).
- *       httpRoundTripMs measures HTTP round-trip only (NOT browser DOM/UI render latency).
- *       Benchmark container runs with RATE_LIMIT_RPM=600 (documented in summary JSON).
+ * Modes:
+ *   - FLAG_OFF_ONLY (default): Benchmarks Flag-OFF on isolated API & emits verify02_blind_30_DRAFT_sheet.csv / _key.csv.
+ *   - AB_COMPARE (requires M2_API_BASE_URL_ON + VERIFY_CONTAINER_ON): Benchmarks BOTH Flag-OFF and Flag-ON
+ *     with separate quota-safe pacing (VERIFY02_ON_PACING_MS, default 4000ms), tracks provider/preset/llm/rejected/fallback
+ *     counts, and emits verify02_blind_30_REAL_sheet.csv / _key.csv only when both arms have live responses.
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
   advanceContextOnUserInput,
   createEmptyChatContextFrame,
   resolvePostDecisionPresentation,
 } from '../../shared/chatContextFrame.ts';
+import { assertIsolatedBenchEnvironment } from './benchIsolationGuard.mjs';
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(currentDir, '..', '..');
 
-const API_BASE = (process.env.M2_API_BASE_URL || 'http://127.0.0.1:18094').replace(/\/+$/, '');
-const VERIFY_CONTAINER = process.env.VERIFY_CONTAINER || 'smartward-m2-verify';
-const WARD_CODE = process.env.M2_WARD_CODE || 'AG_P_RACHGIA';
-const PACING_MS = Number(process.env.VERIFY02_PACING_MS || 500);
-const OUT_LATENCY_CSV = path.join(repoRoot, 'docs', 'testing', 'evidence', 'verify02_latency_flag_off_30.csv');
-const OUT_SUMMARY_JSON = path.join(repoRoot, 'docs', 'testing', 'evidence', 'verify02_latency_summary.json');
-const OUT_BLIND_SHEET = path.join(repoRoot, 'docs', 'testing', 'evidence', 'verify02_blind_30_DRAFT_sheet.csv');
-const OUT_BLIND_KEY = path.join(repoRoot, 'docs', 'testing', 'evidence', 'verify02_blind_30_DRAFT_key.csv');
-
-function assertIsolatedBenchmarkRedis() {
-  const apiEnvRaw = execFileSync(
-    'docker',
-    ['inspect', VERIFY_CONTAINER, '--format', '{{range .Config.Env}}{{println .}}{{end}}'],
-    { encoding: 'utf8' }
-  );
-  let redisHost = '';
-  for (const line of apiEnvRaw.split(/\r?\n/)) {
-    if (line.startsWith('REDIS_HOST=')) {
-      redisHost = line.slice('REDIS_HOST='.length).trim();
-    }
-  }
-  if (!redisHost || redisHost === 'smartward-redis' || redisHost === 'redis' || !redisHost.startsWith('smartward-bench-redis-')) {
-    throw new Error(
-      `ABORTED (R2-03 guard): Container "${VERIFY_CONTAINER}" REDIS_HOST="${redisHost}" is NOT an isolated ephemeral benchmark Redis (must start with "smartward-bench-redis-"). Core Redis is protected.`
-    );
-  }
-  const labelsRaw = execFileSync(
-    'docker',
-    ['inspect', redisHost, '--format', '{{json .Config.Labels}}'],
-    { encoding: 'utf8' }
-  ).trim();
-  const labels = JSON.parse(labelsRaw || '{}');
-  if (labels['smartward.role'] !== 'ephemeral-benchmark-redis' || !labels['smartward.bench.run']) {
-    throw new Error(
-      `ABORTED (R2-03 guard): Redis container "${redisHost}" lacks required ephemeral labels (smartward.role=ephemeral-benchmark-redis & smartward.bench.run).`
-    );
-  }
-  return {
-    verifyContainer: VERIFY_CONTAINER,
-    redisContainer: redisHost,
-    benchRunId: labels['smartward.bench.run'],
-    benchRoleLabel: labels['smartward.role'],
-    coreRedisUntouchedProof: process.env.CORE_REDIS_DBSIZE_PROOF || 'verified-by-harness',
-  };
-}
-
-const QUERIES_30 = [
+export const QUERIES_30 = [
   { id: 'LAT-01', category: 'Hành chính chuẩn', q: 'Thủ tục đăng ký khai sinh cần chuẩn bị giấy tờ gì?' },
   { id: 'LAT-02', category: 'Hành chính chuẩn', q: 'Đăng ký kết hôn nộp ở đâu?' },
   { id: 'LAT-03', category: 'Hành chính chuẩn', q: 'Đăng ký thường trú mất bao lâu?' },
@@ -144,7 +94,7 @@ function createRng(seed) {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function callOne(item, passLabel) {
+async function callOne(apiBase, wardCode, item, armLabel, passLabel) {
   const resolution = advanceContextOnUserInput(createEmptyChatContextFrame(), item.q);
   const t0 = Date.now();
   let status = 0;
@@ -153,10 +103,10 @@ async function callOne(item, passLabel) {
   let errorCode = '';
 
   try {
-    const resp = await fetch(`${API_BASE}/api/v1/agent/chat`, {
+    const resp = await fetch(`${apiBase}/api/v1/agent/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message: resolution.outboundQuery, wardCode: WARD_CODE, history: [] }),
+      body: JSON.stringify({ message: resolution.outboundQuery, wardCode, history: [] }),
       signal: AbortSignal.timeout(20000),
     });
     status = resp.status;
@@ -177,7 +127,7 @@ async function callOne(item, passLabel) {
 
   const replySignal = {
     answer: d?.answer,
-    activeWardCode: WARD_CODE,
+    activeWardCode: wardCode,
     abstained: Boolean(d?.abstained),
     needsClarification: Boolean(d?.needsClarification),
     abstentionReason: d?.abstentionReason,
@@ -192,8 +142,13 @@ async function callOne(item, passLabel) {
     d?.answer ??
     `[${rawDecision}]`;
 
+  const renderMode = d?.display?.renderMode || '';
+  const cached = Boolean(d?.display?.cached ?? d?.cached);
+  const providerCalled = !cached && ['LLM_PRESET', 'LLM', 'TEMPLATE_REJECTED'].includes(renderMode);
+
   return {
     id: item.id,
+    arm: armLabel,
     pass: passLabel,
     category: item.category,
     q: item.q,
@@ -205,13 +160,13 @@ async function callOne(item, passLabel) {
     wordingLatencyMs: typeof d?.wordingLatencyMs === 'number' ? d.wordingLatencyMs : null,
     totalLatencyMs: typeof d?.totalLatencyMs === 'number' ? d.totalLatencyMs : null,
     httpRoundTripMs,
-    renderMode: d?.display?.renderMode || '',
-    cached: Boolean(d?.display?.cached ?? d?.cached),
-    fallbackUsed: Boolean(d?.display?.fallbackUsed ?? d?.fallbackUsed),
+    renderMode,
+    providerCalled,
+    cached,
+    fallbackUsed: Boolean(d?.display?.fallbackUsed ?? d?.fallbackUsed) || renderMode === 'FALLBACK_PROVIDER',
     answerOrigin: d?.display?.answerOrigin || '',
     rawDecision,
     resolvedProcedureCode: d?.resolvedProcedureCode || '',
-    fullBackendDisplayText: String(d?.display?.displayText || d?.answer || ''),
     fullPresentedText: String(fullPresentedText),
   };
 }
@@ -223,7 +178,12 @@ function summarizePass(rows) {
     http429Count: rows.filter((x) => x.httpStatus === 429).length,
     http503Count: rows.filter((x) => x.httpStatus === 503).length,
     timeoutCount: rows.filter((x) => x.timedOut).length,
+    retryCount: 0,
     cacheHitCount: rows.filter((x) => x.cached).length,
+    providerCalls: rows.filter((x) => x.providerCalled).length,
+    presetSelectedCount: rows.filter((x) => x.renderMode === 'LLM_PRESET').length,
+    llmGeneratedCount: rows.filter((x) => x.renderMode === 'LLM').length,
+    rejectedCount: rows.filter((x) => x.renderMode === 'TEMPLATE_REJECTED').length,
     fallbackCount: rows.filter((x) => x.fallbackUsed).length,
     plannerLatencyMs: stageSummary(rows.map((x) => x.plannerLatencyMs)),
     ragLatencyMs: stageSummary(rows.map((x) => x.ragLatencyMs)),
@@ -233,100 +193,181 @@ function summarizePass(rows) {
   };
 }
 
-async function main() {
-  const envProof = assertIsolatedBenchmarkRedis();
-  const coldRows = [];
-  const warmRows = [];
-
-  for (const item of QUERIES_30) {
-    coldRows.push(await callOne(item, 'COLD'));
-    if (PACING_MS > 0) await sleep(PACING_MS);
-  }
-  for (const item of QUERIES_30) {
-    warmRows.push(await callOne(item, 'WARM'));
-    if (PACING_MS > 0) await sleep(PACING_MS);
-  }
-
-  const allRows = [...coldRows, ...warmRows];
+function toCsvLines(rows) {
   const header =
-    'id,pass,category,httpStatus,timedOut,errorCode,plannerLatencyMs,ragLatencyMs,wordingLatencyMs,totalLatencyMs,httpRoundTripMs,renderMode,cached,fallbackUsed,answerOrigin,rawDecision,resolvedProcedureCode,query';
-  const csvLines = [header];
-  for (const r of allRows) {
-    csvLines.push(
+    'id,arm,pass,category,httpStatus,timedOut,errorCode,plannerLatencyMs,ragLatencyMs,wordingLatencyMs,totalLatencyMs,httpRoundTripMs,renderMode,providerCalled,cached,fallbackUsed,answerOrigin,rawDecision,resolvedProcedureCode,query';
+  const lines = [header];
+  for (const r of rows) {
+    lines.push(
       [
-        r.id,
-        r.pass,
-        r.category,
-        r.httpStatus,
-        r.timedOut,
-        r.errorCode,
-        r.plannerLatencyMs ?? '',
-        r.ragLatencyMs ?? '',
-        r.wordingLatencyMs ?? '',
-        r.totalLatencyMs ?? '',
-        r.httpRoundTripMs,
-        r.renderMode,
-        r.cached,
-        r.fallbackUsed,
-        r.answerOrigin,
-        r.rawDecision,
-        r.resolvedProcedureCode,
-        r.q,
+        r.id, r.arm, r.pass, r.category, r.httpStatus, r.timedOut, r.errorCode,
+        r.plannerLatencyMs ?? '', r.ragLatencyMs ?? '', r.wordingLatencyMs ?? '',
+        r.totalLatencyMs ?? '', r.httpRoundTripMs, r.renderMode, r.providerCalled,
+        r.cached, r.fallbackUsed, r.answerOrigin, r.rawDecision, r.resolvedProcedureCode, r.q,
+      ]
+        .map(csvEscape)
+        .join(',')
+    );
+  }
+  return `${lines.join('\n')}\n`;
+}
+
+export async function runVerify02(options = {}) {
+  const runMode = (options.runMode || process.env.VERIFY02_RUN_MODE || 'FLAG_OFF_ONLY').toUpperCase();
+  const apiBaseOff = (options.apiBaseOff || process.env.M2_API_BASE_URL || 'http://127.0.0.1:18094').replace(/\/+$/, '');
+  const verifyContainerOff = options.verifyContainerOff ?? (process.env.VERIFY_CONTAINER || '');
+  const wardCode = options.wardCode || process.env.M2_WARD_CODE || 'AG_P_RACHGIA';
+  const offPacingMs = options.offPacingMs ?? Number(process.env.VERIFY02_PACING_MS || 500);
+  const onPacingMs = options.onPacingMs ?? Number(process.env.VERIFY02_ON_PACING_MS || 4000);
+  const outDir = options.outDir || path.join(repoRoot, 'docs', 'testing', 'evidence');
+  const queries = options.queries || QUERIES_30;
+  const blindSeed = options.blindSeed ?? 20261214;
+
+  const offIsolationProof = await assertIsolatedBenchEnvironment({
+    verifyContainer: verifyContainerOff,
+    apiBase: apiBaseOff,
+    inspectFn: options.inspectFn,
+    httpGetFn: options.httpGetFn,
+  });
+  if (offIsolationProof.llmAnswerEnabled) {
+    throw new Error('ABORTED: Flag-OFF arm container must have SMARTWARD_CHAT_LLM_ANSWER_ENABLED=false.');
+  }
+
+  let onIsolationProof = null;
+  let apiBaseOn = '';
+  if (runMode === 'AB_COMPARE') {
+    apiBaseOn = (options.apiBaseOn || process.env.M2_API_BASE_URL_ON || '').replace(/\/+$/, '');
+    const verifyContainerOn = options.verifyContainerOn ?? (process.env.VERIFY_CONTAINER_ON || '');
+    if (!apiBaseOn || !verifyContainerOn) {
+      throw new Error('ABORTED: AB_COMPARE mode requires both M2_API_BASE_URL_ON and VERIFY_CONTAINER_ON.');
+    }
+    onIsolationProof = await assertIsolatedBenchEnvironment({
+      verifyContainer: verifyContainerOn,
+      apiBase: apiBaseOn,
+      expectedRunId: options.expectedRunIdOn ?? '',
+      inspectFn: options.inspectFn,
+      httpGetFn: options.httpGetFn,
+    });
+    if (!onIsolationProof.llmAnswerEnabled) {
+      throw new Error('ABORTED: Flag-ON arm container must have SMARTWARD_CHAT_LLM_ANSWER_ENABLED=true.');
+    }
+  }
+
+  const offCold = [];
+  const offWarm = [];
+  for (const item of queries) {
+    offCold.push(await callOne(apiBaseOff, wardCode, item, 'FLAG_OFF', 'COLD'));
+    if (offPacingMs > 0) await sleep(offPacingMs);
+  }
+  for (const item of queries) {
+    offWarm.push(await callOne(apiBaseOff, wardCode, item, 'FLAG_OFF', 'WARM'));
+    if (offPacingMs > 0) await sleep(offPacingMs);
+  }
+
+  const onCold = [];
+  const onWarm = [];
+  if (runMode === 'AB_COMPARE') {
+    for (const item of queries) {
+      onCold.push(await callOne(apiBaseOn, wardCode, item, 'FLAG_ON', 'COLD'));
+      if (onPacingMs > 0) await sleep(onPacingMs);
+    }
+    for (const item of queries) {
+      onWarm.push(await callOne(apiBaseOn, wardCode, item, 'FLAG_ON', 'WARM'));
+      if (onPacingMs > 0) await sleep(onPacingMs);
+    }
+  }
+
+  fs.mkdirSync(outDir, { recursive: true });
+  fs.writeFileSync(path.join(outDir, 'verify02_latency_flag_off_30.csv'), toCsvLines([...offCold, ...offWarm]), 'utf8');
+  if (runMode === 'AB_COMPARE') {
+    fs.writeFileSync(path.join(outDir, 'verify02_latency_flag_on_30.csv'), toCsvLines([...onCold, ...onWarm]), 'utf8');
+  }
+
+  const summary = {
+    timestamp: new Date().toISOString(),
+    runMode,
+    apiBaseOff,
+    apiBaseOn: runMode === 'AB_COMPARE' ? apiBaseOn : null,
+    wardCode,
+    blindSeed,
+    offPacingMs,
+    onPacingMs: runMode === 'AB_COMPARE' ? onPacingMs : null,
+    coldMethod: 'Fresh air-gapped ephemeral PostgreSQL + Redis + Sidecar per benchmark run',
+    environmentProof: {
+      flagOff: offIsolationProof,
+      flagOn: onIsolationProof,
+    },
+    jarSha256: offIsolationProof.jarSha256 || process.env.R2_JAR_SHA256 || 'pending-jar-build',
+    timingCaveat: 'httpRoundTripMs measures Node HTTP fetch round-trip, NOT browser DOM/UI render latency; browser render timing is measured separately via Playwright.',
+    sampleSizeCaveat: runMode === 'AB_COMPARE'
+      ? `n=${queries.length} paired queries across Flag-OFF and Flag-ON isolated arms`
+      : `n=${queries.length} queries (FLAG_OFF_ONLY baseline; real Gemini Flag-ON arm awaiting approval)`,
+    cold: summarizePass(offCold),
+    warm: summarizePass(offWarm),
+    flagOnCold: runMode === 'AB_COMPARE' ? summarizePass(onCold) : null,
+    flagOnWarm: runMode === 'AB_COMPARE' ? summarizePass(onWarm) : null,
+  };
+  fs.writeFileSync(path.join(outDir, 'verify02_latency_summary.json'), `${JSON.stringify(summary, null, 2)}\n`, 'utf8');
+
+  const rng = createRng(blindSeed);
+  const rngOn = runMode === 'AB_COMPARE';
+  const sheetName = rngOn ? 'verify02_blind_30_REAL_sheet.csv' : 'verify02_blind_30_DRAFT_sheet.csv';
+  const keyName = rngOn ? 'verify02_blind_30_REAL_key.csv' : 'verify02_blind_30_DRAFT_key.csv';
+
+  const sheetLines = ['pairId,category,multiTurnHistory,query,optionA,optionB,winnerChoice(A/B/TIE),notes'];
+  const keyLines = [
+    'pairId,seed,optionAMode,optionBMode,flagOffRenderMode,flagOffOrigin,flagOnRenderMode,flagOnOrigin,flagOnProviderCalled,usablePair',
+  ];
+  const flagOnPlaceholder =
+    '[PENDING_USER_APPROVAL_REAL_GEMINI: Chưa chạy Gemini thật vì đang chờ Khánh phê duyệt bật smartward.chat.llm-answer.enabled=true trên môi trường thử có API key]';
+
+  for (let i = 0; i < offCold.length; i++) {
+    const rOff = offCold[i];
+    const rOn = rngOn ? onCold[i] : null;
+    const putOffFirst = rng() < 0.5;
+    const offText = rOff.fullPresentedText;
+    const onText = rOn ? rOn.fullPresentedText : flagOnPlaceholder;
+    const optionA = putOffFirst ? offText : onText;
+    const optionB = putOffFirst ? onText : offText;
+    const offTag = 'FLAG_OFF_DETERMINISTIC';
+    const onTag = rOn ? `FLAG_ON_${rOn.renderMode || 'UNKNOWN'}` : 'FLAG_ON_GEMINI_PENDING';
+    const optionAMode = putOffFirst ? offTag : onTag;
+    const optionBMode = putOffFirst ? onTag : offTag;
+    const usablePair = rOn ? rOff.httpStatus === 200 && rOn.httpStatus === 200 : false;
+
+    sheetLines.push([rOff.id, rOff.category, '[]', rOff.q, optionA, optionB, '', ''].map(csvEscape).join(','));
+    keyLines.push(
+      [
+        rOff.id,
+        blindSeed,
+        optionAMode,
+        optionBMode,
+        rOff.renderMode,
+        rOff.answerOrigin,
+        rOn ? rOn.renderMode : 'PENDING',
+        rOn ? rOn.answerOrigin : 'PENDING',
+        rOn ? rOn.providerCalled : false,
+        usablePair,
       ]
         .map(csvEscape)
         .join(',')
     );
   }
 
-  fs.mkdirSync(path.dirname(OUT_LATENCY_CSV), { recursive: true });
-  fs.writeFileSync(OUT_LATENCY_CSV, `${csvLines.join('\n')}\n`, 'utf8');
+  fs.writeFileSync(path.join(outDir, sheetName), `${sheetLines.join('\n')}\n`, 'utf8');
+  fs.writeFileSync(path.join(outDir, keyName), `${keyLines.join('\n')}\n`, 'utf8');
 
-  const summary = {
-    timestamp: new Date().toISOString(),
-    apiBase: API_BASE,
-    wardCode: WARD_CODE,
-    pacingMs: PACING_MS,
-    coldMethod: 'Fresh empty ephemeral Redis container per benchmark run (ZERO FLUSHALL on core smartward-redis)',
-    coldReproCommand: 'powershell -File frontend/scripts/run_r2_isolated_bench_env.ps1 -Command "node frontend/node_modules/tsx/dist/cli.mjs frontend/scripts/run_verify02_latency_and_blind.mjs"',
-    environmentProof: envProof,
-    containerConfigNote:
-      'smartward-m2-verify (-m 640m, SPRING_PROFILES_ACTIVE=dev, SMARTWARD_CHAT_LLM_ANSWER_ENABLED=false, RATE_LIMIT_RPM=600, timeout config unchanged)',
-    jarSha256: process.env.R2_JAR_SHA256 || 'pending-jar-build',
-    timingCaveat: 'httpRoundTripMs measures Node HTTP fetch round-trip, NOT browser DOM/UI render latency; browser render timing is measured separately via Playwright.',
-    sampleSizeCaveat: 'n=30 queries (small benchmark sample; real Gemini Flag-ON arm NOT executed yet)',
-    cold: summarizePass(coldRows),
-    warm: summarizePass(warmRows),
-  };
-  fs.writeFileSync(OUT_SUMMARY_JSON, `${JSON.stringify(summary, null, 2)}\n`, 'utf8');
-
-  // Un-truncated 30-pair DRAFT sheet & key (seed=20261214; strictly draft until real Gemini M3-02 runs)
-  const rng = createRng(20261214);
-  const sheetLines = ['pairId,category,multiTurnHistory,query,optionA,optionB,winnerChoice(A/B/TIE),notes'];
-  const keyLines = ['pairId,seed,optionAMode,optionBMode,draftStatus,flagOffDecision,flagOffOrigin,flagOffRenderMode'];
-  const flagOnPlaceholder =
-    '[PENDING_USER_APPROVAL_REAL_GEMINI: Chưa chạy Gemini thật vì đang chờ Khánh phê duyệt bật smartward.chat.llm-answer.enabled=true trên môi trường thử có API key]';
-
-  for (const r of coldRows) {
-    const putOffFirst = rng() < 0.5;
-    const flagOffFull = r.fullPresentedText;
-    const optionA = putOffFirst ? flagOffFull : flagOnPlaceholder;
-    const optionB = putOffFirst ? flagOnPlaceholder : flagOffFull;
-    const optionAMode = putOffFirst ? 'FLAG_OFF_M3_01' : 'FLAG_ON_GEMINI_PENDING';
-    const optionBMode = putOffFirst ? 'FLAG_ON_GEMINI_PENDING' : 'FLAG_OFF_M3_01';
-    sheetLines.push([r.id, r.category, '[]', r.q, optionA, optionB, '', ''].map(csvEscape).join(','));
-    keyLines.push(
-      [r.id, 20261214, optionAMode, optionBMode, 'PENDING_USER_APPROVAL_REAL_GEMINI', r.rawDecision, r.answerOrigin, r.renderMode]
-        .map(csvEscape)
-        .join(',')
-    );
-  }
-  fs.writeFileSync(OUT_BLIND_SHEET, `${sheetLines.join('\n')}\n`, 'utf8');
-  fs.writeFileSync(OUT_BLIND_KEY, `${keyLines.join('\n')}\n`, 'utf8');
-
-  console.log(JSON.stringify(summary, null, 2));
+  return { summary, sheetFile: path.join(outDir, sheetName), keyFile: path.join(outDir, keyName) };
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+const isCliEntry = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+if (isCliEntry) {
+  runVerify02()
+    .then(({ summary }) => {
+      console.log(JSON.stringify(summary, null, 2));
+    })
+    .catch((err) => {
+      console.error(err);
+      process.exit(1);
+    });
+}

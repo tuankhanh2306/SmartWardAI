@@ -37,14 +37,15 @@ class ChatAnswerLayerTest {
         when(client.isAvailable()).thenReturn(true);
         when(client.generateWording(anyString(), anyString()))
                 .thenReturn("không phải JSON")
-                .thenReturn("```json\n{\"opening\":\"Chào bạn.\",\"closing\":\"Cảm ơn.\"}\n```")
-                .thenReturn("{\"opening\":\"Chào bạn.\",\"closing\":\"Cảm ơn.\"} thêm chữ dư")
-                .thenReturn("{\"opening\":\"Chào bạn.\",\"closing\":\"Cảm ơn.\",\"extra\":\"thừa\"}")
-                .thenReturn("{\"opening\":123,\"closing\":\"Cảm ơn.\"}")
-                .thenReturn("{\"opening\":[\"mảng\"],\"closing\":\"Cảm ơn.\"}");
+                .thenReturn("```json\n{\"openingId\":\"O1\",\"closingId\":\"C1\"}\n```")
+                .thenReturn("{\"openingId\":\"O1\",\"closingId\":\"C1\"} thêm chữ dư")
+                .thenReturn("{\"openingId\":\"O1\",\"closingId\":\"C1\",\"extra\":\"thừa\"}")
+                .thenReturn("{\"openingId\":123,\"closingId\":\"C1\"}")
+                .thenReturn("{\"openingId\":[\"mảng\"],\"closingId\":\"C1\"}")
+                .thenReturn("{\"openingId\":\"O1\",\"openingId\":\"O2\",\"closingId\":\"C1\"}");
 
         ChatAnswerLayer layer = new ChatAnswerLayer(client, new ObjectMapper(), true);
-        for (int i = 0; i < 6; i++) {
+        for (int i = 0; i < 7; i++) {
             ChatAnswerLayer.Result r = layer.composeGrounded(facts, "Câu cũ.", true, "Hỏi phí", 5000L);
             assertEquals(ChatAnswerLayer.RenderMode.TEMPLATE_REJECTED, r.mode(), "Case #" + i + " should be TEMPLATE_REJECTED");
             assertTrue(r.answer().contains("Lệ phí: chưa xác minh"));
@@ -52,48 +53,48 @@ class ChatAnswerLayerTest {
     }
 
     @Test
-    void rejectsNumbersSpelledOutNumbersWrongFieldUsageForeignUrlsAndUnverifiedProceduralClaims() {
+    void rejectsAllFreeProseOpeningClosingEvenWithoutDigitsOrUrls() {
         ChatWordingClient client = mock(ChatWordingClient.class);
         when(client.isAvailable()).thenReturn(true);
         when(client.generateWording(anyString(), anyString()))
-                // 1) Invented fee
+                // 1) Clean free prose -> STILL REJECTED because grounded mode only permits approved preset IDs
+                .thenReturn("{\"opening\":\"Mình đã tổng hợp thông tin đối chiếu cho thủ tục bạn hỏi nhé.\",\"closing\":\"Nếu cần xem thêm danh sách hồ sơ, bạn cứ hỏi mình nha.\"}")
+                // 2) Administrative agency routing without digits -> REJECTED
+                .thenReturn("{\"opening\":\"Hồ sơ chuyển sang Phòng Tài nguyên nhé.\",\"closing\":\"Cảm ơn.\"}")
+                // 3) Free prose inventing numbers/codes -> REJECTED
                 .thenReturn("{\"opening\":\"Lệ phí là 500.000 đồng.\",\"closing\":\"Chúc bạn thuận lợi.\"}")
-                // 2) Valid number from another field reused in wrong sense
-                .thenReturn("{\"opening\":\"Lệ phí chỉ mất 03 ngày là xong nhé.\",\"closing\":\"Cảm ơn bạn.\"}")
-                // 3) Vietnamese spelled-out number
-                .thenReturn("{\"opening\":\"Thời gian xử lý khoảng ba ngày làm việc nha.\",\"closing\":\"Cảm ơn bạn.\"}")
-                // 4) Non-numeric procedural claim ("không cần nộp...")
+                // 4) Non-numeric procedural claim -> REJECTED
                 .thenReturn("{\"opening\":\"Bạn không cần nộp bản chính giấy tờ đâu nhé.\",\"closing\":\"Cảm ơn bạn.\"}")
-                // 5) Foreign URL
-                .thenReturn("{\"opening\":\"Mời bạn xem chi tiết tại https://luat-gia.example.vn nhé.\",\"closing\":\"Cảm ơn.\"}")
-                // 6) Invented decree/code
-                .thenReturn("{\"opening\":\"Áp dụng mã 1.999999 theo Nghị định 999/2026/NĐ-CP.\",\"closing\":\"Cảm ơn.\"}");
+                // 5) Foreign URL -> REJECTED
+                .thenReturn("{\"opening\":\"Mời bạn xem chi tiết tại https://luat-gia.example.vn nhé.\",\"closing\":\"Cảm ơn.\"}");
 
         ChatAnswerLayer layer = new ChatAnswerLayer(client, new ObjectMapper(), true);
-        for (int i = 0; i < 6; i++) {
+        for (int i = 0; i < 5; i++) {
             ChatAnswerLayer.Result r = layer.composeGrounded(facts, "Câu cũ.", true, "Hỏi phí", 5000L);
-            assertEquals(ChatAnswerLayer.RenderMode.TEMPLATE_REJECTED, r.mode(), "Policy case #" + i + " must reject");
+            assertEquals(ChatAnswerLayer.RenderMode.TEMPLATE_REJECTED, r.mode(), "Free-prose case #" + i + " must reject");
+            assertFalse(r.answer().contains("Phòng Tài nguyên"));
             assertFalse(r.answer().contains("500.000"));
             assertFalse(r.answer().contains("luat-gia.example.vn"));
             assertFalse(r.answer().contains("không cần nộp"));
-            assertFalse(r.answer().contains("1.999999"));
         }
     }
 
     @Test
-    void acceptsCleanFramingAndSeparatesLlmFromFallbacks() {
+    void acceptsApprovedPresetIdsAndCapsTimeoutOnRemainingBudget() {
         ChatWordingClient client = mock(ChatWordingClient.class);
         when(client.isAvailable()).thenReturn(true);
-        when(client.generateWording(anyString(), anyString()))
-                .thenReturn("{\"opening\":\"Mình đã tổng hợp thông tin đối chiếu cho thủ tục bạn hỏi nhé.\",\"closing\":\"Nếu cần xem thêm danh sách hồ sơ, bạn cứ hỏi mình nha.\"}");
+        when(client.supportsPerCallTimeout()).thenReturn(true);
+        when(client.generateWording(anyString(), anyString(), eq(2100L)))
+                .thenReturn("{\"openingId\":\"O3\",\"closingId\":\"C4\"}");
 
         ChatAnswerLayer layer = new ChatAnswerLayer(client, new ObjectMapper(), true);
-        ChatAnswerLayer.Result ok = layer.composeGrounded(facts, "Câu cũ.", true, "Lệ phí bao nhiêu?", 5000L);
+        ChatAnswerLayer.Result ok = layer.composeGrounded(facts, "Câu cũ.", true, "Lệ phí bao nhiêu?", 2100L);
 
-        assertEquals(ChatAnswerLayer.RenderMode.LLM, ok.mode());
-        assertTrue(ok.answer().startsWith("Mình đã tổng hợp thông tin đối chiếu"));
+        assertEquals(ChatAnswerLayer.RenderMode.LLM_PRESET, ok.mode());
+        assertTrue(ok.answer().startsWith("Mình gửi bạn phần thông tin tổng hợp từ nguồn đã xác minh bên dưới nhé."));
         assertTrue(ok.answer().contains("Lệ phí: chưa xác minh"));
-        assertTrue(ok.answer().contains("Nếu cần xem thêm danh sách hồ sơ"));
+        assertTrue(ok.answer().contains("Chúc bạn chuẩn bị thông tin thuận lợi"));
+        verify(client, times(1)).generateWording(anyString(), anyString(), eq(2100L));
     }
 
     @Test
@@ -175,12 +176,14 @@ class ChatAnswerLayerTest {
                 // 4) Free text claiming negative exemption -> TEMPLATE_REJECTED
                 .thenReturn("{\"opening\":\"Hồ sơ này không phải nộp bản chính đâu nhé.\",\"closing\":\"Cảm ơn.\"}")
                 // 5) Ordinary conversation claiming exemption -> TEMPLATE_REJECTED
-                .thenReturn("{\"reply\":\"Thủ tục này nộp ở đâu cũng được ạ.\"}");
+                .thenReturn("{\"reply\":\"Thủ tục này nộp ở đâu cũng được ạ.\"}")
+                // 6) Ordinary conversation claiming agency transfer without numbers -> TEMPLATE_REJECTED
+                .thenReturn("{\"reply\":\"Hồ sơ chuyển sang Phòng Tài nguyên xử lý nhé.\"}");
 
         ChatAnswerLayer layer = new ChatAnswerLayer(client, new ObjectMapper(), true);
 
         ChatAnswerLayer.Result presetOk = layer.composeGrounded(facts, "legacy", true, "Lệ phí?", 5000L);
-        assertEquals(ChatAnswerLayer.RenderMode.LLM, presetOk.mode());
+        assertEquals(ChatAnswerLayer.RenderMode.LLM_PRESET, presetOk.mode());
         assertTrue(presetOk.answer().startsWith("Dưới đây là các thông tin đã được đối chiếu"));
 
         ChatAnswerLayer.Result unknownId = layer.composeGrounded(facts, "legacy", true, "Lệ phí?", 5000L);
@@ -196,5 +199,8 @@ class ChatAnswerLayerTest {
 
         ChatAnswerLayer.Result ordinaryClaim = layer.answerOrdinaryConversation("Nộp ở phường khác được không?");
         assertEquals(ChatAnswerLayer.RenderMode.TEMPLATE_REJECTED, ordinaryClaim.mode());
+
+        ChatAnswerLayer.Result ordinaryAgency = layer.answerOrdinaryConversation("Hồ sơ này xử lý thế nào?");
+        assertEquals(ChatAnswerLayer.RenderMode.TEMPLATE_REJECTED, ordinaryAgency.mode());
     }
 }

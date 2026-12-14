@@ -35,7 +35,7 @@ public class ChatAnswerLayer {
     private static final long DEFAULT_MIN_WORDING_BUDGET_MS = 1500L;
 
     public enum Mode { ORDINARY_CONVERSATION, GROUNDED_CONSULTATION }
-    public enum RenderMode { LEGACY, LLM, TEMPLATE_REJECTED, FALLBACK_PROVIDER }
+    public enum RenderMode { LEGACY, LLM_PRESET, LLM, TEMPLATE_REJECTED, FALLBACK_PROVIDER }
     public record Result(String answer, RenderMode mode) {}
 
     private static final Map<String, String> APPROVED_OPENINGS = Map.of(
@@ -96,12 +96,12 @@ public class ChatAnswerLayer {
                     + "|không\\s+(?:phân\\s+biệt|phụ\\s+thuộc)\\s+(?:địa\\s+bàn|nơi\\s+cư\\s+trú|thường\\s+trú|tạm\\s+trú)"
                     + "|mọi\\s+(?:phường|xã|công\\s+dân|trường\\s+hợp)"
                     + "|(?:bắt\\s+buộc|chỉ\\s+cần|cần\\s+nộp|phải\\s+nộp|mang\\s+theo|xuất\\s+trình|nộp\\s+tại|giải\\s+quyết\\s+trong|trả\\s+kết\\s+quả\\s+trong)\\s+[\\p{L}0-9\\s]{2,40}"
+                    + "|(?:hồ\\s+sơ\\s+)?(?:chuyển|gửi|chuyển\\s+tiếp|bàn\\s+giao|liên\\s+hệ|nộp)\\s+(?:sang|về|đến|tới|tại|lên)\\s+(?:phòng|sở|ban|ubnd|cơ\\s+quan|chi\\s+nhánh|văn\\s+phòng|bộ\\s+phận)(?:\\s+\\p{L}+){0,6}"
                     + "|đủ\\s+điều\\s+kiện|không\\s+đủ\\s+điều\\s+kiện|hết\\s+hạn|quá\\s+hạn|cấp\\s+ngay|nhận\\s+ngay"
                     + "|thẩm\\s+quyền|trong\\s+ngày|ngày\\s+mai|tuần\\s+sau|chắc\\s+chắn\\s+(?:được|hợp\\s+lệ)"
                     + ")\\b"
     );
 
-    private static final Set<String> GROUNDED_KEYS = Set.of("opening", "closing");
     private static final Set<String> GROUNDED_ID_KEYS = Set.of("openingId", "closingId");
     private static final Set<String> ORDINARY_KEYS = Set.of("reply");
 
@@ -174,32 +174,24 @@ public class ChatAnswerLayer {
             return new Result(withTemplate(factualBlock), RenderMode.FALLBACK_PROVIDER);
         }
         try {
-            String raw = wordingClient.generateWording(GROUNDED_SYSTEM_PROMPT, promptFacts);
+            long effectiveCapMs = Math.max(minBudgetMs, remainingBudgetMs);
+            String raw = wordingClient.supportsPerCallTimeout()
+                    ? wordingClient.generateWording(GROUNDED_SYSTEM_PROMPT, promptFacts, effectiveCapMs)
+                    : wordingClient.generateWording(GROUNDED_SYSTEM_PROMPT, promptFacts);
             if (isFailureOrEmpty(raw)) {
                 return new Result(withTemplate(factualBlock), RenderMode.FALLBACK_PROVIDER);
             }
-            JsonNode result = parseStrictGroundedJsonObject(raw);
-            String opening;
-            String closing;
-            if (result.has("openingId") && result.has("closingId")) {
-                String openingId = clean(result.get("openingId").asText());
-                String closingId = clean(result.get("closingId").asText());
-                opening = openingId != null ? APPROVED_OPENINGS.get(openingId) : null;
-                closing = closingId != null ? APPROVED_CLOSINGS.get(closingId) : null;
-                if (opening == null || closing == null) {
-                    return new Result(withTemplate(factualBlock), RenderMode.TEMPLATE_REJECTED);
-                }
-            } else {
-                opening = clean(result.get("opening").asText());
-                closing = clean(result.get("closing").asText());
-                if (opening == null || closing == null
-                        || hasDisallowedGroundedContent(opening, promptFacts)
-                        || hasDisallowedGroundedContent(closing, promptFacts)) {
-                    return new Result(withTemplate(factualBlock), RenderMode.TEMPLATE_REJECTED);
-                }
+            // Section B hardening: grounded consultation ONLY accepts approved preset IDs (no free-prose opening/closing).
+            JsonNode result = parseStrictJsonObject(raw, GROUNDED_ID_KEYS);
+            String openingId = clean(result.get("openingId").asText());
+            String closingId = clean(result.get("closingId").asText());
+            String opening = openingId != null ? APPROVED_OPENINGS.get(openingId) : null;
+            String closing = closingId != null ? APPROVED_CLOSINGS.get(closingId) : null;
+            if (opening == null || closing == null) {
+                return new Result(withTemplate(factualBlock), RenderMode.TEMPLATE_REJECTED);
             }
             return new Result(opening + "\n\n" + factualBlock + "\n\n" + closing
-                    + "\n\n" + RagQueryService.LEGAL_DISCLAIMER, RenderMode.LLM);
+                    + "\n\n" + RagQueryService.LEGAL_DISCLAIMER, RenderMode.LLM_PRESET);
         } catch (IllegalArgumentException | JsonProcessingException badSchema) {
             return new Result(withTemplate(factualBlock), RenderMode.TEMPLATE_REJECTED);
         } catch (Exception ex) {
@@ -286,13 +278,6 @@ public class ChatAnswerLayer {
         return false;
     }
 
-    private JsonNode parseStrictGroundedJsonObject(String raw) throws Exception {
-        if (raw != null && raw.contains("\"openingId\"")) {
-            return parseStrictJsonObject(raw, GROUNDED_ID_KEYS);
-        }
-        return parseStrictJsonObject(raw, GROUNDED_KEYS);
-    }
-
     private JsonNode parseStrictJsonObject(String raw, Set<String> requiredKeys) throws Exception {
         if (raw == null) {
             throw new IllegalArgumentException("null JSON");
@@ -302,6 +287,7 @@ public class ChatAnswerLayer {
             throw new IllegalArgumentException("raw output must be strictly a single JSON object without wrappers or trailing prose");
         }
         try (JsonParser parser = objectMapper.getFactory().createParser(trimmed)) {
+            parser.enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION);
             JsonNode node = objectMapper.readTree(parser);
             if (node == null || !node.isObject()) {
                 throw new IllegalArgumentException("expected JSON object");

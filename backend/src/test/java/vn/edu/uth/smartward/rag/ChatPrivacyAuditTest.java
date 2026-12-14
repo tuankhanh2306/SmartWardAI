@@ -157,5 +157,13 @@ class ChatPrivacyAuditTest {
         assertFalse(outbound.contains(FAKE_CCCD), "Must redact CCCD before external wording call");
         assertFalse(outbound.contains(FAKE_PHONE), "Must redact phone before external wording call");
         assertFalse(outbound.contains(FAKE_EMAIL), "Must redact email before external wording call");
+        // Verify QueryCacheService.buildCacheKey hashes without leaking raw PII
+        vn.edu.uth.smartward.common.QueryCacheService realHasher =
+                new vn.edu.uth.smartward.common.QueryCacheService(null, new ObjectMapper());
+        String key = realHasher.buildCacheKey(req.getQuestion(), "AG_P_LONGXUYEN", "CITIZEN", "LEGACY");
+        assertFalse(key.contains(FAKE_NAME));
+        assertFalse(key.contains(FAKE_CCCD));
+        assertFalse(key.contains(FAKE_PHONE));
+        assertFalse(key.contains(FAKE_EMAIL));
     }
 }
