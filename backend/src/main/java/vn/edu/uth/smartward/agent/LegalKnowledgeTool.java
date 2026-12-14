@@ -109,6 +109,9 @@ public class LegalKnowledgeTool implements CivicAgentTool {
         if (ragResp.getResolvedProcedureCode() != null) {
             data.put("resolvedProcedureCode", ragResp.getResolvedProcedureCode());
         }
+        if (ragResp.getWordingLatencyMs() != null) {
+            data.put("wordingLatencyMs", ragResp.getWordingLatencyMs());
+        }
 
         return AgentToolResult.ok(
                 TOOL_NAME,

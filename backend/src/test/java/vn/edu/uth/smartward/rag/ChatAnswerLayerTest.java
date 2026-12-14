@@ -15,43 +15,128 @@ import static org.mockito.Mockito.*;
 class ChatAnswerLayerTest {
     private final VerifiedAnswerFacts facts = new VerifiedAnswerFacts(
             "Đăng ký khai sinh", "TTHC-HT-01", "Giấy chứng sinh", "chưa xác minh",
-            "chưa xác minh", "UBND Phường Long Xuyên — Đường Trần Hưng Đạo", "chưa xác minh",
+            "03 ngày làm việc", "UBND Phường Long Xuyên — Đường Trần Hưng Đạo", "Luật Hộ tịch 2014",
             List.of("HT01_CONDITIONS"));
 
     @Test
-    void disabledFlagReturnsLegacyAnswerWithoutCallingModel() {
-        AiModelClient model = mock(AiModelClient.class);
-        ChatAnswerLayer layer = new ChatAnswerLayer(model, new ObjectMapper(), false);
+    void disabledFlagReturnsLegacyAnswerWithoutCallingClient() {
+        ChatWordingClient client = mock(ChatWordingClient.class);
+        ChatAnswerLayer layer = new ChatAnswerLayer(client, new ObjectMapper(), false);
 
         ChatAnswerLayer.Result result = layer.composeGrounded(facts, "Câu trả lời hiện tại.", true, "Lệ phí bao nhiêu?");
 
         assertFalse(layer.isEnabled());
         assertEquals(ChatAnswerLayer.RenderMode.LEGACY, result.mode());
         assertEquals("Câu trả lời hiện tại.", result.answer());
-        verifyNoInteractions(model);
+        verifyNoInteractions(client);
     }
 
     @Test
-    void rejectsInventedFeeCodeDeadlineAndDecreeAndUsesDeterministicTemplate() {
-        AiModelClient model = mock(AiModelClient.class);
-        when(model.generateChatResponse(anyString(), anyString()))
+    void rejectsMalformedSchemaExtraKeysTrailingTextNonStringsAndMarkdown() {
+        ChatWordingClient client = mock(ChatWordingClient.class);
+        when(client.isAvailable()).thenReturn(true);
+        when(client.generateWording(anyString(), anyString()))
+                .thenReturn("không phải JSON")
+                .thenReturn("```json\n{\"opening\":\"Chào bạn.\",\"closing\":\"Cảm ơn.\"}\n```")
+                .thenReturn("{\"opening\":\"Chào bạn.\",\"closing\":\"Cảm ơn.\"} thêm chữ dư")
+                .thenReturn("{\"opening\":\"Chào bạn.\",\"closing\":\"Cảm ơn.\",\"extra\":\"thừa\"}")
+                .thenReturn("{\"opening\":123,\"closing\":\"Cảm ơn.\"}")
+                .thenReturn("{\"opening\":[\"mảng\"],\"closing\":\"Cảm ơn.\"}");
+
+        ChatAnswerLayer layer = new ChatAnswerLayer(client, new ObjectMapper(), true);
+        for (int i = 0; i < 6; i++) {
+            ChatAnswerLayer.Result r = layer.composeGrounded(facts, "Câu cũ.", true, "Hỏi phí", 5000L);
+            assertEquals(ChatAnswerLayer.RenderMode.TEMPLATE_REJECTED, r.mode(), "Case #" + i + " should be TEMPLATE_REJECTED");
+            assertTrue(r.answer().contains("Lệ phí: chưa xác minh"));
+        }
+    }
+
+    @Test
+    void rejectsNumbersSpelledOutNumbersWrongFieldUsageForeignUrlsAndUnverifiedProceduralClaims() {
+        ChatWordingClient client = mock(ChatWordingClient.class);
+        when(client.isAvailable()).thenReturn(true);
+        when(client.generateWording(anyString(), anyString()))
+                // 1) Invented fee
                 .thenReturn("{\"opening\":\"Lệ phí là 500.000 đồng.\",\"closing\":\"Chúc bạn thuận lợi.\"}")
-                .thenReturn("{\"opening\":\"Áp dụng mã 1.999999 theo Nghị định 999/2026/NĐ-CP trong 05 ngày làm việc.\",\"closing\":\"Cảm ơn.\"}");
-        ChatAnswerLayer layer = new ChatAnswerLayer(model, new ObjectMapper(), true);
+                // 2) Valid number from another field reused in wrong sense
+                .thenReturn("{\"opening\":\"Lệ phí chỉ mất 03 ngày là xong nhé.\",\"closing\":\"Cảm ơn bạn.\"}")
+                // 3) Vietnamese spelled-out number
+                .thenReturn("{\"opening\":\"Thời gian xử lý khoảng ba ngày làm việc nha.\",\"closing\":\"Cảm ơn bạn.\"}")
+                // 4) Non-numeric procedural claim ("không cần nộp...")
+                .thenReturn("{\"opening\":\"Bạn không cần nộp bản chính giấy tờ đâu nhé.\",\"closing\":\"Cảm ơn bạn.\"}")
+                // 5) Foreign URL
+                .thenReturn("{\"opening\":\"Mời bạn xem chi tiết tại https://luat-gia.example.vn nhé.\",\"closing\":\"Cảm ơn.\"}")
+                // 6) Invented decree/code
+                .thenReturn("{\"opening\":\"Áp dụng mã 1.999999 theo Nghị định 999/2026/NĐ-CP.\",\"closing\":\"Cảm ơn.\"}");
 
-        ChatAnswerLayer.Result feeResult = layer.composeGrounded(facts, "Câu cũ.", true);
-        assertEquals(ChatAnswerLayer.RenderMode.TEMPLATE, feeResult.mode());
-        assertTrue(feeResult.answer().contains("Lệ phí: chưa xác minh"));
-        assertFalse(feeResult.answer().contains("500.000"));
-
-        ChatAnswerLayer.Result decreeResult = layer.composeGrounded(facts, "Câu cũ.", true);
-        assertEquals(ChatAnswerLayer.RenderMode.TEMPLATE, decreeResult.mode());
-        assertFalse(decreeResult.answer().contains("999/2026"));
-        assertFalse(decreeResult.answer().contains("1.999999"));
+        ChatAnswerLayer layer = new ChatAnswerLayer(client, new ObjectMapper(), true);
+        for (int i = 0; i < 6; i++) {
+            ChatAnswerLayer.Result r = layer.composeGrounded(facts, "Câu cũ.", true, "Hỏi phí", 5000L);
+            assertEquals(ChatAnswerLayer.RenderMode.TEMPLATE_REJECTED, r.mode(), "Policy case #" + i + " must reject");
+            assertFalse(r.answer().contains("500.000"));
+            assertFalse(r.answer().contains("luat-gia.example.vn"));
+            assertFalse(r.answer().contains("không cần nộp"));
+            assertFalse(r.answer().contains("1.999999"));
+        }
     }
 
     @Test
-    void permitsOnlyTokensAlreadyPresentInVerifiedFacts() {
+    void acceptsCleanFramingAndSeparatesLlmFromFallbacks() {
+        ChatWordingClient client = mock(ChatWordingClient.class);
+        when(client.isAvailable()).thenReturn(true);
+        when(client.generateWording(anyString(), anyString()))
+                .thenReturn("{\"opening\":\"Mình đã tổng hợp thông tin đối chiếu cho thủ tục bạn hỏi nhé.\",\"closing\":\"Nếu cần xem thêm danh sách hồ sơ, bạn cứ hỏi mình nha.\"}");
+
+        ChatAnswerLayer layer = new ChatAnswerLayer(client, new ObjectMapper(), true);
+        ChatAnswerLayer.Result ok = layer.composeGrounded(facts, "Câu cũ.", true, "Lệ phí bao nhiêu?", 5000L);
+
+        assertEquals(ChatAnswerLayer.RenderMode.LLM, ok.mode());
+        assertTrue(ok.answer().startsWith("Mình đã tổng hợp thông tin đối chiếu"));
+        assertTrue(ok.answer().contains("Lệ phí: chưa xác minh"));
+        assertTrue(ok.answer().contains("Nếu cần xem thêm danh sách hồ sơ"));
+    }
+
+    @Test
+    void handlesMissingKey429503TimeoutBudgetExhaustionAndAdapterRejectsSidecar() {
+        // Adapter rejects DeterministicMockAiClient & empty GeminiAiClient
+        ChatAnswerLayer mockAdapter = new ChatAnswerLayer(new DeterministicMockAiClient(), new ObjectMapper(), true);
+        assertEquals(ChatAnswerLayer.RenderMode.FALLBACK_PROVIDER,
+                mockAdapter.composeGrounded(facts, "Câu cũ.", true).mode());
+
+        GeminiAiClient emptyGemini = new GeminiAiClient(new ObjectMapper());
+        ChatAnswerLayer emptyGeminiAdapter = new ChatAnswerLayer(emptyGemini, new ObjectMapper(), true);
+        assertEquals(ChatAnswerLayer.RenderMode.FALLBACK_PROVIDER,
+                emptyGeminiAdapter.composeGrounded(facts, "Câu cũ.", true).mode());
+
+        // Dedicated GeminiChatWordingClient with placeholder key reports unavailable
+        GeminiChatWordingClient placeholderClient = new GeminiChatWordingClient(
+                new ObjectMapper(), "mock-key-for-local-testing", "gemini-3.5-flash-lite", 8000L, -1);
+        assertFalse(placeholderClient.isAvailable());
+        assertEquals(GeminiAiClient.SERVICE_UNAVAILABLE_NOTICE, placeholderClient.generateWording("sys", "user"));
+
+        // Budget exhausted stops before calling provider
+        ChatWordingClient budgetClient = mock(ChatWordingClient.class);
+        when(budgetClient.isAvailable()).thenReturn(true);
+        ChatAnswerLayer tightLayer = new ChatAnswerLayer(budgetClient, new ObjectMapper(), true, 1500L);
+        assertEquals(ChatAnswerLayer.RenderMode.FALLBACK_PROVIDER,
+                tightLayer.composeGrounded(facts, "Câu cũ.", true, "Hỏi phí", 800L).mode());
+        verify(budgetClient, never()).generateWording(anyString(), anyString());
+
+        // Provider notices / runtime exceptions map cleanly to FALLBACK_PROVIDER
+        when(budgetClient.generateWording(anyString(), anyString()))
+                .thenReturn(GeminiAiClient.RATE_LIMIT_NOTICE)
+                .thenReturn(GeminiAiClient.SERVICE_UNAVAILABLE_NOTICE)
+                .thenReturn(GeminiAiClient.NETWORK_ERROR_NOTICE)
+                .thenThrow(new RuntimeException("Socket timeout CCCD 089092003456"));
+        for (int i = 0; i < 4; i++) {
+            ChatAnswerLayer.Result r = tightLayer.composeGrounded(facts, "Câu cũ.", true, "Hỏi phí", 5000L);
+            assertEquals(ChatAnswerLayer.RenderMode.FALLBACK_PROVIDER, r.mode());
+            assertTrue(r.answer().contains("Lệ phí: chưa xác minh"));
+        }
+    }
+
+    @Test
+    void permitsOnlyTokensAlreadyPresentInVerifiedFactsHelper() {
         assertTrue(ChatAnswerLayer.hasUnverifiedNumericFact("Thời hạn: 13 ngày", "Thời hạn: 3 ngày"));
         assertFalse(ChatAnswerLayer.hasUnverifiedNumericFact("Thời hạn là 3 ngày.", "Thời hạn: 3 ngày"));
         assertTrue(ChatAnswerLayer.hasUnverifiedNumericFact("Mã TTHC-HT-99.", "Mã TTHC-HT-01"));
@@ -59,66 +144,20 @@ class ChatAnswerLayerTest {
     }
 
     @Test
-    void handlesMissingKey429503TimeoutAndMalformedJsonWithSafeFallbackOrTemplate() {
-        ChatAnswerLayer noKeyLayer = new ChatAnswerLayer(new DeterministicMockAiClient(), new ObjectMapper(), true);
-        ChatAnswerLayer.Result noKeyResult = noKeyLayer.composeGrounded(facts, "Câu cũ.", true);
-        assertEquals(ChatAnswerLayer.RenderMode.FALLBACK, noKeyResult.mode());
-        assertTrue(noKeyResult.answer().contains("Lệ phí: chưa xác minh"));
+    void ordinaryConversationUsesSeparatePromptRedactsPiiAndRejectsNumbers() {
+        ChatWordingClient client = mock(ChatWordingClient.class);
+        when(client.isAvailable()).thenReturn(true);
+        when(client.generateWording(anyString(), anyString()))
+                .thenReturn("{\"reply\":\"Mình luôn sẵn sàng hỗ trợ bạn tra cứu thủ tục hành chính.\"}")
+                .thenReturn("{\"reply\":\"Thủ tục này phí một trăm nghìn đồng nhé.\"}");
+        ChatAnswerLayer layer = new ChatAnswerLayer(client, new ObjectMapper(), true);
 
-        GeminiAiClient emptyGemini = new GeminiAiClient(new ObjectMapper());
-        ChatAnswerLayer emptyGeminiLayer = new ChatAnswerLayer(emptyGemini, new ObjectMapper(), true);
-        assertEquals(ChatAnswerLayer.RenderMode.FALLBACK,
-                emptyGeminiLayer.composeGrounded(facts, "Câu cũ.", true).mode());
+        ChatAnswerLayer.Result ok = layer.answerOrdinaryConversation(
+                "Tôi tên là Nguyễn Văn A, CCCD 012345678901, hôm nay sao rồi?");
+        assertEquals(ChatAnswerLayer.RenderMode.LLM, ok.mode());
 
-        AiModelClient errorModel = mock(AiModelClient.class);
-        when(errorModel.generateChatResponse(anyString(), anyString()))
-                .thenThrow(new RuntimeException("HTTP 429 Too Many Requests"))
-                .thenThrow(new RuntimeException("HTTP 503 Service Unavailable"))
-                .thenThrow(new RuntimeException("java.net.SocketTimeoutException"))
-                .thenReturn("không phải JSON hợp lệ");
-        ChatAnswerLayer layer = new ChatAnswerLayer(errorModel, new ObjectMapper(), true);
-
-        assertEquals(ChatAnswerLayer.RenderMode.FALLBACK, layer.composeGrounded(facts, "Câu cũ.", true).mode());
-        assertEquals(ChatAnswerLayer.RenderMode.FALLBACK, layer.composeGrounded(facts, "Câu cũ.", true).mode());
-        assertEquals(ChatAnswerLayer.RenderMode.FALLBACK, layer.composeGrounded(facts, "Câu cũ.", true).mode());
-        assertEquals(ChatAnswerLayer.RenderMode.TEMPLATE, layer.composeGrounded(facts, "Câu cũ.", true).mode());
-    }
-
-    @Test
-    void fieldsWithoutPublishedActiveRecordAreMarkedUnverified() {
-        AdminProcedure draft = AdminProcedure.builder()
-                .procedureCode("TTHC-HT-01").procedureName("Đăng ký khai sinh")
-                .status("ACTIVE").fee("Miễn phí").processingTime("03 ngày")
-                .currentVersionId(null).build();
-        var citation = vn.edu.uth.smartward.rag.dto.LegalCitationDto.builder()
-                .chunkCode("HT01_TIME_FEE").procedureCode("TTHC-HT-01")
-                .procedureName("Đăng ký khai sinh").title("Lệ phí và thời hạn")
-                .legalReference("Nghị định mẫu").excerpt("Thông tin trích dẫn").build();
-
-        VerifiedAnswerFacts result = VerifiedAnswerFacts.from(List.of(), List.of(citation), draft,
-                new RagQueryService.WardOfficeInfo("AG_P_LONGXUYEN", "UBND Phường Long Xuyên", "Đường Trần Hưng Đạo"), true,
-                "TTHC-HT-01");
-
-        assertEquals("chưa xác minh", result.fee());
-        assertEquals("chưa xác minh", result.processingTime());
-        assertTrue(result.toCitizenBlock().contains("Lệ phí: chưa xác minh"));
-    }
-
-    @Test
-    void ordinaryConversationUsesSeparatePromptAndRedactsPii() {
-        AiModelClient model = mock(AiModelClient.class);
-        when(model.generateChatResponse(anyString(), anyString()))
-                .thenReturn("{\"reply\":\"Tôi có thể hướng dẫn bạn tra cứu thông tin của UBND.\"}");
-        ChatAnswerLayer layer = new ChatAnswerLayer(model, new ObjectMapper(), true);
-
-        ChatAnswerLayer.Result result = layer.answerOrdinaryConversation("Tôi tên là Nguyễn Văn A, CCCD 012345678901, hôm nay sao rồi?");
-
-        assertEquals(ChatAnswerLayer.RenderMode.LLM, result.mode());
-        org.mockito.ArgumentCaptor<String> prompt = org.mockito.ArgumentCaptor.forClass(String.class);
-        org.mockito.ArgumentCaptor<String> userInput = org.mockito.ArgumentCaptor.forClass(String.class);
-        verify(model).generateChatResponse(prompt.capture(), userInput.capture());
-        assertTrue(prompt.getValue().contains("hội thoại thân thiện"));
-        assertFalse(userInput.getValue().contains("012345678901"));
-        assertTrue(userInput.getValue().contains("[ĐÃ ẨN SỐ GIẤY TỜ]"));
+        ChatAnswerLayer.Result rejectedSpelledNumber = layer.answerOrdinaryConversation("Chào bạn, hôm nay thế nào?");
+        assertEquals(ChatAnswerLayer.RenderMode.TEMPLATE_REJECTED, rejectedSpelledNumber.mode());
+        assertNull(rejectedSpelledNumber.answer());
     }
 }

@@ -345,7 +345,15 @@ public class CivicSupervisorAgent {
         Boolean propagatedHitlDbPersisted = null;
         ChatAnswerOrigin propagatedAnswerOrigin = null;
         String propagatedRenderMode = null;
+        Long propagatedWordingLatencyMs = null;
+        Long propagatedRagLatencyMs = null;
         Map<String, vn.edu.uth.smartward.rag.dto.ChatDisplayContract.VerifiedFieldFactDto> propagatedVerifiedFacts = null;
+
+        for (AgentStepDto step : executedSteps) {
+            if (LegalKnowledgeTool.TOOL_NAME.equals(step.getToolName())) {
+                propagatedRagLatencyMs = (propagatedRagLatencyMs == null ? 0L : propagatedRagLatencyMs) + step.getLatencyMs();
+            }
+        }
 
         for (AgentToolResult tr : results) {
             if (tr.data() == null) continue;
@@ -377,6 +385,9 @@ public class CivicSupervisorAgent {
             }
             if (propagatedRenderMode == null && tr.data().get("renderMode") instanceof String rm) {
                 propagatedRenderMode = rm;
+            }
+            if (propagatedWordingLatencyMs == null && tr.data().get("wordingLatencyMs") instanceof Number wn) {
+                propagatedWordingLatencyMs = wn.longValue();
             }
             if (propagatedVerifiedFacts == null && tr.data().get("verifiedFacts") instanceof Map<?, ?> rawFacts) {
                 Map<String, vn.edu.uth.smartward.rag.dto.ChatDisplayContract.VerifiedFieldFactDto> typed = new java.util.LinkedHashMap<>();
@@ -453,6 +464,9 @@ public class CivicSupervisorAgent {
                 .abstentionReason(propagatedAbstentionReason)
                 .maxSimilarity(propagatedMaxSimilarity)
                 .appliedThreshold(propagatedAppliedThreshold)
+                .plannerLatencyMs(plannerMs)
+                .ragLatencyMs(propagatedRagLatencyMs)
+                .wordingLatencyMs(propagatedWordingLatencyMs)
                 .build(), propagatedCached, propagatedHitlStepCached, propagatedHitlDbPersisted, propagatedAnswerOrigin, false, false);
         if (finalResp.getDisplay() != null) {
             if (propagatedRenderMode != null) finalResp.getDisplay().setRenderMode(propagatedRenderMode);
@@ -615,7 +629,7 @@ public class CivicSupervisorAgent {
                     ? ragResp.getDisplay().getAnswerOrigin()
                     : null;
 
-            return ChatDisplayContractMapper.enrich(AgentChatResponse.builder()
+            AgentChatResponse fallbackResp = ChatDisplayContractMapper.enrich(AgentChatResponse.builder()
                     .answer(ragResp.getAnswer())
                     .role((ctx.role() != null ? ctx.role() : AgentRole.CITIZEN).name())
                     .steps(List.of(AgentStepDto.builder()
@@ -641,7 +655,15 @@ public class CivicSupervisorAgent {
                     .abstentionReason(ragResp.getAbstentionReason())
                     .maxSimilarity(ragResp.getMaxSimilarity())
                     .appliedThreshold(ragResp.getAppliedThreshold())
+                    .plannerLatencyMs(0L)
+                    .ragLatencyMs(System.currentTimeMillis() - startMs)
+                    .wordingLatencyMs(ragResp.getWordingLatencyMs())
                     .build(), ragResp.isCached(), fallbackDbPersisted, fallbackOrigin, false, false);
+            if (fallbackResp.getDisplay() != null && ragResp.getDisplay() != null) {
+                fallbackResp.getDisplay().setRenderMode(ragResp.getDisplay().getRenderMode());
+                fallbackResp.getDisplay().setVerifiedFacts(ragResp.getDisplay().getVerifiedFacts());
+            }
+            return fallbackResp;
         } catch (Exception ex) {
             log.error("Fallback RAG execution also failed: {}", ex.getMessage());
             return ChatDisplayContractMapper.enrich(AgentChatResponse.builder()

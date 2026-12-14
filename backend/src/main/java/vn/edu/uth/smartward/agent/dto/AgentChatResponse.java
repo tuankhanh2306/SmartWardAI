@@ -45,6 +45,15 @@ public class AgentChatResponse {
     @Schema(description = "Hợp đồng chuẩn hóa phần hiển thị tương thích ngược (v1.1)")
     private ChatDisplayContract display;
 
+    @Schema(description = "Thời gian phân tuyến công cụ (ms)")
+    private Long plannerLatencyMs;
+
+    @Schema(description = "Thời gian thực thi bước RAG (ms)")
+    private Long ragLatencyMs;
+
+    @Schema(description = "Thời gian lớp diễn đạt ChatAnswerLayer (ms)")
+    private Long wordingLatencyMs;
+
     @Data
     @Builder
     @NoArgsConstructor

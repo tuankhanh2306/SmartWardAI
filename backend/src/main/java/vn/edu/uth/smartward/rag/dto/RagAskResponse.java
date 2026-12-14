@@ -65,4 +65,7 @@ public class RagAskResponse {
 
     @Schema(description = "Hợp đồng chuẩn hóa phần hiển thị tương thích ngược (v1.1)")
     private ChatDisplayContract display;
+
+    @Schema(description = "Thời gian riêng của lớp diễn đạt (ms), null nếu không qua lớp diễn đạt")
+    private Long wordingLatencyMs;
 }
