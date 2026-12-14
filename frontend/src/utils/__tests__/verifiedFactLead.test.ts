@@ -226,7 +226,7 @@ test('M2-03: handles warm "còn phí?", cold/post-reset clarify, Q04/Q11 missing
   });
   const tQ08 = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Đăng ký khai sinh hết bao nhiêu tiền?');
   const pQ08 = resolvePostDecisionPresentation(tQ08, mixedReply);
-  assert(Boolean(pQ08.displayTextOverride?.startsWith('**Lệ phí (TTHC-HT-01):** Miễn lệ phí (TTHC-HT-01)')), 'Q08 keeps only resolved procedure fee');
+  assert(Boolean(pQ08.displayTextOverride?.startsWith('**Lệ phí (TTHC-HT-01):** Miễn lệ phí (0đ)')), 'Q08 keeps only resolved procedure fee');
   assert(!pQ08.displayTextOverride?.includes('TTHC-CT-01_C2'), 'Q08 excludes citations from second procedure');
   assert(!pQ08.displayTextOverride?.includes('2.000đ/trang'), 'Q08 strips bullet from second procedure');
 });
@@ -345,6 +345,134 @@ test('FIX-01: rejects unverified 999.000 đồng, missing chunkCode, wrong-ward 
   const pNumberedLeak = resolvePostDecisionPresentation(tFakeFee, numberedLeakReply);
   assert(Boolean(pNumberedLeak.displayTextOverride?.includes('chưa xác minh')), 'numbered unverified line triggers chưa xác minh');
   assert(!pNumberedLeak.displayTextOverride?.includes('999.000 đồng'), 'numbered unverified 999.000 đồng is redacted from body');
+});
+
+test('R2-01: blocks 4 citation-contradiction probes in BOTH lead and body, rejects bare PROVINCIAL & missing procCode', () => {
+  // Probe 1: FEE 1999 đồng vs 999 đồng
+  const tFeeProbe = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Đăng ký khai sinh lệ phí hết bao nhiêu?');
+  const p1 = resolvePostDecisionPresentation(tFeeProbe, {
+    ...makeGroundedReply('TTHC-HT-01', 'Đăng ký khai sinh', 'Lệ phí: 999 đồng'),
+    activeWardCode: 'AG_P_RACHGIA',
+    citations: [{ chunkCode: 'HT01_F1', procedureCode: 'TTHC-HT-01', procedureName: 'Đăng ký khai sinh', title: 'Lệ phí', content: 'Lệ phí: 1999 đồng' }],
+  });
+  assert(Boolean(p1.displayTextOverride?.includes('1999 đồng')), 'Probe 1 uses exact citation 1999 đồng');
+  assert(!/(?<!\d)999\s*đồng/i.test(p1.displayTextOverride || ''), 'Probe 1 strips wrong 999 đồng from lead AND body/TTS/copy');
+
+  // Probe 2: TIME 3 ngày vs 3 tháng
+  const tTimeProbe = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Đăng ký khai sinh mất bao lâu?');
+  const p2 = resolvePostDecisionPresentation(tTimeProbe, {
+    ...makeGroundedReply('TTHC-HT-01', 'Đăng ký khai sinh', 'Thời hạn giải quyết: 3 tháng'),
+    activeWardCode: 'AG_P_RACHGIA',
+    citations: [{ chunkCode: 'HT01_T1', procedureCode: 'TTHC-HT-01', procedureName: 'Đăng ký khai sinh', title: 'Thời hạn', content: 'Thời hạn giải quyết: 3 ngày' }],
+  });
+  assert(Boolean(p2.displayTextOverride?.includes('3 ngày')), 'Probe 2 uses exact citation 3 ngày');
+  assert(!p2.displayTextOverride?.includes('3 tháng'), 'Probe 2 strips wrong unit 3 tháng from lead AND body');
+
+  // Probe 3: LOCATION Công an Phường Rạch Giá vs Công an Phường Long Xuyên
+  const tLocProbe = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Đăng ký tạm trú nộp ở đâu?');
+  const p3 = resolvePostDecisionPresentation(tLocProbe, {
+    ...makeGroundedReply('TTHC-CR-03', 'Đăng ký tạm trú', 'Nơi nộp: Công an Phường Long Xuyên'),
+    activeWardCode: 'AG_P_RACHGIA',
+    citations: [{ chunkCode: 'CR03_L1', procedureCode: 'TTHC-CR-03', procedureName: 'Đăng ký tạm trú', title: 'Nơi tiếp nhận', content: 'Nơi tiếp nhận: Công an Phường Rạch Giá' }],
+  });
+  assert(Boolean(p3.displayTextOverride?.includes('Công an Phường Rạch Giá')), 'Probe 3 uses citation Công an Phường Rạch Giá');
+  assert(!p3.displayTextOverride?.includes('Long Xuyên'), 'Probe 3 strips wrong locality Long Xuyên from lead AND body');
+
+  // Probe 4: DOCUMENTS giấy khai sinh vs Hộ chiếu và giấy khai sinh
+  const tDocProbe = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Đăng ký khai sinh cần giấy tờ gì?');
+  const p4 = resolvePostDecisionPresentation(tDocProbe, {
+    ...makeGroundedReply('TTHC-HT-01', 'Đăng ký khai sinh', 'Thành phần hồ sơ: Hộ chiếu và giấy khai sinh'),
+    activeWardCode: 'AG_P_RACHGIA',
+    citations: [{ chunkCode: 'HT01_D1', procedureCode: 'TTHC-HT-01', procedureName: 'Đăng ký khai sinh', title: 'Hồ sơ', content: 'Hồ sơ: giấy khai sinh' }],
+  });
+  assert(Boolean(p4.displayTextOverride?.includes('giấy khai sinh')), 'Probe 4 keeps giấy khai sinh');
+  assert(!p4.displayTextOverride?.includes('Hộ chiếu'), 'Probe 4 strips invented Hộ chiếu from lead AND body');
+
+  // Structured guardrails: bare PROVINCIAL, wrong province, missing procedureCode -> chưa xác minh; multi sourceCodes joined
+  const pBareProv = resolvePostDecisionPresentation(tFeeProbe, {
+    ...makeGroundedReply('TTHC-HT-01', 'Đăng ký khai sinh', 'Lệ phí: 20.000đ'),
+    activeWardCode: 'AG_P_RACHGIA',
+    display: {
+      verifiedFacts: {
+        FEE: { value: '20.000đ', sourceCode: 'HT01_F2', verified: true, procedureCode: 'TTHC-HT-01', wardScope: 'PROVINCIAL' },
+      },
+    },
+  });
+  assert(Boolean(pBareProv.displayTextOverride?.startsWith('**Lệ phí (TTHC-HT-01):** chưa xác minh')), 'bare PROVINCIAL must be rejected');
+
+  const pMissingProc = resolvePostDecisionPresentation(tFeeProbe, {
+    ...makeGroundedReply('TTHC-HT-01', 'Đăng ký khai sinh', 'Lệ phí: 20.000đ'),
+    activeWardCode: 'AG_P_RACHGIA',
+    display: {
+      verifiedFacts: {
+        FEE: { value: '20.000đ', sourceCode: 'HT01_F2', verified: true, wardScope: 'AG_P_RACHGIA' },
+      },
+    },
+  });
+  assert(Boolean(pMissingProc.displayTextOverride?.startsWith('**Lệ phí (TTHC-HT-01):** chưa xác minh')), 'missing procedureCode must be rejected');
+
+  const pMultiDocs = resolvePostDecisionPresentation(tDocProbe, {
+    ...makeGroundedReply('TTHC-HT-01', 'Đăng ký khai sinh', 'Thành phần hồ sơ:\n- Tờ khai\n- Giấy chứng sinh'),
+    activeWardCode: 'AG_P_RACHGIA',
+    display: {
+      verifiedFacts: {
+        DOCUMENTS: {
+          value: 'Tờ khai; Giấy chứng sinh',
+          sourceCode: 'DOC_1; DOC_2',
+          sourceCodes: ['DOC_1', 'DOC_2'],
+          sourceTitle: 'Hồ sơ',
+          verified: true,
+          procedureCode: 'TTHC-HT-01',
+          wardScope: 'PROVINCIAL:AG',
+        },
+      },
+    },
+  });
+  assert(Boolean(pMultiDocs.displayTextOverride?.includes('[DOC_1]; [DOC_2]')), 'joins multiple sourceCodes cleanly for provincial AG scope');
+
+  // Extra R2-01 cases: wrong province PROVINCIAL:HCM vs AG_P_RACHGIA, conditional time ("khi cần xác minh"),
+  // channel-dependent fees, AUTHORITY-only chunk rejected for LOCATION, and 2 independent legacy doc chunks
+  const pWrongProv = resolvePostDecisionPresentation(tFeeProbe, {
+    ...makeGroundedReply('TTHC-HT-01', 'Đăng ký khai sinh', 'Lệ phí: 20.000đ'),
+    activeWardCode: 'AG_P_RACHGIA',
+    display: {
+      verifiedFacts: {
+        FEE: { value: '20.000đ', sourceCode: 'HCM_F1', verified: true, procedureCode: 'TTHC-HT-01', wardScope: 'PROVINCIAL:HCM' },
+      },
+    },
+  });
+  assert(Boolean(pWrongProv.displayTextOverride?.startsWith('**Lệ phí (TTHC-HT-01):** chưa xác minh')), 'wrong province PROVINCIAL:HCM is rejected on AG_P_RACHGIA');
+
+  const pCondTime = resolvePostDecisionPresentation(tTimeProbe, {
+    ...makeGroundedReply('TTHC-HT-04', 'Đăng ký lại khai sinh', 'Thời hạn giải quyết: 05 ngày làm việc'),
+    activeWardCode: 'AG_P_RACHGIA',
+    citations: [{ chunkCode: 'HT04_T1', procedureCode: 'TTHC-HT-04', procedureName: 'Đăng ký lại', title: 'Thời hạn', content: 'Thời hạn giải quyết: 05 ngày làm việc (tối đa 25 ngày khi cần xác minh)' }],
+  });
+  assert(Boolean(pCondTime.displayTextOverride?.includes('khi cần xác minh')), 'preserves conditional time "khi cần xác minh" from citation');
+
+  const pChannelFee = resolvePostDecisionPresentation(tFeeProbe, {
+    ...makeGroundedReply('TTHC-CT-01', 'Chứng thực', 'Lệ phí: 2.000đ'),
+    activeWardCode: 'AG_P_RACHGIA',
+    citations: [{ chunkCode: 'CT01_F1', procedureCode: 'TTHC-CT-01', procedureName: 'Chứng thực', title: 'Lệ phí', content: 'Lệ phí: 2.000đ/trang trực tiếp / miễn lệ phí trực tuyến' }],
+  });
+  assert(Boolean(pChannelFee.displayTextOverride?.includes('trực tuyến')), 'preserves channel-dependent fee condition from citation');
+
+  const pAuthorityOnly = resolvePostDecisionPresentation(tLocProbe, {
+    ...makeGroundedReply('TTHC-DC-02', 'Cấp GCN lần đầu', 'Nơi tiếp nhận: UBND Phường Rạch Giá'),
+    activeWardCode: 'AG_P_RACHGIA',
+    citations: [{ chunkCode: 'DC02_AUTH', chunkType: 'AUTHORITY', procedureCode: 'TTHC-DC-02', procedureName: 'Cấp GCN', title: 'Thẩm quyền', content: 'Thẩm quyền quyết định: Chủ tịch UBND cấp xã có thẩm quyền quyết định' }],
+  });
+  assert(Boolean(pAuthorityOnly.displayTextOverride?.startsWith('**Nơi tiếp nhận & giải quyết (TTHC-DC-02):** chưa xác minh')), 'AUTHORITY-only chunk without receiving cue renders chưa xác minh');
+
+  const pTwoLegacyDocs = resolvePostDecisionPresentation(tDocProbe, {
+    ...makeGroundedReply('TTHC-HT-01', 'Đăng ký khai sinh', 'Thành phần hồ sơ: Tờ khai và Giấy chứng sinh'),
+    activeWardCode: 'AG_P_RACHGIA',
+    citations: [
+      { chunkCode: 'HT01_D1', chunkType: 'REQUIRED_DOCUMENTS', procedureCode: 'TTHC-HT-01', procedureName: 'Đăng ký khai sinh', title: 'Tờ khai', content: 'Hồ sơ: Tờ khai đăng ký khai sinh' },
+      { chunkCode: 'HT01_D2', chunkType: 'COMPONENTS', procedureCode: 'TTHC-HT-01', procedureName: 'Đăng ký khai sinh', title: 'Giấy chứng sinh', content: 'Hồ sơ: Bản chính Giấy chứng sinh' },
+    ],
+  });
+  assert(Boolean(pTwoLegacyDocs.displayTextOverride?.includes('[HT01_D1]') && pTwoLegacyDocs.displayTextOverride?.includes('[HT01_D2]')), '2 independent legacy document chunks both cited');
 });
 
 async function main(): Promise<void> {

@@ -120,6 +120,8 @@ async function run() {
     const capturedPayloads = [];
     let mockMissingDocsOnce = false;
     let mockFake999kOverviewOnce = false;
+    let mockTimeUnitMismatchOnce = false;
+    let mockLocWardMismatchOnce = false;
 
     await page.route('**/api/**', async (route) => {
       const req = route.request();
@@ -203,6 +205,70 @@ async function run() {
                 showProcedureMenu: false,
                 verifiedProcedureCode: 'TTHC-HT-06',
                 sourceCount: 1,
+              },
+            }),
+          });
+          return;
+        }
+        if (mockTimeUnitMismatchOnce) {
+          mockTimeUnitMismatchOnce = false;
+          await route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({
+              answer: '3. THỜI HẠN GIẢI QUYẾT & LỆ PHÍ:\n• Thời hạn giải quyết: 3 tháng',
+              abstained: false,
+              needsClarification: false,
+              resolvedProcedureCode: 'TTHC-HT-01',
+              citations: [
+                {
+                  chunkCode: 'TTHC-HT-01_T1',
+                  procedureCode: 'TTHC-HT-01',
+                  procedureName: 'Thủ tục đăng ký khai sinh',
+                  title: 'Thời hạn giải quyết',
+                  content: 'Thời hạn giải quyết: 3 ngày',
+                },
+              ],
+              display: {
+                contractVersion: '1.1',
+                rawDecision: 'ANSWER',
+                displayText: '3. THỜI HẠN GIẢI QUYẾT & LỆ PHÍ:\n• Thời hạn giải quyết: 3 tháng',
+                answerOrigin: 'TEMPLATE_VERIFIED',
+                showCitations: true,
+                showProcedureMenu: false,
+                verifiedProcedureCode: 'TTHC-HT-01',
+              },
+            }),
+          });
+          return;
+        }
+        if (mockLocWardMismatchOnce) {
+          mockLocWardMismatchOnce = false;
+          await route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({
+              answer: '4. NƠI TIẾP NHẬN:\nNơi nộp: Công an Phường Long Xuyên',
+              abstained: false,
+              needsClarification: false,
+              resolvedProcedureCode: 'TTHC-CR-03',
+              citations: [
+                {
+                  chunkCode: 'TTHC-CR-03_L1',
+                  procedureCode: 'TTHC-CR-03',
+                  procedureName: 'Đăng ký tạm trú',
+                  title: 'Nơi tiếp nhận',
+                  content: 'Nơi tiếp nhận: Công an Phường Rạch Giá',
+                },
+              ],
+              display: {
+                contractVersion: '1.1',
+                rawDecision: 'ANSWER',
+                displayText: '4. NƠI TIẾP NHẬN:\nNơi nộp: Công an Phường Long Xuyên',
+                answerOrigin: 'TEMPLATE_VERIFIED',
+                showCitations: true,
+                showProcedureMenu: false,
+                verifiedProcedureCode: 'TTHC-CR-03',
               },
             }),
           });
@@ -293,6 +359,24 @@ async function run() {
     assert(fakeBubble.includes('chưa xác minh'), 'Fake 999.000 đồng must render "chưa xác minh"');
     assert(!fakeBubble.includes('999.000 đồng'), 'UI must NOT promote unverified 999.000 đồng');
     console.log('  ✓ [PASS] 7. FIX-01 rejects fake 999.000 đồng with overview-only citation');
+
+    // 8. R2-01 UI probes: 3 ngày vs 3 tháng AND Công an Phường Rạch Giá vs Long Xuyên
+    await resetChatSession(page);
+    mockTimeUnitMismatchOnce = true;
+    await submitAndWaitReply(page, 'Đăng ký khai sinh mất bao lâu?', 1, capturedPayloads);
+    await page.locator('text=/Thời hạn giải quyết \\(TTHC-HT-01\\):/').first().waitFor({ state: 'visible', timeout: 5000 });
+    const timeProbeBubble = await getLatestBotBubbleText(page);
+    assert(timeProbeBubble.includes('3 ngày'), 'R2-01 UI shows citation 3 ngày');
+    assert(!timeProbeBubble.includes('3 tháng'), 'R2-01 UI strips wrong 3 tháng from body');
+
+    await resetChatSession(page);
+    mockLocWardMismatchOnce = true;
+    await submitAndWaitReply(page, 'Đăng ký tạm trú nộp ở đâu?', 1, capturedPayloads);
+    await page.locator('text=/Nơi tiếp nhận & giải quyết \\(TTHC-CR-03\\):/').first().waitFor({ state: 'visible', timeout: 5000 });
+    const locProbeBubble = await getLatestBotBubbleText(page);
+    assert(locProbeBubble.includes('Công an Phường Rạch Giá'), 'R2-01 UI shows citation Công an Phường Rạch Giá');
+    assert(!locProbeBubble.includes('Long Xuyên'), 'R2-01 UI strips wrong Long Xuyên from body');
+    console.log('  ✓ [PASS] 8. R2-01 strips wrong time unit (3 tháng) and wrong ward (Long Xuyên) across UI');
 
     await context.close();
     console.log('\nALL PLAYWRIGHT M2-03 VERIFIED FACT LEAD TESTS PASSED.');

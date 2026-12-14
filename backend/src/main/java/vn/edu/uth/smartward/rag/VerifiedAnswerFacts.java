@@ -30,8 +30,32 @@ public record VerifiedAnswerFacts(
             String sourceTitle,
             boolean verified,
             String procedureCode,
-            String wardScope
+            String wardScope,
+            List<String> sourceCodes
     ) {
+        public FieldFact {
+            sourceCodes = sourceCodes == null ? List.of() : List.copyOf(sourceCodes);
+        }
+
+        public FieldFact(
+                String value,
+                String sourceCode,
+                String sourceTitle,
+                boolean verified,
+                String procedureCode,
+                String wardScope
+        ) {
+            this(
+                    value,
+                    sourceCode,
+                    sourceTitle,
+                    verified,
+                    procedureCode,
+                    wardScope,
+                    sourceCode == null || sourceCode.isBlank() ? List.of() : List.of(sourceCode)
+            );
+        }
+
         public VerifiedFieldFactDto toDto() {
             return VerifiedFieldFactDto.builder()
                     .value(value)
@@ -40,6 +64,7 @@ public record VerifiedAnswerFacts(
                     .verified(verified)
                     .procedureCode(procedureCode)
                     .wardScope(wardScope)
+                    .sourceCodes(sourceCodes)
                     .build();
         }
     }
@@ -94,35 +119,62 @@ public record VerifiedAnswerFacts(
                 ? procCode + ":v" + procedure.getCurrentVersionId()
                 : null;
         String wardCode = (wardVerified && ward != null && !blank(ward.wardCode())) ? ward.wardCode().trim() : null;
+        if (procCode == null) {
+            FieldFact missingDoc = unverifiedFact(null);
+            FieldFact missingFee = unverifiedFact(null);
+            FieldFact missingTime = unverifiedFact(null);
+            FieldFact missingLoc = unverifiedFact(null);
+            Map<String, FieldFact> emptyMap = new LinkedHashMap<>();
+            emptyMap.put("FEE", missingFee);
+            emptyMap.put("TIME", missingTime);
+            emptyMap.put("DOCUMENTS", missingDoc);
+            emptyMap.put("LOCATION", missingLoc);
+            return new VerifiedAnswerFacts("chưa xác minh", "chưa xác minh", "chưa xác minh", "chưa xác minh",
+                    "chưa xác minh", "chưa xác minh", "chưa xác minh", List.of(), emptyMap);
+        }
 
-        // 1. DOCUMENTS: scan ALL pre-filtered procedureChunks with explicit document chunk types/titles
+        // 1. DOCUMENTS: scan ALL pre-filtered procedureChunks and track ALL contributing chunkCodes
         List<LegalChunkMatch> docChunks = procedureChunks.stream()
-                .filter(c -> !blank(c.getChunkCode()) && isDocumentChunk(c))
+                .filter(c -> !blank(c.getChunkCode()) && isDocumentChunk(c) && clean(c.getContent()) != null)
                 .toList();
-        String documentsValue = docChunks.stream()
-                .map(c -> clean(c.getContent()))
-                .filter(s -> s != null)
-                .distinct()
-                .reduce((a, b) -> a + "\n" + b)
-                .orElse(null);
-        FieldFact docFact = documentsValue != null
-                ? new FieldFact(
-                        documentsValue,
-                        docChunks.get(0).getChunkCode().trim(),
-                        firstNonBlank(docChunks.get(0).getTitle(), docChunks.get(0).getLegalReference(), "Thành phần hồ sơ"),
-                        true,
-                        procCode,
-                        wardCode)
-                : unverifiedFact(procCode);
+        var seenDocTexts = new java.util.LinkedHashSet<String>();
+        var contributingDocChunks = new java.util.ArrayList<LegalChunkMatch>();
+        for (LegalChunkMatch dc : docChunks) {
+            String normalizedDoc = clean(dc.getContent());
+            if (normalizedDoc != null && seenDocTexts.add(normalizedDoc.toLowerCase(Locale.ROOT))) {
+                contributingDocChunks.add(dc);
+            }
+        }
+        FieldFact docFact;
+        if (!contributingDocChunks.isEmpty()) {
+            String documentsValue = contributingDocChunks.stream()
+                    .map(c -> clean(c.getContent()))
+                    .reduce((a, b) -> a + "\n" + b)
+                    .orElse("chưa xác minh");
+            List<String> docSourceCodes = contributingDocChunks.stream()
+                    .map(c -> c.getChunkCode().trim())
+                    .distinct()
+                    .toList();
+            String joinedCodes = String.join("; ", docSourceCodes);
+            String joinedTitles = contributingDocChunks.stream()
+                    .map(c -> firstNonBlank(c.getTitle(), c.getLegalReference(), "Thành phần hồ sơ"))
+                    .distinct()
+                    .reduce((a, b) -> a + "; " + b)
+                    .orElse("Thành phần hồ sơ");
+            docFact = new FieldFact(documentsValue, joinedCodes, joinedTitles, true, procCode, wardCode, docSourceCodes);
+        } else {
+            docFact = unverifiedFact(procCode);
+        }
 
-        // 2. FEE: verified ONLY from published active AdminProcedure record or explicit FEE chunk of matching procedure
+        // 2. FEE: verified ONLY from published active AdminProcedure record or explicit FEE clause in chunk
         String dbFee = publishedActiveRecord ? feeValue(procedure.getFee()) : null;
         FieldFact feeFact;
         if (dbFee != null && dbVersionSource != null) {
             feeFact = new FieldFact(dbFee, dbVersionSource, "Danh mục TTHC đã công bố (" + procCode + ")", true, procCode, wardCode);
         } else {
             LegalChunkMatch feeChunk = findChunkByType(procedureChunks, "FEE", "FEE_TIME", "FEE_AND_TIME");
-            String chunkFee = feeChunk != null ? verifiedValue(feeChunk.getContent()) : null;
+            String rawChunkFee = feeChunk != null ? verifiedValue(feeChunk.getContent()) : null;
+            String chunkFee = extractFeeClause(rawChunkFee, feeChunk != null ? feeChunk.getChunkType() : null);
             if (feeChunk != null && !blank(feeChunk.getChunkCode()) && chunkFee != null) {
                 feeFact = new FieldFact(chunkFee, feeChunk.getChunkCode().trim(),
                         firstNonBlank(feeChunk.getTitle(), feeChunk.getLegalReference(), "Lệ phí"),
@@ -132,14 +184,15 @@ public record VerifiedAnswerFacts(
             }
         }
 
-        // 3. PROCESSING TIME: verified ONLY from published active AdminProcedure record or explicit TIME/SLA chunk
+        // 3. PROCESSING TIME: verified ONLY from published active AdminProcedure record or explicit TIME/SLA clause in chunk
         String dbTime = publishedActiveRecord ? verifiedValue(procedure.getProcessingTime()) : null;
         FieldFact timeFact;
         if (dbTime != null && dbVersionSource != null) {
             timeFact = new FieldFact(dbTime, dbVersionSource, "Danh mục TTHC đã công bố (" + procCode + ")", true, procCode, wardCode);
         } else {
             LegalChunkMatch timeChunk = findChunkByType(procedureChunks, "TIME", "SLA", "PROCESSING_TIME", "FEE_TIME", "FEE_AND_TIME");
-            String chunkTime = timeChunk != null ? verifiedValue(timeChunk.getContent()) : null;
+            String rawChunkTime = timeChunk != null ? verifiedValue(timeChunk.getContent()) : null;
+            String chunkTime = extractTimeClause(rawChunkTime, timeChunk != null ? timeChunk.getChunkType() : null);
             if (timeChunk != null && !blank(timeChunk.getChunkCode()) && chunkTime != null) {
                 timeFact = new FieldFact(chunkTime, timeChunk.getChunkCode().trim(),
                         firstNonBlank(timeChunk.getTitle(), timeChunk.getLegalReference(), "Thời hạn giải quyết"),
@@ -194,7 +247,13 @@ public record VerifiedAnswerFacts(
                                                        String wardCode,
                                                        String procCode) {
         String agency = verifiedValue(agencyRaw);
-        LegalChunkMatch locChunk = findChunkByType(procedureChunks, "LOCATION", "AGENCY", "RECEIVING_AGENCY", "AUTHORITY");
+        LegalChunkMatch locChunk = findChunkByType(procedureChunks, "LOCATION", "RECEIVING_AGENCY");
+        if (locChunk == null) {
+            locChunk = findChunkByType(procedureChunks, "AGENCY", "AUTHORITY");
+        }
+        String chunkTypeUpper = locChunk != null && locChunk.getChunkType() != null
+                ? locChunk.getChunkType().trim().toUpperCase(Locale.ROOT)
+                : "";
         String sourceCode = dbVersionSource != null
                 ? dbVersionSource
                 : (locChunk != null && !blank(locChunk.getChunkCode()) ? locChunk.getChunkCode().trim() : null);
@@ -208,6 +267,19 @@ public record VerifiedAnswerFacts(
         }
 
         String lowerAgency = effectiveAgency.toLowerCase(Locale.ROOT);
+        // Separate deciding AUTHORITY from actual receiving/submission LOCATION when only an AUTHORITY chunk exists
+        boolean explicitlyStatesReceiving = lowerAgency.contains("tiếp nhận")
+                || lowerAgency.contains("nộp")
+                || lowerAgency.contains("một cửa")
+                || lowerAgency.contains("ttpvhcc")
+                || lowerAgency.contains("trung tâm phục vụ")
+                || lowerAgency.contains("cổng dvc")
+                || lowerAgency.contains("công an")
+                || lowerAgency.contains("văn phòng đăng ký đất đai")
+                || lowerAgency.contains("vpđkđđ");
+        if (agency == null && "AUTHORITY".equals(chunkTypeUpper) && !explicitlyStatesReceiving) {
+            return unverifiedFact(procCode);
+        }
         boolean isExternalAuthority = (lowerAgency.contains("công an")
                 || lowerAgency.contains("bộ ngoại giao")
                 || lowerAgency.contains("văn phòng đăng ký đất đai")
@@ -295,6 +367,59 @@ public record VerifiedAnswerFacts(
             }
         }
         return null;
+    }
+
+    private static String extractFeeClause(String rawContent, String chunkType) {
+        if (rawContent == null) return null;
+        String ct = chunkType == null ? "" : chunkType.trim().toUpperCase(Locale.ROOT);
+        boolean combined = "FEE_TIME".equals(ct) || "FEE_AND_TIME".equals(ct)
+                || rawContent.toLowerCase(Locale.ROOT).contains("thời hạn");
+        if (!combined) {
+            return rawContent;
+        }
+        List<String> feeSegments = new java.util.ArrayList<>();
+        for (String line : rawContent.split("\\r?\\n|(?<=\\.)\\s+|(?<=;)\\s+")) {
+            String trimmed = line.trim();
+            if (trimmed.isEmpty()) continue;
+            String lower = trimmed.toLowerCase(Locale.ROOT);
+            boolean hasFee = lower.contains("lệ phí") || lower.contains("phí:") || lower.contains("miễn lệ phí")
+                    || lower.contains("miễn phí") || lower.contains("đồng") || lower.contains("vnđ") || lower.contains("0đ");
+            boolean isPureTime = (lower.contains("thời hạn") || lower.contains("thời gian giải quyết")) && !hasFee;
+            if (hasFee && !isPureTime) {
+                String cleaned = trimmed.replaceAll("(?i)^(?:[-•*]\\s*)?(?:lệ phí|mức thu(?:\\s+lệ\\s+phí)?|phí)\\s*:\\s*", "").trim();
+                if (!cleaned.isEmpty()) {
+                    feeSegments.add(cleaned);
+                }
+            }
+        }
+        return feeSegments.isEmpty() ? null : verifiedValue(String.join("; ", feeSegments));
+    }
+
+    private static String extractTimeClause(String rawContent, String chunkType) {
+        if (rawContent == null) return null;
+        String ct = chunkType == null ? "" : chunkType.trim().toUpperCase(Locale.ROOT);
+        boolean combined = "FEE_TIME".equals(ct) || "FEE_AND_TIME".equals(ct)
+                || rawContent.toLowerCase(Locale.ROOT).contains("lệ phí");
+        if (!combined) {
+            return rawContent;
+        }
+        List<String> timeSegments = new java.util.ArrayList<>();
+        for (String line : rawContent.split("\\r?\\n|(?<=\\.)\\s+|(?<=;)\\s+")) {
+            String trimmed = line.trim();
+            if (trimmed.isEmpty()) continue;
+            String lower = trimmed.toLowerCase(Locale.ROOT);
+            boolean hasTime = lower.contains("thời hạn") || lower.contains("thời gian") || lower.contains("ngày làm việc")
+                    || lower.contains("trong ngày") || lower.contains("ngày kể từ") || lower.contains("giờ làm việc")
+                    || lower.contains("xác minh");
+            boolean isPureFee = (lower.contains("lệ phí") || lower.contains("miễn lệ phí") || lower.contains("đồng") || lower.contains("vnđ")) && !hasTime;
+            if (hasTime && !isPureFee) {
+                String cleaned = trimmed.replaceAll("(?i)^(?:[-•*]\\s*)?(?:thời hạn(?:\\s+giải quyết)?|thời gian(?:\\s+giải quyết)?)\\s*:\\s*", "").trim();
+                if (!cleaned.isEmpty()) {
+                    timeSegments.add(cleaned);
+                }
+            }
+        }
+        return timeSegments.isEmpty() ? null : verifiedValue(String.join("; ", timeSegments));
     }
 
     private static FieldFact unverifiedFact(String procCode) {

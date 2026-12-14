@@ -154,5 +154,69 @@ describe('M2-03 Verified Facts Lead (Mobile)', () => {
     const pNumberedLeak = resolvePostDecisionPresentation(tFee, numberedLeakReply);
     expect(pNumberedLeak.displayTextOverride).toContain('chưa xác minh');
     expect(pNumberedLeak.displayTextOverride).not.toContain('999.000 đồng');
+
+    // R2-01 4 citation-contradiction probes
+    const p1 = resolvePostDecisionPresentation(advanceContextOnUserInput(createEmptyChatContextFrame(), 'Đăng ký khai sinh hết bao nhiêu tiền?'), {
+      ...makeGroundedReply('TTHC-HT-01', 'Đăng ký khai sinh', 'Lệ phí: 999 đồng'),
+      activeWardCode: 'AG_P_RACHGIA',
+      citations: [{ chunkCode: 'HT01_F1', procedureCode: 'TTHC-HT-01', procedureName: 'Đăng ký khai sinh', title: 'Lệ phí', content: 'Lệ phí: 1999 đồng' }],
+    });
+    expect(p1.displayTextOverride).toContain('1999 đồng');
+    expect(p1.displayTextOverride).not.toMatch(/(?<!\d)999\s*đồng/i);
+
+    const p2 = resolvePostDecisionPresentation(advanceContextOnUserInput(createEmptyChatContextFrame(), 'Đăng ký khai sinh mất bao lâu?'), {
+      ...makeGroundedReply('TTHC-HT-01', 'Đăng ký khai sinh', 'Thời hạn giải quyết: 3 tháng'),
+      activeWardCode: 'AG_P_RACHGIA',
+      citations: [{ chunkCode: 'HT01_T1', procedureCode: 'TTHC-HT-01', procedureName: 'Đăng ký khai sinh', title: 'Thời hạn', content: 'Thời hạn giải quyết: 3 ngày' }],
+    });
+    expect(p2.displayTextOverride).toContain('3 ngày');
+    expect(p2.displayTextOverride).not.toContain('3 tháng');
+
+    const p3 = resolvePostDecisionPresentation(advanceContextOnUserInput(createEmptyChatContextFrame(), 'Đăng ký tạm trú nộp ở đâu?'), {
+      ...makeGroundedReply('TTHC-CR-03', 'Đăng ký tạm trú', 'Nơi nộp: Công an Phường Long Xuyên'),
+      activeWardCode: 'AG_P_RACHGIA',
+      citations: [{ chunkCode: 'CR03_L1', procedureCode: 'TTHC-CR-03', procedureName: 'Đăng ký tạm trú', title: 'Nơi tiếp nhận', content: 'Nơi tiếp nhận: Công an Phường Rạch Giá' }],
+    });
+    expect(p3.displayTextOverride).toContain('Công an Phường Rạch Giá');
+    expect(p3.displayTextOverride).not.toContain('Long Xuyên');
+
+    const p4 = resolvePostDecisionPresentation(advanceContextOnUserInput(createEmptyChatContextFrame(), 'Đăng ký khai sinh cần giấy tờ gì?'), {
+      ...makeGroundedReply('TTHC-HT-01', 'Đăng ký khai sinh', 'Thành phần hồ sơ: Hộ chiếu và giấy khai sinh'),
+      activeWardCode: 'AG_P_RACHGIA',
+      citations: [{ chunkCode: 'HT01_D1', procedureCode: 'TTHC-HT-01', procedureName: 'Đăng ký khai sinh', title: 'Hồ sơ', content: 'Hồ sơ: giấy khai sinh' }],
+    });
+    expect(p4.displayTextOverride).toContain('giấy khai sinh');
+    expect(p4.displayTextOverride).not.toContain('Hộ chiếu');
+
+    // Extra R2-01 checks: wrong province, conditional time, channel fee, AUTHORITY-only vs LOCATION, 2 legacy doc chunks
+    const tFeeProv = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Đăng ký khai sinh hết bao nhiêu tiền?');
+    const pWrongProv = resolvePostDecisionPresentation(tFeeProv, {
+      ...makeGroundedReply('TTHC-HT-01', 'Đăng ký khai sinh', 'Lệ phí: 20.000đ'),
+      activeWardCode: 'AG_P_RACHGIA',
+      display: {
+        verifiedFacts: {
+          FEE: { value: '20.000đ', sourceCode: 'HCM_F1', verified: true, procedureCode: 'TTHC-HT-01', wardScope: 'PROVINCIAL:HCM' },
+        },
+      },
+    });
+    expect(pWrongProv.displayTextOverride?.startsWith('**Lệ phí (TTHC-HT-01):** chưa xác minh')).toBe(true);
+
+    const pCondTime = resolvePostDecisionPresentation(advanceContextOnUserInput(createEmptyChatContextFrame(), 'Đăng ký lại khai sinh mất bao lâu?'), {
+      ...makeGroundedReply('TTHC-HT-04', 'Đăng ký lại khai sinh', 'Thời hạn giải quyết: 05 ngày làm việc'),
+      activeWardCode: 'AG_P_RACHGIA',
+      citations: [{ chunkCode: 'HT04_T1', procedureCode: 'TTHC-HT-04', procedureName: 'Đăng ký lại', title: 'Thời hạn', content: 'Thời hạn giải quyết: 05 ngày làm việc (tối đa 25 ngày khi cần xác minh)' }],
+    });
+    expect(pCondTime.displayTextOverride).toContain('khi cần xác minh');
+
+    const pTwoLegacyDocs = resolvePostDecisionPresentation(advanceContextOnUserInput(createEmptyChatContextFrame(), 'Đăng ký khai sinh cần giấy tờ gì?'), {
+      ...makeGroundedReply('TTHC-HT-01', 'Đăng ký khai sinh', 'Thành phần hồ sơ: Tờ khai và Giấy chứng sinh'),
+      activeWardCode: 'AG_P_RACHGIA',
+      citations: [
+        { chunkCode: 'HT01_D1', chunkType: 'REQUIRED_DOCUMENTS', procedureCode: 'TTHC-HT-01', procedureName: 'Đăng ký khai sinh', title: 'Tờ khai', content: 'Hồ sơ: Tờ khai đăng ký khai sinh' },
+        { chunkCode: 'HT01_D2', chunkType: 'COMPONENTS', procedureCode: 'TTHC-HT-01', procedureName: 'Đăng ký khai sinh', title: 'Giấy chứng sinh', content: 'Hồ sơ: Bản chính Giấy chứng sinh' },
+      ],
+    });
+    expect(pTwoLegacyDocs.displayTextOverride).toContain('[HT01_D1]');
+    expect(pTwoLegacyDocs.displayTextOverride).toContain('[HT01_D2]');
   });
 });

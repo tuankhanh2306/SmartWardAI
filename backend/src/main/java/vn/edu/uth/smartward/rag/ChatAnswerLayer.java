@@ -38,17 +38,30 @@ public class ChatAnswerLayer {
     public enum RenderMode { LEGACY, LLM, TEMPLATE_REJECTED, FALLBACK_PROVIDER }
     public record Result(String answer, RenderMode mode) {}
 
+    private static final Map<String, String> APPROVED_OPENINGS = Map.of(
+            "O1", "Mình đã đối chiếu thông tin thủ tục bạn cần hỏi theo dữ liệu hiện hành.",
+            "O2", "Dưới đây là các thông tin đã được đối chiếu cho nội dung bạn quan tâm.",
+            "O3", "Mình gửi bạn phần thông tin tổng hợp từ nguồn đã xác minh bên dưới nhé.",
+            "O4", "Mình đã kiểm tra các mục liên quan và trình bày ngắn gọn ngay sau đây."
+    );
+
+    private static final Map<String, String> APPROVED_CLOSINGS = Map.of(
+            "C1", "Nếu bạn cần xem thêm thành phần hồ sơ hoặc mục liên quan, bạn cứ nhắn mình hỗ trợ tiếp nhé.",
+            "C2", "Bạn có thể đối chiếu thêm các căn cứ kèm theo bên dưới nếu cần kiểm tra chi tiết hơn.",
+            "C3", "Nếu còn điểm nào chưa rõ về cách tra cứu, bạn cứ hỏi tiếp để mình hỗ trợ ạ.",
+            "C4", "Chúc bạn chuẩn bị thông tin thuận lợi; cần hỏi thêm mục nào bạn cứ nhắn nhé."
+    );
+
     private static final String GROUNDED_SYSTEM_PROMPT = """
-            Bạn chỉ viết đúng hai trường JSON chuỗi thuần: opening và closing. Không viết lại khối thông tin.
-            Chế độ: tư vấn hành chính có căn cứ. Giọng điệu tự nhiên, lịch sự, ngắn gọn, không khách sáo dài dòng.
-            Không đưa bất kỳ con số, số viết bằng chữ, mã thủ tục, khoản tiền, thời hạn, điều khoản, URL,
-            hay khẳng định điều kiện nộp/miễn/bắt buộc mới nào vào opening hoặc closing.
-            Chỉ trả về đúng 1 đối tượng JSON, không thêm markdown hay văn bản ngoài JSON: {"opening":"...","closing":"..."}.
+            Bạn chỉ chọn đúng 1 cặp mã lời dẫn đã phê duyệt trong bảng sau và trả về DUY NHẤT JSON: {"openingId":"O1","closingId":"C1"}.
+            Bảng openingId: O1 (đối chiếu theo dữ liệu), O2 (thông tin đã đối chiếu), O3 (tổng hợp từ nguồn xác minh), O4 (kiểm tra các mục liên quan).
+            Bảng closingId: C1 (hỏi thêm hồ sơ/mục liên quan), C2 (xem căn cứ bên dưới), C3 (hỏi tiếp nếu chưa rõ), C4 (chúc thuận lợi).
+            Không tự viết văn bản tự do, không đưa thêm con số, địa bàn, quyền nộp, miễn giảm hay văn bản pháp lý.
             """;
 
     private static final String ORDINARY_SYSTEM_PROMPT = """
             Bạn là trợ lý hội thoại thân thiện của UBND. Trả lời ngắn, tự nhiên, đúng phạm vi thông tin đã có.
-            Không đoán dữ kiện hành chính, số liệu, số viết bằng chữ, mã thủ tục, lệ phí, thời hạn, URL hay văn bản pháp lý.
+            Không đoán dữ kiện hành chính, số liệu, số viết bằng chữ, mã thủ tục, lệ phí, thời hạn, thẩm quyền, địa bàn nộp hay văn bản pháp lý.
             Nếu câu hỏi chưa rõ, hỏi một câu ngắn để xác nhận.
             Chỉ trả về duy nhất 1 đối tượng JSON, không thêm markdown hay văn bản khác: {"reply":"..."}.
             """;
@@ -71,16 +84,25 @@ public class ChatAnswerLayer {
     );
 
     private static final Pattern PROCEDURAL_DIRECTIVE_PATTERN = Pattern.compile(
-            "(?iu)\\b(?:"
-                    + "không\\s+cần\\s+(?:nộp|mang|xuất\\s+trình|làm|chứng\\s+thực|công\\s+chứng|xin|đóng)"
-                    + "|không\\s+phải\\s+(?:nộp|mang|đóng|làm|xin|qua|hòa\\s+giải)"
-                    + "|miễn\\s+(?:nộp|lệ\\s+phí|phí|giấy\\s+phép|thông\\s+báo|chứng\\s+thực)"
+            "(?iuU)\\b(?:"
+                    + "không\\s+cần(?:\\s+\\p{L}+){1,4}"
+                    + "|không\\s+phải(?:\\s+\\p{L}+){1,4}"
+                    + "|không\\s+bắt\\s+buộc(?:\\s+\\p{L}+){0,4}"
+                    + "|miễn(?:\\s+\\p{L}+){1,4}"
+                    + "|được\\s+(?:nộp|phép|quyền|miễn|cấp|nhận|giải\\s+quyết|hưởng)(?:\\s+\\p{L}+){0,6}"
+                    + "|bất\\s+kỳ\\s+(?:phường|xã|đặc\\s+khu|nơi|cơ\\s+quan|ubnd)\\s+nào"
+                    + "|(?:phường|xã|nơi|cơ\\s+quan)\\s+nào\\s+cũng"
+                    + "|ở\\s+đâu\\s+cũng\\s+(?:được|nộp|làm)"
+                    + "|không\\s+(?:phân\\s+biệt|phụ\\s+thuộc)\\s+(?:địa\\s+bàn|nơi\\s+cư\\s+trú|thường\\s+trú|tạm\\s+trú)"
+                    + "|mọi\\s+(?:phường|xã|công\\s+dân|trường\\s+hợp)"
                     + "|(?:bắt\\s+buộc|chỉ\\s+cần|cần\\s+nộp|phải\\s+nộp|mang\\s+theo|xuất\\s+trình|nộp\\s+tại|giải\\s+quyết\\s+trong|trả\\s+kết\\s+quả\\s+trong)\\s+[\\p{L}0-9\\s]{2,40}"
-                    + "|đủ\\s+điều\\s+kiện|không\\s+đủ\\s+điều\\s+kiện|hết\\s+hạn|quá\\s+hạn|cấp\\s+ngay|miễn\\s+phí"
+                    + "|đủ\\s+điều\\s+kiện|không\\s+đủ\\s+điều\\s+kiện|hết\\s+hạn|quá\\s+hạn|cấp\\s+ngay|nhận\\s+ngay"
+                    + "|thẩm\\s+quyền|trong\\s+ngày|ngày\\s+mai|tuần\\s+sau|chắc\\s+chắn\\s+(?:được|hợp\\s+lệ)"
                     + ")\\b"
     );
 
     private static final Set<String> GROUNDED_KEYS = Set.of("opening", "closing");
+    private static final Set<String> GROUNDED_ID_KEYS = Set.of("openingId", "closingId");
     private static final Set<String> ORDINARY_KEYS = Set.of("reply");
 
     private final ChatWordingClient wordingClient;
@@ -156,13 +178,25 @@ public class ChatAnswerLayer {
             if (isFailureOrEmpty(raw)) {
                 return new Result(withTemplate(factualBlock), RenderMode.FALLBACK_PROVIDER);
             }
-            JsonNode result = parseStrictJsonObject(raw, GROUNDED_KEYS);
-            String opening = clean(result.get("opening").asText());
-            String closing = clean(result.get("closing").asText());
-            if (opening == null || closing == null
-                    || hasDisallowedGroundedContent(opening, promptFacts)
-                    || hasDisallowedGroundedContent(closing, promptFacts)) {
-                return new Result(withTemplate(factualBlock), RenderMode.TEMPLATE_REJECTED);
+            JsonNode result = parseStrictGroundedJsonObject(raw);
+            String opening;
+            String closing;
+            if (result.has("openingId") && result.has("closingId")) {
+                String openingId = clean(result.get("openingId").asText());
+                String closingId = clean(result.get("closingId").asText());
+                opening = openingId != null ? APPROVED_OPENINGS.get(openingId) : null;
+                closing = closingId != null ? APPROVED_CLOSINGS.get(closingId) : null;
+                if (opening == null || closing == null) {
+                    return new Result(withTemplate(factualBlock), RenderMode.TEMPLATE_REJECTED);
+                }
+            } else {
+                opening = clean(result.get("opening").asText());
+                closing = clean(result.get("closing").asText());
+                if (opening == null || closing == null
+                        || hasDisallowedGroundedContent(opening, promptFacts)
+                        || hasDisallowedGroundedContent(closing, promptFacts)) {
+                    return new Result(withTemplate(factualBlock), RenderMode.TEMPLATE_REJECTED);
+                }
             }
             return new Result(opening + "\n\n" + factualBlock + "\n\n" + closing
                     + "\n\n" + RagQueryService.LEGAL_DISCLAIMER, RenderMode.LLM);
@@ -250,6 +284,13 @@ public class ChatAnswerLayer {
             }
         }
         return false;
+    }
+
+    private JsonNode parseStrictGroundedJsonObject(String raw) throws Exception {
+        if (raw != null && raw.contains("\"openingId\"")) {
+            return parseStrictJsonObject(raw, GROUNDED_ID_KEYS);
+        }
+        return parseStrictJsonObject(raw, GROUNDED_KEYS);
     }
 
     private JsonNode parseStrictJsonObject(String raw, Set<String> requiredKeys) throws Exception {

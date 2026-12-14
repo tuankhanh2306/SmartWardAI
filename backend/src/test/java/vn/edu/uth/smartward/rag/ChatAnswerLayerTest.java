@@ -160,4 +160,41 @@ class ChatAnswerLayerTest {
         assertEquals(ChatAnswerLayer.RenderMode.TEMPLATE_REJECTED, rejectedSpelledNumber.mode());
         assertNull(rejectedSpelledNumber.answer());
     }
+
+    @Test
+    void r2_04ApprovedPresetsAndSemanticClaimsGuardRejectAnyWardOrExemptionHallucination() {
+        ChatWordingClient client = mock(ChatWordingClient.class);
+        when(client.isAvailable()).thenReturn(true);
+        when(client.generateWording(anyString(), anyString()))
+                // 1) Valid approved preset pair O2/C2
+                .thenReturn("{\"openingId\":\"O2\",\"closingId\":\"C2\"}")
+                // 2) Unknown preset ID -> TEMPLATE_REJECTED
+                .thenReturn("{\"openingId\":\"O99\",\"closingId\":\"C1\"}")
+                // 3) Free text claiming any-ward jurisdiction (no digits/URLs!) -> TEMPLATE_REJECTED
+                .thenReturn("{\"opening\":\"Bạn được nộp hồ sơ ở bất kỳ phường nào.\",\"closing\":\"Cảm ơn.\"}")
+                // 4) Free text claiming negative exemption -> TEMPLATE_REJECTED
+                .thenReturn("{\"opening\":\"Hồ sơ này không phải nộp bản chính đâu nhé.\",\"closing\":\"Cảm ơn.\"}")
+                // 5) Ordinary conversation claiming exemption -> TEMPLATE_REJECTED
+                .thenReturn("{\"reply\":\"Thủ tục này nộp ở đâu cũng được ạ.\"}");
+
+        ChatAnswerLayer layer = new ChatAnswerLayer(client, new ObjectMapper(), true);
+
+        ChatAnswerLayer.Result presetOk = layer.composeGrounded(facts, "legacy", true, "Lệ phí?", 5000L);
+        assertEquals(ChatAnswerLayer.RenderMode.LLM, presetOk.mode());
+        assertTrue(presetOk.answer().startsWith("Dưới đây là các thông tin đã được đối chiếu"));
+
+        ChatAnswerLayer.Result unknownId = layer.composeGrounded(facts, "legacy", true, "Lệ phí?", 5000L);
+        assertEquals(ChatAnswerLayer.RenderMode.TEMPLATE_REJECTED, unknownId.mode());
+
+        ChatAnswerLayer.Result anyWardClaim = layer.composeGrounded(facts, "legacy", true, "Lệ phí?", 5000L);
+        assertEquals(ChatAnswerLayer.RenderMode.TEMPLATE_REJECTED, anyWardClaim.mode());
+        assertFalse(anyWardClaim.answer().contains("bất kỳ phường nào"));
+
+        ChatAnswerLayer.Result negativeExemption = layer.composeGrounded(facts, "legacy", true, "Hồ sơ?", 5000L);
+        assertEquals(ChatAnswerLayer.RenderMode.TEMPLATE_REJECTED, negativeExemption.mode());
+        assertFalse(negativeExemption.answer().contains("không phải nộp"));
+
+        ChatAnswerLayer.Result ordinaryClaim = layer.answerOrdinaryConversation("Nộp ở phường khác được không?");
+        assertEquals(ChatAnswerLayer.RenderMode.TEMPLATE_REJECTED, ordinaryClaim.mode());
+    }
 }

@@ -109,9 +109,20 @@ public class RagQueryService {
 
         WardOfficeInfo resolvedWard = resolveWardOffice(request);
         boolean includeOfficerScope = (officerBadgeId != null && !officerBadgeId.isBlank());
-        String cacheKey = buildScopedCacheKey(effectiveQuery, resolvedWard, request.getCategory(), includeOfficerScope);
+        boolean answerLayerEnabled = chatAnswerLayer != null && chatAnswerLayer.isEnabled();
+        String baseCacheKey = buildScopedBaseCacheKey(effectiveQuery, resolvedWard, request.getCategory(), includeOfficerScope);
+        String answerCacheKey = answerLayerEnabled ? (baseCacheKey + "::ANS_LLM_ON") : baseCacheKey;
 
-        Optional<RagAskResponse> cachedOpt = queryCacheService.getCachedResponse(cacheKey, RagAskResponse.class);
+        Optional<RagAskResponse> cachedOpt = queryCacheService.getCachedResponse(answerCacheKey, RagAskResponse.class);
+        if (cachedOpt.isEmpty() && answerLayerEnabled) {
+            Optional<RagAskResponse> baseCachedOpt = queryCacheService.getCachedResponse(baseCacheKey, RagAskResponse.class);
+            if (baseCachedOpt.isPresent()) {
+                RagAskResponse baseCached = baseCachedOpt.get();
+                if (baseCached.isAbstained() || baseCached.isNeedsClarification() || baseCached.isHitlQueued()) {
+                    cachedOpt = baseCachedOpt;
+                }
+            }
+        }
         if (cachedOpt.isPresent()) {
             RagAskResponse cached = cachedOpt.get();
             ChatAnswerOrigin priorOrigin = cached.getDisplay() != null ? cached.getDisplay().getAnswerOrigin() : null;
@@ -282,7 +293,7 @@ public class RagQueryService {
 
         if (candidateChunks.isEmpty() || maxSimilarity < threshold) {
             RagAskResponse abstentionResp = buildAndCacheAbstention(
-                    rawQuery, candidateChunks, maxSimilarity, threshold, thetaLower, resolvedWard, cacheKey,
+                    rawQuery, candidateChunks, maxSimilarity, threshold, thetaLower, resolvedWard, baseCacheKey,
                     request.getIdempotencyKey(), startTime);
             String outcome = abstentionResp.isNeedsClarification()
                     ? "CLARIFY_NEAR_TIE"
@@ -324,7 +335,7 @@ public class RagQueryService {
                         .responseTimeMs(System.currentTimeMillis() - startTime)
                         .disclaimer(LEGAL_DISCLAIMER)
                         .build(), false, ChatAnswerOrigin.DETERMINISTIC_GUARDRAIL);
-                queryCacheService.putResponse(cacheKey, confirmResp, 30);
+                queryCacheService.putResponse(baseCacheKey, confirmResp, 30);
                 logRagTiming(rawQuery, rewriteMs, embedMs, retrievalMs, hybridMs, 0, startTime, "CONFIRM_CONFUSABLE_PAIR");
                 return confirmResp;
             }
@@ -332,43 +343,34 @@ public class RagQueryService {
 
         long llmStart = System.currentTimeMillis();
         List<LegalChunkMatch> llmChunks = candidateChunks.size() > k ? candidateChunks.subList(0, k) : candidateChunks;
-        boolean answerLayerEnabled = chatAnswerLayer != null && chatAnswerLayer.isEnabled();
-        String generatedAnswer;
-        ChatAnswerOrigin finalOrigin;
-        long llmMs;
+        boolean legacyDraftLlmCalled = aiModelClient != null && !aiModelClient.isDeterministicTemplateChat();
+        GeneratedAnswerResult generatedResult = generateGroundedAnswerWithOrigin(rawQuery, effectiveQuery, llmChunks, resolvedWard);
+        String generatedAnswer = generatedResult.answer();
+        long llmMs = System.currentTimeMillis() - llmStart;
         Long wordingLatencyMs = null;
-        List<LegalCitationDto> verifiedCitations;
 
-        if (!answerLayerEnabled) {
-            GeneratedAnswerResult generatedResult = generateGroundedAnswerWithOrigin(rawQuery, effectiveQuery, llmChunks, resolvedWard);
-            generatedAnswer = generatedResult.answer();
-            llmMs = System.currentTimeMillis() - llmStart;
-            verifiedCitations = postVerifyCitations(generatedAnswer, llmChunks);
-            Set<String> validCodes = new HashSet<>();
-            for (LegalChunkMatch c : llmChunks) {
-                if (c.getChunkCode() != null) validCodes.add(c.getChunkCode());
-            }
-            generatedAnswer = sanitizeAnswerCitations(generatedAnswer, validCodes);
-            if (!includeOfficerScope) {
-                generatedAnswer = RagPromptAndCitationHelper.formatCitationsForCitizen(generatedAnswer, llmChunks);
-            }
-            finalOrigin = generatedResult.origin();
-        } else {
-            generatedAnswer = buildStructuredFallbackAnswer(llmChunks, resolvedWard.wardName(), resolvedWard.officeAddress());
-            verifiedCitations = postVerifyCitations(generatedAnswer, llmChunks);
-            llmMs = System.currentTimeMillis() - llmStart;
-            finalOrigin = ChatAnswerOrigin.TEMPLATE_VERIFIED;
+        // R2-02: Lock verifiedCitations, resolvedProcCode, alternativeProcedures, suggestions & supportedFormType BEFORE wording layer
+        final List<LegalCitationDto> verifiedCitations = postVerifyCitations(generatedAnswer, llmChunks);
+        Set<String> validCodes = new HashSet<>();
+        for (LegalChunkMatch c : llmChunks) {
+            if (c.getChunkCode() != null) validCodes.add(c.getChunkCode());
         }
+        generatedAnswer = sanitizeAnswerCitations(generatedAnswer, validCodes);
+        if (!includeOfficerScope) {
+            generatedAnswer = RagPromptAndCitationHelper.formatCitationsForCitizen(generatedAnswer, llmChunks);
+        }
+        ChatAnswerOrigin finalOrigin = generatedResult.origin();
 
-        String resolvedProcCode = resolvePrimaryProcedureCode(llmChunks, verifiedCitations);
-        String primaryProcName = resolvePrimaryProcedureName(llmChunks, resolvedProcCode, verifiedCitations);
+        final String resolvedProcCode = resolvePrimaryProcedureCode(llmChunks, verifiedCitations);
+        final String primaryProcName = resolvePrimaryProcedureName(llmChunks, resolvedProcCode, verifiedCitations);
         if (!answerLayerEnabled
                 && primaryProcName != null && !primaryProcName.isBlank()
                 && generatedAnswer != null && !generatedAnswer.startsWith("Mình hiểu bạn hỏi về")) {
             generatedAnswer = "Mình hiểu bạn hỏi về " + primaryProcName.trim() + ".\n\n" + generatedAnswer;
         }
-        List<String> alternativeProcedures = buildAlternativeProcedureNames(distinctForAnswer, resolvedProcCode, 3);
-        String supportedFormType = mapProcedureToSupportedFormType(resolvedProcCode);
+        final List<String> alternativeProcedures = buildAlternativeProcedureNames(distinctForAnswer, resolvedProcCode, 3);
+        final String supportedFormType = mapProcedureToSupportedFormType(resolvedProcCode);
+        final List<String> lockedSuggestions = generateProcedureSuggestions(llmChunks);
 
         Map<String, vn.edu.uth.smartward.rag.dto.ChatDisplayContract.VerifiedFieldFactDto> verifiedFieldFacts = null;
         String renderMode = answerLayerEnabled ? ChatAnswerLayer.RenderMode.FALLBACK_PROVIDER.name() : ChatAnswerLayer.RenderMode.LEGACY.name();
@@ -394,6 +396,9 @@ public class RagQueryService {
                     finalOrigin = layerResult.mode() == ChatAnswerLayer.RenderMode.LLM
                             ? ChatAnswerOrigin.LLM_GENERATED
                             : ChatAnswerOrigin.TEMPLATE_VERIFIED;
+                    if (legacyDraftLlmCalled) {
+                        log.info("[RAG_WORDING_PARITY] Legacy non-deterministic draft + wording completed (mode={})", renderMode);
+                    }
                 }
             } else if (answerLayerEnabled) {
                 renderMode = ChatAnswerLayer.RenderMode.FALLBACK_PROVIDER.name();
@@ -416,7 +421,7 @@ public class RagQueryService {
                 .appliedThreshold(threshold)
                 .citations(verifiedCitations)
                 .cached(false)
-                .suggestions(generateProcedureSuggestions(llmChunks))
+                .suggestions(lockedSuggestions)
                 .alternativeProcedures(alternativeProcedures)
                 .resolvedProcedureCode(resolvedProcCode)
                 .supportedFormType(supportedFormType)
@@ -437,7 +442,7 @@ public class RagQueryService {
                 generatedAnswer.contains(GeminiAiClient.TRUNCATION_FALLBACK_NOTICE)
                         || generatedAnswer.contains("vượt quá giới hạn hiển thị tự động"));
         if (!isTruncated) {
-            queryCacheService.putResponse(cacheKey, response);
+            queryCacheService.putResponse(answerCacheKey, response);
         } else {
             log.warn("Response truncated, skipping caching in Redis ({})",
                     RagPromptAndCitationHelper.summarizeQueryForTimingLog(rawQuery));
@@ -543,14 +548,13 @@ public class RagQueryService {
                 || q.contains("cảm ơn") || q.contains("thanks") || q.contains("tạm biệt") || q.contains("bye");
     }
 
-    private String buildScopedCacheKey(String effectiveQuery, WardOfficeInfo ward, String category, boolean includeOfficerScope) {
+    private String buildScopedBaseCacheKey(String effectiveQuery, WardOfficeInfo ward, String category, boolean includeOfficerScope) {
         String cacheKey = queryCacheService.buildCacheKey(effectiveQuery, ward.wardCode(), ward.wardName(), category);
         if (cacheKey == null) {
             String safeWard = (ward.wardName() != null && !ward.wardName().isBlank()) ? ward.wardName().trim() : "";
             cacheKey = safeWard.isEmpty() ? effectiveQuery : (effectiveQuery + "::" + safeWard);
         }
-        String scoped = includeOfficerScope ? cacheKey + "::OFFICER" : cacheKey;
-        return (chatAnswerLayer != null && chatAnswerLayer.isEnabled()) ? (scoped + "::ANS_LLM_ON") : scoped;
+        return includeOfficerScope ? cacheKey + "::OFFICER" : cacheKey;
     }
 
     private List<LegalChunkMatch> retrieveAndRerankChunks(String effectiveQuery, boolean includeOfficerScope,

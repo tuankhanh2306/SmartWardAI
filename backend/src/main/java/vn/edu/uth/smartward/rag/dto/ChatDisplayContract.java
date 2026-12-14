@@ -7,6 +7,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -78,5 +79,6 @@ public class ChatDisplayContract {
         private boolean verified;
         private String procedureCode;
         private String wardScope;
+        private List<String> sourceCodes;
     }
 }

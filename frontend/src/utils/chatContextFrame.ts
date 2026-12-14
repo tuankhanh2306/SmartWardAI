@@ -199,8 +199,15 @@ export interface BotReplyContextSignal {
   activeWardCode?: string | null;
   resolvedProcedureCode?: string | null;
   citations?: Array<{
+    chunkCode?: string | null;
+    chunkType?: string | null;
     procedureCode?: string | null;
     procedureName?: string | null;
+    legalReference?: string | null;
+    title?: string | null;
+    content?: string | null;
+    excerpt?: string | null;
+    wardCode?: string | null;
   }>;
   abstained?: boolean;
   needsClarification?: boolean;

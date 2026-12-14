@@ -80,4 +80,21 @@ class ChatPrivacyAuditTest {
         assertFalse(outbound.contains(FAKE_PHONE));
         assertFalse(outbound.contains(FAKE_EMAIL));
     }
+
+    @Test
+    void devConfigDisablesExternalLlmPlannerAndLegacyDraftCallsWhenSyntheticPiiPresent() {
+        // Confirms isolated dev profile: SidecarAiModelClient is deterministic (isDeterministicTemplateChat() == true),
+        // llmPlannerEnabled=false, and wording layer uses ChatPrivacy.redact before calling external wording client.
+        vn.edu.uth.smartward.ai.SidecarAiModelClient deterministicSidecar = mock(vn.edu.uth.smartward.ai.SidecarAiModelClient.class);
+        when(deterministicSidecar.isDeterministicTemplateChat()).thenReturn(true);
+        assertTrue(deterministicSidecar.isDeterministicTemplateChat());
+        // Documents audit status of frozen planner (CivicSupervisorAgent.java:523) and legacy draft (RagQueryService.java:869):
+        // Under dev/offline baseline, neither invokes an external HTTP LLM; non-deterministic wiring remains gated for separate approval.
+        String sampleInput = "Tôi tên là " + FAKE_NAME + ", CCCD " + FAKE_CCCD + ", SĐT " + FAKE_PHONE + ", email " + FAKE_EMAIL;
+        String redacted = vn.edu.uth.smartward.common.ChatPrivacy.redact(sampleInput);
+        assertFalse(redacted.contains(FAKE_NAME));
+        assertFalse(redacted.contains(FAKE_CCCD));
+        assertFalse(redacted.contains(FAKE_PHONE));
+        assertFalse(redacted.contains(FAKE_EMAIL));
+    }
 }

@@ -72,6 +72,10 @@ class RagQueryServiceM3CacheAndContractTest {
             cacheStore.put(inv.getArgument(0), inv.getArgument(1));
             return null;
         }).when(queryCacheService).putResponse(anyString(), any());
+        doAnswer(inv -> {
+            cacheStore.put(inv.getArgument(0), inv.getArgument(1));
+            return null;
+        }).when(queryCacheService).putResponse(anyString(), any(), anyLong());
 
         LegalChunkMatch docChunk = new RagHybridFallbackMatcher.SimpleLegalChunkMatch(
                 1L, "TTHC-HT-01_DOCS", "REQUIRED_DOCUMENTS", "Thành phần hồ sơ",
@@ -105,7 +109,7 @@ class RagQueryServiceM3CacheAndContractTest {
     }
 
     @Test
-    void offOnOffCacheIsolationWorksWithoutCrossContaminationAndSkipsLegacyDraftWhenFlagOn() {
+    void offOnOffCacheIsolationWorksWithoutCrossContaminationAndPreservesBaselineCitations() {
         ChatWordingClient wordingClient = mock(ChatWordingClient.class);
         when(wordingClient.isAvailable()).thenReturn(true);
         when(wordingClient.generateWording(anyString(), anyString()))
@@ -126,16 +130,18 @@ class RagQueryServiceM3CacheAndContractTest {
         verifyNoInteractions(wordingClient);
         verify(sidecarAiModelClient, times(1)).generateChatResponse(anyString(), anyString());
 
-        // 2. Flip Flag ON on the SAME Redis store -> MUST NOT hit OFF cache & MUST skip legacy generateChatResponse
+        // 2. Flip Flag ON on the SAME Redis store -> separates ::ANS_LLM_ON answer cache while running identical baseline grounding
         ragQueryService.setChatAnswerLayer(new ChatAnswerLayer(wordingClient, new ObjectMapper(), true));
         RagAskResponse onFirst = ragQueryService.askQuestion(req, "127.0.0.1");
         assertFalse(onFirst.isCached());
         assertEquals("LLM", onFirst.getDisplay().getRenderMode());
         assertEquals(ChatAnswerOrigin.LLM_GENERATED, onFirst.getDisplay().getAnswerOrigin());
+        assertEquals(offFirst.getResolvedProcedureCode(), onFirst.getResolvedProcedureCode());
+        assertEquals(offFirst.getCitations().size(), onFirst.getCitations().size());
         assertTrue(onFirst.getAnswer().contains("Mình gửi bạn thông tin đã đối chiếu nhé."));
         assertNotNull(onFirst.getWordingLatencyMs());
         verify(wordingClient, times(1)).generateWording(anyString(), anyString());
-        verify(sidecarAiModelClient, times(1)).generateChatResponse(anyString(), anyString());
+        verify(sidecarAiModelClient, times(2)).generateChatResponse(anyString(), anyString());
 
         // 3. Flag ON hit caches ::ANS_LLM_ON separately
         RagAskResponse onCached = ragQueryService.askQuestion(req, "127.0.0.1");
@@ -148,6 +154,92 @@ class RagQueryServiceM3CacheAndContractTest {
         assertTrue(offAgain.isCached());
         assertEquals("LEGACY", offAgain.getDisplay().getRenderMode());
         assertFalse(offAgain.getAnswer().contains("Mình gửi bạn thông tin đã đối chiếu nhé."));
+    }
+
+    @Test
+    void flagOnAndOffPreserveIdenticalCitationsProcedureCodeFormAndSuggestionsAcrossMultiChunkProcs() {
+        LegalChunkMatch chunkBt = new RagHybridFallbackMatcher.SimpleLegalChunkMatch(
+                10L, "TTHC-BT-01_V27", "OVERVIEW", "Trợ cấp hưu trí xã hội",
+                "Trợ cấp hưu trí xã hội hằng tháng.", "NĐ 176", "TTHC-BT-01", "Trợ cấp hưu trí xã hội", 0.93);
+        LegalChunkMatch chunkHt = new RagHybridFallbackMatcher.SimpleLegalChunkMatch(
+                11L, "TTHC-HT-01_DOCS", "REQUIRED_DOCUMENTS", "Hồ sơ khai sinh",
+                "Giấy chứng sinh bản chính.", "Luật Hộ tịch", "TTHC-HT-01", "Đăng ký khai sinh", 0.90);
+        when(chunkRepository.findTopKSimilarChunksWithAcl(anyString(), anyString(), anyBoolean(), any(), anyInt()))
+                .thenReturn(List.of(chunkBt, chunkHt));
+        when(procedureRepository.findByProcedureCode("TTHC-HT-01")).thenReturn(Optional.of(
+                AdminProcedure.builder().procedureCode("TTHC-HT-01").procedureName("Đăng ký khai sinh")
+                        .status("ACTIVE").currentVersionId(1L).fee("Miễn lệ phí").processingTime("Trong ngày").build()));
+        when(sidecarAiModelClient.generateChatResponse(anyString(), anyString()))
+                .thenReturn("Hướng dẫn đăng ký khai sinh [TTHC-HT-01_DOCS].");
+
+        ChatWordingClient wordingClient = mock(ChatWordingClient.class);
+        when(wordingClient.isAvailable()).thenReturn(true);
+        when(wordingClient.generateWording(anyString(), anyString()))
+                .thenReturn("{\"openingId\":\"O1\",\"closingId\":\"C1\"}");
+
+        RagAskRequest req = RagAskRequest.builder()
+                .question("Thủ tục đối chiếu đa nguồn cần hồ sơ gì?")
+                .wardCode("AG_P_RACHGIA")
+                .build();
+
+        ragQueryService.setChatAnswerLayer(new ChatAnswerLayer(wordingClient, new ObjectMapper(), false));
+        RagAskResponse off = ragQueryService.askQuestion(req, "127.0.0.1");
+
+        ragQueryService.setChatAnswerLayer(new ChatAnswerLayer(wordingClient, new ObjectMapper(), true));
+        RagAskResponse on = ragQueryService.askQuestion(req, "127.0.0.1");
+
+        assertEquals(off.getDisplay().getRawDecision(), on.getDisplay().getRawDecision());
+        assertEquals("TTHC-HT-01", off.getResolvedProcedureCode());
+        assertEquals(off.getResolvedProcedureCode(), on.getResolvedProcedureCode());
+        assertEquals("TK-KS", off.getSupportedFormType());
+        assertEquals(off.getSupportedFormType(), on.getSupportedFormType());
+        assertEquals(
+                off.getCitations().stream().map(c -> c.getChunkCode()).toList(),
+                on.getCitations().stream().map(c -> c.getChunkCode()).toList());
+        assertEquals(off.getSuggestions(), on.getSuggestions());
+        assertEquals(off.getAlternativeProcedures(), on.getAlternativeProcedures());
+        assertEquals("LLM", on.getDisplay().getRenderMode());
+    }
+
+    @Test
+    void hitlDecisionCacheIsSharedAcrossOffOnOffWithoutDuplicateHitlWrites() {
+        HitlGrayZoneRepository hitlRepo = mock(HitlGrayZoneRepository.class);
+        when(hitlRepo.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        ReflectionTestUtils.setField(ragQueryService, "hitlRepository", hitlRepo);
+
+        LegalChunkMatch belowFloorChunk = new RagHybridFallbackMatcher.SimpleLegalChunkMatch(
+                55L, "TTHC-HT-01_GRAY", "OVERVIEW", "Khai sinh",
+                "Nội dung tham khảo.", "Luật Hộ tịch", "TTHC-HT-01", "Đăng ký khai sinh", 0.31);
+        when(chunkRepository.findTopKSimilarChunksWithAcl(anyString(), anyString(), anyBoolean(), any(), anyInt()))
+                .thenReturn(List.of(belowFloorChunk));
+        when(chunkRepository.findTopKFullTextChunksWithAclIncludingLegalBasis(anyString(), anyBoolean(), any(), anyBoolean(), anyInt()))
+                .thenReturn(List.of());
+        when(chunkRepository.findTopKFullTextChunksWithAcl(anyString(), anyBoolean(), any(), anyInt()))
+                .thenReturn(List.of());
+
+        ChatWordingClient wordingClient = mock(ChatWordingClient.class);
+        RagAskRequest grayReq = RagAskRequest.builder()
+                .question("Trường hợp đặc biệt phức tạp chưa rõ thẩm quyền")
+                .wardCode("AG_P_LONGXUYEN")
+                .build();
+
+        ragQueryService.setChatAnswerLayer(new ChatAnswerLayer(wordingClient, new ObjectMapper(), false));
+        RagAskResponse offHitl = ragQueryService.askQuestion(grayReq, "127.0.0.1");
+        assertTrue(offHitl.isHitlQueued());
+
+        ragQueryService.setChatAnswerLayer(new ChatAnswerLayer(wordingClient, new ObjectMapper(), true));
+        RagAskResponse onHitl = ragQueryService.askQuestion(grayReq, "127.0.0.1");
+        assertTrue(onHitl.isHitlQueued());
+        assertTrue(onHitl.isCached());
+
+        ragQueryService.setChatAnswerLayer(new ChatAnswerLayer(wordingClient, new ObjectMapper(), false));
+        RagAskResponse offHitlAgain = ragQueryService.askQuestion(grayReq, "127.0.0.1");
+        assertTrue(offHitlAgain.isHitlQueued());
+        assertTrue(offHitlAgain.isCached());
+
+        // Exactly 1 HITL persistence write across OFF -> ON -> OFF
+        verify(hitlRepo, times(1)).save(any());
+        verifyNoInteractions(wordingClient);
     }
 
     @Test
