@@ -1,0 +1,249 @@
+import {
+  advanceContextOnUserInput,
+  createEmptyChatContextFrame,
+  resetChatContextFrame,
+  resolvePostDecisionPresentation,
+} from '../chatContextFrame';
+import { buildBotChatMessage } from '../../pages/CitizenPortal';
+
+function assert(condition: unknown, message: string): void {
+  if (!condition) {
+    throw new Error(`Assertion failed: ${message}`);
+  }
+}
+
+function assertEqual<T>(actual: T, expected: T, message: string): void {
+  if (actual !== expected) {
+    throw new Error(
+      `Assertion failed: ${message}\n  expected: ${JSON.stringify(expected)}\n  actual:   ${JSON.stringify(actual)}`
+    );
+  }
+}
+
+function makeGroundedReply(code: string, name: string, body: string, ref = 'Luật chuyên ngành') {
+  return {
+    answer: body,
+    abstained: false,
+    needsClarification: false,
+    resolvedProcedureCode: code,
+    maxSimilarity: 0.91,
+    appliedThreshold: 0.78,
+    citations: [
+      {
+        chunkCode: `${code}_C1`,
+        procedureCode: code,
+        procedureName: name,
+        title: `${name} — Mục quy định`,
+        legalReference: ref,
+        content: 'Nội dung quy định đã đối chiếu.',
+        relevanceScore: 0.91,
+      },
+    ],
+    cached: false,
+    responseTimeMs: 42,
+    disclaimer: '',
+    display: {
+      contractVersion: '1.1' as const,
+      rawDecision: 'ANSWER' as const,
+      displayText: body,
+      answerOrigin: 'TEMPLATE_VERIFIED' as const,
+      hitlRecordStatus: 'NOT_RECORDED' as const,
+      permissionDenied: false,
+      injectionBlocked: false,
+      fallbackUsed: false,
+      cached: false,
+      showCitations: true,
+      showProcedureMenu: false,
+      verifiedProcedureCode: code,
+      sourceCount: 1,
+    },
+  };
+}
+
+const SAMPLE_BODY =
+  '1. TÓM TẮT THỦ TỤC:\nThủ tục giải quyết đúng quy định.\n' +
+  '2. THÀNH PHẦN HỒ SƠ CẦN CHUẨN BỊ:\n- Tờ khai theo mẫu và giấy tờ tùy thân CCCD/VNeID\n' +
+  '3. THỜI HẠN GIẢI QUYẾT & LỆ PHÍ:\n• Thời hạn giải quyết: 03 ngày làm việc\n• Lệ phí: Miễn lệ phí (0đ)\n' +
+  '4. NƠI TIẾP NHẬN & GIẢI QUYẾT:\nUBND / TTPVHCC Phường Rạch Giá\n' +
+  '5. CĂN CỨ PHÁP LÝ & LƯU Ý QUAN TRỌNG:\nNghị định hiện hành.';
+
+const tests: Array<{ name: string; fn: () => void | Promise<void> }> = [];
+function test(name: string, fn: () => void | Promise<void>): void {
+  tests.push({ name, fn });
+}
+
+test('M2-03: 8 unified fact-lead queries across 4 fact types place requested field FIRST with traceable sources (Display = TTS = Copy)', () => {
+  const table: Array<{
+    id: string;
+    query: string;
+    code: string;
+    name: string;
+    expectedField: 'FEE' | 'TIME' | 'DOCUMENTS' | 'LOCATION';
+    expectedPrefix: string;
+    expectedValue: string;
+  }> = [
+    {
+      id: 'F1',
+      query: 'Đăng ký khai sinh hết bao nhiêu tiền?',
+      code: 'TTHC-HT-01',
+      name: 'Đăng ký khai sinh',
+      expectedField: 'FEE',
+      expectedPrefix: '**Lệ phí (TTHC-HT-01):**',
+      expectedValue: 'Miễn lệ phí (0đ)',
+    },
+    {
+      id: 'F2',
+      query: 'Chứng thực sao y bản chính có mất phí không?',
+      code: 'TTHC-CT-01',
+      name: 'Chứng thực bản sao từ bản chính',
+      expectedField: 'FEE',
+      expectedPrefix: '**Lệ phí (TTHC-CT-01):**',
+      expectedValue: 'Miễn lệ phí (0đ)',
+    },
+    {
+      id: 'T1',
+      query: 'Làm khai sinh mất bao lâu?',
+      code: 'TTHC-HT-01',
+      name: 'Đăng ký khai sinh',
+      expectedField: 'TIME',
+      expectedPrefix: '**Thời hạn giải quyết (TTHC-HT-01):**',
+      expectedValue: '03 ngày làm việc',
+    },
+    {
+      id: 'T2',
+      query: 'Đăng ký kết hôn mấy ngày có kết quả?',
+      code: 'TTHC-HT-02',
+      name: 'Đăng ký kết hôn',
+      expectedField: 'TIME',
+      expectedPrefix: '**Thời hạn giải quyết (TTHC-HT-02):**',
+      expectedValue: '03 ngày làm việc',
+    },
+    {
+      id: 'D1',
+      query: 'Thủ tục đăng ký khai sinh cần giấy tờ gì?',
+      code: 'TTHC-HT-01',
+      name: 'Đăng ký khai sinh',
+      expectedField: 'DOCUMENTS',
+      expectedPrefix: '**Thành phần hồ sơ (TTHC-HT-01):**',
+      expectedValue: 'Tờ khai theo mẫu và giấy tờ tùy thân CCCD/VNeID',
+    },
+    {
+      id: 'D2',
+      query: 'Đăng ký thường trú CT01 chuẩn bị những gì?',
+      code: 'TTHC-CR-01',
+      name: 'Đăng ký thường trú',
+      expectedField: 'DOCUMENTS',
+      expectedPrefix: '**Thành phần hồ sơ (TTHC-CR-01):**',
+      expectedValue: 'Tờ khai theo mẫu và giấy tờ tùy thân CCCD/VNeID',
+    },
+    {
+      id: 'L1',
+      query: 'Đăng ký khai tử nộp ở đâu?',
+      code: 'TTHC-HT-13',
+      name: 'Đăng ký khai tử',
+      expectedField: 'LOCATION',
+      expectedPrefix: '**Nơi tiếp nhận & giải quyết (TTHC-HT-13):**',
+      expectedValue: 'UBND / TTPVHCC Phường Rạch Giá',
+    },
+    {
+      id: 'L2',
+      query: 'Chứng thực sao y bản chính làm ở đâu?',
+      code: 'TTHC-CT-01',
+      name: 'Chứng thực bản sao từ bản chính',
+      expectedField: 'LOCATION',
+      expectedPrefix: '**Nơi tiếp nhận & giải quyết (TTHC-CT-01):**',
+      expectedValue: 'UBND / TTPVHCC Phường Rạch Giá',
+    },
+  ];
+
+  for (const row of table) {
+    const turn = advanceContextOnUserInput(createEmptyChatContextFrame(), row.query);
+    assertEqual(turn.outboundQuery, row.query, `${row.id}: keeps raw outbound query`);
+    const reply = makeGroundedReply(row.code, row.name, SAMPLE_BODY);
+    const presentation = resolvePostDecisionPresentation(turn, reply);
+    assertEqual(presentation.factLeadApplied, true, `${row.id}: activates M2-03 factLeadApplied`);
+    assertEqual(presentation.verifiedFactField, row.expectedField, `${row.id}: detects ${row.expectedField}`);
+    const botMsg = buildBotChatMessage({
+      id: row.id,
+      userQuestion: row.query,
+      resp: reply,
+      wardName: 'Phường Rạch Giá',
+      phoneNumber: '0297',
+      timestamp: '09:45',
+      postDecisionPresentation: presentation,
+    });
+    assert(botMsg.text.startsWith(`${row.expectedPrefix} ${row.expectedValue}`), `${row.id}: starts with requested field first`);
+    assert(botMsg.text.includes(`[${row.code}_C1]`), `${row.id}: preserves traceable source citation`);
+  }
+});
+
+test('M2-03: handles warm "còn phí?", cold/post-reset clarify, Q04/Q11 missing fields -> "chưa xác minh", and Q08 cross-procedure filter', () => {
+  // 1) Warm "còn phí?" -> keeps TTHC-HT-01; after reset -> asks WHICH_PROCEDURE without sticking to TTHC-HT-01
+  const tWarm1 = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Thủ tục đăng ký khai sinh cần giấy tờ gì?');
+  const tWarm2 = advanceContextOnUserInput(tWarm1.nextFrame, 'Còn phí?');
+  const pWarm = resolvePostDecisionPresentation(
+    tWarm2,
+    makeGroundedReply('TTHC-HT-01', 'Đăng ký khai sinh', SAMPLE_BODY)
+  );
+  assert(Boolean(pWarm.displayTextOverride?.startsWith('**Lệ phí (TTHC-HT-01):** Miễn lệ phí (0đ)')), 'warm "còn phí?" puts TTHC-HT-01 fee first');
+
+  const tAfterReset = advanceContextOnUserInput(resetChatContextFrame(), 'Còn phí?');
+  const pAfterReset = resolvePostDecisionPresentation(tAfterReset, { abstained: true, needsClarification: true });
+  assertEqual(pAfterReset.pendingQuestionSignal, 'WHICH_PROCEDURE', 'after reset "còn phí?" clarifies which procedure without sticking to old procedure');
+
+  // 2) Q04 / Q11 missing documents ("Theo quy định" / omitted section 2) -> must say "chưa xác minh"
+  const missingDocsBody =
+    '1. TÓM TẮT THỦ TỤC:\nThủ tục đăng ký giám hộ.\n' +
+    '2. THÀNH PHẦN HỒ SƠ CẦN CHUẨN BỊ:\nTheo quy định hiện hành.\n' +
+    '3. THỜI HẠN GIẢI QUYẾT & LỆ PHÍ:\n• Thời hạn giải quyết: 03 ngày làm việc\n• Lệ phí: Chưa xác minh\n' +
+    '4. NƠI TIẾP NHẬN & GIẢI QUYẾT:\nUBND Phường Rạch Giá';
+  const tQ04 = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Thủ tục đăng ký giám hộ cần giấy tờ gì?');
+  const pQ04 = resolvePostDecisionPresentation(
+    tQ04,
+    makeGroundedReply('TTHC-HT-06', 'Thủ tục đăng ký giám hộ', missingDocsBody)
+  );
+  assert(Boolean(pQ04.displayTextOverride?.startsWith('**Thành phần hồ sơ (TTHC-HT-06):** chưa xác minh')), 'Q04/Q11 missing documents renders "chưa xác minh"');
+
+  // 3) Q08 mixed-procedure query & mixed citations -> only keeps resolvedProcedureCode facts & sources
+  const mixedBody =
+    '1. TÓM TẮT THỦ TỤC:\nĐăng ký khai sinh.\n' +
+    '2. THÀNH PHẦN HỒ SƠ CẦN CHUẨN BỊ:\nGiấy chứng sinh bản chính (TTHC-HT-01).\n' +
+    '3. THỜI HẠN GIẢI QUYẾT & LỆ PHÍ:\n• Thời hạn giải quyết: Trong ngày\n• Lệ phí: Miễn lệ phí (TTHC-HT-01)\n• TTHC-CT-01 phí 2.000đ/trang';
+  const mixedReply = makeGroundedReply('TTHC-HT-01', 'Đăng ký khai sinh', mixedBody);
+  mixedReply.citations.push({
+    chunkCode: 'TTHC-CT-01_C2',
+    procedureCode: 'TTHC-CT-01',
+    procedureName: 'Chứng thực bản sao',
+    title: 'Chứng thực bản sao — Lệ phí',
+    legalReference: 'TT 226/2016/TT-BTC',
+    content: 'Phí sao y.',
+    relevanceScore: 0.62,
+  });
+  const tQ08 = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Đăng ký khai sinh hết bao nhiêu tiền?');
+  const pQ08 = resolvePostDecisionPresentation(tQ08, mixedReply);
+  assert(Boolean(pQ08.displayTextOverride?.startsWith('**Lệ phí (TTHC-HT-01):** Miễn lệ phí (TTHC-HT-01)')), 'Q08 keeps only resolved procedure fee');
+  assert(!pQ08.displayTextOverride?.includes('TTHC-CT-01_C2'), 'Q08 excludes citations from second procedure');
+  assert(!pQ08.displayTextOverride?.includes('2.000đ/trang'), 'Q08 strips bullet from second procedure');
+});
+
+async function main(): Promise<void> {
+  let passed = 0;
+  let failed = 0;
+  for (const t of tests) {
+    try {
+      await t.fn();
+      passed++;
+      console.log(`  ✓ PASS: ${t.name}`);
+    } catch (err) {
+      failed++;
+      console.error(`  ✗ FAIL: ${t.name}`);
+      console.error(err);
+    }
+  }
+  console.log(`\nverifiedFactLead.test.ts: ${passed} passed, ${failed} failed (total ${tests.length})`);
+  if (failed > 0) {
+    throw new Error(`${failed} test(s) failed`);
+  }
+}
+
+void main();

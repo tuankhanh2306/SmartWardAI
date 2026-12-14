@@ -8,6 +8,7 @@ import { resolveCivilStatusScenario } from './civilStatusScenarios';
 import { resolveResidencyScenario } from './residencyScenarios';
 import { resolveCertificationScenario } from './certificationScenarios';
 import { resolveSocialAssistanceScenario } from './socialAssistanceScenarios';
+import { resolveVerifiedFactLead, type VerifiedFactFieldKey } from './verifiedFactLead';
 
 export type ChatContextGoal =
   | 'PROCEDURE_INFO'
@@ -203,6 +204,8 @@ export interface PostDecisionPresentation {
   pendingQuestionSignal?: ChatPendingQuestion;
   preferredSectionId: PostDecisionSectionId;
   scenarioMatched?: boolean;
+  factLeadApplied?: boolean;
+  verifiedFactField?: VerifiedFactFieldKey;
 }
 
 const DEFAULT_PROCEDURE_CHIPS = [
@@ -389,16 +392,16 @@ export function detectRequestedFact(text: string): ChatRequestedFact {
   const qNoAccent = stripVietnameseAccents(text.trim());
   if (!qNoAccent) return null;
   const qFeeCheck = qNoAccent.replace(/\bmai\s+tang\s+phi\b/g, ' ');
-  if (/(le phi|chi phi|mat phi|mat tien|bao nhieu tien|het bao nhieu|con phi|\bphi\b)/.test(qFeeCheck)) {
+  if (/(le phi|chi phi|mat phi|co mat phi|mien phi khong|mat tien|ton bao nhieu|bao nhieu tien|het bao nhieu|con phi|\bphi\b)/.test(qFeeCheck)) {
     return 'FEE';
   }
-  if (/(bao lau|may ngay|thoi han|thoi gian|khi nao co|mat may ngay)/.test(qNoAccent)) {
+  if (/(bao lau|may ngay|thoi han|thoi gian|khi nao co|mat may ngay|bao gio co ket qua|tra ket qua)/.test(qNoAccent)) {
     return 'TIME';
   }
-  if (/(giay to|ho so|can gi|chuan bi gi|mang theo|thanh phan|can nhung gi)/.test(qNoAccent)) {
+  if (/(giay to|ho so|can gi|chuan bi (?:nhung )?gi|mang theo|thanh phan|can nhung gi|can nop gi)/.test(qNoAccent)) {
     return 'DOCUMENTS';
   }
-  if (/(nop o dau|lam o dau|noi nop|noi tiep nhan|dia chi|cho nao|quay nao)/.test(qNoAccent)) {
+  if (/(nop o dau|lam o dau|noi nop|noi tiep nhan|dia chi|cho nao|quay nao|\bo dau\b)/.test(qNoAccent)) {
     return 'LOCATION';
   }
   if (/(can cu|luat nao|nghi dinh|thong tu|quyet dinh)/.test(qNoAccent)) {
@@ -1757,6 +1760,11 @@ export function resolvePostDecisionPresentation(
       pendingQuestionSignal: null,
       preferredSectionId,
     };
+  }
+
+  const factLead = resolveVerifiedFactLead(resolution, reply);
+  if (factLead) {
+    return factLead;
   }
 
   return {
