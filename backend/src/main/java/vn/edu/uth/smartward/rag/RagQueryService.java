@@ -60,6 +60,13 @@ public class RagQueryService {
     @Autowired(required = false)
     private RagThresholdConfig thresholdConfig;
 
+    @Autowired(required = false)
+    private ChatAnswerLayer chatAnswerLayer;
+
+    void setChatAnswerLayer(ChatAnswerLayer chatAnswerLayer) {
+        this.chatAnswerLayer = chatAnswerLayer;
+    }
+
     private final RagHitlQueueManager hitlQueueManager = new RagHitlQueueManager();
 
     public record WardOfficeInfo(String wardCode, String wardName, String officeAddress) {}
@@ -323,6 +330,22 @@ public class RagQueryService {
         List<String> alternativeProcedures = buildAlternativeProcedureNames(distinctForAnswer, resolvedProcCode, 3);
         String supportedFormType = mapProcedureToSupportedFormType(resolvedProcCode);
 
+        ChatAnswerOrigin finalOrigin = generatedResult.origin();
+        if (chatAnswerLayer != null && chatAnswerLayer.isEnabled()) {
+            AdminProcedure verifiedProcedure = (procedureRepository != null && resolvedProcCode != null && !resolvedProcCode.isBlank())
+                    ? procedureRepository.findByProcedureCode(resolvedProcCode).orElse(null)
+                    : null;
+            boolean wardVerified = resolvedWard != null && resolvedWard.wardCode() != null && !resolvedWard.wardCode().isBlank();
+            VerifiedAnswerFacts verifiedFacts = VerifiedAnswerFacts.from(
+                    llmChunks, verifiedCitations, verifiedProcedure, resolvedWard, wardVerified, resolvedProcCode
+            );
+            ChatAnswerLayer.Result layerResult = chatAnswerLayer.composeGrounded(verifiedFacts, generatedAnswer, true, rawQuery);
+            generatedAnswer = layerResult.answer();
+            finalOrigin = layerResult.mode() == ChatAnswerLayer.RenderMode.LLM
+                    ? ChatAnswerOrigin.LLM_GENERATED
+                    : ChatAnswerOrigin.TEMPLATE_VERIFIED;
+        }
+
         RagAskResponse response = ChatDisplayContractMapper.enrich(RagAskResponse.builder()
                 .answer(generatedAnswer)
                 .abstained(false)
@@ -339,7 +362,7 @@ public class RagQueryService {
                 .supportedFormType(supportedFormType)
                 .responseTimeMs(System.currentTimeMillis() - startTime)
                 .disclaimer(LEGAL_DISCLAIMER)
-                .build(), false, generatedResult.origin());
+                .build(), false, finalOrigin);
 
         boolean isTruncated = generatedAnswer != null && (
                 generatedAnswer.contains(GeminiAiClient.TRUNCATION_FALLBACK_NOTICE)
