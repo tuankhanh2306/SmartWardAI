@@ -6,6 +6,7 @@
 
 import { resolveCivilStatusScenario } from './civilStatusScenarios';
 import { resolveResidencyScenario } from './residencyScenarios';
+import { resolveCertificationScenario } from './certificationScenarios';
 
 export type ChatContextGoal =
   | 'PROCEDURE_INFO'
@@ -36,6 +37,7 @@ export type ChatPendingQuestion =
   | 'DEATH_SITUATION_KIND'
   | 'RESIDENCY_DOC_PURPOSE'
   | 'RESIDENCY_LOCATION_RELATION'
+  | 'CERTIFICATION_DOC_STATE'
   | 'WHICH_PROCEDURE'
   | 'CLARIFY_DOCUMENT'
   | null;
@@ -55,6 +57,7 @@ export type ActiveChatScenario =
   | 'MARRIAGE_SITUATION'
   | 'DEATH_REGISTRATION_SITUATION'
   | 'LANDLORD_RESIDENCY_DOCS'
+  | 'CERTIFICATION_DOC_SITUATION'
   | null;
 
 export type CivilExtractEventKind = 'BIRTH' | 'MARRIAGE' | 'DEATH' | 'OTHER';
@@ -85,6 +88,14 @@ export type ResidencyLocationRelation =
   | 'OTHER_PLACE_NOT_REGISTERED'
   | 'ALREADY_REGISTERED_PLACE';
 
+export type CertificationDocState =
+  | 'PHOTOCOPY_OR_PHOTO_ONLY'
+  | 'SELF_WRITTEN_FOR_SIGNATURE'
+  | 'HAS_ORIGINAL_VALID'
+  | 'ORIGINAL_DAMAGED_OR_ALTERED'
+  | 'FOREIGN_DOCUMENT'
+  | 'CONTRACT_OR_TRANSACTION';
+
 export interface DocumentInFocus {
   procedureCode: string | null;
   procedureName: string | null;
@@ -105,6 +116,7 @@ export interface ConfirmedContextFacts {
   deathSituation?: DeathSituationKind;
   residencyPurpose?: ResidencyDocPurposeKind;
   residencyLocationRelation?: ResidencyLocationRelation;
+  certificationDocState?: CertificationDocState;
 }
 
 export interface ChatContextFrame {
@@ -675,6 +687,41 @@ function detectResidencyLocationRelation(qNoAccent: string): ResidencyLocationRe
   return undefined;
 }
 
+function detectCertificationDocState(qNoAccent: string): CertificationDocState | undefined {
+  if (/(hop dong mua ban|mua ban nha|mua ban dat|tang cho|chuyen nhuong|di chuc|hop dong giao dich)/.test(qNoAccent)) {
+    return 'CONTRACT_OR_TRANSACTION';
+  }
+  if (/(nuoc ngoai|tieng anh|hop phap hoa lanh su|o nuoc ngoai cap)/.test(qNoAccent)) {
+    return 'FOREIGN_DOCUMENT';
+  }
+  if (/(rach|cu nat|bi mo|khong ro chu|tay xoa|sua chua|mat goc|mat chu)/.test(qNoAccent)) {
+    return 'ORIGINAL_DAMAGED_OR_ALTERED';
+  }
+  if (
+    /(photocopy|\bphoto\b|ban chup|anh chup|chup dien thoai|chup hinh|ban sao cong chung cu|khong co ban chinh|chi co ban sao|tu ban photo)/.test(
+      qNoAccent
+    )
+  ) {
+    return 'PHOTOCOPY_OR_PHOTO_ONLY';
+  }
+  const isSignatureVsCopyComparison =
+    /(phan biet|khac nhau|\bhay\b|\bva\b)/.test(qNoAccent) &&
+    /(ban sao|sao y)/.test(qNoAccent) &&
+    /chu ky/.test(qNoAccent);
+  if (
+    !isSignatureVsCopyComparison &&
+    /(tu viet|tu lap|giay cam ket|don cam ket|so yeu ly lich|giay uy quyen|ky xac nhan|ky truoc mat|chung thuc chu ky)/.test(
+      qNoAccent
+    )
+  ) {
+    return 'SELF_WRITTEN_FOR_SIGNATURE';
+  }
+  if (/(co ban chinh|lay ban chinh|mang ban chinh|ban chinh hop le|ban sao dien tu|2\.000815)/.test(qNoAccent)) {
+    return 'HAS_ORIGINAL_VALID';
+  }
+  return undefined;
+}
+
 function parseExplicitBirthYear(qNoAccent: string): number | undefined {
   const m = qNoAccent.match(/(?:toi|minh|em|chau|be|con|me|ba|ong|cha)?\s*\bsinh\s*(?:nam\s*)?((?:19|20)\d{2})\b/);
   if (m) return Number(m[1]);
@@ -901,6 +948,7 @@ export function advanceContextOnUserInput(
   const deathSituationMention = detectDeathSituationKind(qNoAccent);
   const residencyPurposeMention = detectResidencyDocPurpose(qNoAccent);
   const residencyLocationMention = detectResidencyLocationRelation(qNoAccent);
+  const certificationDocStateMention = detectCertificationDocState(qNoAccent);
   const requestForOther = detectIsRequestingForOther(qNoAccent);
   const extractEventMention = detectExtractEventKind(qNoAccent);
   const hasLandlordContext = /(chu tro|nha tro|phong tro|thue tro|o tro|thue phong|chu nha tro|chu nha cho thue)/.test(
@@ -911,6 +959,9 @@ export function advanceContextOnUserInput(
   const hasDurationWithResidencyPlace =
     /(\b\d+\s*ngay\b|duoi 30 ngay|tu 30 ngay|tren 30 ngay|hon 30 ngay)/.test(qNoAccent) &&
     /(thue|\bo\b|luu tru|tam tru|thuong tru|cung phuong|cung xa|khac phuong|khac xa|noi da dang ky)/.test(qNoAccent);
+  const hasCertificationSignal = /(chung thuc|sao y|cong chung)/.test(qNoAccent);
+  const hasCertificationComparison =
+    /(ban sao|sao y).*chu ky|chu ky.*(ban sao|sao y)/.test(qNoAccent);
 
   const isLostBirthTurn =
     (mentionedDoc?.procedureCode === 'TTHC-HT-01' ||
@@ -976,7 +1027,30 @@ export function advanceContextOnUserInput(
         requestedFact !== 'LOCATION'
     );
 
-  if (mentionedDoc || isMarriageScenarioTurn || isDeathScenarioTurn || isCivilExtractTurn || isResidencyScenarioTurn) {
+  const isCertificationScenarioTurn =
+    !isLostBirthTurn &&
+    !isMarriageScenarioTurn &&
+    !isDeathScenarioTurn &&
+    !isCivilExtractTurn &&
+    !isResidencyScenarioTurn &&
+    Boolean(
+      ((hasCertificationSignal &&
+        (certificationDocStateMention !== undefined || hasCertificationComparison)) ||
+        (currentFrame.activeScenario === 'CERTIFICATION_DOC_SITUATION' &&
+          certificationDocStateMention !== undefined)) &&
+        requestedFact !== 'TIME' &&
+        requestedFact !== 'FEE' &&
+        requestedFact !== 'LOCATION'
+    );
+
+  if (
+    mentionedDoc ||
+    isMarriageScenarioTurn ||
+    isDeathScenarioTurn ||
+    isCivilExtractTurn ||
+    isResidencyScenarioTurn ||
+    isCertificationScenarioTurn
+  ) {
     const resolvedMentionDoc: DocumentInFocus | null =
       (isResidencyScenarioTurn && residencyPurposeMention === 'STAY_NOTICE_UNDER_30D'
         ? {
@@ -984,7 +1058,13 @@ export function advanceContextOnUserInput(
             procedureName: 'Thông báo lưu trú',
             documentType: 'Thông báo lưu trú',
           }
-        : mentionedDoc) ||
+        : isCertificationScenarioTurn && certificationDocStateMention === 'SELF_WRITTEN_FOR_SIGNATURE'
+          ? {
+              procedureCode: 'TTHC-CT-02',
+              procedureName: 'Thủ tục Chứng thực chữ ký trong các giấy tờ, văn bản',
+              documentType: 'Văn bản chứng thực chữ ký',
+            }
+          : mentionedDoc) ||
       (isMarriageScenarioTurn
         ? {
             procedureCode: 'TTHC-HT-02',
@@ -1016,7 +1096,13 @@ export function advanceContextOnUserInput(
                       ? 'Giấy xác nhận thông tin về cư trú (CT07)'
                       : 'Hồ sơ đăng ký tạm trú (CT01)',
                 }
-              : null);
+              : isCertificationScenarioTurn
+                ? {
+                    procedureCode: 'TTHC-CT-01',
+                    procedureName: 'Thủ tục Chứng thực bản sao từ bản chính',
+                    documentType: 'Bản sao chứng thực',
+                  }
+                : null);
 
     let nextScenario: ActiveChatScenario = null;
     if (isLostBirthTurn) nextScenario = 'LOST_BIRTH_CERTIFICATE';
@@ -1024,6 +1110,7 @@ export function advanceContextOnUserInput(
     else if (isDeathScenarioTurn) nextScenario = 'DEATH_REGISTRATION_SITUATION';
     else if (isCivilExtractTurn) nextScenario = 'CIVIL_EXTRACT';
     else if (isResidencyScenarioTurn) nextScenario = 'LANDLORD_RESIDENCY_DOCS';
+    else if (isCertificationScenarioTurn) nextScenario = 'CERTIFICATION_DOC_SITUATION';
 
     // Preserve active multi-turn scenario when follow-up mentions a related doc word (e.g. "mất trích lục" inside MARRIAGE/DEATH)
     if (currentFrame.activeScenario === 'LOST_BIRTH_CERTIFICATE' && isLostBirthTurn) {
@@ -1092,6 +1179,7 @@ export function advanceContextOnUserInput(
       baseConfirmed.residencyPurpose = residencyPurposeMention;
     }
     if (residencyLocationMention) baseConfirmed.residencyLocationRelation = residencyLocationMention;
+    if (certificationDocStateMention) baseConfirmed.certificationDocState = certificationDocStateMention;
 
     const nextFrame: ChatContextFrame = {
       goal: detectGoal(qNoAccent, requestedFact),
@@ -1184,7 +1272,8 @@ export function advanceContextOnUserInput(
         marriageSituationMention !== undefined ||
         deathSituationMention !== undefined ||
         residencyPurposeMention !== undefined ||
-        residencyLocationMention !== undefined))
+        residencyLocationMention !== undefined ||
+        certificationDocStateMention !== undefined))
   ) {
     const nextConfirmed: ConfirmedContextFacts = { ...currentFrame.confirmedFacts };
     if (lostKind) nextConfirmed.lostPaperKind = lostKind;
@@ -1207,6 +1296,7 @@ export function advanceContextOnUserInput(
       nextConfirmed.residencyPurpose = residencyPurposeMention;
     }
     if (residencyLocationMention) nextConfirmed.residencyLocationRelation = residencyLocationMention;
+    if (certificationDocStateMention) nextConfirmed.certificationDocState = certificationDocStateMention;
 
     const clearedPending =
       (lostKind && currentFrame.pendingQuestion === 'LOST_PAPER_KIND') ||
@@ -1218,6 +1308,7 @@ export function advanceContextOnUserInput(
       (deathSituationMention !== undefined && currentFrame.pendingQuestion === 'DEATH_SITUATION_KIND') ||
       (residencyPurposeMention !== undefined && currentFrame.pendingQuestion === 'RESIDENCY_DOC_PURPOSE') ||
       (residencyLocationMention !== undefined && currentFrame.pendingQuestion === 'RESIDENCY_LOCATION_RELATION') ||
+      (certificationDocStateMention !== undefined && currentFrame.pendingQuestion === 'CERTIFICATION_DOC_STATE') ||
       ((extractEventMention !== undefined || requestForOther || lookupUnavailable) &&
         currentFrame.pendingQuestion === 'EXTRACT_EVENT_OR_RECORD_STATUS')
         ? null
@@ -1259,7 +1350,10 @@ export function resolvePostDecisionPresentation(
     };
   }
 
-  const scenarioResult = resolveCivilStatusScenario(resolution, reply) ?? resolveResidencyScenario(resolution, reply);
+  const scenarioResult =
+    resolveCivilStatusScenario(resolution, reply) ??
+    resolveResidencyScenario(resolution, reply) ??
+    resolveCertificationScenario(resolution, reply);
   if (scenarioResult) {
     return scenarioResult;
   }

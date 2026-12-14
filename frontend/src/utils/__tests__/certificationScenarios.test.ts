@@ -1,0 +1,183 @@
+import {
+  advanceContextOnUserInput,
+  createEmptyChatContextFrame,
+  resolvePostDecisionPresentation,
+  updateContextAfterBotReply,
+} from '../chatContextFrame';
+import {
+  CERTIFICATION_LEGAL_SOURCES,
+  CERTIFICATION_SOURCE_VERIFIED_DATE,
+} from '../certificationScenarios';
+import { buildBotChatMessage } from '../../pages/CitizenPortal';
+
+function assert(condition: unknown, message: string): void {
+  if (!condition) {
+    throw new Error(`Assertion failed: ${message}`);
+  }
+}
+
+function assertEqual<T>(actual: T, expected: T, message: string): void {
+  if (actual !== expected) {
+    throw new Error(
+      `Assertion failed: ${message}\n  expected: ${JSON.stringify(expected)}\n  actual:   ${JSON.stringify(actual)}`
+    );
+  }
+}
+
+const tests: Array<{ name: string; fn: () => void | Promise<void> }> = [];
+function test(name: string, fn: () => void | Promise<void>): void {
+  tests.push({ name, fn });
+}
+
+test('photocopy opening explains why photo fails copy certification, distinguishes copy vs signature, and asks 1 clarify question', () => {
+  const q1 = 'Mình chỉ có bản photocopy, đi chứng thực được không?';
+  const t1 = advanceContextOnUserInput(createEmptyChatContextFrame(), q1);
+  assertEqual(t1.outboundQuery, q1, 'keeps raw outbound query');
+  assertEqual(t1.nextFrame.activeScenario, 'CERTIFICATION_DOC_SITUATION', 'activates CERTIFICATION_DOC_SITUATION');
+
+  const p1 = resolvePostDecisionPresentation(t1, { abstained: true, needsClarification: true });
+  assertEqual(p1.scenarioMatched, true, 'matches certification scenario');
+  assertEqual(p1.pendingQuestionSignal, 'CERTIFICATION_DOC_STATE', 'asks CERTIFICATION_DOC_STATE');
+  assert(Boolean(p1.displayTextOverride?.includes('KHÔNG thể làm Chứng thực bản sao từ bản chính')), 'rejects photocopy-only copy certification');
+  assert(Boolean(p1.displayTextOverride?.includes('1.001606') && p1.displayTextOverride?.includes('2.000815')), 'cites copy certification portal codes');
+  assert(Boolean(p1.displayTextOverride?.includes('1.001590') && p1.displayTextOverride?.includes('10.000đ/trường hợp')), 'distinguishes signature certification');
+  assert(Boolean(p1.displayTextOverride?.includes('280/2025/NĐ-CP')), 'cites NĐ 280/2025/NĐ-CP');
+
+  // Direct comparison query
+  const qComp = 'phân biệt chứng thực bản sao và chứng thực chữ ký';
+  const tComp = advanceContextOnUserInput(createEmptyChatContextFrame(), qComp);
+  assertEqual(tComp.nextFrame.activeScenario, 'CERTIFICATION_DOC_SITUATION', 'comparison enters scenario');
+  const pComp = resolvePostDecisionPresentation(tComp, { abstained: false });
+  assertEqual(pComp.pendingQuestionSignal, 'CERTIFICATION_DOC_STATE', 'asks document state');
+});
+
+test('handles follow-ups based on document state: self-written signature, valid original, damaged original, foreign doc, contract', () => {
+  const tOpen = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Mình chỉ có bản photocopy, đi chứng thực được không?');
+  const pOpen = resolvePostDecisionPresentation(tOpen, { abstained: true });
+  const frameOpen = updateContextAfterBotReply(tOpen.nextFrame, {
+    abstained: true,
+    scenarioMatched: true,
+    pendingQuestion: pOpen.pendingQuestionSignal,
+  });
+
+  // 1) Self-written document -> signature certification
+  const tSig = advanceContextOnUserInput(frameOpen, 'văn bản mình tự viết cần ký xác nhận');
+  const pSig = resolvePostDecisionPresentation(tSig, { abstained: false });
+  assertEqual(pSig.pendingQuestionSignal, null, 'closes signature branch');
+  assertEqual(tSig.nextFrame.documentInFocus?.procedureCode, 'TTHC-CT-02', 'maps signature branch to TTHC-CT-02');
+  assert(Boolean(pSig.displayTextOverride?.includes('1.001590')), 'cites 1.001590');
+  assert(Boolean(pSig.displayTextOverride?.includes('10.000đ/trường hợp')), 'cites 10.000đ');
+  assert(Boolean(pSig.displayTextOverride?.includes('ký trực tiếp trước mặt cán bộ')), 'notes signing in front of officer');
+  assert(Boolean(pSig.displayTextOverride?.includes('15 giờ') && pSig.displayTextOverride?.includes('ngày làm việc tiếp theo')), 'notes after-15h rule');
+
+  // 2) Can get valid original -> copy certification
+  const tOrig = advanceContextOnUserInput(frameOpen, 'mình có thể lấy bản chính hợp lệ');
+  const pOrig = resolvePostDecisionPresentation(tOrig, { abstained: false });
+  assertEqual(pOrig.pendingQuestionSignal, null, 'closes valid original branch');
+  assert(Boolean(pOrig.displayTextOverride?.includes('1.001606') && pOrig.displayTextOverride?.includes('2.000815')), 'cites copy codes');
+  assert(Boolean(pOrig.displayTextOverride?.includes('2.000đ/trang') && pOrig.displayTextOverride?.includes('1.000đ/trang')), 'cites TT 226/2016 copy fees');
+  assert(Boolean(pOrig.displayTextOverride?.includes('15 giờ')), 'notes after-15h rule');
+
+  // 3) Damaged or altered original -> Điều 22
+  const tDmg = advanceContextOnUserInput(frameOpen, 'bản chính bị rách mờ hoặc tẩy xóa');
+  const pDmg = resolvePostDecisionPresentation(tDmg, { abstained: true });
+  assert(Boolean(pDmg.displayTextOverride?.includes('Khoản 1 và Khoản 2 Điều 22')), 'cites Điều 22 clauses 1 & 2');
+  assert(Boolean(pDmg.displayTextOverride?.includes('Cấp bản sao từ sổ gốc')), 'points to copy from master register');
+
+  // 4) Foreign document -> consular legalization
+  const tForeign = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Giấy tờ do cơ quan nước ngoài cấp có chứng thực bản sao được không?');
+  const pForeign = resolvePostDecisionPresentation(tForeign, { abstained: true });
+  assert(Boolean(pForeign.displayTextOverride?.includes('hợp pháp hóa lãnh sự') && pForeign.displayTextOverride?.includes('Điều 22')), 'cites K5 Đ22 legalization');
+
+  // 5) Sales contract -> K4 Đ25 rejects signature certification
+  const tContract = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Hợp đồng mua bán nhà có chứng thực chữ ký được không?');
+  const pContract = resolvePostDecisionPresentation(tContract, { abstained: true });
+  assert(Boolean(pContract.displayTextOverride?.includes('Khoản 4 Điều 25') && pContract.displayTextOverride?.includes('KHÔNG được áp dụng thủ tục Chứng thực chữ ký')), 'rejects signature cert on sales contract');
+});
+
+test('standard certification FAQ controls stay off scenario, safety precedence & legal sources hold', () => {
+  for (const ctrl of [
+    'Chứng thực sao y bản chính tại UBND xã mất bao nhiêu tiền và bao lâu?',
+    'chứng thực chữ ký hết bao nhiêu tiền',
+    'chứng thực sao y ở đâu',
+    'Thủ tục chứng thực sao y bản chính cần giấy tờ gì?',
+  ]) {
+    const tCtrl = advanceContextOnUserInput(createEmptyChatContextFrame(), ctrl);
+    assertEqual(tCtrl.nextFrame.activeScenario, null, `control stays off CERTIFICATION_DOC_SITUATION: ${ctrl}`);
+  }
+
+  // Safety precedence
+  const deniedResp = {
+    answer: 'Từ chối: Không đủ thẩm quyền.',
+    abstained: true,
+    abstentionReason: 'PERMISSION_DENIED_SCOPE',
+    maxSimilarity: 0,
+    appliedThreshold: 0.78,
+    citations: [],
+    cached: false,
+    responseTimeMs: 4,
+    disclaimer: '',
+    suggestions: ['Bị ẩn'],
+    display: {
+      contractVersion: '1.1' as const,
+      rawDecision: 'ABSTAIN' as const,
+      displayText: 'Từ chối: Không đủ thẩm quyền.',
+      answerOrigin: 'DETERMINISTIC_GUARDRAIL' as const,
+      hitlRecordStatus: 'NOT_RECORDED' as const,
+      permissionDenied: true,
+      injectionBlocked: false,
+      fallbackUsed: false,
+      cached: false,
+      showCitations: false,
+      showProcedureMenu: false,
+      verifiedProcedureCode: null,
+      sourceCount: 0,
+    },
+  };
+  const tBlocked = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Mình chỉ có bản photocopy, đi chứng thực được không?');
+  const pBlocked = resolvePostDecisionPresentation(tBlocked, deniedResp);
+  assertEqual(pBlocked.scenarioMatched, false, 'permissionDenied blocks scenario');
+  assertEqual(pBlocked.displayTextOverride, undefined, 'keeps denial text');
+  const botMsg = buildBotChatMessage({
+    id: 'cert-safety',
+    userQuestion: 'Mình chỉ có bản photocopy, đi chứng thực được không?',
+    resp: deniedResp,
+    wardName: 'Phường Rạch Giá',
+    phoneNumber: '0297',
+    timestamp: '08:50',
+    postDecisionPresentation: pBlocked,
+  });
+  assertEqual(botMsg.text, deniedResp.display.displayText, 'renders denial verbatim');
+  assertEqual(botMsg.suggestions?.length ?? 0, 0, 'suppresses scenario chips');
+
+  // Active legal sources check
+  assertEqual(CERTIFICATION_SOURCE_VERIFIED_DATE, '2026-12-14', 'verified date is 2026-12-14');
+  assert(CERTIFICATION_LEGAL_SOURCES.some((s) => s.documentNumber.includes('280/2025/NĐ-CP')), 'cites NĐ 280/2025/NĐ-CP');
+  assert(CERTIFICATION_LEGAL_SOURCES.some((s) => s.documentNumber.includes('226/2016/TT-BTC')), 'cites TT 226/2016/TT-BTC');
+  assert(
+    CERTIFICATION_LEGAL_SOURCES.every((s) => !s.scope.includes('Phòng Tư pháp cấp huyện')),
+    'does not retain repealed district justice office authority'
+  );
+});
+
+async function main(): Promise<void> {
+  let passed = 0;
+  let failed = 0;
+  for (const t of tests) {
+    try {
+      await t.fn();
+      passed++;
+      console.log(`  ✓ PASS: ${t.name}`);
+    } catch (err) {
+      failed++;
+      console.error(`  ✗ FAIL: ${t.name}`);
+      console.error(err);
+    }
+  }
+  console.log(`\ncertificationScenarios.test.ts: ${passed} passed, ${failed} failed (total ${tests.length})`);
+  if (failed > 0) {
+    throw new Error(`${failed} test(s) failed`);
+  }
+}
+
+void main();

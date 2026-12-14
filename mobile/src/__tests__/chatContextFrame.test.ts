@@ -16,6 +16,7 @@ describe('M2-01 shared chatContextFrame (Mobile)', () => {
       ['shared/chatContextFrame.ts', 'mobile/src/core/chatContextFrame.ts', 'frontend/src/utils/chatContextFrame.ts'],
       ['shared/civilStatusScenarios.ts', 'mobile/src/core/civilStatusScenarios.ts', 'frontend/src/utils/civilStatusScenarios.ts'],
       ['shared/residencyScenarios.ts', 'mobile/src/core/residencyScenarios.ts', 'frontend/src/utils/residencyScenarios.ts'],
+      ['shared/certificationScenarios.ts', 'mobile/src/core/certificationScenarios.ts', 'frontend/src/utils/certificationScenarios.ts'],
     ]) {
       const shared = fs.readFileSync(path.join(rootDir, relPair[0]), 'utf8');
       const mobile = fs.readFileSync(path.join(rootDir, relPair[1]), 'utf8');
