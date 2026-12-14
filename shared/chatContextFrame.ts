@@ -709,11 +709,15 @@ function detectDeathSituationKind(
   if (!hasDeathDocContext) {
     return undefined;
   }
-  if (isLostOrUnregisteredQuery(qNoAccent) && /(khai tu|chung tu|trich luc.*khai tu)/.test(qNoAccent)) {
+  const hasLostDeathExtractCue =
+    /(?:(?:bi\s+)?mat|that\s+lac|hu\s+hong|rach(?:\s+nat)?|khong\s+con)\s+(?:giay\s*(?:khai\s*tu|chung\s*tu)|trich\s*luc(?:\s*khai\s*tu)?|ban\s*(?:chinh|sao)(?:\s*khai\s*tu)?)|(?:giay\s*(?:khai\s*tu|chung\s*tu)|trich\s*luc(?:\s*khai\s*tu)?|ban\s*(?:chinh|sao)\s*khai\s*tu)\b[^,.?!]{0,24}\b(?:bi\s*)?(?:mat|that\s+lac|rach|hu\s+hong)/.test(
+      qNoAccent
+    );
+  if (hasLostDeathExtractCue) {
     return 'LOST_EXTRACT';
   }
   if (/(nuoc ngoai|bien gioi)/.test(qNoAccent)) return 'FOREIGN_ELEMENT';
-  if (/(qua han|tre han|cham han|qua 15 ngay|het han 15 ngay|(?:qua doi|mat).{0,25}(?:hon|qua|sau)\s*(?:1[6-9]|[2-9]\d|\d+\s*thang)|khai tu\s*(?:tre|muon))/.test(qNoAccent)) {
+  if (/(qua han|tre han|cham han|qua 15 ngay|het han 15 ngay|(?:qua doi|mat).{0,25}(?:gan|hon|qua|sau|duoc|khoang)\s*(?:1[6-9]|[2-9]\d|\d+\s*thang)|khai tu\s*(?:tre|muon))/.test(qNoAccent)) {
     return 'LATE_REGISTRATION_FEE';
   }
   if (/(lien thong|xoa thuong tru|mai tang|tu tuat|nghi dinh 63|63\/2024|nghi dinh 301|301\/2026)/.test(qNoAccent)) {
@@ -1196,8 +1200,12 @@ function parseExplicitBirthYear(qNoAccent: string): number | undefined {
 }
 
 function parseExplicitRegistrationYear(qNoAccent: string): number | undefined {
-  const cleaned = qNoAccent.replace(/\b(?:truoc|sau|tu)\s*(?:ngay\s*\d{1,2}\/\d{1,2}\/)?\s*(?:nam\s*)?2016\b/g, ' ');
-  const m = cleaned.match(/\bdang\s*ky\b[^,.?!]{0,25}\b(?:vao\s*)?(?:nam\s*)?((?:19|20)\d{2})\b/);
+  const cleaned = qNoAccent
+    .replace(/\b(?:truoc|sau|tu)\s*(?:ngay\s*\d{1,2}\/\d{1,2}\/)?\s*(?:nam\s*)?2016\b/g, ' ')
+    .replace(/\b(?:toi|minh|em|chau|be|con|me|ba|ong|cha)?\s*\bsinh\s*(?:nam\s*)?(?:19|20)\d{2}\b/g, ' ');
+  const m = cleaned.match(
+    /\b(?:dang\s*ky|ket\s*hon|khai\s*sinh|khai\s*tu)\b[^,.?!]{0,25}\b(?:vao\s*|hoi\s*|tu\s+)?(?:nam\s+)?((?:19|20)\d{2})\b/
+  );
   return m ? Number(m[1]) : undefined;
 }
 
@@ -1591,7 +1599,7 @@ export function advanceContextOnUserInput(
     landConstructionIntentMention !== 'LAND_DISPUTE_OR_OUT_OF_SCOPE' &&
     landConstructionIntentMention !== 'LAND_CONTRACT_DISPUTE' &&
     landConstructionIntentMention !== 'LAND_INFO_REQUEST' &&
-    !/(lan dau|chua tung co so|chua co so|chua tung lam giay chung nhan|khai hoang|da co so|sang ten|chuyen nhuong|tang cho|thua ke|mien|khong can.*giay phep|co can.*giay phep|duoi\s*0?7\s*tang|500\s*m|nong thon|khu quy hoach|phat sinh chat thai|an giang|ho chi minh|ha noi|can tho|dong nai)/.test(
+    !/(lan dau|chua tung co so|chua co so|chua tung lam giay chung nhan|khai hoang|da co so|sang ten|chuyen nhuong|tang cho|thua ke|mien|khong can.*giay phep|co can.*giay phep|duoi\s*0?7\s*tang|500\s*m|nong thon|khu quy hoach|quy che.*kien truc|xin gpxd|xin giay phep|phat sinh chat thai|an giang|ho chi minh|ha noi|can tho|dong nai)/.test(
       qNoAccent
     );
 

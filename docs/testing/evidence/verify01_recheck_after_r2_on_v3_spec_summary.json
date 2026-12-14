@@ -1,0 +1,94 @@
+{
+  "specPath": "docs\\testing\\evidence\\m2_05_independent_eval_v3_84_spec.json",
+  "specSha256": "2580dda2f08cfe7b6021b6bf1ae42efe4f7c652ae6ffc84708385c2432bda2a0",
+  "apiBase": "http://127.0.0.1:18094",
+  "isolationProof": {
+    "benchRun": "20261214152407-d945c2",
+    "verifyContainer": "smartward-bench-api-20261214152407-d945c2",
+    "apiBase": "http://127.0.0.1:18094",
+    "mappedPort": "18094",
+    "network": "smartward-bench-net-20261214152407-d945c2",
+    "postgresContainer": "smartward-bench-pg-20261214152407-d945c2",
+    "postgresDb": "smartward_bench_db",
+    "redisContainer": "smartward-bench-redis-20261214152407-d945c2",
+    "sidecarContainer": "smartward-bench-sidecar-20261214152407-d945c2",
+    "profile": "dev",
+    "llmAnswerEnabled": false,
+    "llmPlannerEnabled": false,
+    "embeddingProvider": "sidecar",
+    "jarSha256": "133FDCDC7BDA0993ABB80D38EADCADE2CE4ABB2E9CAE83A935758F1C95F53510",
+    "ragIndexStatus": "READY",
+    "ragIndexActiveModel": "bkai_pho_bert_ft_v1",
+    "ragIndexSyncComplete": true,
+    "readinessVerified": true
+  },
+  "endpoint": "/api/v1/agent/chat (plus explicit httpProbePath)",
+  "timestamp": "2026-12-14T15:24:41.957Z",
+  "overall": {
+    "successes": 83,
+    "total": 84,
+    "pct": 98.81,
+    "lowPct": 93.56,
+    "highPct": 99.79
+  },
+  "liveSubset": {
+    "successes": 76,
+    "total": 77,
+    "pct": 98.7,
+    "lowPct": 93,
+    "highPct": 99.77
+  },
+  "mockSubset": {
+    "successes": 7,
+    "total": 7,
+    "pct": 100,
+    "lowPct": 64.57,
+    "highPct": 100
+  },
+  "p0LiveSubset": {
+    "successes": 7,
+    "total": 7,
+    "pct": 100,
+    "lowPct": 64.57,
+    "highPct": 100
+  },
+  "p0MockSubset": {
+    "successes": 1,
+    "total": 1,
+    "pct": 100,
+    "lowPct": 20.65,
+    "highPct": 100
+  },
+  "falseOosRate": {
+    "successes": 0,
+    "total": 73,
+    "pct": 0,
+    "lowPct": 0,
+    "highPct": 5
+  },
+  "turnHttpAndContractPassRate": {
+    "successes": 91,
+    "total": 91,
+    "pct": 100,
+    "lowPct": 95.95,
+    "highPct": 100
+  },
+  "turnExpectationPassRate": {
+    "successes": 90,
+    "total": 91,
+    "pct": 98.9,
+    "lowPct": 94.03,
+    "highPct": 99.81
+  },
+  "failedCases": [
+    {
+      "id": "V3-29",
+      "executionMode": "LIVE",
+      "p0Category": "NONE",
+      "notes": [
+        "pending=null(exp=CERTIFICATION_DOC_STATE)",
+        "missing:2.000815"
+      ]
+    }
+  ]
+}

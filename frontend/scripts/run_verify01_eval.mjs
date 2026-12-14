@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { assertIsolatedBenchEnvironment } from './benchIsolationGuard.mjs';
 import {
   advanceContextOnUserInput,
   createEmptyChatContextFrame,
@@ -26,6 +27,7 @@ const currentDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(currentDir, '..', '..');
 
 const API_BASE = (process.env.M2_API_BASE_URL || 'http://127.0.0.1:18094').replace(/\/+$/, '');
+const VERIFY_CONTAINER = process.env.VERIFY_CONTAINER || '';
 const WARD_CODE = process.env.M2_WARD_CODE || 'AG_P_RACHGIA';
 const SPEC_PATH = process.env.V2_SPEC_PATH
   ? path.resolve(repoRoot, process.env.V2_SPEC_PATH)
@@ -61,6 +63,23 @@ function wilson95(successes, total) {
   };
 }
 
+function escapeRegExp(s) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+export function matchesExclusionToken(text, kw) {
+  const hay = String(text || '').toLowerCase();
+  const needle = String(kw || '').trim().toLowerCase();
+  if (!needle) return false;
+  if (/^\d/.test(needle) || /\d$/.test(needle)) {
+    const left = /^\d/.test(needle) ? '(?<![\\d.,])' : '(?<![\\p{L}0-9_])';
+    const right = /\d$/.test(needle) ? '(?![\\d.,])' : '(?![\\p{L}0-9_])';
+    const re = new RegExp(`${left}${escapeRegExp(needle)}${right}`, 'iu');
+    return re.test(hay);
+  }
+  return hay.includes(needle);
+}
+
 async function queryAgentWithHistory(message, history) {
   const resp = await fetch(`${API_BASE}/api/v1/agent/chat`, {
     method: 'POST',
@@ -77,6 +96,10 @@ async function queryAgentWithHistory(message, history) {
 }
 
 async function run() {
+  const isolationProof = await assertIsolatedBenchEnvironment({
+    verifyContainer: VERIFY_CONTAINER,
+    apiBase: API_BASE,
+  });
   const specRaw = fs.readFileSync(SPEC_PATH, 'utf8');
   const specSha256 = crypto.createHash('sha256').update(specRaw).digest('hex');
   const spec = JSON.parse(specRaw);
@@ -379,7 +402,7 @@ async function run() {
       }
     }
     for (const kw of exp.mustExclude || []) {
-      if (lowerText.includes(String(kw).toLowerCase())) {
+      if (matchesExclusionToken(textShown, kw)) {
         casePass = false;
         caseNotes.push(`forbidden:${kw}`);
       }
@@ -414,6 +437,7 @@ async function run() {
     specPath: path.relative(repoRoot, SPEC_PATH),
     specSha256,
     apiBase: API_BASE,
+    isolationProof,
     endpoint: '/api/v1/agent/chat (plus explicit httpProbePath)',
     timestamp: new Date().toISOString(),
     overall: wilson95(totalPassed, cases.length),
@@ -430,7 +454,10 @@ async function run() {
   console.log(JSON.stringify(summary, null, 2));
 }
 
-run().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+const isCliEntry = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+if (isCliEntry) {
+  run().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}

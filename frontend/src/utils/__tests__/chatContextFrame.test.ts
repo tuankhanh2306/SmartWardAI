@@ -327,6 +327,20 @@ test('v3-uncovered general fixes: LOCATION before DOCUMENTS, bao nhiêu ngày TI
 
   const dmg = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Bằng tốt nghiệp bản gốc bị ố mờ nhòe mất một phần chữ có đi sao y bản sao được không?');
   assertEqual(dmg.nextFrame.confirmedFacts.certificationDocState, 'ORIGINAL_DAMAGED_OR_ALTERED', 'damaged blurred original takes priority over lost');
+
+  // Section C general checks + counterexamples (V3-09, V3-13, V3-63)
+  const mar2009 = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Vợ chồng mình kết hôn hồi 2009 mà nay mất sạch giấy gốc lẫn sổ hộ tịch ở xã rồi');
+  assertEqual(mar2009.nextFrame.activeScenario, 'MARRIAGE_SITUATION', 'ket hon hoi 2009 routes to MARRIAGE_SITUATION');
+  assertEqual(resolvePostDecisionPresentation(mar2009, { abstained: true }).pendingQuestionSignal, 'MARRIAGE_BOTH_ALIVE_STATUS', 'asks MARRIAGE_BOTH_ALIVE_STATUS');
+
+  const death1m = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Người nhà mất qua đời gần 1 tháng rồi mới đi khai tử thì có phải nộp lệ phí không?');
+  assertEqual(death1m.nextFrame.activeScenario, 'DEATH_REGISTRATION_SITUATION', 'near 1 month death routes to late fee guidance');
+  const deathTimely = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Đăng ký khai tử trong 10 ngày thì có đúng hạn không?');
+  assert(deathTimely.nextFrame.confirmedFacts.deathSituation !== 'LATE_REGISTRATION_FEE', 'timely 10 days does not mark late registration');
+
+  const archCheck = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Xây nhà ở riêng lẻ nằm trong khu vực đã có quy chế quản lý kiến trúc đô thị thì xin GPXD ở đâu?');
+  assertEqual(archCheck.nextFrame.activeScenario, 'LAND_CONSTRUCTION_SITUATION', 'architecture regulation area enters LAND_CONSTRUCTION_SITUATION');
+  assert(Boolean(resolvePostDecisionPresentation(archCheck, { abstained: true }).displayTextOverride?.includes('3.000761')), 'cites 3.000761 GPXD');
 });
 
 async function main(): Promise<void> {

@@ -49,6 +49,7 @@ const checkCols = [
   ['resolvedProcedureCode', 7],
   ['citationCodes', 8],
   ['answerOrigin', 10],
+  ['abstentionReason', 13],
   ['citationChunkCodes', 17],
   ['citationLegalRefs', 18],
 ];

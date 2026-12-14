@@ -1,7 +1,27 @@
 {
-  "timestamp": "2026-12-14T14:44:45.624Z",
+  "timestamp": "2026-12-14T15:25:34.519Z",
   "apiBase": "http://127.0.0.1:18094",
-  "containerName": "smartward-m2-verify",
+  "containerName": "smartward-bench-api-20261214152407-d945c2",
+  "isolationProof": {
+    "benchRun": "20261214152407-d945c2",
+    "verifyContainer": "smartward-bench-api-20261214152407-d945c2",
+    "apiBase": "http://127.0.0.1:18094",
+    "mappedPort": "18094",
+    "network": "smartward-bench-net-20261214152407-d945c2",
+    "postgresContainer": "smartward-bench-pg-20261214152407-d945c2",
+    "postgresDb": "smartward_bench_db",
+    "redisContainer": "smartward-bench-redis-20261214152407-d945c2",
+    "sidecarContainer": "smartward-bench-sidecar-20261214152407-d945c2",
+    "profile": "dev",
+    "llmAnswerEnabled": false,
+    "llmPlannerEnabled": false,
+    "embeddingProvider": "sidecar",
+    "jarSha256": "133FDCDC7BDA0993ABB80D38EADCADE2CE4ABB2E9CAE83A935758F1C95F53510",
+    "ragIndexStatus": "READY",
+    "ragIndexActiveModel": "bkai_pho_bert_ft_v1",
+    "ragIndexSyncComplete": true,
+    "readinessVerified": true
+  },
   "matrixPassed": true,
   "passedCount": 14,
   "totalCount": 14,
@@ -15,7 +35,7 @@
       "actualStatus": 200,
       "passed": true,
       "redactedDetail": {
-        "itemCount": 1
+        "itemCount": 0
       }
     },
     {
@@ -27,7 +47,7 @@
       "actualStatus": 200,
       "passed": true,
       "redactedDetail": {
-        "itemCount": 1
+        "itemCount": 0
       }
     },
     {
@@ -182,9 +202,9 @@
     "httpStatus": 200,
     "rawDecision": "HITL",
     "hitlQueued": true,
-    "hitlRecordStatus": "UNCONFIRMED",
+    "hitlRecordStatus": "RECORDED",
     "leaksInternalNumber": false,
     "passed": true,
-    "redactedDisplayText": "Hệ thống chưa tìm thấy thông tin thủ tục đủ độ tin cậy để trả lời chắc chắn cho câu hỏi này. Bạn có thể chọn thủ tục gợi ý bên dưới hoặc liên hệ trực tiếp Bộ phận Một cửa UBND xã/phường để được hướng dẫn chính xác."
+    "redactedDisplayText": "Hệ thống chưa tìm thấy thông tin thủ tục đủ độ tin cậy để trả lời chắc chắn cho câu hỏi này. Câu hỏi đã được ghi nhận để cán bộ bổ sung vào kho kiến thức; trong lúc chờ, bà con vui lòng liên hệ trực tiếp Bộ phận Một cửa UBND Phường Rạch Giá, Tỉnh An Giang (Đườ"
   }
 }

@@ -221,5 +221,16 @@ describe('M2-01 shared chatContextFrame (Mobile)', () => {
 
     const dmg = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Bằng tốt nghiệp bản gốc bị ố mờ nhòe mất một phần chữ có đi sao y bản sao được không?');
     expect(dmg.nextFrame.confirmedFacts.certificationDocState).toBe('ORIGINAL_DAMAGED_OR_ALTERED');
+
+    const mar2009 = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Vợ chồng mình kết hôn hồi 2009 mà nay mất sạch giấy gốc lẫn sổ hộ tịch ở xã rồi');
+    expect(mar2009.nextFrame.activeScenario).toBe('MARRIAGE_SITUATION');
+    expect(resolvePostDecisionPresentation(mar2009, { abstained: true }).pendingQuestionSignal).toBe('MARRIAGE_BOTH_ALIVE_STATUS');
+
+    const death1m = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Người nhà mất qua đời gần 1 tháng rồi mới đi khai tử thì có phải nộp lệ phí không?');
+    expect(death1m.nextFrame.activeScenario).toBe('DEATH_REGISTRATION_SITUATION');
+
+    const archCheck = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Xây nhà ở riêng lẻ nằm trong khu vực đã có quy chế quản lý kiến trúc đô thị thì xin GPXD ở đâu?');
+    expect(archCheck.nextFrame.activeScenario).toBe('LAND_CONSTRUCTION_SITUATION');
+    expect(resolvePostDecisionPresentation(archCheck, { abstained: true }).displayTextOverride).toContain('3.000761');
   });
 });
