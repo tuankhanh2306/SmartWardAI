@@ -9,12 +9,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { assertIsolatedBenchEnvironment } from './benchIsolationGuard.mjs';
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(currentDir, '..', '..');
 
 const API_BASE = (process.env.M2_API_BASE_URL || 'http://127.0.0.1:18094').replace(/\/+$/, '');
-const CONTAINER_NAME = process.env.VERIFY_CONTAINER || 'smartward-m2-verify';
+const CONTAINER_NAME = process.env.VERIFY_CONTAINER || '';
 const OUT_JSON = path.join(repoRoot, 'docs', 'testing', 'evidence', 'verify03_rbac_matrix_results.json');
 
 function getJwtSecretFromContainer() {
@@ -100,6 +101,10 @@ function redactSummary(res) {
 }
 
 async function main() {
+  const isolationProof = await assertIsolatedBenchEnvironment({
+    verifyContainer: CONTAINER_NAME,
+    apiBase: API_BASE,
+  });
   const jwtSecret = getJwtSecretFromContainer();
   const tokenRachGiaDossier = signHs256Jwt(jwtSecret, {
     badgeId: 'CB-AG_P_RACHGIA',
@@ -268,6 +273,7 @@ async function main() {
     timestamp: new Date().toISOString(),
     apiBase: API_BASE,
     containerName: CONTAINER_NAME,
+    isolationProof,
     matrixPassed: allPassed,
     passedCount: results.filter((r) => r.passed).length + (citizenProbePassed ? 1 : 0),
     totalCount: results.length + 1,

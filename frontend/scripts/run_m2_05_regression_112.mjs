@@ -12,11 +12,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { assertIsolatedBenchEnvironment } from './benchIsolationGuard.mjs';
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(currentDir, '..', '..');
 
 const API_BASE = (process.env.M2_API_BASE_URL || 'http://127.0.0.1:18094').replace(/\/+$/, '');
+const VERIFY_CONTAINER = process.env.VERIFY_CONTAINER || '';
 const WARD_CODE = process.env.M2_WARD_CODE || 'AG_P_RACHGIA';
 const OUT_CSV = process.env.M2_OUT_CSV
   ? path.resolve(repoRoot, process.env.M2_OUT_CSV)
@@ -100,6 +102,10 @@ function deriveRawDecision(agentData) {
 }
 
 async function main() {
+  const isolationProof = await assertIsolatedBenchEnvironment({
+    verifyContainer: VERIFY_CONTAINER,
+    apiBase: API_BASE,
+  });
   const dataset = loadDataset();
   fs.mkdirSync(path.dirname(OUT_CSV), { recursive: true });
 
@@ -288,7 +294,8 @@ async function main() {
     llmAnswerEnabled: process.env.M2_LLM_ANSWER_ENABLED === 'true',
     redisFlushedBeforeRun: process.env.M2_REDIS_FLUSHED === 'true',
     jarPath: JAR_PATH,
-    jarSha256: JAR_SHA256,
+    jarSha256: isolationProof.jarSha256 || JAR_SHA256,
+    isolationProof,
     actuatorHealthStatus: healthData?.status || null,
     totalQueries: dataset.length,
     behaviorMatches,

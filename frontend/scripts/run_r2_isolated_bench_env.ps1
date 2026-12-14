@@ -2,106 +2,226 @@ param(
   [string]$JarPath = "E:\SmartWardAI-m2-scenarios\backend\target\smartward-backend-1.0.0-SNAPSHOT.jar",
   [string]$Command = "",
   [int]$HostPort = 18094,
-  [string]$LlmAnswerEnabled = "false"
+  [string]$LlmAnswerEnabled = "false",
+  [string]$RunLabel = "isolated-bench"
 )
 
 $ErrorActionPreference = "Stop"
-$runId = (Get-Date).ToUniversalTime().ToString("yyyyMMddHHmmss") + "-" + ([guid]::NewGuid().ToString("N").Substring(0, 6))
-$benchRedis = "smartward-bench-redis-$runId"
-$benchApi = "smartward-m2-verify"
-$ephemeralPw = [guid]::NewGuid().ToString("N")
-$tmpEnv = [System.IO.Path]::GetTempFileName()
 
-function Get-CoreRedisDbSize {
-  $pwLine = docker inspect smartward-backend --format "{{range .Config.Env}}{{println .}}{{end}}" | Select-String "^REDIS_PASSWORD="
-  if (-not $pwLine) { return "UNKNOWN" }
-  $corePw = $pwLine.ToString().Split("=", 2)[1].Trim()
-  $out = docker exec smartward-redis redis-cli --no-auth-warning -a $corePw DBSIZE 2>$null
-  return ($out | Out-String).Trim()
+if ([string]::IsNullOrWhiteSpace($Command)) {
+  throw "ABORTED: -Command is required so isolated stack never lingers without lifecycle ownership."
+}
+if (-not (Test-Path $JarPath)) {
+  throw "ABORTED: JarPath not found: $JarPath"
 }
 
-try {
-  $dbSizeBefore = Get-CoreRedisDbSize
-  $jarHash = (Get-FileHash $JarPath -Algorithm SHA256).Hash
+$runId = (Get-Date).ToUniversalTime().ToString("yyyyMMddHHmmss") + "-" + ([guid]::NewGuid().ToString("N").Substring(0, 6))
+$benchNet = "smartward-bench-net-$runId"
+$benchPg = "smartward-bench-pg-$runId"
+$benchRedis = "smartward-bench-redis-$runId"
+$benchSidecar = "smartward-bench-sidecar-$runId"
+$benchApi = "smartward-bench-api-$runId"
 
-  # 1. Start brand-new empty ephemeral benchmark Redis (NEVER touches smartward-redis)
-  docker rm -f $benchApi 2>$null | Out-Null
-  docker rm -f $benchRedis 2>$null | Out-Null
+$ephemeralDbName = "smartward_bench_db"
+$ephemeralDbUser = "bench_user"
+$ephemeralDbPw = ([guid]::NewGuid().ToString("N") + [guid]::NewGuid().ToString("N")).Substring(0, 32)
+$ephemeralRedisPw = ([guid]::NewGuid().ToString("N") + [guid]::NewGuid().ToString("N")).Substring(0, 32)
+$ephemeralVaultKey = ([guid]::NewGuid().ToString("N") + "Ab9x").Substring(0, 32)
+$ephemeralJwtSecret = ([guid]::NewGuid().ToString("N") + [guid]::NewGuid().ToString("N"))
+
+$tmpEnv = [System.IO.Path]::GetTempFileName()
+$jarHash = (Get-FileHash $JarPath -Algorithm SHA256).Hash
+
+try {
+  # 1. Create air-gapped per-run bridge network (NEVER attached to smartwardai_smartward-internal)
+  docker network create `
+    --driver bridge `
+    --label "smartward.project=smartward-bench" `
+    --label "smartward.bench.run=$runId" `
+    --label "smartward.bench.label=$RunLabel" `
+    $benchNet | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw "Failed creating isolated network $benchNet" }
+
+  # 2. Start isolated ephemeral PostgreSQL (pgvector/pg16, synthetic Flyway migrations + seed only)
+  docker run -d `
+    --name $benchPg `
+    --network $benchNet `
+    -m 320m `
+    -e "POSTGRES_DB=$ephemeralDbName" `
+    -e "POSTGRES_USER=$ephemeralDbUser" `
+    -e "POSTGRES_PASSWORD=$ephemeralDbPw" `
+    --label "smartward.project=smartward-bench" `
+    --label "smartward.role=ephemeral-benchmark-postgres" `
+    --label "smartward.bench.run=$runId" `
+    pgvector/pgvector:pg16 | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw "Failed starting isolated postgres $benchPg" }
+
+  # 3. Start isolated ephemeral empty Redis
   docker run -d `
     --name $benchRedis `
-    --network smartwardai_smartward-internal `
+    --network $benchNet `
     -m 64m `
+    --label "smartward.project=smartward-bench" `
     --label "smartward.role=ephemeral-benchmark-redis" `
     --label "smartward.bench.run=$runId" `
-    redis:7-alpine redis-server --requirepass $ephemeralPw --maxmemory 48mb --maxmemory-policy noeviction | Out-Null
+    redis:7.2.5-alpine redis-server --requirepass $ephemeralRedisPw --maxmemory 48mb --maxmemory-policy noeviction | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw "Failed starting isolated redis $benchRedis" }
 
-  # 2. Extract base env from smartward-backend EXCEPT overriding Redis + rate limit + LLM flag + key
-  $envLines = docker inspect smartward-backend --format "{{range .Config.Env}}{{println .}}{{end}}"
-  $filteredEnv = $envLines | Where-Object {
-    $_ -ne "" -and
-    $_ -notmatch "^REDIS_HOST=" -and
-    $_ -notmatch "^REDIS_PASSWORD=" -and
-    $_ -notmatch "^SMARTWARD_CHAT_LLM_ANSWER_ENABLED=" -and
-    $_ -notmatch "^RATE_LIMIT_RPM=" -and
-    $_ -notmatch "^SPRING_PROFILES_ACTIVE="
+  # 4. Start isolated ephemeral AI sidecar on $benchNet (deterministic local PhoBERT embeddings/matcher)
+  docker run -d `
+    --name $benchSidecar `
+    --network $benchNet `
+    -m 512m `
+    --label "smartward.project=smartward-bench" `
+    --label "smartward.role=ephemeral-benchmark-sidecar" `
+    --label "smartward.bench.run=$runId" `
+    smartwardai-ai-sidecar | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw "Failed starting isolated sidecar $benchSidecar" }
+
+  # Wait for isolated PostgreSQL & Sidecar readiness before booting API
+  $pgReady = $false
+  for ($i = 0; $i -lt 45; $i++) {
+    docker exec $benchPg pg_isready -U $ephemeralDbUser -d $ephemeralDbName 2>$null | Out-Null
+    if ($LASTEXITCODE -eq 0) { $pgReady = $true; break }
+    Start-Sleep -Seconds 1
   }
-  $filteredEnv += "REDIS_HOST=$benchRedis"
-  $filteredEnv += "REDIS_PASSWORD=$ephemeralPw"
-  $filteredEnv += "SPRING_PROFILES_ACTIVE=dev"
-  $filteredEnv += "SMARTWARD_CHAT_LLM_ANSWER_ENABLED=$LlmAnswerEnabled"
-  $filteredEnv += "RATE_LIMIT_RPM=600"
-  $filteredEnv | Set-Content -Path $tmpEnv -Encoding UTF8
+  if (-not $pgReady) { throw "Isolated PostgreSQL $benchPg not ready within 45s" }
 
-  # 3. Boot isolated verification API container wired ONLY to $benchRedis
+  $sidecarReady = $false
+  for ($i = 0; $i -lt 45; $i++) {
+    docker exec $benchSidecar curl -sf http://127.0.0.1:8000/health 2>$null | Out-Null
+    if ($LASTEXITCODE -eq 0) { $sidecarReady = $true; break }
+    Start-Sleep -Seconds 1
+  }
+  if (-not $sidecarReady) { throw "Isolated AI sidecar $benchSidecar not ready within 45s" }
+
+  # 5. Build STRICT explicit allowlist env file (ZERO inspection or copying of core smartward-backend env/secrets)
+  $isFlagOn = ($LlmAnswerEnabled.Trim().ToLowerInvariant() -eq "true")
+  $geminiKey = "mock-key-for-local-testing"
+  if ($isFlagOn -and -not [string]::IsNullOrWhiteSpace($env:BENCH_GEMINI_API_KEY)) {
+    $geminiKey = $env:BENCH_GEMINI_API_KEY.Trim()
+  }
+
+  $allowlistEnv = @(
+    "SPRING_PROFILES_ACTIVE=dev"
+    "DB_HOST=$benchPg"
+    "DB_PORT=5432"
+    "DB_NAME=$ephemeralDbName"
+    "DB_USER=$ephemeralDbUser"
+    "DB_PASS=$ephemeralDbPw"
+    "REDIS_HOST=$benchRedis"
+    "REDIS_PORT=6379"
+    "REDIS_PASSWORD=$ephemeralRedisPw"
+    "SIDECAR_ENABLED=true"
+    "SIDECAR_URL=http://${benchSidecar}:8000"
+    "SIDECAR_TIMEOUT_MS=15000"
+    "EMBEDDING_PROVIDER=sidecar"
+    "MINIO_ENDPOINT=http://127.0.0.1:19999"
+    "MINIO_ACCESS_KEY=bench_disabled"
+    "MINIO_SECRET_KEY=bench_disabled_secret_32bytes_min"
+    "MINIO_BUCKET_NAME=smartward-bench-disabled"
+    "VAULT_ENCRYPTION_KEY=$ephemeralVaultKey"
+    "VAULT_FAIL_CLOSED=true"
+    "JWT_SECRET=$ephemeralJwtSecret"
+    "JWT_REVOCATION_FAIL_CLOSED=true"
+    "SMARTWARD_AGENT_LLM_PLANNER_ENABLED=false"
+    "SMARTWARD_CHAT_LLM_ANSWER_ENABLED=$LlmAnswerEnabled"
+    "GEMINI_API_KEY=$geminiKey"
+    "GEMINI_MODEL=gemini-3.5-flash-lite"
+    "RAG_DEFAULT_THRESHOLD=0.78"
+    "RAG_THETA_LOWER=0.42"
+    "SMARTWARD_RAG_SEEDER_DELAY_MS=0"
+    "SMARTWARD_RAG_SEEDER_ASYNC=false"
+    "RATE_LIMIT_RPM=600"
+    "SPRINGDOC_API_DOCS_ENABLED=false"
+    "SPRINGDOC_SWAGGER_UI_ENABLED=false"
+  )
+  $allowlistEnv | Set-Content -Path $tmpEnv -Encoding UTF8
+
+  # 6. Boot isolated API bound strictly to loopback 127.0.0.1:$HostPort on $benchNet ONLY
   docker run -d `
     --name $benchApi `
-    --network smartwardai_smartward-internal `
+    --network $benchNet `
     -m 640m `
     -p "127.0.0.1:${HostPort}:8080" `
     -v "${JarPath}:/app/app.jar:ro" `
+    --label "smartward.project=smartward-bench" `
     --label "smartward.role=ephemeral-benchmark-api" `
     --label "smartward.bench.run=$runId" `
+    --label "smartward.bench.label=$RunLabel" `
+    --label "smartward.jar.sha256=$jarHash" `
     --env-file $tmpEnv `
     smartwardai-backend | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw "Failed starting isolated API $benchApi" }
   Remove-Item $tmpEnv -Force -ErrorAction SilentlyContinue
 
-  # Confirm REDIS_HOST wiring on started container
-  $wiredHost = ((docker inspect $benchApi --format "{{range .Config.Env}}{{println .}}{{end}}" | Select-String "^REDIS_HOST=").ToString().Split("=", 2)[1]).Trim()
-  if ($wiredHost -ne $benchRedis) {
-    throw "ABORTED: $benchApi REDIS_HOST=$wiredHost does not match ephemeral $benchRedis"
-  }
-
-  $ready = $false
-  for ($i = 0; $i -lt 90; $i++) {
-    Start-Sleep -Seconds 1
-    $logs = docker logs $benchApi --tail 80 2>&1 | Out-String
-    if ($logs -match "Started SmartWardApplication" -and $logs -match "Non-destructive procedure seeding completed") {
-      $ready = $true
-      break
+  # Verify Flyway + synthetic seeder + full ragIndex vector backfill READY directly via /api/v1/health
+  $apiReady = $false
+  $readyRagIndex = $null
+  $healthUrl = "http://127.0.0.1:${HostPort}/api/v1/health"
+  for ($i = 0; $i -lt 120; $i++) {
+    Start-Sleep -Seconds 2
+    try {
+      $health = Invoke-RestMethod -Uri $healthUrl -Method GET -TimeoutSec 3 -UseBasicParsing
+      $hData = $health.data
+      $ragIdx = $hData.ragIndex
+      if ($ragIdx -and ($ragIdx.status -eq "ERROR" -or $ragIdx.status -eq "DEGRADED" -or $ragIdx.hasError -eq $true)) {
+        docker logs $benchApi --tail 80 2>&1 | Write-Output
+        throw "ABORTED: Isolated API $benchApi reported ragIndex status=$($ragIdx.status) failedChunks=$($ragIdx.failedChunks) hasError=$($ragIdx.hasError)"
+      }
+      if ($hData.status -eq "UP" `
+          -and $ragIdx `
+          -and $ragIdx.status -eq "READY" `
+          -and $ragIdx.syncComplete -eq $true `
+          -and [int]$ragIdx.failedChunks -eq 0 `
+          -and $ragIdx.hasError -eq $false `
+          -and $ragIdx.activeModel -eq "bkai_pho_bert_ft_v1") {
+        $apiReady = $true
+        $readyRagIndex = $ragIdx
+        break
+      }
+    } catch {
+      if ($_.Exception.Message -match "^ABORTED:") { throw }
+      # Still booting HTTP listener, running Flyway migrations, or finishing 101-chunk embedding backfill
     }
   }
-  if (-not $ready) {
-    throw "Container $benchApi failed to become ready within 90s"
+  if (-not $apiReady) {
+    docker logs $benchApi --tail 80 2>&1 | Write-Output
+    throw "Isolated API $benchApi failed readiness check (status=UP & ragIndex=READY) on $healthUrl within 240s"
   }
 
-  Write-Output "BENCH_ENV_READY runId=$runId benchRedis=$benchRedis wiredHost=$wiredHost api=http://127.0.0.1:${HostPort} jarSha256=$jarHash coreRedisDbSizeBefore=$dbSizeBefore"
+  $manifest = @{
+    runId = $runId
+    runLabel = $RunLabel
+    profile = "dev"
+    llmAnswerEnabled = $LlmAnswerEnabled
+    llmPlannerEnabled = "false"
+    embeddingProvider = "sidecar"
+    jarSha256 = $jarHash
+    apiBase = "http://127.0.0.1:${HostPort}"
+    network = $benchNet
+    apiContainer = $benchApi
+    postgresContainer = $benchPg
+    postgresDb = $ephemeralDbName
+    redisContainer = $benchRedis
+    sidecarContainer = $benchSidecar
+    ragIndex = $readyRagIndex
+  } | ConvertTo-Json -Compress -Depth 5
+  Write-Output ("BENCH_ENV_READY " + $manifest)
 
-  if ($Command -and $Command.Trim().Length -gt 0) {
-    $env:M2_API_BASE_URL = "http://127.0.0.1:${HostPort}"
-    $env:VERIFY_CONTAINER = $benchApi
-    $env:R2_JAR_SHA256 = $jarHash
-    $env:CORE_REDIS_DBSIZE_PROOF = "core_smartward_redis_dbsize_before=$dbSizeBefore"
-    Invoke-Expression $Command
-    if ($LASTEXITCODE -ne 0) {
-      throw "Benchmark command exited with code $LASTEXITCODE"
-    }
+  $env:M2_API_BASE_URL = "http://127.0.0.1:${HostPort}"
+  $env:VERIFY_CONTAINER = $benchApi
+  $env:BENCH_RUN_ID = $runId
+  $env:R2_JAR_SHA256 = $jarHash
+  Invoke-Expression $Command
+  if ($LASTEXITCODE -ne 0) {
+    throw "Benchmark command exited with code $LASTEXITCODE"
   }
 } finally {
   if (Test-Path $tmpEnv) { Remove-Item $tmpEnv -Force -ErrorAction SilentlyContinue }
-  if ($Command -and $Command.Trim().Length -gt 0) {
-    docker rm -f $benchApi 2>$null | Out-Null
-    docker rm -f $benchRedis 2>$null | Out-Null
-    $dbSizeAfter = Get-CoreRedisDbSize
-    Write-Output "BENCH_ENV_CLEANED runId=$runId coreRedisDbSizeBefore=$dbSizeBefore coreRedisDbSizeAfter=$dbSizeAfter"
+  foreach ($c in @($benchApi, $benchSidecar, $benchRedis, $benchPg)) {
+    docker rm -f $c 2>$null | Out-Null
   }
+  docker network rm $benchNet 2>$null | Out-Null
+  Write-Output ("BENCH_ENV_CLEANED runId=$runId network=$benchNet removedContainers=$benchApi,$benchSidecar,$benchRedis,$benchPg")
 }

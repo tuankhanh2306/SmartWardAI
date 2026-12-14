@@ -8,12 +8,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { assertIsolatedBenchEnvironment } from './benchIsolationGuard.mjs';
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 const frontendDir = path.resolve(currentDir, '..');
 const repoRoot = path.resolve(frontendDir, '..');
 const distDir = path.join(frontendDir, 'dist');
 const API_BASE = (process.env.M2_API_BASE_URL || 'http://127.0.0.1:18094').replace(/\/+$/, '');
+const VERIFY_CONTAINER = process.env.VERIFY_CONTAINER || '';
 const OUT_JSON = path.join(repoRoot, 'docs', 'testing', 'evidence', 'verify02_ui_render_timing.json');
 
 const MIME_TYPES = {
@@ -65,6 +67,10 @@ function stats(arr) {
 }
 
 async function run() {
+  const isolationProof = await assertIsolatedBenchEnvironment({
+    verifyContainer: VERIFY_CONTAINER,
+    apiBase: API_BASE,
+  });
   const { server, baseUrl } = await startStaticSpaServer();
   let browser;
   try {
@@ -166,6 +172,7 @@ async function run() {
     const out = {
       timestamp: new Date().toISOString(),
       apiBase: API_BASE,
+      isolationProof,
       mode: 'Playwright browser click/Enter -> /api/v1/agent/chat -> assistant bubble DOM render (flag OFF)',
       sampleCount: samples.length,
       summary: {
