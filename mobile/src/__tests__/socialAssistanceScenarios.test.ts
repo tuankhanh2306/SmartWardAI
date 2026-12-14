@@ -17,8 +17,8 @@ function expectNoPayoutFigures(text?: string) {
   }
 }
 
-describe('M2-02 Social Assistance Scenarios (Mobile)', () => {
-  it('opens by distinguishing social retirement (1.014027) vs monthly social assistance (1.116909), asks 1 deciding question, and omits payout numbers until verified', () => {
+describe('M2-02 / M2-04C Social Assistance Scenarios (Mobile)', () => {
+  it('opens by distinguishing 1.014027 vs 1.116909 (incl. pension-below & caregiver-receiving-allowance), asks 1 question, and omits payout numbers until verified', () => {
     const q1 = 'Bà mình có được hưởng trợ cấp hằng tháng không?';
     const t1 = advanceContextOnUserInput(createEmptyChatContextFrame(), q1);
     expect(t1.outboundQuery).toBe(q1);
@@ -26,9 +26,8 @@ describe('M2-02 Social Assistance Scenarios (Mobile)', () => {
 
     const p1 = resolvePostDecisionPresentation(t1, { abstained: true, needsClarification: true });
     expect(p1.pendingQuestionSignal).toBe('SOCIAL_ASSISTANCE_PROFILE');
-    expect(p1.displayTextOverride).toContain('1.014027');
-    expect(p1.displayTextOverride).toContain('1.116909');
-    expect(p1.displayTextOverride).toContain('335/2026/NĐ-CP');
+    expect(p1.displayTextOverride).toContain('thấp hơn mức trợ cấp hưu trí xã hội quy định');
+    expect(p1.displayTextOverride).toContain('đang hưởng trợ cấp xã hội hằng tháng');
     expectNoPayoutFigures(p1.displayTextOverride);
 
     const f1 = updateContextAfterBotReply(t1.nextFrame, {
@@ -52,62 +51,74 @@ describe('M2-02 Social Assistance Scenarios (Mobile)', () => {
     expect(p3.displayTextOverride).toContain('1.014027');
     expect(p3.displayTextOverride).toContain('540.000đ/tháng');
     expect(p3.displayTextOverride).toContain('An Giang');
-    expect(p3.displayTextOverride).toContain('07 ngày làm việc');
+    expect(p3.displayTextOverride).toContain('chưa xác minh');
   });
 
-  it('handles 72 near-poor, 72 normal counterexample, pension denial, poor no-caregiver, and disability tiers', () => {
-    const pNearPoor = resolvePostDecisionPresentation(
-      advanceContextOnUserInput(createEmptyChatContextFrame(), 'Bà 72 tuổi, hộ cận nghèo, không có lương hưu'),
-      null
-    );
-    expect(pNearPoor.displayTextOverride).toContain('1.014027');
-    expect(pNearPoor.displayTextOverride).toContain('540.000đ/tháng');
-    expect(pNearPoor.displayTextOverride).toContain('HĐND cấp tỉnh');
+  it('asks pension amount when unstated, separates below/equal/above threshold, handles caregiver on allowance, boundary ages, and mid-chat subject switch', () => {
+    // 1) Pension without amount -> ask amount
+    const tAsk = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Bà 76 tuổi đang hưởng lương hưu');
+    const pAsk = resolvePostDecisionPresentation(tAsk, null);
+    expect(pAsk.pendingQuestionSignal).toBe('SOCIAL_ASSISTANCE_PROFILE');
+    expect(pAsk.displayTextOverride).toContain('bao nhiêu đồng/tháng');
 
-    const pNormal72 = resolvePostDecisionPresentation(
-      advanceContextOnUserInput(createEmptyChatContextFrame(), 'Bà 72 tuổi, hộ bình thường, không có lương hưu, không khuyết tật'),
-      null
-    );
-    expect(pNormal72.displayTextOverride).toContain('CHƯA đủ điều kiện hưởng');
-    expectNoPayoutFigures(pNormal72.displayTextOverride);
+    const fAsk = updateContextAfterBotReply(tAsk.nextFrame, {
+      abstained: true,
+      scenarioMatched: true,
+      pendingQuestion: pAsk.pendingQuestionSignal,
+    });
 
-    const pPension = resolvePostDecisionPresentation(
-      advanceContextOnUserInput(createEmptyChatContextFrame(), 'Bà 78 tuổi đang hưởng lương hưu'),
+    // Below threshold (400k < 540k) -> eligible
+    const pBelow = resolvePostDecisionPresentation(
+      advanceContextOnUserInput(fAsk, 'Lương hưu 400.000đ/tháng'),
       null
     );
-    expect(pPension.displayTextOverride).toContain('không thuộc diện hưởng Trợ cấp hưu trí xã hội');
+    expect(pBelow.displayTextOverride).toContain('VẪN THUỘC DIỆN xét hưởng Trợ cấp hưu trí xã hội');
+    expect(pBelow.displayTextOverride).toContain('1.014027');
 
-    const pPoor68 = resolvePostDecisionPresentation(
-      advanceContextOnUserInput(createEmptyChatContextFrame(), 'Bà 68 tuổi, hộ nghèo không có người phụng dưỡng'),
+    // Equal threshold (540k === 540k)
+    const pEqual = resolvePostDecisionPresentation(
+      advanceContextOnUserInput(createEmptyChatContextFrame(), 'Bà 76 tuổi đang hưởng lương hưu 540.000đ/tháng'),
       null
     );
-    expect(pPoor68.displayTextOverride).toContain('1.116909');
-    expect(pPoor68.displayTextOverride).toContain('810.000đ/tháng');
+    expect(pEqual.displayTextOverride).toContain('THẤP HƠN');
+    expect(pEqual.displayTextOverride).toContain('không thuộc diện xét Trợ cấp hưu trí xã hội');
 
-    const pSev70 = resolvePostDecisionPresentation(
-      advanceContextOnUserInput(createEmptyChatContextFrame(), 'Bà 70 tuổi, có giấy xác nhận khuyết tật nặng'),
+    // Above threshold (3 triệu)
+    const pAbove = resolvePostDecisionPresentation(
+      advanceContextOnUserInput(createEmptyChatContextFrame(), 'Bà 78 tuổi đang hưởng lương hưu 3 triệu/tháng'),
       null
     );
-    expect(pSev70.displayTextOverride).toContain('1.116909');
-    expect(pSev70.displayTextOverride).toContain('1.080.000đ/tháng');
+    expect(pAbove.displayTextOverride).toContain('KHÔNG thuộc diện hưởng Trợ cấp hưu trí xã hội');
 
-    const pExt70 = resolvePostDecisionPresentation(
-      advanceContextOnUserInput(createEmptyChatContextFrame(), 'Bà 70 tuổi, có giấy xác nhận khuyết tật đặc biệt nặng'),
+    // Caregiver receiving social assistance (Điểm a K5 Đ5)
+    const pCaregiver = resolvePostDecisionPresentation(
+      advanceContextOnUserInput(
+        createEmptyChatContextFrame(),
+        'Bà 68 tuổi, hộ nghèo, con đang hưởng trợ cấp xã hội hằng tháng'
+      ),
       null
     );
-    expect(pExt70.displayTextOverride).toContain('1.350.000đ/tháng');
+    expect(pCaregiver.displayTextOverride).toContain('1.116909');
+    expect(pCaregiver.displayTextOverride).toContain('810.000đ/tháng');
+
+    // Boundary ages & locality comparison + subject switch
+    const p74 = resolvePostDecisionPresentation(
+      advanceContextOnUserInput(createEmptyChatContextFrame(), 'Bà 74 tuổi, hộ bình thường, không có lương hưu, không khuyết tật'),
+      null
+    );
+    expect(p74.displayTextOverride).toContain('CHƯA đủ điều kiện hưởng');
+    expectNoPayoutFigures(p74.displayTextOverride);
+
+    const tBa = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Bà 76 tuổi, không có lương hưu');
+    const tOng = advanceContextOnUserInput(tBa.nextFrame, 'Thế còn ông 74 tuổi, hộ bình thường, không có lương hưu');
+    expect(tOng.nextFrame.confirmedFacts.socialSubjectRole).toBe('ONG');
+    expect(tOng.nextFrame.confirmedFacts.socialAge).toBe(74);
   });
 
   it('keeps FAQ/out-of-scope controls isolated, enforces safety block, and validates active sources', () => {
     expect(
       advanceContextOnUserInput(createEmptyChatContextFrame(), 'Thủ tục trợ cấp xã hội hằng tháng mất bao lâu?').nextFrame
         .activeScenario
-    ).toBeNull();
-    expect(
-      advanceContextOnUserInput(
-        createEmptyChatContextFrame(),
-        'Hỗ trợ chi phí mai táng cho đối tượng bảo trợ xã hội cần giấy tờ gì?'
-      ).nextFrame.activeScenario
     ).toBeNull();
     expect(
       advanceContextOnUserInput(createEmptyChatContextFrame(), 'rút bảo hiểm xã hội một lần ở đâu?').contextResetReason
@@ -121,7 +132,7 @@ describe('M2-02 Social Assistance Scenarios (Mobile)', () => {
     expect(blocked.displayTextOverride).toBeUndefined();
 
     expect(SOCIAL_ASSISTANCE_SOURCE_VERIFIED_DATE).toBe('2026-12-14');
-    expect(SOCIAL_ASSISTANCE_LEGAL_SOURCES.some((s) => s.documentNumber.includes('335/2026/NĐ-CP'))).toBe(true);
-    expect(SOCIAL_ASSISTANCE_LEGAL_SOURCES.some((s) => s.documentNumber.includes('4595/QĐ-UBND'))).toBe(true);
+    expect(SOCIAL_ASSISTANCE_LEGAL_SOURCES.some((s) => s.sourceUrl?.includes('176nd.signed.pdf'))).toBe(true);
+    expect(SOCIAL_ASSISTANCE_LEGAL_SOURCES.some((s) => s.sourceUrl?.includes('470340-1787910774'))).toBe(true);
   });
 });

@@ -26,6 +26,12 @@
 
 ---
 
+### 2.1 Cập nhật bổ sung M2-04C (sau đối chiếu Điều 2 NĐ `176/2025/NĐ-CP`, Điểm a Khoản 5 Điều 5 NĐ `335/2026/NĐ-CP` & đủ 6 mã catalog)
+
+- **Ngoại lệ lương hưu thấp hơn mức quy định (Điều 2 NĐ `176/2025/NĐ-CP`):** Đã thống nhất trên mọi nhánh nhắc điều kiện Trợ cấp hưu trí xã hội (`1.014027`). Khi người dân chỉ nói đang hưởng lương hưu/BHXH mà chưa nêu mức, bot giải thích ngoại lệ và **hỏi mức đang hưởng hằng tháng** trước khi kết luận; tách rõ 3 mức so với chuẩn trung ương `540.000đ/tháng`: dưới (`400.000đ` -> đủ điều kiện nếu đạt tuổi), bằng (`540.000đ` -> giải thích yêu cầu "thấp hơn" + kiểm tra nghị quyết HĐND tỉnh), trên (`3 triệu` -> không thuộc `1.014027`).
+- **Hộ nghèo có người phụng dưỡng đang hưởng trợ cấp xã hội hằng tháng (Điểm a Khoản 5 Điều 5 NĐ `335/2026/NĐ-CP`):** Mở rộng đủ cả hai vế của Điểm a Khoản 5 Điều 5 (không có người phụng dưỡng **hoặc** có người phụng dưỡng nhưng người đó đang hưởng trợ cấp xã hội hằng tháng), áp dụng hệ số `1,5` (`60–dưới 75`) và `2,0` (`>= 75`) cho `TTHC-BT-01` (`1.116909`).
+- **Đối chiếu 6 mã catalog M2-04C:** `TTHC-BT-01` (`1.116909`), `TTHC-BT-02` (`1.116910`), `TTHC-BT-03` (`1.116907`), `TTHC-BT-04` (`1.014028`), `TTHC-BT-05` (`3.000731` — chờ xác minh An Giang / QĐ `4937/QĐ-UBND`), `TTHC-NCC-01` (`1.009472`). Mức hỗ trợ riêng của từng địa phương giữ trạng thái **`chưa xác minh`**.
+
 ## 3. Phân nhánh tình huống & Kiểm soát công bố mức hưởng
 
 | Tình huống đầu vào | Kết luận & Quy tắc công bố mức hưởng | `pendingQuestionSignal` |

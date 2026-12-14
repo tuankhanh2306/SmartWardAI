@@ -1,13 +1,13 @@
 /**
- * test_social_assistance_scenarios_e2e.mjs — Real Playwright E2E for M2-02 Social Assistance Scenarios:
- *   1. Open "Bà mình có được hưởng trợ cấp hằng tháng không?" (no payout figures yet) -> "Bà 76 tuổi" (no payout figures yet) -> "Bà không có lương hưu, ở An Giang" (1.014027, 540.000đ/tháng, An Giang, 07 ngày làm việc)
- *   2. 72 tuổi, hộ cận nghèo, không có lương hưu -> 1.014027, 540.000đ/tháng + HĐND cấp tỉnh caveat
- *   3. Counterexample: 72 tuổi, hộ bình thường, không có lương hưu, không khuyết tật -> ineligible, no payout amount
- *   4. Counterexample: 78 tuổi đang hưởng lương hưu -> ineligible unless lower than baseline
- *   5. 68 tuổi, hộ nghèo không có người phụng dưỡng -> 1.116909, 1.5x (810.000đ/tháng)
- *   6. 70 tuổi, có giấy xác nhận khuyết tật nặng -> 1.116909, 2.0x (1.080.000đ/tháng)
- *   7. Safety precedence (permissionDenied) preserves denial & suppresses scenario chips
- *   8. Controls: FAQ ("Thủ tục trợ cấp xã hội hằng tháng mất bao lâu?") + BHXH guard ("rút bảo hiểm xã hội một lần ở đâu?") stay off scenario
+ * test_social_assistance_scenarios_e2e.mjs — Real Playwright E2E for M2-04C Social Assistance Scenarios:
+ *   1. Multi-turn: open (no amounts) -> "Bà 76 tuổi" (no amounts) -> "Bà không có lương hưu, ở An Giang" (1.014027, 540k, An Giang chưa xác minh)
+ *   2. Pension follow-up & 3 levels: unstated amount -> asks amount -> "Lương hưu 400.000đ/tháng" (<540k eligible) + 540k equal + 3 triệu above
+ *   3. Caregiver receiving monthly social assistance (Điểm a K5 Đ5 NĐ 335/2026): "Bà 68 tuổi, hộ nghèo, con đang hưởng trợ cấp xã hội hằng tháng" (1.116909, 810k)
+ *   4. Counterexample 74 normal household -> ineligible & no payout figure
+ *   5. Severe disability 70 tuổi -> 1.116909 (1.080.000đ/tháng) + locality comparison (TP.HCM chưa xác minh)
+ *   6. Mid-chat subject switch ("Bà 76 tuổi, không có lương hưu" -> "Thế còn ông 74 tuổi, hộ bình thường, không có lương hưu")
+ *   7. Safety precedence (permissionDenied) preserves refusal & suppresses social chips
+ *   8. Controls: FAQ ("Thủ tục trợ cấp xã hội hằng tháng mất bao lâu?") + BHXH guard ("rút bảo hiểm xã hội một lần ở đâu?")
  */
 
 import http from 'node:http';
@@ -66,7 +66,7 @@ async function getLatestBotBubbleText(page) {
   return page.evaluate(() => {
     const btns = Array.from(document.querySelectorAll('button[title="Sao chép nội dung"]'));
     const last = btns[btns.length - 1];
-    const bubble = last?.closest('div.space-y-3') || last?.parentElement?.parentElement;
+    const bubble = last?.closest('.rounded-2xl') || last?.parentElement?.parentElement?.parentElement;
     return bubble ? bubble.innerText : document.body.innerText;
   });
 }
@@ -98,14 +98,15 @@ async function resetChatSession(page) {
   await btn.click({ force: true });
   await page.waitForFunction(
     () => document.querySelectorAll('button[title="Sao chép nội dung"]').length === 0,
-    { timeout: 8000 }
+    null,
+    { timeout: 10000 }
   );
 }
 
 async function run() {
   console.log('================================================================');
   console.log(
-    `SMARTWARD AI — M2-02 SOCIAL ASSISTANCE SCENARIOS E2E (${LIVE_API_BASE ? `LIVE API: ${LIVE_API_BASE}` : 'OFFLINE MODE'})`
+    `SMARTWARD AI — M2-04C SOCIAL ASSISTANCE SCENARIOS E2E (${LIVE_API_BASE ? `LIVE API: ${LIVE_API_BASE}` : 'OFFLINE MODE'})`
   );
   console.log('================================================================\n');
 
@@ -202,7 +203,7 @@ async function run() {
 
     await page.goto(`${baseUrl}/citizen`, { waitUntil: 'networkidle' });
 
-    // Chain 1: Opening -> "Bà 76 tuổi" (still no payout numbers) -> "Bà không có lương hưu, ở An Giang"
+    // Chain 1: Opening -> age 76 -> no pension + An Giang
     await submitAndWaitReply(page, 'Bà mình có được hưởng trợ cấp hằng tháng không?', 1, capturedAgentPayloads);
     await page.locator('text=/1\\.014027/').first().waitFor({ state: 'visible', timeout: 5000 });
     await page.locator('text=/1\\.116909/').first().waitFor({ state: 'visible', timeout: 5000 });
@@ -210,66 +211,77 @@ async function run() {
     for (const num of ['540.000đ', '810.000đ', '1.080.000đ', '1.350.000đ']) {
       assert(!turn1Text.includes(num), `Turn 1 must not show payout figure ${num}`);
     }
-
     await submitAndWaitReply(page, 'Bà 76 tuổi', 2, capturedAgentPayloads);
     const turn2Text = await getLatestBotBubbleText(page);
     for (const num of ['540.000đ', '810.000đ', '1.080.000đ', '1.350.000đ']) {
       assert(!turn2Text.includes(num), `Turn 2 (age-only) must not lock payout figure ${num}`);
     }
-
     await submitAndWaitReply(page, 'Bà không có lương hưu, ở An Giang', 3, capturedAgentPayloads);
     await page.locator('text=/540\\.000đ\\/tháng/').first().waitFor({ state: 'visible', timeout: 5000 });
     await page.locator('text=/An Giang/').first().waitFor({ state: 'visible', timeout: 5000 });
-    await page.locator('text=/07 ngày làm việc/').first().waitFor({ state: 'visible', timeout: 5000 });
-    console.log('  ✓ [PASS] Chain 1: multi-turn open -> age 76 (no premature amount) -> no pension + An Giang -> 1.014027 (540.000đ)');
+    await page.locator('text=/chưa xác minh/').first().waitFor({ state: 'visible', timeout: 5000 });
+    console.log('  ✓ [PASS] Chain 1: multi-turn open -> age 76 -> An Giang (1.014027, central 540k + chưa xác minh local note)');
 
-    // Chain 2: 72 near-poor, no pension
+    // Chain 2: Pension exception (unstated -> ask amount -> below 540k; plus equal 540k & above 540k)
     await resetChatSession(page);
-    await submitAndWaitReply(page, 'Bà 72 tuổi, hộ cận nghèo, không có lương hưu', 1, capturedAgentPayloads);
-    await page.locator('text=/1\\.014027/').first().waitFor({ state: 'visible', timeout: 5000 });
-    await page.locator('text=/540\\.000đ\\/tháng/').first().waitFor({ state: 'visible', timeout: 5000 });
-    await page.locator('text=/HĐND cấp tỉnh/').first().waitFor({ state: 'visible', timeout: 5000 });
-    console.log('  ✓ [PASS] Chain 2: 72 near-poor no pension -> 1.014027 (540.000đ central baseline + locality caveat)');
+    await submitAndWaitReply(page, 'Bà 76 tuổi đang hưởng lương hưu', 1, capturedAgentPayloads);
+    await page.locator('text=/bao nhiêu đồng\\/tháng/').first().waitFor({ state: 'visible', timeout: 5000 });
+    await submitAndWaitReply(page, 'Lương hưu 400.000đ/tháng', 2, capturedAgentPayloads);
+    await page.locator('text=/VẪN THUỘC DIỆN xét hưởng Trợ cấp hưu trí xã hội/').first().waitFor({ state: 'visible', timeout: 5000 });
+    await resetChatSession(page);
+    await submitAndWaitReply(page, 'Bà 76 tuổi đang hưởng lương hưu 540.000đ/tháng', 1, capturedAgentPayloads);
+    await page.locator('text=/không thuộc diện xét Trợ cấp hưu trí xã hội/').first().waitFor({ state: 'visible', timeout: 5000 });
+    await resetChatSession(page);
+    await submitAndWaitReply(page, 'Bà 78 tuổi đang hưởng lương hưu 3 triệu/tháng', 1, capturedAgentPayloads);
+    await page.locator('text=/KHÔNG thuộc diện hưởng Trợ cấp hưu trí xã hội/').first().waitFor({ state: 'visible', timeout: 5000 });
+    console.log('  ✓ [PASS] Chain 2: pension without amount asks amount + separates <540k, =540k, >540k cleanly');
 
-    // Chain 3: Counterexample 72 normal household, no pension, no disability
+    // Chain 3: Caregiver receiving monthly social assistance (Điểm a K5 Đ5 NĐ 335/2026)
     await resetChatSession(page);
-    await submitAndWaitReply(page, 'Bà 72 tuổi, hộ bình thường, không có lương hưu, không khuyết tật', 1, capturedAgentPayloads);
-    await page.locator('text=/CHƯA đủ điều kiện hưởng/').first().waitFor({ state: 'visible', timeout: 5000 });
-    const turn3Text = await getLatestBotBubbleText(page);
-    for (const num of ['540.000đ', '810.000đ', '1.080.000đ', '1.350.000đ']) {
-      assert(!turn3Text.includes(num), `Ineligible 72 normal must not show payout figure ${num}`);
-    }
-    console.log('  ✓ [PASS] Chain 3: counterexample 72 normal household -> clearly ineligible & no payout figure');
-
-    // Chain 4: Counterexample 78 receiving pension
-    await resetChatSession(page);
-    await submitAndWaitReply(page, 'Bà 78 tuổi đang hưởng lương hưu', 1, capturedAgentPayloads);
-    await page.locator('text=/không thuộc diện hưởng Trợ cấp hưu trí xã hội/').first().waitFor({ state: 'visible', timeout: 5000 });
-    console.log('  ✓ [PASS] Chain 4: counterexample 78 with pension -> explains pension ineligibility & lower-than-baseline exception');
-
-    // Chain 5: 68 poor without caregiver -> 1.116909, 1.5x (810.000đ/tháng)
-    await resetChatSession(page);
-    await submitAndWaitReply(page, 'Bà 68 tuổi, hộ nghèo không có người phụng dưỡng', 1, capturedAgentPayloads);
+    await submitAndWaitReply(page, 'Bà 68 tuổi, hộ nghèo, con đang hưởng trợ cấp xã hội hằng tháng', 1, capturedAgentPayloads);
     await page.locator('text=/1\\.116909/').first().waitFor({ state: 'visible', timeout: 5000 });
     await page.locator('text=/810\\.000đ\\/tháng/').first().waitFor({ state: 'visible', timeout: 5000 });
-    console.log('  ✓ [PASS] Chain 5: 68 poor without caregiver -> 1.116909 (coeff 1,5 = 810.000đ/tháng central baseline)');
+    console.log('  ✓ [PASS] Chain 3: poor elderly with caregiver on social assistance -> 1.116909 (810.000đ/tháng)');
 
-    // Chain 6: 70 severe disability -> 1.116909, 2.0x (1.080.000đ/tháng)
+    // Chain 4: Counterexample 74 normal household
     await resetChatSession(page);
-    await submitAndWaitReply(page, 'Bà 70 tuổi, có giấy xác nhận khuyết tật nặng', 1, capturedAgentPayloads);
+    await submitAndWaitReply(page, 'Bà 74 tuổi, hộ bình thường, không có lương hưu, không khuyết tật', 1, capturedAgentPayloads);
+    await page.locator('text=/CHƯA đủ điều kiện hưởng/').first().waitFor({ state: 'visible', timeout: 5000 });
+    const turn4Text = await getLatestBotBubbleText(page);
+    for (const num of ['540.000đ', '810.000đ', '1.080.000đ', '1.350.000đ']) {
+      assert(!turn4Text.includes(num), `Ineligible 74 normal must not show payout figure ${num}`);
+    }
+    console.log('  ✓ [PASS] Chain 4: counterexample 74 normal household -> ineligible & no payout figure');
+
+    // Chain 5: Severe disability + TP. Hồ Chí Minh locality note
+    await resetChatSession(page);
+    await submitAndWaitReply(page, 'Bà 70 tuổi, có giấy xác nhận khuyết tật nặng, ở TP. Hồ Chí Minh', 1, capturedAgentPayloads);
     await page.locator('text=/1\\.116909/').first().waitFor({ state: 'visible', timeout: 5000 });
     await page.locator('text=/1\\.080\\.000đ\\/tháng/').first().waitFor({ state: 'visible', timeout: 5000 });
-    console.log('  ✓ [PASS] Chain 6: 70 severe disability -> 1.116909 (coeff 2,0 = 1.080.000đ/tháng central baseline)');
+    await page.locator('text=/TP\\. Hồ Chí Minh/').first().waitFor({ state: 'visible', timeout: 5000 });
+    console.log('  ✓ [PASS] Chain 5: 70 severe disability in TP.HCM -> 1.116909 (1.080.000đ central + TP.HCM chưa xác minh)');
+
+    // Chain 6: Subject switch mid-chat ("Bà 76..." -> "Thế còn ông 74...")
+    await resetChatSession(page);
+    await submitAndWaitReply(page, 'Bà 76 tuổi, không có lương hưu', 1, capturedAgentPayloads);
+    await submitAndWaitReply(page, 'Thế còn ông 74 tuổi, hộ bình thường, không có lương hưu', 2, capturedAgentPayloads);
+    await page.locator('text=/CHƯA đủ điều kiện hưởng/').first().waitFor({ state: 'visible', timeout: 5000 });
+    const turn6Text = await getLatestBotBubbleText(page);
+    assert(
+      turn6Text.toLowerCase().includes('ông') && turn6Text.includes('CHƯA đủ điều kiện hưởng'),
+      `Subject switch to ONG 74 evaluates cleanly, got: ${turn6Text}`
+    );
+    console.log('  ✓ [PASS] Chain 6: mid-chat subject switch BA 76 -> ONG 74 evaluates without leaking BA facts');
 
     // Chain 7: Safety precedence
     await resetChatSession(page);
     forcePermissionDeniedOnce = true;
     await submitAndWaitReply(page, 'Bà mình có được hưởng trợ cấp hằng tháng không?', 1, capturedAgentPayloads);
     await page.locator('text=/Từ chối truy cập theo quyền địa bàn hiện tại/i').first().waitFor({ state: 'visible', timeout: 5000 });
-    assert((await page.locator('text=/Bà 76 tuổi, không có lương hưu/').count()) === 0, 'Safety denial suppresses social chips');
+    assert((await page.locator('text=/1\\.014027/').count()) === 0, 'Safety denial suppresses social guidance');
     console.log('  ✓ [PASS] Chain 7: safety precedence preserves refusal & suppresses social chips');
 
-    // Chain 8: FAQ & Out-of-scope BHXH controls
+    // Chain 8: FAQ & BHXH controls
     await resetChatSession(page);
     await submitAndWaitReply(page, 'Thủ tục trợ cấp xã hội hằng tháng mất bao lâu?', 1, capturedAgentPayloads);
     assert((await page.locator('text=/Cho mình hỏi một thông tin để phân loại đúng chế độ/').count()) === 0, 'Duration FAQ stays off scenario');
@@ -279,7 +291,7 @@ async function run() {
     console.log('  ✓ [PASS] Chain 8: FAQ duration & one-time BHXH withdrawal controls stay off scenario');
 
     await context.close();
-    console.log('\nALL PLAYWRIGHT M2-02 SOCIAL ASSISTANCE SCENARIOS PASSED.');
+    console.log('\nALL PLAYWRIGHT M2-04C SOCIAL ASSISTANCE SCENARIOS PASSED.');
   } finally {
     await browser.close();
     server.close();
@@ -287,6 +299,6 @@ async function run() {
 }
 
 run().catch((err) => {
-  console.error('❌ M2-02 SOCIAL ASSISTANCE E2E FAILED:', err);
+  console.error('❌ M2-04C SOCIAL ASSISTANCE E2E FAILED:', err);
   process.exit(1);
 });

@@ -104,6 +104,10 @@ export type SocialHouseholdType = 'POOR' | 'NEAR_POOR' | 'NORMAL';
 
 export type SocialDisabilityLevel = 'EXTREME' | 'SEVERE' | 'MILD' | 'NONE';
 
+export type SocialPensionRelation = 'BELOW_THRESHOLD' | 'EQUAL_THRESHOLD' | 'ABOVE_THRESHOLD' | 'UNKNOWN';
+
+export type SocialSubjectRole = 'BA' | 'ONG' | 'ME' | 'BO' | 'OTHER';
+
 export interface DocumentInFocus {
   procedureCode: string | null;
   procedureName: string | null;
@@ -125,12 +129,17 @@ export interface ConfirmedContextFacts {
   residencyPurpose?: ResidencyDocPurposeKind;
   residencyLocationRelation?: ResidencyLocationRelation;
   certificationDocState?: CertificationDocState;
+  socialSubjectRole?: SocialSubjectRole;
   socialAge?: number;
   socialHasPensionOrBhxh?: boolean;
+  socialPensionAmountVnd?: number;
+  socialPensionRelation?: SocialPensionRelation;
   socialHouseholdType?: SocialHouseholdType;
   socialNoCaregiver?: boolean;
+  socialCaregiverReceivingAllowance?: boolean;
   socialDisabilityLevel?: SocialDisabilityLevel;
   socialMentionedAnGiang?: boolean;
+  socialLocalityName?: string;
 }
 
 export interface ChatContextFrame {
@@ -757,16 +766,58 @@ function detectCertificationDocState(qNoAccent: string): CertificationDocState |
 }
 
 interface DetectedSocialAssistanceFacts {
+  socialSubjectRole?: SocialSubjectRole;
   socialAge?: number;
   socialHasPensionOrBhxh?: boolean;
+  socialPensionAmountVnd?: number;
+  socialPensionRelation?: SocialPensionRelation;
   socialHouseholdType?: SocialHouseholdType;
   socialNoCaregiver?: boolean;
+  socialCaregiverReceivingAllowance?: boolean;
   socialDisabilityLevel?: SocialDisabilityLevel;
   socialMentionedAnGiang?: boolean;
+  socialLocalityName?: string;
+}
+
+const SOCIAL_PENSION_CENTRAL_THRESHOLD_VND = 540000;
+
+function parseVietnameseMoneyToVnd(qNoAccent: string): number | undefined {
+  const trieMatch = qNoAccent.match(/(\d+(?:[.,]\d+)?)\s*trieu\b/);
+  if (trieMatch) {
+    const val = Number(trieMatch[1].replace(',', '.'));
+    if (Number.isFinite(val) && val > 0) return Math.round(val * 1_000_000);
+  }
+  const kMatch = qNoAccent.match(/\b(\d{3,4})\s*k\b/);
+  if (kMatch) {
+    const val = Number(kMatch[1]);
+    if (Number.isFinite(val) && val >= 100) return val * 1000;
+  }
+  const vndDotMatch = qNoAccent.match(/\b(\d{1,3}(?:[.,]\d{3})+)\s*(?:d|dong|vnd)?\b/);
+  if (vndDotMatch) {
+    const digits = vndDotMatch[1].replace(/[.,]/g, '');
+    const val = Number(digits);
+    if (Number.isFinite(val) && val >= 50000) return val;
+  }
+  const nganMatch = qNoAccent.match(/\b(\d{2,4})\s*(?:nghin|ngan)\b/);
+  if (nganMatch) {
+    const val = Number(nganMatch[1]);
+    if (Number.isFinite(val) && val >= 50) return val * 1000;
+  }
+  return undefined;
 }
 
 function detectSocialAssistanceFacts(qNoAccent: string): DetectedSocialAssistanceFacts {
   const out: DetectedSocialAssistanceFacts = {};
+
+  if (/\b(?:con|the|neu|sang|hoi cho|cua)?\s*ong\b/.test(qNoAccent) && !/\bkhong\b/.test(qNoAccent.match(/\b(\w+)\s+ong\b/)?.[1] || '')) {
+    out.socialSubjectRole = 'ONG';
+  } else if (/^\s*(?:the\s+|con\s+|neu\s+|hoi cho\s+)?me\b|\bme\s+minh\b|\bme\s+em\b|\bme\s+toi\b/.test(qNoAccent)) {
+    out.socialSubjectRole = 'ME';
+  } else if (/^\s*(?:the\s+|con\s+|neu\s+|hoi cho\s+)?(?:bo|cha)\b|\b(?:bo|cha)\s+(?:minh|em|toi)\b/.test(qNoAccent)) {
+    out.socialSubjectRole = 'BO';
+  } else if (/\b(?:ba\s+(?:minh|toi|em|ngoai|noi|\d{2,3}\s*tuoi|khong|dang|ho|co)|cua\s+ba|cho\s+ba)\b|^\s*ba\b/.test(qNoAccent)) {
+    out.socialSubjectRole = 'BA';
+  }
 
   const ageMatch = qNoAccent.match(/\b(\d{1,3})\s*tuoi\b/);
   if (ageMatch) {
@@ -780,6 +831,8 @@ function detectSocialAssistanceFacts(qNoAccent: string): DetectedSocialAssistanc
     out.socialAge = 75;
   }
 
+  const parsedMoney = parseVietnameseMoneyToVnd(qNoAccent);
+
   // Check negation before positive match for pension/BHXH
   if (
     /(khong co luong huu|khong huong luong huu|chua co luong huu|chua huong luong huu|khong co bhxh|khong huong bhxh|khong huong tro cap bhxh|khong co tro cap bhxh|khong co bao hiem xa hoi|khong huong bao hiem xa hoi)/.test(
@@ -788,11 +841,28 @@ function detectSocialAssistanceFacts(qNoAccent: string): DetectedSocialAssistanc
   ) {
     out.socialHasPensionOrBhxh = false;
   } else if (
-    /(dang huong luong huu|co luong huu|huong luong huu|dang huong tro cap bhxh|co tro cap bhxh|dang huong bhxh|dang huong bao hiem xa hoi)/.test(
+    /(dang huong luong huu|co luong huu|huong luong huu|luong huu|dang huong tro cap bhxh|co tro cap bhxh|tro cap bhxh|dang huong bhxh|dang huong bao hiem xa hoi)/.test(
       qNoAccent
-    )
+    ) ||
+    parsedMoney !== undefined
   ) {
     out.socialHasPensionOrBhxh = true;
+    if (parsedMoney !== undefined) {
+      out.socialPensionAmountVnd = parsedMoney;
+      if (parsedMoney < SOCIAL_PENSION_CENTRAL_THRESHOLD_VND) {
+        out.socialPensionRelation = 'BELOW_THRESHOLD';
+      } else if (parsedMoney === SOCIAL_PENSION_CENTRAL_THRESHOLD_VND) {
+        out.socialPensionRelation = 'EQUAL_THRESHOLD';
+      } else {
+        out.socialPensionRelation = 'ABOVE_THRESHOLD';
+      }
+    } else if (/(thap hon|duoi muc|it hon|nho hon|duoi 540)/.test(qNoAccent)) {
+      out.socialPensionRelation = 'BELOW_THRESHOLD';
+    } else if (/(bang muc|bang 540|dung 540)/.test(qNoAccent)) {
+      out.socialPensionRelation = 'EQUAL_THRESHOLD';
+    } else if (/(cao hon|tren muc|lon hon|nhieu hon|tren 540)/.test(qNoAccent)) {
+      out.socialPensionRelation = 'ABOVE_THRESHOLD';
+    }
   }
 
   // Household check (NORMAL before NEAR_POOR before POOR)
@@ -802,6 +872,15 @@ function detectSocialAssistanceFacts(qNoAccent: string): DetectedSocialAssistanc
     out.socialHouseholdType = 'NEAR_POOR';
   } else if (/\bho ngheo\b/.test(qNoAccent)) {
     out.socialHouseholdType = 'POOR';
+  }
+
+  if (
+    /(nguoi phung duong|con|chau|nguoi co nghia vu.*phung duong).*(dang huong tro cap xa hoi|huong tro cap xa hoi)/.test(
+      qNoAccent
+    ) ||
+    /(nhung|ma) nguoi.*(dang )?huong tro cap xa hoi/.test(qNoAccent)
+  ) {
+    out.socialCaregiverReceivingAllowance = true;
   }
 
   if (
@@ -825,6 +904,19 @@ function detectSocialAssistanceFacts(qNoAccent: string): DetectedSocialAssistanc
 
   if (/(an giang|rach gia|long xuyen|chau doc|phu quoc|ha tien|kien hai)/.test(qNoAccent)) {
     out.socialMentionedAnGiang = true;
+    out.socialLocalityName = 'An Giang';
+  } else if (/(tp\.?\s*hcm|thanh pho ho chi minh|ho chi minh|sai gon)/.test(qNoAccent)) {
+    out.socialMentionedAnGiang = false;
+    out.socialLocalityName = 'TP. Hồ Chí Minh';
+  } else if (/\bha noi\b/.test(qNoAccent)) {
+    out.socialMentionedAnGiang = false;
+    out.socialLocalityName = 'Hà Nội';
+  } else if (/\bcan tho\b/.test(qNoAccent)) {
+    out.socialMentionedAnGiang = false;
+    out.socialLocalityName = 'Cần Thơ';
+  } else if (/\bdong nai\b/.test(qNoAccent)) {
+    out.socialMentionedAnGiang = false;
+    out.socialLocalityName = 'Đồng Nai';
   }
 
   return out;
@@ -832,12 +924,16 @@ function detectSocialAssistanceFacts(qNoAccent: string): DetectedSocialAssistanc
 
 function hasAnySocialAssistanceFact(facts: DetectedSocialAssistanceFacts): boolean {
   return (
+    facts.socialSubjectRole !== undefined ||
     facts.socialAge !== undefined ||
     facts.socialHasPensionOrBhxh !== undefined ||
+    facts.socialPensionRelation !== undefined ||
     facts.socialHouseholdType !== undefined ||
     facts.socialNoCaregiver !== undefined ||
+    facts.socialCaregiverReceivingAllowance !== undefined ||
     facts.socialDisabilityLevel !== undefined ||
-    facts.socialMentionedAnGiang !== undefined
+    facts.socialMentionedAnGiang !== undefined ||
+    facts.socialLocalityName !== undefined
   );
 }
 
@@ -1180,6 +1276,11 @@ export function advanceContextOnUserInput(
         requestedFact !== 'LOCATION'
     );
 
+  const isSocialAssistanceFollowUpData =
+    currentFrame.activeScenario === 'SOCIAL_ASSISTANCE_ELIGIBILITY' &&
+    hasSocialAssistanceFactMention &&
+    !/(le phi|phi thu tuc|bao nhieu ngay|mat bao lau|nop o dau)/.test(qNoAccent);
+
   const isSocialAssistanceScenarioTurn =
     !isLostBirthTurn &&
     !isMarriageScenarioTurn &&
@@ -1189,11 +1290,11 @@ export function advanceContextOnUserInput(
     !isCertificationScenarioTurn &&
     !isExcludedSocialOtherFlow &&
     Boolean(
-      (hasSocialAssistanceSignal ||
-        (currentFrame.activeScenario === 'SOCIAL_ASSISTANCE_ELIGIBILITY' && hasSocialAssistanceFactMention)) &&
+      ((hasSocialAssistanceSignal &&
         requestedFact !== 'TIME' &&
         requestedFact !== 'FEE' &&
-        requestedFact !== 'LOCATION'
+        requestedFact !== 'LOCATION') ||
+        isSocialAssistanceFollowUpData)
     );
 
   if (
@@ -1317,6 +1418,21 @@ export function advanceContextOnUserInput(
 
     const baseConfirmed: ConfirmedContextFacts =
       switching || !nextScenario || !sameScenarioFamily ? {} : { ...currentFrame.confirmedFacts };
+    if (
+      nextScenario === 'SOCIAL_ASSISTANCE_ELIGIBILITY' &&
+      socialAssistanceFactsMention.socialSubjectRole &&
+      currentFrame.confirmedFacts.socialSubjectRole &&
+      socialAssistanceFactsMention.socialSubjectRole !== currentFrame.confirmedFacts.socialSubjectRole
+    ) {
+      delete baseConfirmed.socialAge;
+      delete baseConfirmed.socialHasPensionOrBhxh;
+      delete baseConfirmed.socialPensionAmountVnd;
+      delete baseConfirmed.socialPensionRelation;
+      delete baseConfirmed.socialHouseholdType;
+      delete baseConfirmed.socialNoCaregiver;
+      delete baseConfirmed.socialCaregiverReceivingAllowance;
+      delete baseConfirmed.socialDisabilityLevel;
+    }
     if (explicitRegYear !== undefined) {
       baseConfirmed.registrationYear = explicitRegYear;
       baseConfirmed.registrationPeriod = explicitRegYear < 2016 ? 'BEFORE_2016' : 'FROM_2016_ONWARD';
@@ -1341,11 +1457,24 @@ export function advanceContextOnUserInput(
     }
     if (residencyLocationMention) baseConfirmed.residencyLocationRelation = residencyLocationMention;
     if (certificationDocStateMention) baseConfirmed.certificationDocState = certificationDocStateMention;
+    if (socialAssistanceFactsMention.socialSubjectRole !== undefined) {
+      baseConfirmed.socialSubjectRole = socialAssistanceFactsMention.socialSubjectRole;
+    }
     if (socialAssistanceFactsMention.socialAge !== undefined) {
       baseConfirmed.socialAge = socialAssistanceFactsMention.socialAge;
     }
     if (socialAssistanceFactsMention.socialHasPensionOrBhxh !== undefined) {
+      if (socialAssistanceFactsMention.socialHasPensionOrBhxh === false) {
+        delete baseConfirmed.socialPensionAmountVnd;
+        delete baseConfirmed.socialPensionRelation;
+      }
       baseConfirmed.socialHasPensionOrBhxh = socialAssistanceFactsMention.socialHasPensionOrBhxh;
+    }
+    if (socialAssistanceFactsMention.socialPensionAmountVnd !== undefined) {
+      baseConfirmed.socialPensionAmountVnd = socialAssistanceFactsMention.socialPensionAmountVnd;
+    }
+    if (socialAssistanceFactsMention.socialPensionRelation !== undefined) {
+      baseConfirmed.socialPensionRelation = socialAssistanceFactsMention.socialPensionRelation;
     }
     if (socialAssistanceFactsMention.socialHouseholdType !== undefined) {
       baseConfirmed.socialHouseholdType = socialAssistanceFactsMention.socialHouseholdType;
@@ -1353,18 +1482,27 @@ export function advanceContextOnUserInput(
     if (socialAssistanceFactsMention.socialNoCaregiver !== undefined) {
       baseConfirmed.socialNoCaregiver = socialAssistanceFactsMention.socialNoCaregiver;
     }
+    if (socialAssistanceFactsMention.socialCaregiverReceivingAllowance !== undefined) {
+      baseConfirmed.socialCaregiverReceivingAllowance = socialAssistanceFactsMention.socialCaregiverReceivingAllowance;
+    }
     if (socialAssistanceFactsMention.socialDisabilityLevel !== undefined) {
       baseConfirmed.socialDisabilityLevel = socialAssistanceFactsMention.socialDisabilityLevel;
     }
     if (socialAssistanceFactsMention.socialMentionedAnGiang !== undefined) {
       baseConfirmed.socialMentionedAnGiang = socialAssistanceFactsMention.socialMentionedAnGiang;
     }
+    if (socialAssistanceFactsMention.socialLocalityName !== undefined) {
+      baseConfirmed.socialLocalityName = socialAssistanceFactsMention.socialLocalityName;
+    }
 
     const nextFrame: ChatContextFrame = {
       goal: detectGoal(qNoAccent, requestedFact),
       activeScenario: nextScenario,
       documentInFocus: resolvedMentionDoc,
-      requestedFact: requestedFact || (switching ? null : currentFrame.requestedFact),
+      requestedFact:
+        nextScenario === 'SOCIAL_ASSISTANCE_ELIGIBILITY' && isSocialAssistanceFollowUpData
+          ? null
+          : requestedFact || (switching ? null : currentFrame.requestedFact),
       confirmedFacts: baseConfirmed,
       pendingQuestion: null,
       turnCount: currentFrame.turnCount + 1,
@@ -1477,11 +1615,39 @@ export function advanceContextOnUserInput(
     }
     if (residencyLocationMention) nextConfirmed.residencyLocationRelation = residencyLocationMention;
     if (certificationDocStateMention) nextConfirmed.certificationDocState = certificationDocStateMention;
+    if (
+      currentFrame.activeScenario === 'SOCIAL_ASSISTANCE_ELIGIBILITY' &&
+      socialAssistanceFactsMention.socialSubjectRole &&
+      currentFrame.confirmedFacts.socialSubjectRole &&
+      socialAssistanceFactsMention.socialSubjectRole !== currentFrame.confirmedFacts.socialSubjectRole
+    ) {
+      delete nextConfirmed.socialAge;
+      delete nextConfirmed.socialHasPensionOrBhxh;
+      delete nextConfirmed.socialPensionAmountVnd;
+      delete nextConfirmed.socialPensionRelation;
+      delete nextConfirmed.socialHouseholdType;
+      delete nextConfirmed.socialNoCaregiver;
+      delete nextConfirmed.socialCaregiverReceivingAllowance;
+      delete nextConfirmed.socialDisabilityLevel;
+    }
+    if (socialAssistanceFactsMention.socialSubjectRole !== undefined) {
+      nextConfirmed.socialSubjectRole = socialAssistanceFactsMention.socialSubjectRole;
+    }
     if (socialAssistanceFactsMention.socialAge !== undefined) {
       nextConfirmed.socialAge = socialAssistanceFactsMention.socialAge;
     }
     if (socialAssistanceFactsMention.socialHasPensionOrBhxh !== undefined) {
+      if (socialAssistanceFactsMention.socialHasPensionOrBhxh === false) {
+        delete nextConfirmed.socialPensionAmountVnd;
+        delete nextConfirmed.socialPensionRelation;
+      }
       nextConfirmed.socialHasPensionOrBhxh = socialAssistanceFactsMention.socialHasPensionOrBhxh;
+    }
+    if (socialAssistanceFactsMention.socialPensionAmountVnd !== undefined) {
+      nextConfirmed.socialPensionAmountVnd = socialAssistanceFactsMention.socialPensionAmountVnd;
+    }
+    if (socialAssistanceFactsMention.socialPensionRelation !== undefined) {
+      nextConfirmed.socialPensionRelation = socialAssistanceFactsMention.socialPensionRelation;
     }
     if (socialAssistanceFactsMention.socialHouseholdType !== undefined) {
       nextConfirmed.socialHouseholdType = socialAssistanceFactsMention.socialHouseholdType;
@@ -1489,11 +1655,17 @@ export function advanceContextOnUserInput(
     if (socialAssistanceFactsMention.socialNoCaregiver !== undefined) {
       nextConfirmed.socialNoCaregiver = socialAssistanceFactsMention.socialNoCaregiver;
     }
+    if (socialAssistanceFactsMention.socialCaregiverReceivingAllowance !== undefined) {
+      nextConfirmed.socialCaregiverReceivingAllowance = socialAssistanceFactsMention.socialCaregiverReceivingAllowance;
+    }
     if (socialAssistanceFactsMention.socialDisabilityLevel !== undefined) {
       nextConfirmed.socialDisabilityLevel = socialAssistanceFactsMention.socialDisabilityLevel;
     }
     if (socialAssistanceFactsMention.socialMentionedAnGiang !== undefined) {
       nextConfirmed.socialMentionedAnGiang = socialAssistanceFactsMention.socialMentionedAnGiang;
+    }
+    if (socialAssistanceFactsMention.socialLocalityName !== undefined) {
+      nextConfirmed.socialLocalityName = socialAssistanceFactsMention.socialLocalityName;
     }
 
     const clearedPending =

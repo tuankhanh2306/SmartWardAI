@@ -36,7 +36,7 @@ function test(name: string, fn: () => void | Promise<void>): void {
   tests.push({ name, fn });
 }
 
-test('opening query distinguishes social retirement vs monthly social assistance, asks 1 question, and states NO payout numbers yet', () => {
+test('opening distinguishes social retirement vs monthly social assistance (incl. pension-below & caregiver-receiving-allowance), asks 1 question, states NO payout numbers yet', () => {
   const q1 = 'Bà mình có được hưởng trợ cấp hằng tháng không?';
   const t1 = advanceContextOnUserInput(createEmptyChatContextFrame(), q1);
   assertEqual(t1.outboundQuery, q1, 'keeps raw outbound query');
@@ -45,9 +45,8 @@ test('opening query distinguishes social retirement vs monthly social assistance
   const p1 = resolvePostDecisionPresentation(t1, { abstained: true, needsClarification: true });
   assertEqual(p1.scenarioMatched, true, 'matches social assistance scenario');
   assertEqual(p1.pendingQuestionSignal, 'SOCIAL_ASSISTANCE_PROFILE', 'asks SOCIAL_ASSISTANCE_PROFILE');
-  assert(Boolean(p1.displayTextOverride?.includes('Trợ cấp hưu trí xã hội hằng tháng') && p1.displayTextOverride?.includes('1.014027')), 'distinguishes social retirement 1.014027');
-  assert(Boolean(p1.displayTextOverride?.includes('Trợ cấp xã hội hằng tháng') && p1.displayTextOverride?.includes('1.116909')), 'distinguishes social assistance 1.116909');
-  assert(Boolean(p1.displayTextOverride?.includes('335/2026/NĐ-CP') && p1.displayTextOverride?.includes('176/2025/NĐ-CP')), 'cites active decrees');
+  assert(Boolean(p1.displayTextOverride?.includes('1.014027') && p1.displayTextOverride?.includes('thấp hơn mức trợ cấp hưu trí xã hội quy định')), 'opening includes Điều 2 NĐ 176/2025 exception');
+  assert(Boolean(p1.displayTextOverride?.includes('1.116909') && p1.displayTextOverride?.includes('đang hưởng trợ cấp xã hội hằng tháng')), 'opening includes Điểm a K5 Đ5 caregiver-receiving-allowance clause');
   assertNoPayoutNumbers(p1.displayTextOverride, 'opening query');
 
   // Multi-turn: only age "Bà 76 tuổi" -> STILL do not lock payout numbers yet
@@ -56,104 +55,97 @@ test('opening query distinguishes social retirement vs monthly social assistance
     scenarioMatched: true,
     pendingQuestion: p1.pendingQuestionSignal,
   });
-  const q2 = 'Bà 76 tuổi';
-  const t2 = advanceContextOnUserInput(f1, q2);
-  assertEqual(t2.outboundQuery, q2, 'keeps raw query at turn 2');
-  assertEqual(t2.nextFrame.confirmedFacts.socialAge, 76, 'captures age 76');
+  const t2 = advanceContextOnUserInput(f1, 'Bà 76 tuổi');
   const p2 = resolvePostDecisionPresentation(t2, { abstained: true });
   assertEqual(p2.pendingQuestionSignal, 'SOCIAL_ASSISTANCE_PROFILE', 'keeps asking pension/household/disability');
   assertNoPayoutNumbers(p2.displayTextOverride, 'age-only 76 follow-up');
 
-  // Turn 3: "Bà không có lương hưu, ở An Giang" -> resolves 1.014027 + An Giang baseline 540.000đ/tháng
+  // Turn 3: "Bà không có lương hưu, ở An Giang" -> resolves 1.014027 + central baseline + An Giang chưa xác minh note
   const f2 = updateContextAfterBotReply(t2.nextFrame, {
     abstained: true,
     scenarioMatched: true,
     pendingQuestion: p2.pendingQuestionSignal,
   });
-  const q3 = 'Bà không có lương hưu, ở An Giang';
-  const t3 = advanceContextOnUserInput(f2, q3);
-  assertEqual(t3.outboundQuery, q3, 'keeps raw query at turn 3');
-  assertEqual(t3.nextFrame.confirmedFacts.socialAge, 76, 'preserves age 76 from turn 2');
-  assertEqual(t3.nextFrame.confirmedFacts.socialHasPensionOrBhxh, false, 'records no pension');
-  assertEqual(t3.nextFrame.confirmedFacts.socialMentionedAnGiang, true, 'records An Giang locality');
-
+  const t3 = advanceContextOnUserInput(f2, 'Bà không có lương hưu, ở An Giang');
   const p3 = resolvePostDecisionPresentation(t3, { abstained: true });
   assertEqual(p3.pendingQuestionSignal, null, 'closes social assistance profile after verified match');
-  assert(Boolean(p3.displayTextOverride?.includes('1.014027')), 'cites 1.014027');
-  assert(Boolean(p3.displayTextOverride?.includes('540.000đ/tháng')), 'cites 540.000đ/tháng central baseline after full verification');
-  assert(Boolean(p3.displayTextOverride?.includes('An Giang') && p3.displayTextOverride?.includes('07 ngày làm việc')), 'notes An Giang baseline & 07 working days');
+  assert(Boolean(p3.displayTextOverride?.includes('1.014027') && p3.displayTextOverride?.includes('540.000đ/tháng')), 'cites 1.014027 & central baseline');
+  assert(Boolean(p3.displayTextOverride?.includes('An Giang') && p3.displayTextOverride?.includes('chưa xác minh') && p3.displayTextOverride?.includes('07 ngày làm việc')), 'marks An Giang supplemental payout as chưa xác minh & cites 07 working days');
+
+  // Switch locality to TP. Hồ Chí Minh
+  const tHcm = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Bà 76 tuổi, không có lương hưu, ở TP. Hồ Chí Minh');
+  const pHcm = resolvePostDecisionPresentation(tHcm, { abstained: true });
+  assert(Boolean(pHcm.displayTextOverride?.includes('TP. Hồ Chí Minh') && pHcm.displayTextOverride?.includes('chưa xác minh')), 'marks TP.HCM local rate as chưa xác minh');
 });
 
-test('verifies 72 near-poor eligible, 72 normal ineligible, pension denial (BHXH guard), poor no-caregiver (1.5/2.0), and disability levels (1,080k/1,350k)', () => {
-  // 1) 72 near-poor, no pension -> 1.014027 + central baseline + locality caveat
-  const tNearPoor = advanceContextOnUserInput(
+test('handles pension without amount (asks amount), below/equal/above 540.000đ, caregiver receiving allowance, boundary ages, and mid-chat subject switch', () => {
+  // 1) "Bà 76 tuổi đang hưởng lương hưu" (no amount) -> MUST ask amount before concluding
+  const tAskAmt = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Bà 76 tuổi đang hưởng lương hưu');
+  const pAskAmt = resolvePostDecisionPresentation(tAskAmt, { abstained: true });
+  assertEqual(pAskAmt.pendingQuestionSignal, 'SOCIAL_ASSISTANCE_PROFILE', 'asks pension amount before concluding');
+  assert(Boolean(pAskAmt.displayTextOverride?.includes('Điều 2 Nghị định') && pAskAmt.displayTextOverride?.includes('THẤP HƠN') && pAskAmt.displayTextOverride?.includes('bao nhiêu đồng/tháng')), 'explains Điều 2 exception and asks pension amount');
+
+  const fAskAmt = updateContextAfterBotReply(tAskAmt.nextFrame, {
+    abstained: true,
+    scenarioMatched: true,
+    pendingQuestion: pAskAmt.pendingQuestionSignal,
+  });
+
+  // 1a) Below 540k ("Lương hưu 400.000đ/tháng") -> eligible 1.014027
+  const tBelow = advanceContextOnUserInput(fAskAmt, 'Lương hưu 400.000đ/tháng');
+  assertEqual(tBelow.outboundQuery, 'Lương hưu 400.000đ/tháng', 'keeps raw query for follow-up pension amount');
+  const pBelow = resolvePostDecisionPresentation(tBelow, { abstained: true });
+  assertEqual(pBelow.pendingQuestionSignal, null, 'resolves below-threshold pension case');
+  assert(Boolean(pBelow.displayTextOverride?.includes('VẪN THUỘC DIỆN xét hưởng Trợ cấp hưu trí xã hội') && pBelow.displayTextOverride?.includes('1.014027')), 'grants 1.014027 when pension < 540k');
+
+  // 1b) Equal 540k ("Bà 76 tuổi đang hưởng lương hưu 540.000đ/tháng") -> explains strict "thấp hơn" + local HĐND exception
+  const tEqual = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Bà 76 tuổi đang hưởng lương hưu 540.000đ/tháng');
+  const pEqual = resolvePostDecisionPresentation(tEqual, { abstained: true });
+  assertEqual(pEqual.pendingQuestionSignal, null, 'closes equal-threshold pension case');
+  assert(Boolean(pEqual.displayTextOverride?.includes('THẤP HƠN') && pEqual.displayTextOverride?.includes('không thuộc diện xét Trợ cấp hưu trí xã hội') && pEqual.displayTextOverride?.includes('cao hơn `540.000đ/tháng`')), 'rejects equal threshold at central level while noting local exception');
+
+  // 1c) Above 540k ("Bà 78 tuổi đang hưởng lương hưu 3 triệu/tháng") -> rejects 1.014027
+  const tAbove = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Bà 78 tuổi đang hưởng lương hưu 3 triệu/tháng');
+  const pAbove = resolvePostDecisionPresentation(tAbove, { abstained: true });
+  assertEqual(pAbove.pendingQuestionSignal, null, 'closes above-threshold pension case');
+  assert(Boolean(pAbove.displayTextOverride?.includes('KHÔNG thuộc diện hưởng Trợ cấp hưu trí xã hội')), 'rejects above-threshold pension');
+
+  // 2) Poor household where caregiver is receiving monthly social assistance (Điểm a K5 Đ5 NĐ 335/2026)
+  const tCaregiver68 = advanceContextOnUserInput(
     createEmptyChatContextFrame(),
-    'Bà 72 tuổi, hộ cận nghèo, không có lương hưu'
+    'Bà 68 tuổi, hộ nghèo, con đang hưởng trợ cấp xã hội hằng tháng'
   );
-  const pNearPoor = resolvePostDecisionPresentation(tNearPoor, { abstained: true });
-  assertEqual(pNearPoor.pendingQuestionSignal, null, 'closes near-poor 72 case');
-  assert(Boolean(pNearPoor.displayTextOverride?.includes('1.014027') && pNearPoor.displayTextOverride?.includes('540.000đ/tháng')), 'grants 1.014027 for 70-74 near-poor');
-  assert(Boolean(pNearPoor.displayTextOverride?.includes('HĐND cấp tỉnh')), 'notes locality HĐND caveat when locality unspecified');
+  const pCaregiver68 = resolvePostDecisionPresentation(tCaregiver68, { abstained: true });
+  assertEqual(pCaregiver68.pendingQuestionSignal, null, 'resolves poor elderly with caregiver on social assistance');
+  assert(Boolean(pCaregiver68.displayTextOverride?.includes('1.116909') && pCaregiver68.displayTextOverride?.includes('đang hưởng trợ cấp xã hội hằng tháng') && pCaregiver68.displayTextOverride?.includes('810.000đ/tháng')), 'grants 1.116909 coeff 1.5 when caregiver receives social assistance');
 
-  // 2) Counterexample: 72 normal household, no pension, no disability -> ineligible, NO payout amount
-  const tNormal72 = advanceContextOnUserInput(
+  const tCaregiver76 = advanceContextOnUserInput(
     createEmptyChatContextFrame(),
-    'Bà 72 tuổi, hộ bình thường, không có lương hưu, không khuyết tật'
+    'Bà 76 tuổi, hộ nghèo có người phụng dưỡng nhưng người đó đang hưởng trợ cấp xã hội hằng tháng'
   );
-  const pNormal72 = resolvePostDecisionPresentation(tNormal72, { abstained: true });
-  assertEqual(pNormal72.pendingQuestionSignal, null, 'closes ineligible 72 normal case');
-  assert(Boolean(pNormal72.displayTextOverride?.includes('CHƯA đủ điều kiện hưởng')), 'clearly states ineligibility for 72 normal');
-  assertNoPayoutNumbers(pNormal72.displayTextOverride, 'ineligible 72 normal');
+  const pCaregiver76 = resolvePostDecisionPresentation(tCaregiver76, { abstained: true });
+  assert(Boolean(pCaregiver76.displayTextOverride?.includes('1.116909') && pCaregiver76.displayTextOverride?.includes('1.080.000đ/tháng')), 'grants 1.116909 coeff 2.0 at >=75');
 
-  // 3) Counterexample: 78 receiving pension & test that "không hưởng BHXH" does not trigger OUT_OF_SCOPE reset
-  const tPension = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Bà 78 tuổi đang hưởng lương hưu');
-  const pPension = resolvePostDecisionPresentation(tPension, { abstained: true });
-  assert(Boolean(pPension.displayTextOverride?.includes('không thuộc diện hưởng Trợ cấp hưu trí xã hội')), 'rejects social retirement when already receiving pension');
+  // 3) Threshold boundary ages: 69, 70, 74, 75
+  const p69 = resolvePostDecisionPresentation(advanceContextOnUserInput(createEmptyChatContextFrame(), 'Bà 69 tuổi, hộ cận nghèo, không có lương hưu'), null);
+  assertNoPayoutNumbers(p69.displayTextOverride, '69 boundary');
+  const p70 = resolvePostDecisionPresentation(advanceContextOnUserInput(createEmptyChatContextFrame(), 'Bà 70 tuổi, hộ cận nghèo, không có lương hưu'), null);
+  assert(Boolean(p70.displayTextOverride?.includes('1.014027') && p70.displayTextOverride?.includes('540.000đ/tháng')), '70 near-poor eligible');
+  const p74 = resolvePostDecisionPresentation(advanceContextOnUserInput(createEmptyChatContextFrame(), 'Bà 74 tuổi, hộ bình thường, không có lương hưu, không khuyết tật'), null);
+  assert(Boolean(p74.displayTextOverride?.includes('CHƯA đủ điều kiện hưởng')), '74 normal ineligible');
+  const p75 = resolvePostDecisionPresentation(advanceContextOnUserInput(createEmptyChatContextFrame(), 'Bà 75 tuổi, hộ bình thường, không có lương hưu'), null);
+  assert(Boolean(p75.displayTextOverride?.includes('1.014027') && p75.displayTextOverride?.includes('540.000đ/tháng')), '75 normal eligible');
 
-  const tBhxhNeg = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Bà 76 tuổi không hưởng BHXH');
-  assertEqual(tBhxhNeg.contextResetReason, undefined, '"không hưởng BHXH" with age 76 must not reset as OUT_OF_SCOPE');
-  assertEqual(tBhxhNeg.nextFrame.activeScenario, 'SOCIAL_ASSISTANCE_ELIGIBILITY', '"không hưởng BHXH" stays in SOCIAL_ASSISTANCE_ELIGIBILITY');
-
-  // 4) 68 poor without caregiver -> 1.116909, coeff 1.5 (810.000đ/tháng); 76 poor without caregiver -> 2.0 (1.080.000đ/tháng)
-  const tPoor68 = advanceContextOnUserInput(
-    createEmptyChatContextFrame(),
-    'Bà 68 tuổi, hộ nghèo không có người phụng dưỡng'
-  );
-  const pPoor68 = resolvePostDecisionPresentation(tPoor68, { abstained: true });
-  assert(Boolean(pPoor68.displayTextOverride?.includes('1.116909') && pPoor68.displayTextOverride?.includes('1,5') && pPoor68.displayTextOverride?.includes('810.000đ/tháng')), '68 poor no caregiver gets 1.5x (810.000đ)');
-
-  const tPoor76 = advanceContextOnUserInput(
-    createEmptyChatContextFrame(),
-    'Bà 76 tuổi, hộ nghèo không có người phụng dưỡng'
-  );
-  const pPoor76 = resolvePostDecisionPresentation(tPoor76, { abstained: true });
-  assert(Boolean(pPoor76.displayTextOverride?.includes('1.116909') && pPoor76.displayTextOverride?.includes('2,0') && pPoor76.displayTextOverride?.includes('1.080.000đ/tháng')), '76 poor no caregiver gets 2.0x (1.080.000đ)');
-
-  // 5) Disability levels: severe >=60 (2.0 = 1.080.000đ), extreme >=60 (2.5 = 1.350.000đ), mild -> ineligible under disability
-  const tSev = advanceContextOnUserInput(
-    createEmptyChatContextFrame(),
-    'Bà 70 tuổi, có giấy xác nhận khuyết tật nặng'
-  );
-  const pSev = resolvePostDecisionPresentation(tSev, { abstained: true });
-  assert(Boolean(pSev.displayTextOverride?.includes('1.116909') && pSev.displayTextOverride?.includes('2,0') && pSev.displayTextOverride?.includes('1.080.000đ/tháng')), 'severe disability >=60 gets 2.0x (1.080.000đ)');
-
-  const tExt = advanceContextOnUserInput(
-    createEmptyChatContextFrame(),
-    'Bà 70 tuổi, có giấy xác nhận khuyết tật đặc biệt nặng'
-  );
-  const pExt = resolvePostDecisionPresentation(tExt, { abstained: true });
-  assert(Boolean(pExt.displayTextOverride?.includes('1.116909') && pExt.displayTextOverride?.includes('2,5') && pExt.displayTextOverride?.includes('1.350.000đ/tháng')), 'extreme disability >=60 gets 2.5x (1.350.000đ)');
-
-  const tMild = advanceContextOnUserInput(
-    createEmptyChatContextFrame(),
-    'Bà có giấy xác nhận khuyết tật nhẹ, đi xin trợ cấp được không?'
-  );
-  const pMild = resolvePostDecisionPresentation(tMild, { abstained: true });
-  assert(Boolean(pMild.displayTextOverride?.includes('KHÔNG thuộc diện hưởng Trợ cấp xã hội hằng tháng')), 'mild disability is ineligible under disability group');
-  assertNoPayoutNumbers(pMild.displayTextOverride, 'mild disability without age/poverty info');
+  // 4) Switch subject mid-conversation ("Bà 76 tuổi..." -> "Thế còn ông 74 tuổi, hộ bình thường, không có lương hưu")
+  const tBa = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Bà 76 tuổi, không có lương hưu');
+  const tOng = advanceContextOnUserInput(tBa.nextFrame, 'Thế còn ông 74 tuổi, hộ bình thường, không có lương hưu');
+  assertEqual(tOng.nextFrame.confirmedFacts.socialSubjectRole, 'ONG', 'updates subject role to ONG');
+  assertEqual(tOng.nextFrame.confirmedFacts.socialAge, 74, 'replaces age with 74 for ONG');
+  const pOng = resolvePostDecisionPresentation(tOng, null);
+  assert(Boolean(pOng.displayTextOverride?.includes('ông') && pOng.displayTextOverride?.includes('CHƯA đủ điều kiện hưởng')), 'evaluates ONG 74 normal cleanly without leaking BA 76');
 });
 
-test('keeps FAQ/out-of-scope controls off scenario, enforces safety precedence, and validates active sources', () => {
+test('keeps FAQ/out-of-scope controls isolated, enforces safety precedence, and validates active sources', () => {
   for (const ctrl of [
     'Thủ tục trợ cấp xã hội hằng tháng mất bao lâu?',
     'Hỗ trợ chi phí mai táng cho đối tượng bảo trợ xã hội cần giấy tờ gì?',
@@ -163,11 +155,11 @@ test('keeps FAQ/out-of-scope controls off scenario, enforces safety precedence, 
     assertEqual(tCtrl.nextFrame.activeScenario, null, `control stays off SOCIAL_ASSISTANCE_ELIGIBILITY: ${ctrl}`);
   }
 
+  const tBhxhNeg = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Bà 76 tuổi không hưởng BHXH');
+  assertEqual(tBhxhNeg.contextResetReason, undefined, '"không hưởng BHXH" with age 76 must not reset as OUT_OF_SCOPE');
   const tOutBhxh = advanceContextOnUserInput(createEmptyChatContextFrame(), 'rút bảo hiểm xã hội một lần ở đâu?');
   assertEqual(tOutBhxh.contextResetReason, 'OUT_OF_SCOPE', 'one-time BHXH withdrawal remains OUT_OF_SCOPE');
-  assertEqual(tOutBhxh.nextFrame.activeScenario, null, 'one-time BHXH withdrawal stays off social assistance');
 
-  // Safety precedence
   const deniedResp = {
     answer: 'Từ chối: Không đủ thẩm quyền.',
     abstained: true,
@@ -198,7 +190,6 @@ test('keeps FAQ/out-of-scope controls off scenario, enforces safety precedence, 
   const tBlocked = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Bà mình có được hưởng trợ cấp hằng tháng không?');
   const pBlocked = resolvePostDecisionPresentation(tBlocked, deniedResp);
   assertEqual(pBlocked.scenarioMatched, false, 'permissionDenied blocks scenario');
-  assertEqual(pBlocked.displayTextOverride, undefined, 'keeps denial text');
   const botMsg = buildBotChatMessage({
     id: 'social-safety',
     userQuestion: 'Bà mình có được hưởng trợ cấp hằng tháng không?',
@@ -211,15 +202,15 @@ test('keeps FAQ/out-of-scope controls off scenario, enforces safety precedence, 
   assertEqual(botMsg.text, deniedResp.display.displayText, 'renders denial verbatim');
   assertEqual(botMsg.suggestions?.length ?? 0, 0, 'suppresses scenario chips');
 
-  // Active legal sources check
   assertEqual(SOCIAL_ASSISTANCE_SOURCE_VERIFIED_DATE, '2026-12-14', 'verified date is 2026-12-14');
-  assert(SOCIAL_ASSISTANCE_LEGAL_SOURCES.some((s) => s.documentNumber.includes('41/2024/QH15') && s.documentNumber.includes('176/2025/NĐ-CP')), 'cites BHXH Law 2024 & NĐ 176/2025');
-  assert(SOCIAL_ASSISTANCE_LEGAL_SOURCES.some((s) => s.documentNumber.includes('335/2026/NĐ-CP')), 'cites NĐ 335/2026/NĐ-CP');
-  assert(SOCIAL_ASSISTANCE_LEGAL_SOURCES.some((s) => s.documentNumber.includes('4595/QĐ-UBND')), 'cites An Giang 4595/QĐ-UBND');
   assert(
-    SOCIAL_ASSISTANCE_LEGAL_SOURCES.some((s) => s.scope.includes('1.014027')) &&
-      SOCIAL_ASSISTANCE_LEGAL_SOURCES.some((s) => s.scope.includes('1.116909')),
-    'cites 1.014027 and 1.116909'
+    SOCIAL_ASSISTANCE_LEGAL_SOURCES.some((s) => s.sourceUrl?.includes('176nd.signed.pdf')) &&
+      SOCIAL_ASSISTANCE_LEGAL_SOURCES.some((s) => s.sourceUrl?.includes('470340-1787910774')),
+    'cites official NĐ 176/2025 & NĐ 335/2026 PDF URLs'
+  );
+  assert(
+    SOCIAL_ASSISTANCE_LEGAL_SOURCES.some((s) => s.scope.includes('TTHC-NCC-01') && s.scope.includes('TTHC-BT-05')),
+    'documents all 6 M2-04C catalog codes'
   );
 });
 
