@@ -8,6 +8,10 @@ import { resolveCivilStatusScenario } from './civilStatusScenarios';
 import { resolveResidencyScenario } from './residencyScenarios';
 import { resolveCertificationScenario } from './certificationScenarios';
 import { resolveSocialAssistanceScenario } from './socialAssistanceScenarios';
+import {
+  resolveLandConstructionScenario,
+  type LandConstructionIntent,
+} from './landConstructionScenarios';
 import { resolveVerifiedFactLead, type VerifiedFactFieldKey } from './verifiedFactLead';
 
 export type ChatContextGoal =
@@ -41,6 +45,7 @@ export type ChatPendingQuestion =
   | 'RESIDENCY_LOCATION_RELATION'
   | 'CERTIFICATION_DOC_STATE'
   | 'SOCIAL_ASSISTANCE_PROFILE'
+  | 'LAND_CONSTRUCTION_SCOPE'
   | 'WHICH_PROCEDURE'
   | 'CLARIFY_DOCUMENT'
   | null;
@@ -62,6 +67,7 @@ export type ActiveChatScenario =
   | 'LANDLORD_RESIDENCY_DOCS'
   | 'CERTIFICATION_DOC_SITUATION'
   | 'SOCIAL_ASSISTANCE_ELIGIBILITY'
+  | 'LAND_CONSTRUCTION_SITUATION'
   | null;
 
 export type CivilExtractEventKind = 'BIRTH' | 'MARRIAGE' | 'DEATH' | 'OTHER';
@@ -141,6 +147,7 @@ export interface ConfirmedContextFacts {
   socialDisabilityLevel?: SocialDisabilityLevel;
   socialMentionedAnGiang?: boolean;
   socialLocalityName?: string;
+  landConstructionIntent?: LandConstructionIntent;
 }
 
 export interface ChatContextFrame {
@@ -780,6 +787,7 @@ interface DetectedSocialAssistanceFacts {
   socialDisabilityLevel?: SocialDisabilityLevel;
   socialMentionedAnGiang?: boolean;
   socialLocalityName?: string;
+  landConstructionIntent?: LandConstructionIntent;
 }
 
 const SOCIAL_PENSION_CENTRAL_THRESHOLD_VND = 540000;
@@ -938,6 +946,112 @@ function hasAnySocialAssistanceFact(facts: DetectedSocialAssistanceFacts): boole
     facts.socialMentionedAnGiang !== undefined ||
     facts.socialLocalityName !== undefined
   );
+}
+
+function detectLandConstructionIntent(
+  qNoAccent: string,
+  activeScenario: ActiveChatScenario
+): LandConstructionIntent | undefined {
+  const hasLandSignal =
+    /(dat dai|so do|so hong|giay chung nhan quyen su dung|quyen su dung dat|thua dat|dia chinh|vpdkdd|van phong dang ky dat|nha dat|bien dong dat|tach thua|hop thua|sang ten so|chuyen nhuong dat|tang cho dat|thua ke dat|tranh chap dat|lan chiem dat|cong nhan quyen su dung dat|lam so\b|(?:dat|thua dat|so do|nha dat).*(?:tranh chap|ranh gioi)|(?:tranh chap|ranh gioi).*(?:dat|thua dat|so do|nha dat))/.test(
+      qNoAccent
+    );
+  const hasLandActionSignal =
+    /(sang ten|cap so|cap giay chung nhan.*dat|bien dong|chuyen nhuong|tang cho|thua ke|the chap|tach thua|hop thua|dinh chinh|doi thong tin so|cap doi so|cong nhan quyen su dung dat)/.test(
+      qNoAccent
+    );
+  const hasEnvSignal =
+    /(dang ky moi truong|giay phep moi truong|phat sinh chat thai|xa thai|nuoc thai|khi thai|chat thai nguy hai|moi truong cap xa|bao ve moi truong)/.test(
+      qNoAccent
+    );
+  const hasBuildSignal =
+    /(giay phep xay dung|\bgpxd\b|thong bao khoi cong|khoi cong xay dung|xay nha|xay dung nha|sua chua nha|cai tao nha|mien giay phep|khong can.*giay phep|\b0?7\s*tang\b|\b500\s*m2?\b)/.test(
+      qNoAccent
+    );
+  const inScenario = activeScenario === 'LAND_CONSTRUCTION_SITUATION';
+
+  if (!hasLandSignal && !hasEnvSignal && !hasBuildSignal) {
+    if (!inScenario) {
+      return undefined;
+    }
+    if (/(cap so moi|lan dau|chua co so)/.test(qNoAccent)) {
+      return 'FIRST_CERTIFICATE';
+    }
+    if (/(sang ten|da co so|sua thong tin|cap nhat thong tin|bien dong)/.test(qNoAccent)) {
+      return 'LAND_VARIATION_OR_UPDATE';
+    }
+    if (/(nha o nong thon|duoi\s*0?7\s*tang|duoi\s*500|ngoai khu quy hoach|thong bao khoi cong|mien)/.test(qNoAccent)) {
+      return 'BUILD_EXEMPT_NOTICE';
+    }
+    if (/(khu quy hoach|quy che kien truc|xin phep|xin gpxd|giay phep)/.test(qNoAccent)) {
+      return 'BUILD_PERMIT_CHECK';
+    }
+    if (/(moi truong|chat thai|xa thai)/.test(qNoAccent)) {
+      return 'ENV_REGISTRATION';
+    }
+    return undefined;
+  }
+
+  if (
+    /(tranh chap|lan chiem|kien toa|khoi kien|hoa giai.*dat|dat doanh nghiep|dat to chuc|du an cap tinh|xa thai cong nghiep|quy mo lon|giay phep moi truong cap tinh|cap bo)/.test(
+      qNoAccent
+    )
+  ) {
+    return 'LAND_DISPUTE_OR_OUT_OF_SCOPE';
+  }
+
+  if (
+    (hasLandActionSignal && (hasBuildSignal || hasEnvSignal)) ||
+    (hasLandSignal && hasBuildSignal && /(vua|ket hop|nhieu thu tuc|cung luc|luon)/.test(qNoAccent)) ||
+    (hasLandSignal && hasEnvSignal && /(vua|ket hop|nhieu thu tuc|cung luc|luon)/.test(qNoAccent)) ||
+    (hasBuildSignal && hasEnvSignal)
+  ) {
+    return 'MULTI_INTENT';
+  }
+
+  if (
+    /(tra cuu.*dia chinh|cung cap thong tin dat|cung cap du lieu dat|trich luc ban do|xem quy hoach|tra cuu quy hoach|du lieu dia chinh|thong tin thua dat)/.test(
+      qNoAccent
+    )
+  ) {
+    return 'LAND_INFO_REQUEST';
+  }
+
+  if (
+    hasBuildSignal &&
+    /(mien giay phep|mien gpxd|khong can.*giay phep|duoi\s*0?7\s*tang|duoi\s*500\s*m|thong bao khoi cong|3\.000785|ngoai khu quy hoach|nong thon)/.test(
+      qNoAccent
+    ) &&
+    !/(nam trong khu.*quy hoach|khu do thi co quy hoach|can xin gpxd|xin giay phep xay dung)/.test(qNoAccent)
+  ) {
+    return 'BUILD_EXEMPT_NOTICE';
+  }
+
+  if (hasBuildSignal) {
+    return 'BUILD_PERMIT_CHECK';
+  }
+
+  if (hasEnvSignal) {
+    return 'ENV_REGISTRATION';
+  }
+
+  if (
+    /(da co so|co so do roi|sang ten|chuyen nhuong|tang cho|thua ke|the chap|bien dong|sua thong tin|doi thong tin|dinh chinh|tach thua|hop thua|cap doi|3\.000758)/.test(
+      qNoAccent
+    )
+  ) {
+    return 'LAND_VARIATION_OR_UPDATE';
+  }
+
+  if (
+    /(lan dau|chua tung co so|chua co so|cap so moi|cap giay chung nhan.*lan dau|cap so do.*moi|cong nhan quyen su dung dat|3\.000780)/.test(
+      qNoAccent
+    )
+  ) {
+    return 'FIRST_CERTIFICATE';
+  }
+
+  return 'AMBIGUOUS';
 }
 
 function parseExplicitBirthYear(qNoAccent: string): number | undefined {
@@ -1182,10 +1296,16 @@ export function advanceContextOnUserInput(
     /(ban sao|sao y).*chu ky|chu ky.*(ban sao|sao y)/.test(qNoAccent);
   const socialAssistanceFactsMention = detectSocialAssistanceFacts(qNoAccent);
   const hasSocialAssistanceFactMention = hasAnySocialAssistanceFact(socialAssistanceFactsMention);
+  const hasLocalityFactMention =
+    socialAssistanceFactsMention.socialMentionedAnGiang !== undefined ||
+    socialAssistanceFactsMention.socialLocalityName !== undefined;
   const isExcludedSocialOtherFlow =
     /(mai tang|chi phi mai tang|xoa thuong tru|tu tuat|that nghiep|thai san|om dau|tai nan lao dong|rut bhxh|rut.*bao hiem xa hoi|bao hiem xa hoi\s*(mot|1)\s*lan)/.test(
       qNoAccent
     );
+  const landConstructionIntentMention = !isExcludedSocialOtherFlow
+    ? detectLandConstructionIntent(qNoAccent, currentFrame.activeScenario ?? null)
+    : undefined;
   const hasSocialAssistanceSignal =
     !isExcludedSocialOtherFlow &&
     (/(tro cap hang thang|huong tro cap|tro cap huu tri xa hoi|huu tri xa hoi|tro cap xa hoi|bao tro xa hoi|tien nguoi gia|tro cap nguoi cao tuoi|tro cap khuyet tat)/.test(
@@ -1300,6 +1420,34 @@ export function advanceContextOnUserInput(
         isSocialAssistanceFollowUpData)
     );
 
+  const isLandConstructionFollowUpData =
+    currentFrame.activeScenario === 'LAND_CONSTRUCTION_SITUATION' &&
+    (landConstructionIntentMention !== undefined || hasLocalityFactMention);
+
+  const isCleanLandFaqControl =
+    !isLandConstructionFollowUpData &&
+    (requestedFact === 'TIME' || requestedFact === 'FEE' || requestedFact === 'DOCUMENTS' || requestedFact === 'LOCATION') &&
+    landConstructionIntentMention !== 'MULTI_INTENT' &&
+    landConstructionIntentMention !== 'LAND_DISPUTE_OR_OUT_OF_SCOPE' &&
+    landConstructionIntentMention !== 'LAND_INFO_REQUEST' &&
+    !/(lan dau|chua tung co so|chua co so|da co so|sang ten|chuyen nhuong|tang cho|thua ke|mien|khong can.*giay phep|co can.*giay phep|duoi\s*0?7\s*tang|500\s*m|nong thon|khu quy hoach|phat sinh chat thai|an giang|ho chi minh|ha noi|can tho|dong nai)/.test(
+      qNoAccent
+    );
+
+  const isLandConstructionScenarioTurn =
+    !isLostBirthTurn &&
+    !isMarriageScenarioTurn &&
+    !isDeathScenarioTurn &&
+    !isCivilExtractTurn &&
+    !isResidencyScenarioTurn &&
+    !isCertificationScenarioTurn &&
+    !isSocialAssistanceScenarioTurn &&
+    !isExcludedSocialOtherFlow &&
+    Boolean(
+      (landConstructionIntentMention !== undefined && !isCleanLandFaqControl) ||
+        isLandConstructionFollowUpData
+    );
+
   if (
     mentionedDoc ||
     isMarriageScenarioTurn ||
@@ -1307,7 +1455,8 @@ export function advanceContextOnUserInput(
     isCivilExtractTurn ||
     isResidencyScenarioTurn ||
     isCertificationScenarioTurn ||
-    isSocialAssistanceScenarioTurn
+    isSocialAssistanceScenarioTurn ||
+    isLandConstructionScenarioTurn
   ) {
     const resolvedMentionDoc: DocumentInFocus | null =
       (isResidencyScenarioTurn && residencyPurposeMention === 'STAY_NOTICE_UNDER_30D'
@@ -1366,7 +1515,37 @@ export function advanceContextOnUserInput(
                       procedureName: 'Thủ tục trợ cấp xã hội hằng tháng / Trợ cấp hưu trí xã hội',
                       documentType: 'Hồ sơ bảo trợ xã hội / hưu trí xã hội',
                     }
-                  : null);
+                  : isLandConstructionScenarioTurn
+                    ? landConstructionIntentMention === 'ENV_REGISTRATION'
+                      ? {
+                          procedureCode: 'TTHC-MT-01',
+                          procedureName: 'Đăng ký môi trường cấp xã',
+                          documentType: 'Hồ sơ đăng ký môi trường',
+                        }
+                      : landConstructionIntentMention === 'BUILD_EXEMPT_NOTICE'
+                        ? {
+                            procedureCode: 'TTHC-XD-02',
+                            procedureName: 'Thông báo khởi công / Miễn giấy phép xây dựng nhà ở riêng lẻ',
+                            documentType: 'Thông báo khởi công xây dựng',
+                          }
+                        : landConstructionIntentMention === 'BUILD_PERMIT_CHECK'
+                          ? {
+                              procedureCode: 'TTHC-XD-01',
+                              procedureName: 'Cấp giấy phép xây dựng nhà ở riêng lẻ',
+                              documentType: 'Hồ sơ cấp giấy phép xây dựng',
+                            }
+                          : landConstructionIntentMention === 'FIRST_CERTIFICATE'
+                            ? {
+                                procedureCode: 'TTHC-DC-02',
+                                procedureName: 'Đăng ký đất đai, tài sản gắn liền với đất, cấp GCN lần đầu',
+                                documentType: 'Hồ sơ cấp Giấy chứng nhận lần đầu',
+                              }
+                            : {
+                                procedureCode: 'TTHC-DC-01',
+                                procedureName: 'Đăng ký biến động quyền sử dụng đất / tài sản gắn liền với đất',
+                                documentType: 'Hồ sơ đăng ký biến động đất đai',
+                              }
+                    : null);
 
     let nextScenario: ActiveChatScenario = null;
     if (isLostBirthTurn) nextScenario = 'LOST_BIRTH_CERTIFICATE';
@@ -1376,6 +1555,7 @@ export function advanceContextOnUserInput(
     else if (isResidencyScenarioTurn) nextScenario = 'LANDLORD_RESIDENCY_DOCS';
     else if (isCertificationScenarioTurn) nextScenario = 'CERTIFICATION_DOC_SITUATION';
     else if (isSocialAssistanceScenarioTurn) nextScenario = 'SOCIAL_ASSISTANCE_ELIGIBILITY';
+    else if (isLandConstructionScenarioTurn) nextScenario = 'LAND_CONSTRUCTION_SITUATION';
 
     // Preserve active multi-turn scenario when follow-up mentions a related doc word (e.g. "mất trích lục" inside MARRIAGE/DEATH)
     if (currentFrame.activeScenario === 'LOST_BIRTH_CERTIFICATE' && isLostBirthTurn) {
@@ -1497,13 +1677,17 @@ export function advanceContextOnUserInput(
     if (socialAssistanceFactsMention.socialLocalityName !== undefined) {
       baseConfirmed.socialLocalityName = socialAssistanceFactsMention.socialLocalityName;
     }
+    if (landConstructionIntentMention !== undefined) {
+      baseConfirmed.landConstructionIntent = landConstructionIntentMention;
+    }
 
     const nextFrame: ChatContextFrame = {
       goal: detectGoal(qNoAccent, requestedFact),
       activeScenario: nextScenario,
       documentInFocus: resolvedMentionDoc,
       requestedFact:
-        nextScenario === 'SOCIAL_ASSISTANCE_ELIGIBILITY' && isSocialAssistanceFollowUpData
+        (nextScenario === 'SOCIAL_ASSISTANCE_ELIGIBILITY' && isSocialAssistanceFollowUpData) ||
+        (nextScenario === 'LAND_CONSTRUCTION_SITUATION' && isLandConstructionFollowUpData)
           ? null
           : requestedFact || (switching ? null : currentFrame.requestedFact),
       confirmedFacts: baseConfirmed,
@@ -1594,7 +1778,9 @@ export function advanceContextOnUserInput(
         residencyPurposeMention !== undefined ||
         residencyLocationMention !== undefined ||
         certificationDocStateMention !== undefined ||
-        hasSocialAssistanceFactMention))
+        hasSocialAssistanceFactMention ||
+        landConstructionIntentMention !== undefined ||
+        (currentFrame.activeScenario === 'LAND_CONSTRUCTION_SITUATION' && hasLocalityFactMention)))
   ) {
     const nextConfirmed: ConfirmedContextFacts = { ...currentFrame.confirmedFacts };
     if (lostKind) nextConfirmed.lostPaperKind = lostKind;
@@ -1670,6 +1856,9 @@ export function advanceContextOnUserInput(
     if (socialAssistanceFactsMention.socialLocalityName !== undefined) {
       nextConfirmed.socialLocalityName = socialAssistanceFactsMention.socialLocalityName;
     }
+    if (landConstructionIntentMention !== undefined) {
+      nextConfirmed.landConstructionIntent = landConstructionIntentMention;
+    }
 
     const clearedPending =
       (lostKind && currentFrame.pendingQuestion === 'LOST_PAPER_KIND') ||
@@ -1683,6 +1872,10 @@ export function advanceContextOnUserInput(
       (residencyLocationMention !== undefined && currentFrame.pendingQuestion === 'RESIDENCY_LOCATION_RELATION') ||
       (certificationDocStateMention !== undefined && currentFrame.pendingQuestion === 'CERTIFICATION_DOC_STATE') ||
       (hasSocialAssistanceFactMention && currentFrame.pendingQuestion === 'SOCIAL_ASSISTANCE_PROFILE') ||
+      (landConstructionIntentMention !== undefined &&
+        landConstructionIntentMention !== 'AMBIGUOUS' &&
+        landConstructionIntentMention !== 'MULTI_INTENT' &&
+        currentFrame.pendingQuestion === 'LAND_CONSTRUCTION_SCOPE') ||
       ((extractEventMention !== undefined || requestForOther || lookupUnavailable) &&
         currentFrame.pendingQuestion === 'EXTRACT_EVENT_OR_RECORD_STATUS')
         ? null
@@ -1728,7 +1921,8 @@ export function resolvePostDecisionPresentation(
     resolveCivilStatusScenario(resolution, reply) ??
     resolveResidencyScenario(resolution, reply) ??
     resolveCertificationScenario(resolution, reply) ??
-    resolveSocialAssistanceScenario(resolution, reply);
+    resolveSocialAssistanceScenario(resolution, reply) ??
+    resolveLandConstructionScenario(resolution, reply);
   if (scenarioResult) {
     return scenarioResult;
   }
