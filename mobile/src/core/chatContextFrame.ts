@@ -35,6 +35,7 @@ export type ChatPendingQuestion =
   | 'MARRIAGE_BOTH_ALIVE_STATUS'
   | 'DEATH_SITUATION_KIND'
   | 'RESIDENCY_DOC_PURPOSE'
+  | 'RESIDENCY_LOCATION_RELATION'
   | 'WHICH_PROCEDURE'
   | 'CLARIFY_DOCUMENT'
   | null;
@@ -78,6 +79,12 @@ export type ResidencyDocPurposeKind =
   | 'STAY_NOTICE_UNDER_30D'
   | 'LANDLORD_REFUSES_OR_NO_CONTRACT';
 
+export type ResidencyLocationRelation =
+  | 'OUTSIDE_PERMANENT_WARD'
+  | 'SAME_PERMANENT_WARD'
+  | 'OTHER_PLACE_NOT_REGISTERED'
+  | 'ALREADY_REGISTERED_PLACE';
+
 export interface DocumentInFocus {
   procedureCode: string | null;
   procedureName: string | null;
@@ -97,6 +104,7 @@ export interface ConfirmedContextFacts {
   bothSpousesAlive?: boolean | 'UNKNOWN';
   deathSituation?: DeathSituationKind;
   residencyPurpose?: ResidencyDocPurposeKind;
+  residencyLocationRelation?: ResidencyLocationRelation;
 }
 
 export interface ChatContextFrame {
@@ -605,31 +613,64 @@ function detectResidencyDocPurpose(qNoAccent: string): ResidencyDocPurposeKind |
   ) {
     return 'LANDLORD_REFUSES_OR_NO_CONTRACT';
   }
-  const shortDaysMatch = qNoAccent.match(/(?:o\s*tam|o\s*lai|thue(?:\s*tro)?|luu\s*tru)\s*(\d+)\s*ngay\b/);
+  const qPurposeCheck = qNoAccent.replace(/\b(tai\s+)?(noi\s+)?da\s+dang\s+ky\s+tam\s+tru\b/g, ' ');
+  const shortDaysMatch = qPurposeCheck.match(/(?:o\s*tam|o\s*lai|\bo|thue(?:\s*tro)?|luu\s*tru)\s*(\d+)\s*ngay\b/);
   if (
-    /(duoi 30 ngay|it hon 30 ngay|ngan han|vai ngay|1 tuan|2 tuan|thong bao luu tru)/.test(qNoAccent) ||
+    /(duoi 30 ngay|it hon 30 ngay|ngan han|vai ngay|1 tuan|2 tuan|thong bao luu tru)/.test(qPurposeCheck) ||
     (shortDaysMatch && Number(shortDaysMatch[1]) > 0 && Number(shortDaysMatch[1]) < 30)
   ) {
     return 'STAY_NOTICE_UNDER_30D';
   }
   const isComparison =
-    /\b(hay|hoac|khac nhau|phan biet)\b/.test(qNoAccent) &&
-    /(tam tru|ct01)/.test(qNoAccent) &&
-    /(xac nhan.*cu tru|ct07)/.test(qNoAccent);
+    /\b(hay|hoac|khac nhau|phan biet)\b/.test(qPurposeCheck) &&
+    /(tam tru|ct01)/.test(qPurposeCheck) &&
+    /(xac nhan.*cu tru|ct07)/.test(qPurposeCheck);
   if (isComparison) {
     return undefined;
   }
-  if (/(xac nhan.*cu tru|giay xac nhan.*noi o|ct07|chung minh.*cu tru|xac nhan.*hien co|xac nhan.*hien tai)/.test(qNoAccent)) {
+  if (/(xac nhan.*cu tru|giay xac nhan.*noi o|ct07|chung minh.*cu tru|xac nhan.*hien co|xac nhan.*hien tai)/.test(qPurposeCheck)) {
     return 'CONFIRM_CURRENT_RESIDENCE_CT07';
   }
-  const longDaysMatch = qNoAccent.match(/(\d+)\s*ngay\b/);
+  const longDaysMatch = qPurposeCheck.match(/(\d+)\s*ngay\b/);
   if (
     /(tu 30 ngay|tren 30 ngay|hon 30 ngay|lau dai|o lau|nhieu thang|\b[1-9]\d*\s*thang\b|\b[1-9]\s*nam\b|moi don vao|moi chuyen den|dang ky tam tru|lam tam tru)/.test(
-      qNoAccent
+      qPurposeCheck
     ) ||
     (longDaysMatch && Number(longDaysMatch[1]) >= 30)
   ) {
     return 'REGISTER_TEMP_RESIDENCE_30D_PLUS';
+  }
+  return undefined;
+}
+
+function detectResidencyLocationRelation(qNoAccent: string): ResidencyLocationRelation | undefined {
+  if (
+    /(khac noi thuong tru va tam tru|khong phai noi thuong tru.*tam tru|chua dang ky tam tru|cho moi chua dang ky|khac noi thuong tru va noi tam tru)/.test(
+      qNoAccent
+    )
+  ) {
+    return 'OTHER_PLACE_NOT_REGISTERED';
+  }
+  if (
+    /(khac (xa|phuong|dac khu|dia ban)|ngoai (pham vi|xa|phuong|dia ban)|khong cung (xa|phuong)|khac tinh|tinh khac|noi khac)/.test(
+      qNoAccent
+    )
+  ) {
+    return 'OUTSIDE_PERMANENT_WARD';
+  }
+  if (
+    /(cung (xa|phuong|dac khu|dia ban)|trong cung (xa|phuong)|cung noi thuong tru|ngay trong (xa|phuong).*thuong tru)/.test(
+      qNoAccent
+    )
+  ) {
+    return 'SAME_PERMANENT_WARD';
+  }
+  if (
+    /(tai noi da dang ky tam tru|noi da dang ky tam tru|da dang ky tam tru|noi dang tam tru|chinh noi (thuong tru|tam tru)|tai noi thuong tru|noi da dang ky thuong tru)/.test(
+      qNoAccent
+    )
+  ) {
+    return 'ALREADY_REGISTERED_PLACE';
   }
   return undefined;
 }
@@ -859,6 +900,7 @@ export function advanceContextOnUserInput(
   const marriageSituationMention = detectMarriageSituationKind(qNoAccent);
   const deathSituationMention = detectDeathSituationKind(qNoAccent);
   const residencyPurposeMention = detectResidencyDocPurpose(qNoAccent);
+  const residencyLocationMention = detectResidencyLocationRelation(qNoAccent);
   const requestForOther = detectIsRequestingForOther(qNoAccent);
   const extractEventMention = detectExtractEventKind(qNoAccent);
   const hasLandlordContext = /(chu tro|nha tro|phong tro|thue tro|o tro|thue phong|chu nha tro|chu nha cho thue)/.test(
@@ -866,6 +908,9 @@ export function advanceContextOnUserInput(
   );
   const hasDirectTempVsConfirmComparison =
     /(xac nhan.*cu tru|ct07).*(tam tru|ct01)|(tam tru|ct01).*(xac nhan.*cu tru|ct07)/.test(qNoAccent);
+  const hasDurationWithResidencyPlace =
+    /(\b\d+\s*ngay\b|duoi 30 ngay|tu 30 ngay|tren 30 ngay|hon 30 ngay)/.test(qNoAccent) &&
+    /(thue|\bo\b|luu tru|tam tru|thuong tru|cung phuong|cung xa|khac phuong|khac xa|noi da dang ky)/.test(qNoAccent);
 
   const isLostBirthTurn =
     (mentionedDoc?.procedureCode === 'TTHC-HT-01' ||
@@ -923,7 +968,9 @@ export function advanceContextOnUserInput(
           qNoAccent
         )) ||
         hasDirectTempVsConfirmComparison ||
-        (currentFrame.activeScenario === 'LANDLORD_RESIDENCY_DOCS' && residencyPurposeMention !== undefined)) &&
+        hasDurationWithResidencyPlace ||
+        (currentFrame.activeScenario === 'LANDLORD_RESIDENCY_DOCS' &&
+          (residencyPurposeMention !== undefined || residencyLocationMention !== undefined))) &&
         requestedFact !== 'TIME' &&
         requestedFact !== 'FEE' &&
         requestedFact !== 'LOCATION'
@@ -1038,7 +1085,13 @@ export function advanceContextOnUserInput(
     const bothAlive = detectBothSpousesAlive(qNoAccent, currentFrame.pendingQuestion);
     if (bothAlive !== undefined) baseConfirmed.bothSpousesAlive = bothAlive;
     if (deathSituationMention) baseConfirmed.deathSituation = deathSituationMention;
-    if (residencyPurposeMention) baseConfirmed.residencyPurpose = residencyPurposeMention;
+    if (residencyPurposeMention) {
+      if (residencyPurposeMention !== baseConfirmed.residencyPurpose && !residencyLocationMention) {
+        delete baseConfirmed.residencyLocationRelation;
+      }
+      baseConfirmed.residencyPurpose = residencyPurposeMention;
+    }
+    if (residencyLocationMention) baseConfirmed.residencyLocationRelation = residencyLocationMention;
 
     const nextFrame: ChatContextFrame = {
       goal: detectGoal(qNoAccent, requestedFact),
@@ -1130,7 +1183,8 @@ export function advanceContextOnUserInput(
         extractEventMention !== undefined ||
         marriageSituationMention !== undefined ||
         deathSituationMention !== undefined ||
-        residencyPurposeMention !== undefined))
+        residencyPurposeMention !== undefined ||
+        residencyLocationMention !== undefined))
   ) {
     const nextConfirmed: ConfirmedContextFacts = { ...currentFrame.confirmedFacts };
     if (lostKind) nextConfirmed.lostPaperKind = lostKind;
@@ -1146,7 +1200,13 @@ export function advanceContextOnUserInput(
     if (marriageSituationMention) nextConfirmed.marriageSituation = marriageSituationMention;
     if (bothAlive !== undefined) nextConfirmed.bothSpousesAlive = bothAlive;
     if (deathSituationMention) nextConfirmed.deathSituation = deathSituationMention;
-    if (residencyPurposeMention) nextConfirmed.residencyPurpose = residencyPurposeMention;
+    if (residencyPurposeMention) {
+      if (residencyPurposeMention !== nextConfirmed.residencyPurpose && !residencyLocationMention) {
+        delete nextConfirmed.residencyLocationRelation;
+      }
+      nextConfirmed.residencyPurpose = residencyPurposeMention;
+    }
+    if (residencyLocationMention) nextConfirmed.residencyLocationRelation = residencyLocationMention;
 
     const clearedPending =
       (lostKind && currentFrame.pendingQuestion === 'LOST_PAPER_KIND') ||
@@ -1157,6 +1217,7 @@ export function advanceContextOnUserInput(
       (marriageSituationMention !== undefined && currentFrame.pendingQuestion === 'MARRIAGE_SITUATION_KIND') ||
       (deathSituationMention !== undefined && currentFrame.pendingQuestion === 'DEATH_SITUATION_KIND') ||
       (residencyPurposeMention !== undefined && currentFrame.pendingQuestion === 'RESIDENCY_DOC_PURPOSE') ||
+      (residencyLocationMention !== undefined && currentFrame.pendingQuestion === 'RESIDENCY_LOCATION_RELATION') ||
       ((extractEventMention !== undefined || requestForOther || lookupUnavailable) &&
         currentFrame.pendingQuestion === 'EXTRACT_EVENT_OR_RECORD_STATUS')
         ? null

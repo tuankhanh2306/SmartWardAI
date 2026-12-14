@@ -181,50 +181,67 @@ async function run() {
 
     await page.goto(`${baseUrl}/citizen`, { waitUntil: 'networkidle' });
 
-    // Chain 1: Open landlord docs -> CT07
+    // Chain 1: Open landlord docs -> CT07 (with territorial condition in opening & reminder)
     await submitAndWaitReply(page, 'chủ trọ yêu cầu giấy tờ cư trú', 1, capturedAgentPayloads);
     await page.locator('text=/116\\/2026\\/TT-BCA/i').first().waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('text=/ngoài phạm vi cấp xã nơi đã đăng ký thường trú/i').first().waitFor({ state: 'visible', timeout: 5000 });
     await submitAndWaitReply(page, 'chủ trọ cần giấy xác nhận cư trú (CT07)', 2, capturedAgentPayloads);
     await page.locator('text=/1\\.010041/').first().waitFor({ state: 'visible', timeout: 5000 });
-    await page.locator('text=/không thay thế nghĩa vụ đăng ký tạm trú/i').first().waitFor({ state: 'visible', timeout: 5000 });
-    console.log('  ✓ [PASS] Chain 1: landlord open clarify -> CT07 (1.010041, TT 116/2026, 01 năm, does not replace temp residence)');
+    await page.locator('text=/ngoài phạm vi đơn vị hành chính cấp xã nơi đã đăng ký thường trú/i').first().waitFor({ state: 'visible', timeout: 5000 });
+    console.log('  ✓ [PASS] Chain 1: landlord open clarify -> CT07 (1.010041, TT 116/2026, 01 năm, territorial temp-residence warning)');
 
-    // Chain 2: Open -> >= 30 days temp residence
+    // Chain 2: Open -> >= 30 days (asks territorial relation) -> Khác xã/phường nơi thường trú
     await page.getByRole('button', { name: 'Cuộc trò chuyện mới' }).first().click();
     await submitAndWaitReply(page, 'chủ trọ yêu cầu giấy tờ cư trú', 1, capturedAgentPayloads);
     await submitAndWaitReply(page, 'mình thuê trọ từ 30 ngày trở lên', 2, capturedAgentPayloads);
+    await page.locator('text=/ngoài phạm vi xã\\/phường nơi bạn đăng ký thường trú/i').first().waitFor({ state: 'visible', timeout: 5000 });
+    await submitAndWaitReply(page, 'Khác xã/phường nơi thường trú', 3, capturedAgentPayloads);
     await page.locator('text=/58\\/2026\\/NĐ-CP/i').first().waitFor({ state: 'visible', timeout: 5000 });
     await page.locator('text=/15\\.000đ/').first().waitFor({ state: 'visible', timeout: 5000 });
-    console.log('  ✓ [PASS] Chain 2: landlord >=30d -> Đăng ký tạm trú CT01 (Công an cấp xã, NĐ 58/2026 no notarization, TT 75/2022 fees)');
+    console.log('  ✓ [PASS] Chain 2: landlord >=30d asks ward relation -> outside ward -> Đăng ký tạm trú CT01 (NĐ 58/2026, TT 75/2022)');
 
-    // Chain 3: Open -> < 30 days stay notice
+    // Chain 3: Open -> < 30 days (asks place relation) -> Khác nơi thường trú và tạm trú
     await page.getByRole('button', { name: 'Cuộc trò chuyện mới' }).first().click();
     await submitAndWaitReply(page, 'chủ trọ yêu cầu giấy tờ cư trú', 1, capturedAgentPayloads);
     await submitAndWaitReply(page, 'mình chỉ ở tạm dưới 30 ngày', 2, capturedAgentPayloads);
+    await page.locator('text=/không phải nơi thường trú hoặc nơi tạm trú đã đăng ký/i').first().waitFor({ state: 'visible', timeout: 5000 });
+    await submitAndWaitReply(page, 'Khác nơi thường trú và tạm trú', 3, capturedAgentPayloads);
     await page.locator('text=/2\\.001159/').first().waitFor({ state: 'visible', timeout: 5000 });
     await page.locator('text=/23 giờ/').first().waitFor({ state: 'visible', timeout: 5000 });
-    console.log('  ✓ [PASS] Chain 3: landlord <30d -> Thông báo lưu trú (2.001159, trước 23 giờ, 0đ)');
+    console.log('  ✓ [PASS] Chain 3: landlord <30d asks place relation -> other place -> Thông báo lưu trú (2.001159, trước 23h, 0đ)');
 
-    // Chain 4: Landlord refuses / no notarized contract
+    // Chain 4: Counterexample 1 — 45 days in same permanent ward -> NO temporary residence required
+    await page.getByRole('button', { name: 'Cuộc trò chuyện mới' }).first().click();
+    await submitAndWaitReply(page, 'thuê 45 ngày trong cùng phường nơi thường trú', 1, capturedAgentPayloads);
+    await page.locator('text=/KHÔNG thuộc diện phải đăng ký tạm trú/i').first().waitFor({ state: 'visible', timeout: 5000 });
+    console.log('  ✓ [PASS] Chain 4: counterexample "thuê 45 ngày trong cùng phường nơi thường trú" -> no temp residence required (Đ27)');
+
+    // Chain 5: Counterexample 2 — 10 days at already-registered temporary residence -> NO stay notice required
+    await page.getByRole('button', { name: 'Cuộc trò chuyện mới' }).first().click();
+    await submitAndWaitReply(page, 'ở 10 ngày tại nơi đã đăng ký tạm trú', 1, capturedAgentPayloads);
+    await page.locator('text=/KHÔNG phải làm Thông báo lưu trú/i').first().waitFor({ state: 'visible', timeout: 5000 });
+    console.log('  ✓ [PASS] Chain 5: counterexample "ở 10 ngày tại nơi đã đăng ký tạm trú" -> no stay notice required (K6 Đ2 & Đ30)');
+
+    // Chain 6: Landlord refuses / no notarized contract
     await page.getByRole('button', { name: 'Cuộc trò chuyện mới' }).first().click();
     await submitAndWaitReply(page, 'chủ trọ không ký cho đăng ký tạm trú', 1, capturedAgentPayloads);
     await page.locator('text=/thay đăng ký tạm trú/i').first().waitFor({ state: 'visible', timeout: 5000 });
     await page.locator('text=/liên hệ trực tiếp Công an cấp xã/i').first().waitFor({ state: 'visible', timeout: 5000 });
-    console.log('  ✓ [PASS] Chain 4: landlord refuses -> NĐ 58/2026 + no CT07 substitution + contact Công an cấp xã');
+    console.log('  ✓ [PASS] Chain 6: landlord refuses -> NĐ 58/2026 + no CT07 substitution + contact Công an cấp xã');
 
-    // Chain 5: Safety precedence
+    // Chain 7: Safety precedence
     await page.getByRole('button', { name: 'Cuộc trò chuyện mới' }).first().click();
     forcePermissionDeniedOnce = true;
     await submitAndWaitReply(page, 'chủ trọ yêu cầu giấy tờ cư trú', 1, capturedAgentPayloads);
     await page.locator('text=/Từ chối truy cập theo quyền địa bàn hiện tại/i').first().waitFor({ state: 'visible', timeout: 5000 });
     assert((await page.locator('text=/Chủ trọ cần giấy xác nhận cư trú/i').count()) === 0, 'Safety denial suppresses landlord chips');
-    console.log('  ✓ [PASS] Chain 5: safety precedence preserves refusal & suppresses landlord chips');
+    console.log('  ✓ [PASS] Chain 7: safety precedence preserves refusal & suppresses landlord chips');
 
-    // Chain 6: Control query
+    // Chain 8: Control query
     await page.getByRole('button', { name: 'Cuộc trò chuyện mới' }).first().click();
     await submitAndWaitReply(page, 'đăng ký tạm trú mất bao lâu', 1, capturedAgentPayloads);
     await page.locator('text=/03 ngày làm việc|THỜI HẠN GIẢI QUYẾT/i').first().waitFor({ state: 'visible', timeout: 5000 });
-    console.log('  ✓ [PASS] Chain 6: control "đăng ký tạm trú mất bao lâu" routes to standard duration without triggering scenario');
+    console.log('  ✓ [PASS] Chain 8: control "đăng ký tạm trú mất bao lâu" routes to standard duration without triggering scenario');
 
     await context.close();
     console.log('\nALL PLAYWRIGHT M2-02 RESIDENCY SCENARIOS PASSED.');

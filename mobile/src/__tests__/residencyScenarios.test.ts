@@ -36,25 +36,43 @@ describe('M2-02 Residency Scenarios (Mobile)', () => {
     );
     expect(pCt07.displayTextOverride).toContain('1.010041');
     expect(pCt07.displayTextOverride).toContain('01 năm');
-    expect(pCt07.displayTextOverride).toContain('không thay thế nghĩa vụ đăng ký tạm trú');
+    expect(pCt07.displayTextOverride).toContain('ngoài phạm vi đơn vị hành chính cấp xã nơi đã đăng ký thường trú');
     expect(pCt07.pendingQuestionSignal).toBeNull();
 
-    const p30 = resolvePostDecisionPresentation(
-      advanceContextOnUserInput(frameAfterOpen, 'mình thuê trọ từ 30 ngày trở lên'),
-      null
-    );
+    // >=30d without location -> asks RESIDENCY_LOCATION_RELATION -> then resolves outside ward
+    const t30Ask = advanceContextOnUserInput(frameAfterOpen, 'mình thuê trọ từ 30 ngày trở lên');
+    const p30Ask = resolvePostDecisionPresentation(t30Ask, null);
+    expect(p30Ask.pendingQuestionSignal).toBe('RESIDENCY_LOCATION_RELATION');
+    const f30Asked = updateContextAfterBotReply(t30Ask.nextFrame, {
+      abstained: true,
+      scenarioMatched: true,
+      pendingQuestion: p30Ask.pendingQuestionSignal,
+    });
+    const p30 = resolvePostDecisionPresentation(advanceContextOnUserInput(f30Asked, 'Khác xã/phường nơi thường trú'), null);
     expect(p30.displayTextOverride).toContain('1.116789');
     expect(p30.displayTextOverride).toContain('15.000đ');
     expect(p30.displayTextOverride).toContain('7.000đ');
     expect(p30.displayTextOverride).toContain('58/2026/NĐ-CP');
+    expect(p30.displayTextOverride).not.toContain('trong lúc hoàn tất đăng ký tạm trú');
+    expect(p30.pendingQuestionSignal).toBeNull();
 
+    // <30d without location -> asks RESIDENCY_LOCATION_RELATION -> then resolves other place
+    const tUnder30Ask = advanceContextOnUserInput(frameAfterOpen, 'mình chỉ ở tạm dưới 30 ngày');
+    const pUnder30Ask = resolvePostDecisionPresentation(tUnder30Ask, null);
+    expect(pUnder30Ask.pendingQuestionSignal).toBe('RESIDENCY_LOCATION_RELATION');
+    const fUnder30Asked = updateContextAfterBotReply(tUnder30Ask.nextFrame, {
+      abstained: true,
+      scenarioMatched: true,
+      pendingQuestion: pUnder30Ask.pendingQuestionSignal,
+    });
     const pUnder30 = resolvePostDecisionPresentation(
-      advanceContextOnUserInput(frameAfterOpen, 'mình chỉ ở tạm dưới 30 ngày'),
+      advanceContextOnUserInput(fUnder30Asked, 'Khác nơi thường trú và tạm trú'),
       null
     );
     expect(pUnder30.displayTextOverride).toContain('Thông báo lưu trú');
     expect(pUnder30.displayTextOverride).toContain('2.001159');
     expect(pUnder30.displayTextOverride).toContain('23 giờ');
+    expect(pUnder30.pendingQuestionSignal).toBeNull();
 
     const pRefuse = resolvePostDecisionPresentation(
       advanceContextOnUserInput(frameAfterOpen, 'chủ trọ không ký cho đăng ký tạm trú'),
@@ -62,6 +80,19 @@ describe('M2-02 Residency Scenarios (Mobile)', () => {
     );
     expect(pRefuse.displayTextOverride).toContain('Công an cấp xã');
     expect(pRefuse.displayTextOverride).toContain('58/2026/NĐ-CP');
+
+    // Counterexamples: 45 days in same ward & 10 days at registered temporary residence
+    const tSame45 = advanceContextOnUserInput(createEmptyChatContextFrame(), 'thuê 45 ngày trong cùng phường nơi thường trú');
+    expect(tSame45.outboundQuery).toBe('thuê 45 ngày trong cùng phường nơi thường trú');
+    const pSame45 = resolvePostDecisionPresentation(tSame45, null);
+    expect(pSame45.displayTextOverride).toContain('KHÔNG thuộc diện phải đăng ký tạm trú');
+    expect(pSame45.pendingQuestionSignal).toBeNull();
+
+    const tReg10 = advanceContextOnUserInput(createEmptyChatContextFrame(), 'ở 10 ngày tại nơi đã đăng ký tạm trú');
+    expect(tReg10.outboundQuery).toBe('ở 10 ngày tại nơi đã đăng ký tạm trú');
+    const pReg10 = resolvePostDecisionPresentation(tReg10, null);
+    expect(pReg10.displayTextOverride).toContain('KHÔNG phải làm Thông báo lưu trú');
+    expect(pReg10.pendingQuestionSignal).toBeNull();
   });
 
   it('keeps standard CT01/CT07 controls off scenario, enforces safety block, and validates active sources', () => {
