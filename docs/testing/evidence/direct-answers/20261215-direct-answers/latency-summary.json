@@ -1,0 +1,91 @@
+{
+  "runId": "20261215032045-68b8a1",
+  "verifyContainer": "smartward-bench-api-20261215032045-68b8a1",
+  "jarSha256": "F549A557BAF9D157D92CC744AD0F40E4B4FB7A46A7AE2907A61F2FC0E70E3536",
+  "profile": "dev (planner=false, llmAnswer=false, deterministic local/sidecar)",
+  "caveat": "Measures dev profile deterministic path on loopback Docker; dev,gemini / real WAN / real iPhone remain separate.",
+  "totalSamples": 180,
+  "cold": {
+    "count": 90,
+    "httpOk": 90,
+    "cacheHits": 0,
+    "within1500msRate": 100,
+    "clientHttpMs": {
+      "p50": 49.98,
+      "p95": 61.67,
+      "max": 242.49
+    },
+    "serverTotalMs": {
+      "p50": 34,
+      "p95": 40,
+      "max": 185
+    },
+    "ragRetrievalMs": {
+      "p50": 0,
+      "p95": 0,
+      "max": 0
+    },
+    "clientRenderMs": {
+      "p50": 2.25,
+      "p95": 6.24,
+      "max": 25.186
+    }
+  },
+  "warm": {
+    "count": 90,
+    "httpOk": 90,
+    "cacheHits": 0,
+    "within1500msRate": 100,
+    "clientHttpMs": {
+      "p50": 14.83,
+      "p95": 25.48,
+      "max": 26.78
+    },
+    "serverTotalMs": {
+      "p50": 3,
+      "p95": 4,
+      "max": 11
+    },
+    "ragRetrievalMs": {
+      "p50": 0,
+      "p95": 0,
+      "max": 0
+    },
+    "clientRenderMs": {
+      "p50": 1.68,
+      "p95": 3.72,
+      "max": 5.347
+    }
+  },
+  "slowAndTimeoutSimulation": [
+    {
+      "scenario": "delay_300ms",
+      "acceptedFirst": true,
+      "dedupedSecond": true,
+      "scrollActionOnSettle": "NONE",
+      "scrollActionOnKeyboard": "NONE",
+      "passed": true
+    },
+    {
+      "scenario": "delay_2000ms",
+      "acceptedFirst": true,
+      "dedupedSecond": true,
+      "scrollActionOnSettle": "NONE",
+      "scrollActionOnKeyboard": "NONE",
+      "passed": true
+    },
+    {
+      "scenario": "delay_6000ms",
+      "acceptedFirst": true,
+      "dedupedSecond": true,
+      "scrollActionOnSettle": "NONE",
+      "scrollActionOnKeyboard": "NONE",
+      "passed": true
+    },
+    {
+      "scenario": "timeout_and_reset_discard",
+      "acceptedLateReply": false,
+      "passed": true
+    }
+  ]
+}
