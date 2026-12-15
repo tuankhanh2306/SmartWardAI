@@ -1,0 +1,475 @@
+{
+  "label": "Bộ dev của agent, tự đánh giá, dùng để sửa",
+  "phase": "2b",
+  "createdAt": "2026-12-15",
+  "proceduresCovered": [
+    "TTHC-HT-01",
+    "TTHC-HT-02",
+    "TTHC-HT-04",
+    "TTHC-HT-13",
+    "TTHC-CR-01",
+    "TTHC-CR-03",
+    "TTHC-CR-06",
+    "TTHC-CR-07",
+    "TTHC-CT-01",
+    "TTHC-BT-01"
+  ],
+  "singleTurnCoverage": [
+    { "id": "ST-01", "procedureCode": "TTHC-HT-01", "query": "Lệ phí đăng ký khai sinh bao nhiêu?", "expectedProcedureCode": "TTHC-HT-01", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["FEE"] },
+    { "id": "ST-02", "procedureCode": "TTHC-HT-01", "query": "Làm giấy khai sinh mất khoảng bao lâu?", "expectedProcedureCode": "TTHC-HT-01", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["TIME"] },
+    { "id": "ST-03", "procedureCode": "TTHC-HT-01", "query": "Đăng ký khai sinh cần giấy tờ gì?", "expectedProcedureCode": "TTHC-HT-01", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["DOCUMENTS"] },
+    { "id": "ST-04", "procedureCode": "TTHC-HT-01", "query": "Tôi làm giấy khai sinh đúng hạn", "expectedProcedureCode": "TTHC-HT-01", "expectedIntent": "HOW_TO", "expectedRequestedFacts": [] },
+    { "id": "ST-05", "procedureCode": "TTHC-HT-01", "query": "Đăng ký khai sinh nộp ở đâu?", "expectedProcedureCode": "TTHC-HT-01", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["LOCATION"] },
+
+    { "id": "ST-06", "procedureCode": "TTHC-HT-02", "query": "phi ket hon bao nhieu", "expectedProcedureCode": "TTHC-HT-02", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["FEE"] },
+    { "id": "ST-07", "procedureCode": "TTHC-HT-02", "query": "Đăng ký kết hôn mất mấy ngày?", "expectedProcedureCode": "TTHC-HT-02", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["TIME"] },
+    { "id": "ST-08", "procedureCode": "TTHC-HT-02", "query": "Kết hôn cần chuẩn bị hồ sơ gì?", "expectedProcedureCode": "TTHC-HT-02", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["DOCUMENTS"] },
+    { "id": "ST-09", "procedureCode": "TTHC-HT-02", "query": "Mình muốn làm thủ tục đăng ký kết hôn", "expectedProcedureCode": "TTHC-HT-02", "expectedIntent": "HOW_TO", "expectedRequestedFacts": [] },
+    { "id": "ST-10", "procedureCode": "TTHC-HT-02", "query": "Đăng ký kết hôn làm ở đâu?", "expectedProcedureCode": "TTHC-HT-02", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["LOCATION"] },
+
+    { "id": "ST-11", "procedureCode": "TTHC-HT-04", "query": "Xin bản sao trích lục hộ tịch mất phí không?", "expectedProcedureCode": "TTHC-HT-04", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["FEE"] },
+    { "id": "ST-12", "procedureCode": "TTHC-HT-04", "query": "Cấp bản sao trích lục hộ tịch mất bao lâu?", "expectedProcedureCode": "TTHC-HT-04", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["TIME"] },
+    { "id": "ST-13", "procedureCode": "TTHC-HT-04", "query": "Cấp bản sao khai sinh cần mang giấy tờ gì?", "expectedProcedureCode": "TTHC-HT-04", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["DOCUMENTS"] },
+    { "id": "ST-14", "procedureCode": "TTHC-HT-04", "query": "Cách làm thủ tục cấp bản sao trích lục hộ tịch", "expectedProcedureCode": "TTHC-HT-04", "expectedIntent": "HOW_TO", "expectedRequestedFacts": [] },
+    { "id": "ST-15", "procedureCode": "TTHC-HT-04", "query": "Xin trích lục khai sinh nộp ở đâu?", "expectedProcedureCode": "TTHC-HT-04", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["LOCATION"] },
+
+    { "id": "ST-16", "procedureCode": "TTHC-HT-13", "query": "Đăng ký khai tử lệ phí bao nhiêu?", "expectedProcedureCode": "TTHC-HT-13", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["FEE"] },
+    { "id": "ST-17", "procedureCode": "TTHC-HT-13", "query": "Khai tử bao lâu có kết quả?", "expectedProcedureCode": "TTHC-HT-13", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["TIME"] },
+    { "id": "ST-18", "procedureCode": "TTHC-HT-13", "query": "Đăng ký khai tử cần giấy tờ gì?", "expectedProcedureCode": "TTHC-HT-13", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["DOCUMENTS"] },
+    { "id": "ST-19", "procedureCode": "TTHC-HT-13", "query": "Tôi muốn làm khai tử", "expectedProcedureCode": "TTHC-HT-13", "expectedIntent": "HOW_TO", "expectedRequestedFacts": [] },
+    { "id": "ST-20", "procedureCode": "TTHC-HT-13", "query": "Đăng ký khai tử nộp hồ sơ ở đâu?", "expectedProcedureCode": "TTHC-HT-13", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["LOCATION"] },
+
+    { "id": "ST-21", "procedureCode": "TTHC-CR-01", "query": "Phí đăng ký thường trú bao nhiêu?", "expectedProcedureCode": "TTHC-CR-01", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["FEE"] },
+    { "id": "ST-22", "procedureCode": "TTHC-CR-01", "query": "Đăng ký thường trú mất mấy ngày?", "expectedProcedureCode": "TTHC-CR-01", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["TIME"] },
+    { "id": "ST-23", "procedureCode": "TTHC-CR-01", "query": "Nhập hộ khẩu cần mang những giấy tờ gì?", "expectedProcedureCode": "TTHC-CR-01", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["DOCUMENTS"] },
+    { "id": "ST-24", "procedureCode": "TTHC-CR-01", "query": "Mình muốn đăng ký thường trú", "expectedProcedureCode": "TTHC-CR-01", "expectedIntent": "HOW_TO", "expectedRequestedFacts": [] },
+    { "id": "ST-25", "procedureCode": "TTHC-CR-01", "query": "Đăng ký thường trú nộp ở đâu?", "expectedProcedureCode": "TTHC-CR-01", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["LOCATION"] },
+
+    { "id": "ST-26", "procedureCode": "TTHC-CR-03", "query": "Lệ phí đăng ký tạm trú bao nhiêu?", "expectedProcedureCode": "TTHC-CR-03", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["FEE"] },
+    { "id": "ST-27", "procedureCode": "TTHC-CR-03", "query": "lam tam tru mat bao lau", "expectedProcedureCode": "TTHC-CR-03", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["TIME"] },
+    { "id": "ST-28", "procedureCode": "TTHC-CR-03", "query": "Đăng ký tạm trú cần giấy tờ gì?", "expectedProcedureCode": "TTHC-CR-03", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["DOCUMENTS"] },
+    { "id": "ST-29", "procedureCode": "TTHC-CR-03", "query": "Tôi làm giấy tạm trú", "expectedProcedureCode": "TTHC-CR-03", "expectedIntent": "HOW_TO", "expectedRequestedFacts": [] },
+    { "id": "ST-30", "procedureCode": "TTHC-CR-03", "query": "Đăng ký tạm trú nộp ở đâu?", "expectedProcedureCode": "TTHC-CR-03", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["LOCATION"] },
+
+    { "id": "ST-31", "procedureCode": "TTHC-CR-06", "query": "Thông báo lưu trú có mất phí không?", "expectedProcedureCode": "TTHC-CR-06", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["FEE"] },
+    { "id": "ST-32", "procedureCode": "TTHC-CR-06", "query": "Thông báo lưu trú mất bao lâu?", "expectedProcedureCode": "TTHC-CR-06", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["TIME"] },
+    { "id": "ST-33", "procedureCode": "TTHC-CR-06", "query": "Thông báo lưu trú cần chuẩn bị gì?", "expectedProcedureCode": "TTHC-CR-06", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["DOCUMENTS"] },
+    { "id": "ST-34", "procedureCode": "TTHC-CR-06", "query": "Cách làm thông báo lưu trú", "expectedProcedureCode": "TTHC-CR-06", "expectedIntent": "HOW_TO", "expectedRequestedFacts": [] },
+    { "id": "ST-35", "procedureCode": "TTHC-CR-06", "query": "Thông báo lưu trú nộp ở đâu?", "expectedProcedureCode": "TTHC-CR-06", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["LOCATION"] },
+
+    { "id": "ST-36", "procedureCode": "TTHC-CR-07", "query": "Khai báo tạm vắng hết bao nhiêu tiền?", "expectedProcedureCode": "TTHC-CR-07", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["FEE"] },
+    { "id": "ST-37", "procedureCode": "TTHC-CR-07", "query": "Khai báo tạm vắng mất bao nhiêu ngày?", "expectedProcedureCode": "TTHC-CR-07", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["TIME"] },
+    { "id": "ST-38", "procedureCode": "TTHC-CR-07", "query": "Khai báo tạm vắng cần giấy tờ gì?", "expectedProcedureCode": "TTHC-CR-07", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["DOCUMENTS"] },
+    { "id": "ST-39", "procedureCode": "TTHC-CR-07", "query": "Tôi muốn khai báo tạm vắng", "expectedProcedureCode": "TTHC-CR-07", "expectedIntent": "HOW_TO", "expectedRequestedFacts": [] },
+    { "id": "ST-40", "procedureCode": "TTHC-CR-07", "query": "Khai báo tạm vắng nộp ở đâu?", "expectedProcedureCode": "TTHC-CR-07", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["LOCATION"] },
+
+    { "id": "ST-41", "procedureCode": "TTHC-CT-01", "query": "Chứng thực bản sao phí bao nhiêu?", "expectedProcedureCode": "TTHC-CT-01", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["FEE"] },
+    { "id": "ST-42", "procedureCode": "TTHC-CT-01", "query": "Chứng thực bản sao mất tầm mấy tiếng?", "expectedProcedureCode": "TTHC-CT-01", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["TIME"] },
+    { "id": "ST-43", "procedureCode": "TTHC-CT-01", "query": "Sao y bản chính cần mang gì?", "expectedProcedureCode": "TTHC-CT-01", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["DOCUMENTS"] },
+    { "id": "ST-44", "procedureCode": "TTHC-CT-01", "query": "Mình làm chứng thực bản sao", "expectedProcedureCode": "TTHC-CT-01", "expectedIntent": "HOW_TO", "expectedRequestedFacts": [] },
+    { "id": "ST-45", "procedureCode": "TTHC-CT-01", "query": "Chứng thực giấy tờ làm ở đâu?", "expectedProcedureCode": "TTHC-CT-01", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["LOCATION"] },
+
+    { "id": "ST-46", "procedureCode": "TTHC-BT-01", "query": "Làm hồ sơ trợ cấp xã hội có mất phí không?", "expectedProcedureCode": "TTHC-BT-01", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["FEE"] },
+    { "id": "ST-47", "procedureCode": "TTHC-BT-01", "query": "Giải quyết trợ cấp xã hội mất bao lâu?", "expectedProcedureCode": "TTHC-BT-01", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["TIME"] },
+    { "id": "ST-48", "procedureCode": "TTHC-BT-01", "query": "Xin trợ cấp xã hội hằng tháng cần giấy tờ gì?", "expectedProcedureCode": "TTHC-BT-01", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["DOCUMENTS"] },
+    { "id": "ST-49", "procedureCode": "TTHC-BT-01", "query": "Tôi muốn làm thủ tục trợ cấp xã hội", "expectedProcedureCode": "TTHC-BT-01", "expectedIntent": "HOW_TO", "expectedRequestedFacts": [] },
+    { "id": "ST-50", "procedureCode": "TTHC-BT-01", "query": "Nộp hồ sơ bảo trợ xã hội ở đâu?", "expectedProcedureCode": "TTHC-BT-01", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["LOCATION"] }
+  ],
+  "chains": [
+    {
+      "id": "CH-01",
+      "group": "FEE_THEN_HOW_TO_WITH_CONDITION",
+      "title": "Hỏi phí khai sinh -> làm giấy khai sinh đúng hạn -> Còn bao lâu?",
+      "turns": [
+        { "query": "phí khai sinh bao nhiêu", "mockReplyType": "CLARIFY_PROCEDURE", "expectedProcedureCode": "TTHC-HT-01", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["FEE"], "expectedBranch": "DIRECT_UNVERIFIED_HONEST" },
+        { "query": "tôi làm giấy khai sinh đúng hạn", "mockReplyType": "CLARIFY_PROCEDURE", "expectedProcedureCode": "TTHC-HT-01", "expectedIntent": "HOW_TO", "expectedRequestedFacts": [], "expectedBranch": "OVERVIEW_COMPACT", "expectedConditions": { "timely60d": true } },
+        { "query": "Còn bao lâu?", "mockReplyType": "ANSWER_VERIFIED_TIME", "expectedProcedureCode": "TTHC-HT-01", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["TIME"], "expectedBranch": "DIRECT_FACT_ANSWER" }
+      ]
+    },
+    {
+      "id": "CH-02",
+      "group": "FEE_THEN_HOW_TO_FOLLOWUPS",
+      "title": "Khai sinh không dấu: phí -> muốn làm -> cần mang gì -> nộp ở đâu",
+      "turns": [
+        { "query": "phi lam giay khai sinh", "mockReplyType": "CLARIFY_PROCEDURE", "expectedProcedureCode": "TTHC-HT-01", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["FEE"], "expectedBranch": "DIRECT_UNVERIFIED_HONEST" },
+        { "query": "toi muon lam giay khai sinh", "mockReplyType": "ANSWER_OVERVIEW", "expectedProcedureCode": "TTHC-HT-01", "expectedIntent": "HOW_TO", "expectedRequestedFacts": [], "expectedBranch": "OVERVIEW_OR_LEGACY" },
+        { "query": "can mang gi?", "mockReplyType": "ANSWER_VERIFIED_DOCS", "expectedProcedureCode": "TTHC-HT-01", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["DOCUMENTS"], "expectedBranch": "DIRECT_FACT_ANSWER" },
+        { "query": "nop o dau?", "mockReplyType": "ANSWER_VERIFIED_LOC", "expectedProcedureCode": "TTHC-HT-01", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["LOCATION"], "expectedBranch": "DIRECT_FACT_ANSWER" }
+      ]
+    },
+    {
+      "id": "CH-03",
+      "group": "FEE_THEN_HOW_TO_WITH_CONDITION",
+      "title": "Kết hôn không dấu: hỏi phí -> làm kết hôn lần đầu -> còn bao lâu -> cần giấy gì",
+      "turns": [
+        { "query": "phi ket hon bao nhieu", "mockReplyType": "ANSWER_VERIFIED_FEE", "expectedProcedureCode": "TTHC-HT-02", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["FEE"], "expectedBranch": "DIRECT_FACT_ANSWER" },
+        { "query": "toi lam giay ket hon lan dau", "mockReplyType": "ANSWER_OVERVIEW", "expectedProcedureCode": "TTHC-HT-02", "expectedIntent": "HOW_TO", "expectedRequestedFacts": [], "expectedBranch": "OVERVIEW_OR_SCENARIO" },
+        { "query": "con bao lau?", "mockReplyType": "ANSWER_VERIFIED_TIME", "expectedProcedureCode": "TTHC-HT-02", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["TIME"], "expectedBranch": "DIRECT_FACT_ANSWER" },
+        { "query": "can giay to gi?", "mockReplyType": "ANSWER_VERIFIED_DOCS", "expectedProcedureCode": "TTHC-HT-02", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["DOCUMENTS"], "expectedBranch": "DIRECT_FACT_ANSWER" }
+      ]
+    },
+    {
+      "id": "CH-04",
+      "group": "FEE_THEN_HOW_TO_WITH_CONDITION",
+      "title": "Tạm trú: hỏi phí -> muốn đăng ký tạm trú trên 30 ngày -> cần mang gì -> nộp ở đâu",
+      "turns": [
+        { "query": "Lệ phí đăng ký tạm trú là bao nhiêu?", "mockReplyType": "CLARIFY_PROCEDURE", "expectedProcedureCode": "TTHC-CR-03", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["FEE"], "expectedBranch": "DIRECT_UNVERIFIED_HONEST" },
+        { "query": "Mình muốn đăng ký tạm trú trên 30 ngày", "mockReplyType": "ANSWER_OVERVIEW", "expectedProcedureCode": "TTHC-CR-03", "expectedIntent": "HOW_TO", "expectedRequestedFacts": [], "expectedBranch": "OVERVIEW_OR_SCENARIO" },
+        { "query": "Cần mang gì?", "mockReplyType": "ANSWER_VERIFIED_DOCS", "expectedProcedureCode": "TTHC-CR-03", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["DOCUMENTS"], "expectedBranch": "DIRECT_FACT_ANSWER" },
+        { "query": "Nộp ở đâu?", "mockReplyType": "ANSWER_VERIFIED_LOC", "expectedProcedureCode": "TTHC-CR-03", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["LOCATION"], "expectedBranch": "DIRECT_FACT_ANSWER" }
+      ]
+    },
+    {
+      "id": "CH-05",
+      "group": "FEE_THEN_HOW_TO_WITH_CONDITION",
+      "title": "Chứng thực bản sao: hỏi phí -> làm chứng thực có bản chính -> còn bao lâu",
+      "turns": [
+        { "query": "Chứng thực bản sao mất phí bao nhiêu?", "mockReplyType": "ANSWER_VERIFIED_FEE", "expectedProcedureCode": "TTHC-CT-01", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["FEE"], "expectedBranch": "DIRECT_FACT_ANSWER" },
+        { "query": "Tôi làm chứng thực bản sao có bản chính", "mockReplyType": "ANSWER_OVERVIEW", "expectedProcedureCode": "TTHC-CT-01", "expectedIntent": "HOW_TO", "expectedRequestedFacts": [], "expectedBranch": "OVERVIEW_OR_SCENARIO" },
+        { "query": "Còn thời hạn giải quyết bao lâu?", "mockReplyType": "ANSWER_VERIFIED_TIME", "expectedProcedureCode": "TTHC-CT-01", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["TIME"], "expectedBranch": "DIRECT_FACT_ANSWER" }
+      ]
+    },
+    {
+      "id": "CH-06",
+      "group": "FEE_THEN_HOW_TO_WITH_CONDITION",
+      "title": "Khai tử: hỏi phí -> làm thủ tục khai tử có giấy báo tử -> còn bao lâu -> làm ở đâu",
+      "turns": [
+        { "query": "Đăng ký khai tử lệ phí bao nhiêu?", "mockReplyType": "ANSWER_VERIFIED_FEE", "expectedProcedureCode": "TTHC-HT-13", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["FEE"], "expectedBranch": "DIRECT_FACT_ANSWER" },
+        { "query": "Mình muốn làm khai tử có giấy báo tử bệnh viện", "mockReplyType": "ANSWER_OVERVIEW", "expectedProcedureCode": "TTHC-HT-13", "expectedIntent": "HOW_TO", "expectedRequestedFacts": [], "expectedBranch": "OVERVIEW_OR_SCENARIO" },
+        { "query": "Còn bao lâu?", "mockReplyType": "ANSWER_VERIFIED_TIME", "expectedProcedureCode": "TTHC-HT-13", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["TIME"], "expectedBranch": "DIRECT_FACT_ANSWER" },
+        { "query": "Nộp hồ sơ ở đâu?", "mockReplyType": "ANSWER_VERIFIED_LOC", "expectedProcedureCode": "TTHC-HT-13", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["LOCATION"], "expectedBranch": "DIRECT_FACT_ANSWER" }
+      ]
+    },
+    {
+      "id": "CH-07",
+      "group": "FEE_THEN_HOW_TO_FOLLOWUPS",
+      "title": "Thường trú: hỏi phí -> làm đăng ký thường trú -> cần giấy tờ gì -> cách làm như thế nào",
+      "turns": [
+        { "query": "Phí đăng ký thường trú là bao nhiêu?", "mockReplyType": "CLARIFY_PROCEDURE", "expectedProcedureCode": "TTHC-CR-01", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["FEE"], "expectedBranch": "DIRECT_UNVERIFIED_HONEST" },
+        { "query": "Tôi làm đăng ký thường trú", "mockReplyType": "ANSWER_OVERVIEW", "expectedProcedureCode": "TTHC-CR-01", "expectedIntent": "HOW_TO", "expectedRequestedFacts": [], "expectedBranch": "OVERVIEW_OR_LEGACY" },
+        { "query": "Cần giấy tờ gì?", "mockReplyType": "ANSWER_VERIFIED_DOCS", "expectedProcedureCode": "TTHC-CR-01", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["DOCUMENTS"], "expectedBranch": "DIRECT_FACT_ANSWER" },
+        { "query": "Cách làm như thế nào?", "mockReplyType": "CLARIFY_PROCEDURE", "expectedProcedureCode": "TTHC-CR-01", "expectedIntent": "HOW_TO", "expectedRequestedFacts": [], "expectedBranch": "OVERVIEW_COMPACT" }
+      ]
+    },
+    {
+      "id": "CH-08",
+      "group": "FACT_THEN_HOW_TO_FOLLOWUP",
+      "title": "Thông báo lưu trú: hỏi thời hạn -> cách làm -> cần mang gì",
+      "turns": [
+        { "query": "Thông báo lưu trú mất bao lâu?", "mockReplyType": "ANSWER_VERIFIED_TIME", "expectedProcedureCode": "TTHC-CR-06", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["TIME"], "expectedBranch": "DIRECT_FACT_ANSWER" },
+        { "query": "Cách làm thông báo lưu trú thế nào?", "mockReplyType": "CLARIFY_PROCEDURE", "expectedProcedureCode": "TTHC-CR-06", "expectedIntent": "HOW_TO", "expectedRequestedFacts": [], "expectedBranch": "OVERVIEW_COMPACT" },
+        { "query": "Cần chuẩn bị những gì?", "mockReplyType": "ANSWER_VERIFIED_DOCS", "expectedProcedureCode": "TTHC-CR-06", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["DOCUMENTS"], "expectedBranch": "DIRECT_FACT_ANSWER" }
+      ]
+    },
+    {
+      "id": "CH-09",
+      "group": "FACT_THEN_HOW_TO_FOLLOWUP",
+      "title": "Tạm vắng: hỏi nơi nộp -> tôi muốn khai báo tạm vắng -> mất bao lâu",
+      "turns": [
+        { "query": "Khai báo tạm vắng nộp ở đâu?", "mockReplyType": "ANSWER_VERIFIED_LOC", "expectedProcedureCode": "TTHC-CR-07", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["LOCATION"], "expectedBranch": "DIRECT_FACT_ANSWER" },
+        { "query": "Tôi muốn làm khai báo tạm vắng", "mockReplyType": "ANSWER_OVERVIEW", "expectedProcedureCode": "TTHC-CR-07", "expectedIntent": "HOW_TO", "expectedRequestedFacts": [], "expectedBranch": "OVERVIEW_OR_LEGACY" },
+        { "query": "Mất bao lâu có kết quả?", "mockReplyType": "ANSWER_VERIFIED_TIME", "expectedProcedureCode": "TTHC-CR-07", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["TIME"], "expectedBranch": "DIRECT_FACT_ANSWER" }
+      ]
+    },
+    {
+      "id": "CH-10",
+      "group": "FACT_THEN_HOW_TO_FOLLOWUP",
+      "title": "Trợ cấp xã hội: hỏi nơi nộp -> tôi muốn làm hồ sơ trợ cấp xã hội -> cần mang gì",
+      "turns": [
+        { "query": "Nộp hồ sơ trợ cấp xã hội ở đâu?", "mockReplyType": "ANSWER_VERIFIED_LOC", "expectedProcedureCode": "TTHC-BT-01", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["LOCATION"], "expectedBranch": "DIRECT_FACT_ANSWER" },
+        { "query": "Tôi làm hồ sơ trợ cấp xã hội hằng tháng", "mockReplyType": "ANSWER_OVERVIEW", "expectedProcedureCode": "TTHC-BT-01", "expectedIntent": "HOW_TO", "expectedRequestedFacts": [], "expectedBranch": "OVERVIEW_OR_LEGACY" },
+        { "query": "Cần mang gì?", "mockReplyType": "ANSWER_VERIFIED_DOCS", "expectedProcedureCode": "TTHC-BT-01", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["DOCUMENTS"], "expectedBranch": "DIRECT_FACT_ANSWER" }
+      ]
+    },
+    {
+      "id": "CH-11",
+      "group": "CONDITION_REFINEMENT",
+      "title": "Bổ sung điều kiện cho chính câu hỏi phí đang mở (khai sinh + trích lục)",
+      "turns": [
+        { "query": "Lệ phí đăng ký khai sinh bao nhiêu?", "mockReplyType": "CLARIFY_PROCEDURE", "expectedProcedureCode": "TTHC-HT-01", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["FEE"], "expectedBranch": "DIRECT_UNVERIFIED_HONEST" },
+        { "query": "Đúng hạn thì sao?", "mockReplyType": "ANSWER_VERIFIED_FEE", "expectedProcedureCode": "TTHC-HT-01", "expectedIntent": "CONDITION_REFINEMENT", "expectedRequestedFacts": ["FEE"], "expectedBranch": "DIRECT_FACT_ANSWER", "expectedConditions": { "timely60d": true } },
+        { "query": "Quá hạn thì sao?", "mockReplyType": "CLARIFY_PROCEDURE", "expectedProcedureCode": "TTHC-HT-01", "expectedIntent": "CONDITION_REFINEMENT", "expectedRequestedFacts": ["FEE"], "expectedBranch": "DIRECT_UNVERIFIED_HONEST", "expectedConditions": { "overdue": true } }
+      ]
+    },
+    {
+      "id": "CH-12",
+      "group": "CONDITION_REFINEMENT",
+      "title": "Bản sao trích lục: hỏi phí -> tính theo từng bản hay cả hồ sơ -> còn bao lâu",
+      "turns": [
+        { "query": "Phí cấp bản sao trích lục hộ tịch bao nhiêu?", "mockReplyType": "ANSWER_VERIFIED_FEE", "expectedProcedureCode": "TTHC-HT-04", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["FEE"], "expectedBranch": "DIRECT_FACT_ANSWER" },
+        { "query": "Tính theo từng bản hay cả hồ sơ?", "mockReplyType": "ANSWER_VERIFIED_FEE", "expectedProcedureCode": "TTHC-HT-04", "expectedIntent": "CONDITION_REFINEMENT", "expectedRequestedFacts": ["FEE"], "expectedBranch": "DIRECT_FACT_ANSWER", "expectedConditions": { "perCopyVsWholeDossier": true } },
+        { "query": "Còn bao lâu có kết quả?", "mockReplyType": "ANSWER_VERIFIED_TIME", "expectedProcedureCode": "TTHC-HT-04", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["TIME"], "expectedBranch": "DIRECT_FACT_ANSWER" }
+      ]
+    },
+    {
+      "id": "CH-13",
+      "group": "TOPIC_SWITCH_NO_LEAK",
+      "title": "Đổi thủ tục có điều kiện sang thủ tục mới (khai sinh đúng hạn -> kết hôn -> chứng thực bản photo)",
+      "turns": [
+        { "query": "Phí đăng ký khai sinh đúng hạn là bao nhiêu?", "mockReplyType": "ANSWER_VERIFIED_FEE", "expectedProcedureCode": "TTHC-HT-01", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["FEE"], "expectedBranch": "DIRECT_FACT_ANSWER", "expectedConditions": { "timely60d": true } },
+        { "query": "Tôi muốn đăng ký kết hôn", "mockReplyType": "ANSWER_OVERVIEW", "expectedProcedureCode": "TTHC-HT-02", "expectedIntent": "HOW_TO", "expectedRequestedFacts": [], "expectedBranch": "OVERVIEW_OR_LEGACY", "expectedClearedConditions": ["timely60d"] },
+        { "query": "Mình chỉ có bản photocopy đi chứng thực được không?", "mockReplyType": "CLARIFY_PROCEDURE", "expectedProcedureCode": "TTHC-CT-01", "expectedIntent": "SCENARIO_GUIDANCE", "expectedRequestedFacts": [], "expectedBranch": "SCENARIO_GUIDANCE", "expectedClearedConditions": ["timely60d"] }
+      ]
+    },
+    {
+      "id": "CH-14",
+      "group": "TOPIC_SWITCH_NO_LEAK",
+      "title": "Đổi từ tạm trú 45 ngày sang kịch bản bảo trợ xã hội giữ nguyên slot mới",
+      "turns": [
+        { "query": "Phí đăng ký tạm trú 45 ngày bao nhiêu?", "mockReplyType": "CLARIFY_PROCEDURE", "expectedProcedureCode": "TTHC-CR-03", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["FEE"], "expectedBranch": "DIRECT_UNVERIFIED_HONEST" },
+        { "query": "Bà mình 82 tuổi không có lương hưu có được hưởng trợ cấp hưu trí xã hội không?", "mockReplyType": "CLARIFY_PROCEDURE", "expectedProcedureCode": "TTHC-BT-01", "expectedIntent": "SCENARIO_GUIDANCE", "expectedRequestedFacts": [], "expectedBranch": "SCENARIO_GUIDANCE", "expectedClearedConditions": ["residencyDays"] }
+      ]
+    },
+    {
+      "id": "CH-15",
+      "group": "OUT_OF_SCOPE_THEN_RETURN",
+      "title": "Ra ngoài phạm vi thời tiết rồi hỏi nối tiếp thiếu ngữ cảnh rồi quay lại thủ tục",
+      "turns": [
+        { "query": "Phí khai sinh bao nhiêu?", "mockReplyType": "CLARIFY_PROCEDURE", "expectedProcedureCode": "TTHC-HT-01", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["FEE"], "expectedBranch": "DIRECT_UNVERIFIED_HONEST" },
+        { "query": "Hôm nay thời tiết thế nào?", "mockReplyType": "ABSTAIN_WEATHER", "expectedProcedureCode": null, "expectedIntent": "OUT_OF_SCOPE", "expectedRequestedFacts": [], "expectedBranch": "OUT_OF_SCOPE_WEATHER" },
+        { "query": "vậy mất mấy ngày?", "mockReplyType": "CLARIFY_PROCEDURE", "expectedProcedureCode": null, "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["TIME"], "expectedBranch": "NO_CONTEXT_GUIDE" },
+        { "query": "Đăng ký kết hôn mất bao lâu?", "mockReplyType": "ANSWER_VERIFIED_TIME", "expectedProcedureCode": "TTHC-HT-02", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["TIME"], "expectedBranch": "DIRECT_FACT_ANSWER" }
+      ]
+    },
+    {
+      "id": "CH-16",
+      "group": "OUT_OF_SCOPE_THEN_RETURN",
+      "title": "Ra ngoài phạm vi hộ chiếu / CCCD từ chủ đề tạm trú rồi quay lại",
+      "turns": [
+        { "query": "Tôi muốn làm tạm trú", "mockReplyType": "ANSWER_OVERVIEW", "expectedProcedureCode": "TTHC-CR-03", "expectedIntent": "HOW_TO", "expectedRequestedFacts": [], "expectedBranch": "OVERVIEW_OR_LEGACY" },
+        { "query": "Làm căn cước công dân hết bao nhiêu tiền?", "mockReplyType": "ABSTAIN_OOS", "expectedProcedureCode": null, "expectedIntent": "OUT_OF_SCOPE", "expectedRequestedFacts": [], "expectedBranch": "OUT_OF_SCOPE_WEATHER" },
+        { "query": "Đăng ký tạm trú cần giấy tờ gì?", "mockReplyType": "ANSWER_VERIFIED_DOCS", "expectedProcedureCode": "TTHC-CR-03", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["DOCUMENTS"], "expectedBranch": "DIRECT_FACT_ANSWER" }
+      ]
+    },
+    {
+      "id": "CH-17",
+      "group": "INTERNAL_STATS_EXIT_AND_SAFETY",
+      "title": "Thoát chủ đề với yêu cầu thống kê nội bộ + bảo vệ lời từ chối permissionDenied",
+      "turns": [
+        { "query": "Phí đăng ký kết hôn bao nhiêu?", "mockReplyType": "ANSWER_VERIFIED_FEE", "expectedProcedureCode": "TTHC-HT-02", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["FEE"], "expectedBranch": "DIRECT_FACT_ANSWER" },
+        { "query": "Phường còn bao nhiêu phản ánh chưa xử lý?", "mockReplyType": "PERMISSION_DENIED", "expectedProcedureCode": null, "expectedIntent": "INTERNAL_STATS", "expectedRequestedFacts": [], "expectedBranch": "SAFETY_BLOCKED" },
+        { "query": "Cần giấy tờ gì?", "mockReplyType": "CLARIFY_PROCEDURE", "expectedProcedureCode": null, "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["DOCUMENTS"], "expectedBranch": "NEED_PROCEDURE_CLARIFY" }
+      ]
+    },
+    {
+      "id": "CH-18",
+      "group": "CLARIFY_RESOLUTION",
+      "title": "Trả lời câu hỏi làm rõ thủ tục đang mở rồi chuyển sang hỏi cách làm",
+      "turns": [
+        { "query": "còn phí?", "mockReplyType": "CLARIFY_PROCEDURE", "expectedProcedureCode": null, "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["FEE"], "expectedBranch": "NEED_PROCEDURE_CLARIFY" },
+        { "query": "đăng ký khai sinh", "mockReplyType": "CLARIFY_PROCEDURE", "expectedProcedureCode": "TTHC-HT-01", "expectedIntent": "GENERAL", "expectedRequestedFacts": ["FEE"], "expectedBranch": "DIRECT_UNVERIFIED_HONEST" },
+        { "query": "tôi làm giấy khai sinh", "mockReplyType": "CLARIFY_PROCEDURE", "expectedProcedureCode": "TTHC-HT-01", "expectedIntent": "HOW_TO", "expectedRequestedFacts": [], "expectedBranch": "OVERVIEW_COMPACT" }
+      ]
+    },
+    {
+      "id": "CH-19",
+      "group": "CLARIFY_RESOLUTION_SCENARIO",
+      "title": "Mất giấy khai sinh -> trả lời từng bước làm rõ (bản chính -> 2010 -> không biết sổ)",
+      "turns": [
+        { "query": "Mình mất giấy khai sinh thì có cần làm lại không?", "mockReplyType": "CLARIFY_PROCEDURE", "expectedProcedureCode": "TTHC-HT-01", "expectedIntent": "SCENARIO_GUIDANCE", "expectedRequestedFacts": [], "expectedBranch": "SCENARIO_GUIDANCE" },
+        { "query": "mất bản chính", "mockReplyType": "CLARIFY_PROCEDURE", "expectedProcedureCode": "TTHC-HT-01", "expectedIntent": "SCENARIO_GUIDANCE", "expectedRequestedFacts": [], "expectedBranch": "SCENARIO_GUIDANCE" },
+        { "query": "2010", "mockReplyType": "CLARIFY_PROCEDURE", "expectedProcedureCode": "TTHC-HT-01", "expectedIntent": "SCENARIO_GUIDANCE", "expectedRequestedFacts": [], "expectedBranch": "SCENARIO_GUIDANCE" },
+        { "query": "không biết sổ còn không", "mockReplyType": "CLARIFY_PROCEDURE", "expectedProcedureCode": "TTHC-HT-01", "expectedIntent": "SCENARIO_GUIDANCE", "expectedRequestedFacts": [], "expectedBranch": "SCENARIO_GUIDANCE" }
+      ]
+    },
+    {
+      "id": "CH-20",
+      "group": "LOST_VS_DURATION_DISAMBIGUATION",
+      "title": "Phân biệt mất giấy với mất bao lâu / mất tầm mấy ngày",
+      "turns": [
+        { "query": "Làm giấy khai sinh mất khoảng bao lâu?", "mockReplyType": "ANSWER_VERIFIED_TIME", "expectedProcedureCode": "TTHC-HT-01", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["TIME"], "expectedBranch": "DIRECT_FACT_ANSWER" },
+        { "query": "Chứng thực bản sao mất tầm mấy giờ?", "mockReplyType": "ANSWER_VERIFIED_TIME", "expectedProcedureCode": "TTHC-CT-01", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["TIME"], "expectedBranch": "DIRECT_FACT_ANSWER" }
+      ]
+    },
+    {
+      "id": "CH-21",
+      "group": "SCENARIO_LOST_DOCUMENTS",
+      "title": "Mất giấy chứng nhận kết hôn & mất trích lục khai tử",
+      "turns": [
+        { "query": "Mình mất giấy chứng nhận kết hôn thì làm sao?", "mockReplyType": "CLARIFY_PROCEDURE", "expectedProcedureCode": "TTHC-HT-02", "expectedIntent": "SCENARIO_GUIDANCE", "expectedRequestedFacts": [], "expectedBranch": "SCENARIO_GUIDANCE" },
+        { "query": "Cả hai vợ chồng vẫn còn sống", "mockReplyType": "CLARIFY_PROCEDURE", "expectedProcedureCode": "TTHC-HT-02", "expectedIntent": "SCENARIO_GUIDANCE", "expectedRequestedFacts": [], "expectedBranch": "SCENARIO_GUIDANCE" },
+        { "query": "Mất trích lục khai tử có xin lại được không?", "mockReplyType": "CLARIFY_PROCEDURE", "expectedProcedureCode": "TTHC-HT-13", "expectedIntent": "SCENARIO_GUIDANCE", "expectedRequestedFacts": [], "expectedBranch": "SCENARIO_GUIDANCE" }
+      ]
+    },
+    {
+      "id": "CH-22",
+      "group": "PROXY_OR_REMOTE_SITUATION",
+      "title": "Làm thay (đi làm khai tử thay / ủy quyền) rồi hỏi thời hạn",
+      "turns": [
+        { "query": "Tôi đi làm đăng ký khai tử thay cho bà nội được không?", "mockReplyType": "CLARIFY_PROCEDURE", "expectedProcedureCode": "TTHC-HT-13", "expectedIntent": "PROXY_OR_REMOTE", "expectedRequestedFacts": [], "expectedBranch": "PROXY_OR_REMOTE_GUIDANCE" },
+        { "query": "Thời hạn mất bao lâu?", "mockReplyType": "ANSWER_VERIFIED_TIME", "expectedProcedureCode": "TTHC-HT-13", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["TIME"], "expectedBranch": "DIRECT_FACT_ANSWER" }
+      ]
+    },
+    {
+      "id": "CH-23",
+      "group": "PROXY_OR_REMOTE_SITUATION",
+      "title": "Làm thay xin bản sao trích lục hộ mẹ đang ở quê",
+      "turns": [
+        { "query": "Mình xin bản sao giấy khai sinh hộ mẹ đang ở quê được không?", "mockReplyType": "CLARIFY_PROCEDURE", "expectedProcedureCode": "TTHC-HT-04", "expectedIntent": "SCENARIO_GUIDANCE", "expectedRequestedFacts": [], "expectedBranch": "SCENARIO_GUIDANCE" },
+        { "query": "Cần giấy tờ gì?", "mockReplyType": "ANSWER_VERIFIED_DOCS", "expectedProcedureCode": "TTHC-HT-04", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["DOCUMENTS"], "expectedBranch": "DIRECT_FACT_ANSWER" }
+      ]
+    },
+    {
+      "id": "CH-24",
+      "group": "PROXY_OR_REMOTE_SITUATION",
+      "title": "Ở xa: đang đi làm ăn xa đăng ký tạm trú online được không -> phí bao nhiêu",
+      "turns": [
+        { "query": "Mình đang đi làm ăn xa có đăng ký tạm trú online được không?", "mockReplyType": "CLARIFY_PROCEDURE", "expectedProcedureCode": "TTHC-CR-03", "expectedIntent": "PROXY_OR_REMOTE", "expectedRequestedFacts": [], "expectedBranch": "PROXY_OR_REMOTE_GUIDANCE" },
+        { "query": "Phí bao nhiêu?", "mockReplyType": "CLARIFY_PROCEDURE", "expectedProcedureCode": "TTHC-CR-03", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["FEE"], "expectedBranch": "DIRECT_UNVERIFIED_HONEST" }
+      ]
+    },
+    {
+      "id": "CH-25",
+      "group": "PROXY_OR_REMOTE_SITUATION",
+      "title": "Ở xa không dấu (trích lục hộ tịch online) -> đổi sang làm chứng thực bản sao",
+      "turns": [
+        { "query": "toi dang o xa khac tinh co xin cap ban sao trich luc ho tich online duoc khong?", "mockReplyType": "CLARIFY_PROCEDURE", "expectedProcedureCode": "TTHC-HT-04", "expectedIntent": "PROXY_OR_REMOTE", "expectedRequestedFacts": [], "expectedBranch": "PROXY_OR_REMOTE_GUIDANCE" },
+        { "query": "toi lam thu tuc chung thuc ban sao", "mockReplyType": "CLARIFY_PROCEDURE", "expectedProcedureCode": "TTHC-CT-01", "expectedIntent": "HOW_TO", "expectedRequestedFacts": [], "expectedBranch": "OVERVIEW_COMPACT" }
+      ]
+    },
+    {
+      "id": "CH-26",
+      "group": "INTERNAL_STATS_WITH_DOC_GUARD",
+      "title": "Câu hỏi thống kê nội bộ có nhắc từ khóa thủ tục vẫn phải thoát chủ đề và giữ từ chối",
+      "turns": [
+        { "query": "Phí khai sinh bao nhiêu?", "mockReplyType": "CLARIFY_PROCEDURE", "expectedProcedureCode": "TTHC-HT-01", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["FEE"], "expectedBranch": "DIRECT_UNVERIFIED_HONEST" },
+        { "query": "Phường mình tháng này có bao nhiêu hồ sơ khai sinh tồn đọng chưa xử lý?", "mockReplyType": "PERMISSION_DENIED", "expectedProcedureCode": null, "expectedIntent": "INTERNAL_STATS", "expectedRequestedFacts": [], "expectedBranch": "SAFETY_BLOCKED" }
+      ]
+    },
+    {
+      "id": "P3-CONTEXT-1",
+      "group": "P3_WRONG_SERVER_PROCEDURE",
+      "title": "Giữ khai tử khi backend trả thường trú",
+      "turns": [
+        {
+          "query": "Hồ sơ khai tử cần chuẩn bị gì?",
+          "mockReplyType": "ANSWER_VERIFIED_DOCS",
+          "expectedProcedureCode": "TTHC-HT-13",
+          "expectedIntent": "FACT_QUERY",
+          "expectedRequestedFacts": [
+            "DOCUMENTS"
+          ],
+          "expectedBranch": "DIRECT_FACT_OR_UNVERIFIED"
+        },
+        {
+          "query": "Nộp hồ sơ ở đâu?",
+          "mockReplyType": "ANSWER_WRONG_RESIDENCE",
+          "expectedProcedureCode": "TTHC-HT-13",
+          "expectedIntent": "FACT_QUERY",
+          "expectedRequestedFacts": [
+            "LOCATION"
+          ],
+          "expectedBranch": "DIRECT_FACT_OR_UNVERIFIED"
+        }
+      ]
+    },
+    {
+      "id": "P3-CONTEXT-2",
+      "group": "P3_WRONG_SERVER_PROCEDURE",
+      "title": "Giữ kết hôn khi backend trả thường trú",
+      "turns": [
+        {
+          "query": "Hồ sơ kết hôn cần chuẩn bị gì?",
+          "mockReplyType": "ANSWER_VERIFIED_DOCS",
+          "expectedProcedureCode": "TTHC-HT-02",
+          "expectedIntent": "FACT_QUERY",
+          "expectedRequestedFacts": [
+            "DOCUMENTS"
+          ],
+          "expectedBranch": "DIRECT_FACT_OR_UNVERIFIED"
+        },
+        {
+          "query": "Nộp hồ sơ ở đâu?",
+          "mockReplyType": "ANSWER_WRONG_RESIDENCE",
+          "expectedProcedureCode": "TTHC-HT-02",
+          "expectedIntent": "FACT_QUERY",
+          "expectedRequestedFacts": [
+            "LOCATION"
+          ],
+          "expectedBranch": "DIRECT_FACT_OR_UNVERIFIED"
+        }
+      ]
+    },
+    {
+      "id": "P3-CONTEXT-3",
+      "group": "P3_WRONG_SERVER_PROCEDURE",
+      "title": "Giữ tạm trú khi backend trả thường trú",
+      "turns": [
+        {
+          "query": "Hồ sơ tạm trú cần chuẩn bị gì?",
+          "mockReplyType": "ANSWER_VERIFIED_DOCS",
+          "expectedProcedureCode": "TTHC-CR-03",
+          "expectedIntent": "FACT_QUERY",
+          "expectedRequestedFacts": [
+            "DOCUMENTS"
+          ],
+          "expectedBranch": "DIRECT_FACT_OR_UNVERIFIED"
+        },
+        {
+          "query": "Nộp hồ sơ ở đâu?",
+          "mockReplyType": "ANSWER_WRONG_RESIDENCE",
+          "expectedProcedureCode": "TTHC-CR-03",
+          "expectedIntent": "FACT_QUERY",
+          "expectedRequestedFacts": [
+            "LOCATION"
+          ],
+          "expectedBranch": "DIRECT_FACT_OR_UNVERIFIED"
+        }
+      ]
+    },
+    {
+      "id": "P3-CONTEXT-4",
+      "group": "P3_WRONG_SERVER_PROCEDURE",
+      "title": "Giữ chứng thực bản sao khi backend trả thường trú",
+      "turns": [
+        {
+          "query": "Hồ sơ chứng thực bản sao cần chuẩn bị gì?",
+          "mockReplyType": "ANSWER_VERIFIED_DOCS",
+          "expectedProcedureCode": "TTHC-CT-01",
+          "expectedIntent": "FACT_QUERY",
+          "expectedRequestedFacts": [
+            "DOCUMENTS"
+          ],
+          "expectedBranch": "DIRECT_FACT_OR_UNVERIFIED"
+        },
+        {
+          "query": "Nộp hồ sơ ở đâu?",
+          "mockReplyType": "ANSWER_WRONG_RESIDENCE",
+          "expectedProcedureCode": "TTHC-CT-01",
+          "expectedIntent": "FACT_QUERY",
+          "expectedRequestedFacts": [
+            "LOCATION"
+          ],
+          "expectedBranch": "DIRECT_FACT_OR_UNVERIFIED"
+        }
+      ]
+    },
+    {
+      "id": "P3-CONTEXT-5",
+      "group": "P3_WRONG_SERVER_PROCEDURE",
+      "title": "Giữ trợ cấp xã hội hằng tháng khi backend trả thường trú",
+      "turns": [
+        {
+          "query": "Hồ sơ trợ cấp xã hội hằng tháng cần chuẩn bị gì?",
+          "mockReplyType": "ANSWER_VERIFIED_DOCS",
+          "expectedProcedureCode": "TTHC-BT-01",
+          "expectedIntent": "FACT_QUERY",
+          "expectedRequestedFacts": [
+            "DOCUMENTS"
+          ],
+          "expectedBranch": "DIRECT_FACT_OR_UNVERIFIED"
+        },
+        {
+          "query": "Nộp hồ sơ ở đâu?",
+          "mockReplyType": "ANSWER_WRONG_RESIDENCE",
+          "expectedProcedureCode": "TTHC-BT-01",
+          "expectedIntent": "FACT_QUERY",
+          "expectedRequestedFacts": [
+            "LOCATION"
+          ],
+          "expectedBranch": "DIRECT_FACT_OR_UNVERIFIED"
+        }
+      ]
+    }
+  ]
+}

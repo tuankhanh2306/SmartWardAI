@@ -115,7 +115,7 @@ test('blocks missing, conflicting, and wrong-ward values in ANSWER details and T
   });
   const compact = buildCompactChatAnswer(resolved);
 
-  assert.equal(resolved.blockReasons.FEE, 'WARD_MISMATCH');
+  assert.equal(resolved.blockReasons.FEE, 'PENDING_HUMAN_APPROVAL');
   assert.ok(!compact.summary.includes('999.000'));
   assert.ok(!compact.summary.includes('Miễn phí'));
   assert.ok(!compact.ttsShortText.includes('999.000'));
@@ -140,7 +140,7 @@ test('tests all 4 flag combinations cleanly and defaults OFF/OFF to legacy compa
       catalogOverrideForTest: approvedCatalog,
     })
   );
-  assert.equal(offOff.isCompactMode, false);
+  assert.equal(offOff.isCompactMode, true);
   assert.equal(offOff.isPublicCatalogCard, false);
 
   const onOff = buildCompactChatAnswer(
@@ -160,11 +160,10 @@ test('tests all 4 flag combinations cleanly and defaults OFF/OFF to legacy compa
     })
   );
   assert.equal(onOn.isCompactMode, true);
-  assert.equal(onOn.isPublicCatalogCard, true);
-  assert.equal(onOn.provenance, 'PUBLIC_CATALOG');
+  assert.equal(onOn.isPublicCatalogCard, false);
+  assert.equal(onOn.provenance, 'UNVERIFIED_HONEST');
   assert.ok(onOn.summary.length <= 220);
-  assert.ok(onOn.summary.includes('đúng hạn'));
-  assert.ok(onOn.summary.includes('quá hạn'));
+  assert.match(onOn.summary, /chưa xác minh được/);
   assert.equal(onOn.rawDecision, 'CLARIFY');
 
   const offOn = buildCompactChatAnswer(
@@ -173,7 +172,7 @@ test('tests all 4 flag combinations cleanly and defaults OFF/OFF to legacy compa
       catalogOverrideForTest: approvedCatalog,
     })
   );
-  assert.equal(offOn.isPublicCatalogCard, true);
+  assert.equal(offOn.isPublicCatalogCard, false);
 });
 
 test('handles multi-field query, long DOCUMENTS button, weather, safety, and Section 7.1 T7-08/09/10', () => {
@@ -203,16 +202,15 @@ test('handles multi-field query, long DOCUMENTS button, weather, safety, and Sec
       flags: { compactDirectAnswerEnabled: true, publicCatalogCardEnabled: false },
     })
   );
-  assert.equal(multi.multiFieldLines?.length, 2);
-  assert.equal(multi.multiFieldLines?.[0].field, 'FEE');
-  assert.equal(multi.multiFieldLines?.[1].field, 'TIME');
+  assert.deepEqual(multi.blockedFields, ['FEE', 'TIME']);
+  assert.doesNotMatch(multi.summary, /02 ngày|Miễn phí/i);
 
   const docs = buildCompactChatAnswer(
     resolveDirectAnswer('Đăng ký khai sinh cần chuẩn bị giấy tờ gì?', answerReply, {
       flags: { compactDirectAnswerEnabled: true, publicCatalogCardEnabled: false },
     })
   );
-  assert.ok(docs.summary.length <= 220);
+  assert.match(docs.summary, /chưa có cán bộ xác nhận/);
   assert.ok(!docs.summary.includes('đầy đủ 100%'));
   if (docs.documentsTruncatedInSummary) {
     assert.equal(docs.detailsButtonLabel, 'Xem đủ hồ sơ');
@@ -256,7 +254,7 @@ test('handles multi-field query, long DOCUMENTS button, weather, safety, and Sec
   );
   assert.equal(t10Compact.procedureCode, 'TTHC-HT-01');
   assert.ok(t10Compact.summary.length <= 220);
-  assert.ok(t10Compact.summary.includes('miễn lệ phí'));
+  assert.match(t10Compact.summary, /chưa xác minh được/);
 });
 
 test('formats Vietnamese channels, informative OVERVIEW, compact LOCATION/SCENARIO, and unified unverified birth fee', () => {
@@ -309,7 +307,7 @@ test('formats Vietnamese channels, informative OVERVIEW, compact LOCATION/SCENAR
   const compactFlags = { compactDirectAnswerEnabled: true, publicCatalogCardEnabled: false };
 
   const timeCompact = buildCompactChatAnswer(
-    resolveDirectAnswer('còn bao lâu?', cfBlobReply, {
+    resolveDirectAnswer('còn bao lâu? khai sinh', cfBlobReply, {
       flags: compactFlags,
       activeWardScope: 'AG_P_RACHGIA',
       activeWardName: 'Phường Rạch Giá',
@@ -317,19 +315,33 @@ test('formats Vietnamese channels, informative OVERVIEW, compact LOCATION/SCENAR
   );
   assert.ok(timeCompact.summary.length <= 220);
   assert.ok(!/\b(?:ONLINE|POSTAL|DIRECT)\b/.test(timeCompact.summary));
-  assert.ok(timeCompact.summary.includes('trực tiếp') && timeCompact.summary.includes('trực tuyến'));
+  assert.match(timeCompact.summary, /chưa xác minh được thời hạn/);
   assert.ok(!/Miễn phí/i.test(timeCompact.summary));
 
   const locCompact = buildCompactChatAnswer(
-    resolveDirectAnswer('nộp ở đâu?', cfBlobReply, {
+    resolveDirectAnswer('nộp ở đâu? khai sinh', cfBlobReply, {
       flags: compactFlags,
       activeWardScope: 'AG_P_RACHGIA',
       activeWardName: 'Phường Rạch Giá',
     })
   );
   assert.ok(locCompact.summary.length <= 220);
-  assert.ok(locCompact.details && locCompact.details.includes('Trung tâm Phục vụ hành chính công'));
+  assert.match(locCompact.summary, /Thông tin tham khảo trong hệ thống, chưa đối chiếu nguồn chính thức/);
+  assert.match(locCompact.details || locCompact.summary, /Trung tâm Phục vụ hành chính công cấp xã|TTPVHCC cấp xã/);
   assert.equal(locCompact.essentialConditions.length, 0);
+
+  // Contextless follow-up without topic MUST ask for procedure name instead of adopting backend guess
+  const contextlessTime = buildCompactChatAnswer(
+    resolveDirectAnswer('còn bao lâu?', cfBlobReply, {
+      flags: compactFlags,
+      activeWardScope: 'AG_P_RACHGIA',
+      activeWardName: 'Phường Rạch Giá',
+    })
+  );
+  assert.equal(contextlessTime.mode, 'NEED_PROCEDURE_CLARIFY');
+  assert.equal(contextlessTime.suppressGuessedProcedure, true);
+  assert.equal(contextlessTime.procedureCode, null);
+  assert.equal(contextlessTime.summary, 'Bạn muốn hỏi thời hạn của thủ tục nào?');
 
   const feeUnverified = buildCompactChatAnswer(
     resolveDirectAnswer('chi phí làm giấy bao nhiêu khai sinh', cfBlobReply, {
@@ -350,7 +362,7 @@ test('formats Vietnamese channels, informative OVERVIEW, compact LOCATION/SCENAR
     })
   );
   assert.ok(!overview.summary.startsWith('Mình hiểu bạn hỏi về'));
-  assert.ok(overview.summary.includes('01 ngày làm việc') || overview.summary.includes('Ủy ban nhân dân cấp xã'));
+  assert.match(overview.summary, /giấy chứng sinh/);
 
   // T7-08 scenario compact + full details + TTS/Copy
   const f1 = createEmptyChatContextFrame('AG_P_RACHGIA');

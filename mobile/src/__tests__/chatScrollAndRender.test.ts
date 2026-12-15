@@ -6,6 +6,7 @@ import {
   createChatScrollState,
   onAsyncReplySettled,
   onKeyboardOrExpandToggle,
+  onUserScrollDragStart,
   registerTurnTopOffset,
   resetChatScrollSession,
   updateScrollMetrics,
@@ -61,6 +62,25 @@ describe('T09-T10 Chat Scroll Controller & Multi-Turn Render Stability', () => {
     expect(state.activeSessionEpoch).toBe(1);
     const afterReset = onAsyncReplySettled(state, 0, req2.requestId);
     expect(afterReset.acceptReply).toBe(false);
+  });
+
+  it('clears anchoredTurnId on user scroll drag, scroll-up, and settled reply so layout reflow never jumps viewport', () => {
+    let state = createChatScrollState(0);
+    const send = beginSendRequest(state, 'turn-1', 'phi khai sinh', 1000);
+    state = send.nextState;
+    expect(state.anchoredTurnId).toBe('turn-1');
+
+    // Manual drag cancels pending scroll-to anchor before onLayout fires
+    const dragged = onUserScrollDragStart(state);
+    expect(dragged.anchoredTurnId).toBeNull();
+    const layoutAfterDrag = registerTurnTopOffset(dragged, 'turn-1', 1200);
+    expect(layoutAfterDrag.targetScrollY).toBeNull();
+
+    // Re-arm and confirm reply settlement clears anchoredTurnId cleanly
+    const send2 = beginSendRequest(state, 'turn-2', 'con bao lau', 2000);
+    const settled = onAsyncReplySettled(send2.nextState, 0, send2.requestId);
+    expect(settled.nextState.anchoredTurnId).toBeNull();
+    expect(settled.scrollAction).toBe('NONE');
   });
 
   it('wraps ChatTurnCard in React.memo, removes scrollToEnd/instantPreview from screen, and sustains 1/10/30/50 turns', () => {

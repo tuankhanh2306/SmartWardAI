@@ -9,6 +9,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
+  Linking,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -52,17 +54,20 @@ import {
   createChatScrollState,
   beginSendRequest,
   onAsyncReplySettled,
+  onUserScrollDragStart,
   registerTurnTopOffset,
   resetChatScrollSession,
   updateScrollMetrics,
   type ChatScrollState,
 } from '../core/chatScrollController';
 import { buildCompactChatAnswer } from '../core/compactChatAnswer';
+import { detectFrustrationOrWaitingQuery } from '../core/answerFirstDisplay';
 import {
   getDirectAnswerFlagsKey,
   resolveDirectAnswerFlags,
 } from '../core/directAnswerFlags';
 import { resolveDirectAnswer } from '../core/directAnswerResolver';
+import { stripVietnameseAccents } from '../core/chatContextTypes';
 import { PUBLIC_CATALOG_VERSION } from '../core/publicCatalogFacts';
 import { splitSearchMatch } from '../core/searchMatch';
 import { normalizeVietnameseText } from '../core/angiangWards';
@@ -199,6 +204,7 @@ export const LegalRagChatScreen: React.FC = () => {
   const directFlagsKey = useMemo(() => getDirectAnswerFlagsKey(directFlags), [directFlags]);
 
   const [subTab, setSubTab] = useState<'chat' | 'catalog'>('chat');
+  const [showOneStopModal, setShowOneStopModal] = useState(false);
   const [procedures, setProcedures] = useState<ProcedureItem[]>(AN_GIANG_40_PROCEDURES);
   const [activeFilter, setActiveFilter] = useState<ProcedureFilterKey>('ALL');
   const [catalogKeyword, setCatalogKeyword] = useState('');
@@ -425,10 +431,15 @@ export const LegalRagChatScreen: React.FC = () => {
         );
         contextFrameRef.current = updateContextAfterBotReply(contextFrameRef.current, {
           ...presentedResp,
-          scenarioMatched: Boolean(directRes.postPresentation.scenarioMatched),
-          ...(directRes.postPresentation.pendingQuestionSignal !== undefined
-            ? { pendingQuestion: directRes.postPresentation.pendingQuestionSignal }
-            : {}),
+          scenarioMatched: compactAnswer.mode === 'SCENARIO_GUIDANCE' ||
+            (!compactAnswer.sourceReviewedFacts && Boolean(directRes.postPresentation.scenarioMatched)),
+          suppressGuessedProcedure: Boolean(compactAnswer.suppressGuessedProcedure),
+          askedQuestionInReply: /[?？]["'”’)\]]*\s*$/.test(compactAnswer.summary),
+          ...(compactAnswer.pendingQuestion !== undefined
+            ? { pendingQuestion: compactAnswer.pendingQuestion }
+            : directRes.postPresentation.pendingQuestionSignal !== undefined
+              ? { pendingQuestion: directRes.postPresentation.pendingQuestionSignal }
+              : {}),
         });
         if (
           isOosOrSmallTalk ||
@@ -449,9 +460,10 @@ export const LegalRagChatScreen: React.FC = () => {
       // Fast Path A: Greeting, small-talk, or standalone vague queries without active context
       const allowVagueFastPath =
         !turnResolution.nextFrame.documentInFocus && !turnResolution.justConfirmedRegistrationYear;
+      const isFrustrationFastPath = detectFrustrationOrWaitingQuery(stripVietnameseAccents(outboundQ));
       if (
         !options?.forceOnline &&
-        (isGreetingOrSmallTalk(outboundQ) || (allowVagueFastPath && isShortOrVagueQuery(outboundQ)))
+        (isFrustrationFastPath || isGreetingOrSmallTalk(outboundQ) || (allowVagueFastPath && isShortOrVagueQuery(outboundQ)))
       ) {
         const offlineResp = evaluateOfflineLegalRag(
           outboundQ,
@@ -475,7 +487,10 @@ export const LegalRagChatScreen: React.FC = () => {
             id: turnId,
             topicEpoch: activeTopicEpoch,
             scenarioMatched: Boolean(finalized.presentation.scenarioMatched),
-            pendingQuestion: finalized.presentation.pendingQuestionSignal ?? null,
+            pendingQuestion:
+              finalized.compactAnswer.pendingQuestion ??
+              finalized.presentation.pendingQuestionSignal ??
+              null,
             question: cleanQ,
             pending: false,
             response: finalized.presentedResp,
@@ -508,7 +523,10 @@ export const LegalRagChatScreen: React.FC = () => {
               id: turnId,
               topicEpoch: activeTopicEpoch,
               scenarioMatched: Boolean(finalized.presentation.scenarioMatched),
-              pendingQuestion: finalized.presentation.pendingQuestionSignal ?? null,
+              pendingQuestion:
+                finalized.compactAnswer.pendingQuestion ??
+                finalized.presentation.pendingQuestionSignal ??
+                null,
               question: cleanQ,
               pending: false,
               response: finalized.presentedResp,
@@ -535,10 +553,12 @@ export const LegalRagChatScreen: React.FC = () => {
             prevTurn.response!.resolvedProcedureCode ||
             prevTurn.response!.citations?.[0]?.procedureCode ||
             null;
+          const guessed = Boolean(prevTurn.compactAnswer?.suppressGuessedProcedure);
           const safeCode = resolveSafeHistoryProcedureCode(
             activeFocusCode,
             rawServerCode,
-            prevTurn.compactAnswer?.procedureCode ?? null
+            prevTurn.compactAnswer?.procedureCode ?? null,
+            guessed
           );
           const serverMismatch = Boolean(
             activeFocusCode &&
@@ -546,7 +566,7 @@ export const LegalRagChatScreen: React.FC = () => {
               rawServerCode.trim().toUpperCase() !== activeFocusCode.trim().toUpperCase()
           );
           const safeBotText =
-            serverMismatch || (prevTurn.compactAnswer?.blockedFields?.length ?? 0) > 0
+            guessed || serverMismatch || prevTurn.compactAnswer?.sourceReviewedFacts || (prevTurn.compactAnswer?.blockedFields?.length ?? 0) > 0
               ? prevTurn.compactAnswer?.summary || prevTurn.response!.answer
               : prevTurn.response!.answer;
           history.push({ sender: 'citizen', text: prevTurn.question });
@@ -617,7 +637,10 @@ export const LegalRagChatScreen: React.FC = () => {
                   ...t,
                   pending: false,
                   scenarioMatched: Boolean(finalized.presentation.scenarioMatched),
-                  pendingQuestion: finalized.presentation.pendingQuestionSignal ?? null,
+                  pendingQuestion:
+                    finalized.compactAnswer.pendingQuestion ??
+                    finalized.presentation.pendingQuestionSignal ??
+                    null,
                   response: finalized.presentedResp,
                   fiveParts: finalized.presentedResp.fiveParts,
                   compactAnswer: finalized.compactAnswer,
@@ -663,7 +686,10 @@ export const LegalRagChatScreen: React.FC = () => {
                   idempotencyKey,
                   pending: false,
                   scenarioMatched: Boolean(finalized.presentation.scenarioMatched),
-                  pendingQuestion: finalized.presentation.pendingQuestionSignal ?? null,
+                  pendingQuestion:
+                    finalized.compactAnswer.pendingQuestion ??
+                    finalized.presentation.pendingQuestionSignal ??
+                    null,
                   response: finalized.presentedResp,
                   fiveParts: finalized.presentedResp.fiveParts,
                   compactAnswer: finalized.compactAnswer,
@@ -864,6 +890,9 @@ export const LegalRagChatScreen: React.FC = () => {
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="interactive"
             scrollEventThrottle={100}
+            onScrollBeginDrag={() => {
+              scrollStateRef.current = onUserScrollDragStart(scrollStateRef.current);
+            }}
             onScroll={(e) => {
               scrollStateRef.current = updateScrollMetrics(scrollStateRef.current, {
                 offsetY: e.nativeEvent.contentOffset.y,
@@ -962,6 +991,18 @@ export const LegalRagChatScreen: React.FC = () => {
                     onNoSuitableProcedure={handleNoSuitableProcedure}
                     onRetryOnline={handleRetryOnline}
                     onNavigateToPrecheck={handleNavigateToPrecheck}
+                    onOpenMyDossiers={() => {
+                      stopSpeaking();
+                      navigation.navigate('MyDossiersTab' as never);
+                    }}
+                    onOpenOneStopOffice={() => setShowOneStopModal(true)}
+                    onOpenOfficialSource={(url) => {
+                      if (url && /^https:\/\//i.test(url)) {
+                        void Linking.openURL(url);
+                      } else {
+                        setSubTab('catalog');
+                      }
+                    }}
                     onAnonymousFeedback={handleAnonymousFeedback}
                     matchedFormType={matchedFormType}
                     legalBasis={legalBasis}
@@ -1100,6 +1141,62 @@ export const LegalRagChatScreen: React.FC = () => {
           </View>
         </ScrollView>
       )}
+
+      <Modal
+        visible={showOneStopModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowOneStopModal(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <Text style={[styles.modalTitle, typography.headingMd]}>
+                Bộ phận Một cửa • {currentWard.name}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Đóng thông tin Bộ phận Một cửa"
+                onPress={() => setShowOneStopModal(false)}
+                hitSlop={8}
+              >
+                <X size={20} color={COLORS.textSecondary} />
+              </Pressable>
+            </View>
+            <View style={styles.modalBody}>
+              <Text style={[styles.modalLabel, typography.captionSm]}>Địa chỉ tiếp nhận</Text>
+              <Text style={[styles.modalValue, typography.bodyMd]}>{currentWard.officeAddress}</Text>
+              <Text style={[styles.modalLabel, typography.captionSm]}>Giờ làm việc</Text>
+              <Text style={[styles.modalValue, typography.bodyMd]}>{currentWard.workingHours}</Text>
+              <Text style={[styles.modalLabel, typography.captionSm]}>Điện thoại hỗ trợ</Text>
+              <Text style={[styles.modalValue, typography.bodyBold]}>{currentWard.phoneNumber}</Text>
+            </View>
+            <View style={styles.modalActions}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  setShowOneStopModal(false);
+                  void Linking.openURL(`tel:${currentWard.phoneNumber.replace(/\s+/g, '')}`);
+                }}
+                style={({ pressed }) => [styles.modalSecondaryBtn, pressed && styles.pressed]}
+              >
+                <Text style={styles.modalSecondaryText}>Gọi đường dây nóng</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  setShowOneStopModal(false);
+                  stopSpeaking();
+                  navigation.navigate('MyDossiersTab' as never);
+                }}
+                style={({ pressed }) => [styles.modalPrimaryBtn, pressed && styles.pressed]}
+              >
+                <Text style={styles.modalPrimaryText}>Hồ sơ của tôi</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </KeyboardAvoidingView>
   );
 };
@@ -1489,5 +1586,77 @@ const styles = StyleSheet.create({
   },
   pressed: {
     opacity: 0.82,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: SPACING.md,
+  },
+  modalCard: {
+    width: '100%',
+    maxWidth: 420,
+    backgroundColor: COLORS.card,
+    borderRadius: RADIUS.lg,
+    padding: SPACING.md,
+    gap: SPACING.sm,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingBottom: SPACING.xs,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: COLORS.borderSubtle,
+  },
+  modalTitle: {
+    color: COLORS.textPrimary,
+    flex: 1,
+  },
+  modalBody: {
+    gap: 4,
+    paddingVertical: SPACING.xs,
+  },
+  modalLabel: {
+    color: COLORS.textMuted,
+    marginTop: 4,
+  },
+  modalValue: {
+    color: COLORS.textPrimary,
+  },
+  modalActions: {
+    flexDirection: 'row',
+    gap: SPACING.sm,
+    marginTop: SPACING.xs,
+  },
+  modalSecondaryBtn: {
+    flex: 1,
+    minHeight: MIN_TOUCH_TARGET,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: COLORS.borderDefault,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: SPACING.sm,
+  },
+  modalSecondaryText: {
+    color: COLORS.textPrimary,
+    fontWeight: '700',
+    fontSize: 13,
+  },
+  modalPrimaryBtn: {
+    flex: 1,
+    minHeight: MIN_TOUCH_TARGET,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.citizenCrimson,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: SPACING.sm,
+  },
+  modalPrimaryText: {
+    color: COLORS.onPrimary,
+    fontWeight: '700',
+    fontSize: 13,
   },
 });

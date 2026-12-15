@@ -7,8 +7,13 @@ import { normalizeTextForTts } from '../utils/ttsTextNormalizer';
 import { resolveChatDisplay } from '../utils/chatDisplayContract';
 import {
   buildCompactChatAnswer,
+  UNVERIFIED_SYSTEM_REFERENCE_LABEL,
   type CompactChatAnswer,
 } from '../utils/compactChatAnswer';
+import {
+  resolveWebCompactActionTarget,
+  shouldRenderCompactAnswerCard,
+} from '../utils/citizenActionNavigation';
 import {
   parseFlagBool,
   resolveDirectAnswerFlags,
@@ -137,6 +142,7 @@ export function buildBotChatMessage(params: {
   postDecisionPresentation?: PostDecisionPresentation;
   turnResolution?: ContextTurnResolution;
   flags?: DirectAnswerFeatureFlags;
+  isOffline?: boolean;
 }): ChatMessage {
   const {
     id,
@@ -151,6 +157,7 @@ export function buildBotChatMessage(params: {
     postDecisionPresentation,
     turnResolution,
     flags = getWebDirectAnswerFlags(),
+    isOffline = false,
   } = params;
   const resolvedDisplay = resolveChatDisplay(resp);
   const directRes = resolveDirectAnswer(
@@ -160,21 +167,27 @@ export function buildBotChatMessage(params: {
       flags,
       activeWardScope: wardScope,
       activeWardName: wardName,
+      isOffline,
     }
   );
   const compactAnswer = buildCompactChatAnswer(directRes);
-  const useCompact = Boolean(compactAnswer.isCompactMode || compactAnswer.isPublicCatalogCard);
-  const hasExplicitMetadataBlock = Boolean(
-    resp?.display?.verifiedFacts && compactAnswer.blockedFields.length > 0
-  );
-  const hasBlockedFields = useCompact ? compactAnswer.blockedFields.length > 0 : hasExplicitMetadataBlock;
+  const useCompact = shouldRenderCompactAnswerCard(compactAnswer);
+  const hasBlockedFields = compactAnswer.blockedFields.length > 0;
   const fallbackAnswer = `Dạ, đối với thủ tục này tại ${wardName}, bà con có thể chọn các gợi ý bên dưới hoặc liên hệ trực tiếp Bộ phận Một cửa qua số điện thoại ${phoneNumber} để được hướng dẫn chi tiết.`;
 
-  const canonicalText = useCompact
+  const rawCanonicalText = useCompact
     ? compactAnswer.summary
     : hasBlockedFields
       ? compactAnswer.summary
       : postDecisionPresentation?.displayTextOverride || resolvedDisplay.displayText || fallbackAnswer;
+  const canonicalText =
+    !useCompact &&
+    !hasBlockedFields &&
+    compactAnswer.unreviewedProcedureReference &&
+    rawCanonicalText &&
+    !rawCanonicalText.includes(UNVERIFIED_SYSTEM_REFERENCE_LABEL)
+      ? `${rawCanonicalText}\n\n(${UNVERIFIED_SYSTEM_REFERENCE_LABEL})`
+      : rawCanonicalText;
 
   const suggestions = useCompact
     ? compactAnswer.hideProcedureNameQuestion && !compactAnswer.suggestions.length
@@ -196,8 +209,8 @@ export function buildBotChatMessage(params: {
     compactAnswer: useCompact || hasBlockedFields ? compactAnswer : undefined,
     userQuestion,
     preferredSectionId: postDecisionPresentation?.preferredSectionId ?? null,
-    scenarioPresentation: Boolean(postDecisionPresentation?.scenarioMatched),
-    pendingQuestion: postDecisionPresentation?.pendingQuestionSignal ?? null,
+    scenarioPresentation: !compactAnswer.sourceReviewedFacts && Boolean(postDecisionPresentation?.scenarioMatched),
+    pendingQuestion: compactAnswer.pendingQuestion ?? postDecisionPresentation?.pendingQuestionSignal ?? null,
     topicEpoch,
     ragData: resp ?? undefined,
     measuredLatencyMs: canonicalText && elapsedMs > 0 ? elapsedMs : undefined,
@@ -210,6 +223,8 @@ interface StructuredBotMessageProps {
   msg: ChatMessage;
   isSimpleMode: boolean;
   onOpenCitation: (citation: LegalCitation) => void;
+  onNavigateRoute?: (to: string) => void;
+  onOpenOneStopOffice?: () => void;
 }
 
 interface ParsedSection {
@@ -246,9 +261,11 @@ const StructuredBotMessage: React.FC<StructuredBotMessageProps> = ({
   msg,
   isSimpleMode,
   onOpenCitation,
+  onNavigateRoute,
+  onOpenOneStopOffice,
 }) => {
   const compact = msg.compactAnswer;
-  const useCompactCard = Boolean(compact && (compact.isCompactMode || compact.isPublicCatalogCard));
+  const useCompactCard = shouldRenderCompactAnswerCard(compact);
   const requestedSectionId = useMemo(
     () => msg.preferredSectionId ?? detectRequestedSectionId(msg.userQuestion),
     [msg.preferredSectionId, msg.userQuestion]
@@ -486,6 +503,49 @@ const StructuredBotMessage: React.FC<StructuredBotMessageProps> = ({
                 {compact.details}
               </div>
             )}
+          </div>
+        )}
+
+        {compact.actions.some(
+          (a) => a.id !== 'open-details' && a.id !== 'open-full-docs'
+        ) && (
+          <div className="flex flex-wrap gap-2 pt-1">
+            {compact.actions
+              .filter((a) => a.id !== 'open-details' && a.id !== 'open-full-docs')
+              .map((act, aIdx) => {
+                const target = resolveWebCompactActionTarget(act);
+                if (target.kind === 'external-url') {
+                  return (
+                    <a
+                      key={`${act.id}-${aIdx}`}
+                      href={target.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-teal-50 hover:bg-teal-100 text-[#00695C] border border-teal-200 text-xs font-semibold transition gov-focus-ring"
+                    >
+                      <span>{act.label}</span>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  );
+                }
+                return (
+                  <button
+                    key={`${act.id}-${aIdx}`}
+                    type="button"
+                    onClick={() => {
+                      if (target.kind === 'route') {
+                        onNavigateRoute?.(target.to);
+                      } else if (target.kind === 'one-stop-modal') {
+                        onOpenOneStopOffice?.();
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-50 hover:bg-[#FEF2F2] text-[#9F0C1E] border border-slate-200 hover:border-[#FECACA] text-xs font-semibold transition cursor-pointer gov-focus-ring"
+                  >
+                    <span>{act.label}</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                );
+              })}
           </div>
         )}
       </div>
@@ -733,6 +793,7 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   const [ttsFullId, setTtsFullId] = useState<string | null>(null);
   const [activeCitation, setActiveCitation] = useState<LegalCitation | null>(null);
+  const [showOneStopOfficeModal, setShowOneStopOfficeModal] = useState(false);
 
   useEffect(() => {
     conversationEpochRef.current += 1;
@@ -1036,10 +1097,12 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
           : priorSameTopicMessages.slice(-6).map((m) => {
               const rawServerCode =
                 m.ragData?.resolvedProcedureCode || m.ragData?.citations?.[0]?.procedureCode || null;
+              const guessed = Boolean(m.compactAnswer?.suppressGuessedProcedure);
               const safeCode = resolveSafeHistoryProcedureCode(
                 activeFocusCode,
                 rawServerCode,
-                m.compactAnswer?.procedureCode ?? null
+                m.compactAnswer?.procedureCode ?? null,
+                guessed
               );
               const serverMismatch = Boolean(
                 activeFocusCode &&
@@ -1047,7 +1110,7 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
                   rawServerCode.trim().toUpperCase() !== activeFocusCode.trim().toUpperCase()
               );
               const safeText =
-                m.sender === 'bot' && (serverMismatch || (m.compactAnswer?.blockedFields?.length ?? 0) > 0)
+                m.sender === 'bot' && (guessed || serverMismatch || (m.compactAnswer?.blockedFields?.length ?? 0) > 0)
                   ? m.compactAnswer?.summary || m.text
                   : m.text;
               return {
@@ -1077,19 +1140,6 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
         ...resp,
         activeWardCode: currentWard.code,
       });
-      contextFrameRef.current = updateContextAfterBotReply(contextFrameRef.current, {
-        ...resp,
-        scenarioMatched: Boolean(presentation.scenarioMatched),
-        ...(presentation.pendingQuestionSignal !== undefined
-          ? { pendingQuestion: presentation.pendingQuestionSignal }
-          : {}),
-      });
-      if (
-        isOosOrSmallTalk ||
-        (contextFrameRef.current.turnCount === 0 && !contextFrameRef.current.documentInFocus)
-      ) {
-        topicEpochRef.current += 1;
-      }
       const elapsedMs = Math.round(performance.now() - reqStart);
 
       const botMsgId = `msg-${Date.now()}-bot`;
@@ -1108,13 +1158,31 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
         turnResolution,
         flags: activeFlags,
       });
+      contextFrameRef.current = updateContextAfterBotReply(contextFrameRef.current, {
+        ...resp,
+        scenarioMatched: botMsg.compactAnswer?.mode === 'SCENARIO_GUIDANCE' ||
+          (!botMsg.compactAnswer?.sourceReviewedFacts && Boolean(presentation.scenarioMatched)),
+        suppressGuessedProcedure: Boolean(botMsg.compactAnswer?.suppressGuessedProcedure),
+        askedQuestionInReply: /[?？]["'”’)\]]*\s*$/.test(botMsg.text),
+        ...(botMsg.compactAnswer?.pendingQuestion !== undefined
+          ? { pendingQuestion: botMsg.compactAnswer.pendingQuestion }
+          : presentation.pendingQuestionSignal !== undefined
+            ? { pendingQuestion: presentation.pendingQuestionSignal }
+            : {}),
+      });
+      if (
+        isOosOrSmallTalk ||
+        (contextFrameRef.current.turnCount === 0 && !contextFrameRef.current.documentInFocus)
+      ) {
+        topicEpochRef.current += 1;
+      }
       setMessages((prev) => [...prev, botMsg]);
 
       // Auto-play audio if enabled by user (for elderly citizens)
       if (isAudioAutoPlay && botMsg.text) {
         setTimeout(() => {
           const speechText =
-            botMsg.compactAnswer && (botMsg.compactAnswer.isCompactMode || botMsg.compactAnswer.blockedFields.length > 0)
+            botMsg.compactAnswer && shouldRenderCompactAnswerCard(botMsg.compactAnswer)
               ? botMsg.compactAnswer.ttsShortText
               : sanitizeCitizenText(formatChatAnswerWithFraming(botMsg.text, botMsg.answerFraming));
           toggleSpeech(speechText, botMsgId);
@@ -1126,6 +1194,31 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
       }
       console.warn('CitizenPortal RAG fallback activated:', err);
       const fallbackPresentation = resolvePostDecisionPresentation(turnResolution, null);
+      const offlineBotMsg = buildBotChatMessage({
+        id: `msg-${Date.now()}-offline`,
+        userQuestion: q,
+        wardName: currentWard.name,
+        wardScope: currentWard.code,
+        phoneNumber: currentWard.phoneNumber,
+        timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+        topicEpoch: activeTopicEpoch,
+        postDecisionPresentation: fallbackPresentation,
+        turnResolution,
+        isOffline: true,
+      });
+      if (offlineBotMsg.compactAnswer?.sourceReviewedFacts) {
+        contextFrameRef.current = updateContextAfterBotReply(contextFrameRef.current, {
+          resolvedProcedureCode: offlineBotMsg.compactAnswer.procedureCode ?? undefined,
+          scenarioMatched: offlineBotMsg.compactAnswer.mode === 'SCENARIO_GUIDANCE',
+          suppressGuessedProcedure: Boolean(offlineBotMsg.compactAnswer.suppressGuessedProcedure),
+          askedQuestionInReply: /[?？]["'”’)\]]*\s*$/.test(offlineBotMsg.text),
+          ...(offlineBotMsg.compactAnswer.pendingQuestion !== undefined
+            ? { pendingQuestion: offlineBotMsg.compactAnswer.pendingQuestion }
+            : {}),
+        });
+        setMessages((prev) => [...prev, offlineBotMsg]);
+        return;
+      }
       if (fallbackPresentation.pendingQuestionSignal !== undefined || fallbackPresentation.scenarioMatched) {
         contextFrameRef.current = updateContextAfterBotReply(contextFrameRef.current, {
           scenarioMatched: Boolean(fallbackPresentation.scenarioMatched),
@@ -1202,7 +1295,8 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
     // 1. Tìm tin nhắn bot gần nhất
     const lastBotMsg = [...messages].reverse().find((m) => m.sender === 'bot');
 
-    if (lastBotMsg?.ragData && !resolveChatDisplay(lastBotMsg.ragData).showProcedureMenu) {
+    if (lastBotMsg?.compactAnswer?.sourceReviewedFacts ||
+      (lastBotMsg?.ragData && !resolveChatDisplay(lastBotMsg.ragData).showProcedureMenu)) {
       return [];
     }
 
@@ -1684,24 +1778,28 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
                           msg={msg}
                           isSimpleMode={isSimpleMode}
                           onOpenCitation={setActiveCitation}
+                          onNavigateRoute={(to) => navigate(to)}
+                          onOpenOneStopOffice={() => setShowOneStopOfficeModal(true)}
                         />
-                        <AgentActionCards
-                          steps={msg.ragData?.agentSteps}
-                          cards={msg.ragData?.agentActionCards}
-                          onOpenPrefilledForm={(payload) => {
-                            const targetFormType = String(payload?.formType || payload?.draftPayload?.formType || 'CT01').toUpperCase();
-                            const draftPayload = payload?.draftPayload || payload || {};
-                            navigate(
-                              `/citizen/form?type=${encodeURIComponent(targetFormType)}&ward=${encodeURIComponent(currentWard.code)}#form`,
-                              {
-                                state: { agentDraft: { ...draftPayload, formType: targetFormType } },
-                              }
-                            );
-                          }}
-                        />
+                        {!msg.compactAnswer?.suppressGuessedProcedure && (
+                          <AgentActionCards
+                            steps={msg.ragData?.agentSteps}
+                            cards={msg.ragData?.agentActionCards}
+                            onOpenPrefilledForm={(payload) => {
+                              const targetFormType = String(payload?.formType || payload?.draftPayload?.formType || 'CT01').toUpperCase();
+                              const draftPayload = payload?.draftPayload || payload || {};
+                              navigate(
+                                `/citizen/form?type=${encodeURIComponent(targetFormType)}&ward=${encodeURIComponent(currentWard.code)}#form`,
+                                {
+                                  state: { agentDraft: { ...draftPayload, formType: targetFormType } },
+                                }
+                              );
+                            }}
+                          />
+                        )}
                         {!msg.scenarioPresentation &&
-                          !msg.compactAnswer?.isCompactMode &&
-                          !(msg.compactAnswer?.blockedFields && msg.compactAnswer.blockedFields.length > 0) &&
+                          !shouldRenderCompactAnswerCard(msg.compactAnswer) &&
+                          !msg.compactAnswer?.suppressGuessedProcedure &&
                           !msg.ragData?.abstained &&
                           !msgDisplay?.permissionDenied &&
                           !msgDisplay?.injectionBlocked &&
@@ -1794,6 +1892,12 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
                     {/* Clarifying / scenario suggestion buttons */}
                     {msg.sender === 'bot' &&
                       (Boolean(msg.scenarioPresentation) ||
+                        Boolean(
+                          msg.compactAnswer &&
+                            (msg.compactAnswer.mode === 'NO_CONTEXT_GUIDE' ||
+                              msg.compactAnswer.mode === 'GREETING_GUIDE' ||
+                              msg.compactAnswer.mode === 'NEED_PROCEDURE_CLARIFY')
+                        ) ||
                         ((msg.ragData?.abstained || msg.ragData?.needsClarification) &&
                           Boolean(msgDisplay?.showProcedureMenu))) &&
                       msg.suggestions &&
@@ -1838,6 +1942,10 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
                     {/* "Không đúng? Chọn thủ tục khác" buttons on every grounded ANSWER */}
                     {msg.sender === 'bot' &&
                       !msg.scenarioPresentation &&
+                      !msg.compactAnswer?.suppressGuessedProcedure &&
+                      !msg.compactAnswer?.sourceReviewedFacts &&
+                      msg.compactAnswer?.mode !== 'DIRECT_UNVERIFIED_HONEST' &&
+                      !(msg.compactAnswer?.blockedFields && msg.compactAnswer.blockedFields.length > 0) &&
                       !msg.ragData?.abstained &&
                       !msg.ragData?.needsClarification &&
                       msg.ragData?.alternativeProcedures &&
@@ -1875,6 +1983,11 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
                           !msg.ragData?.needsClarification &&
                           !msgDisplay?.permissionDenied &&
                           !msgDisplay?.injectionBlocked &&
+                          !(msg.compactAnswer &&
+                            (msg.compactAnswer.mode === 'DIRECT_UNVERIFIED_HONEST' ||
+                              msg.compactAnswer.suppressGuessedProcedure ||
+                              msg.compactAnswer.sourceReviewedFacts ||
+                              msg.compactAnswer.blockedFields.length > 0)) &&
                           !msg.ragData?.abstentionReason?.startsWith('SCOPE_ROUTER_REDIRECT:WEATHER') && (
                           <div className="mt-2.5 p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                             <div className="flex items-center gap-2">
@@ -1914,6 +2027,7 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
                         <div className="mt-2 pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
                           <div className="flex flex-wrap items-center gap-2 min-w-0">
                             {Boolean(msgDisplay?.showCitations) &&
+                              !msg.compactAnswer?.suppressGuessedProcedure &&
                               msg.ragData?.citations &&
                               msg.ragData.citations.length > 0 && (
                               <button
@@ -1945,10 +2059,7 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
                               type="button"
                               onClick={() => {
                                 const speechText =
-                                  msg.compactAnswer &&
-                                  (msg.compactAnswer.isCompactMode ||
-                                    msg.compactAnswer.isPublicCatalogCard ||
-                                    msg.compactAnswer.blockedFields.length > 0)
+                                  msg.compactAnswer && shouldRenderCompactAnswerCard(msg.compactAnswer)
                                     ? ttsFullId === msg.id
                                       ? msg.compactAnswer.ttsFullText
                                       : msg.compactAnswer.ttsShortText
@@ -1982,8 +2093,7 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
                               )}
                             </button>
 
-                            {msg.compactAnswer?.details &&
-                              (msg.compactAnswer.isCompactMode || msg.compactAnswer.isPublicCatalogCard) && (
+                            {msg.compactAnswer?.details && shouldRenderCompactAnswerCard(msg.compactAnswer) && (
                                 <button
                                   type="button"
                                   onClick={() => setTtsFullId((prev) => (prev === msg.id ? null : msg.id))}
@@ -1997,10 +2107,7 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
                               type="button"
                               onClick={() => {
                                 const textToCopy =
-                                  msg.compactAnswer &&
-                                  (msg.compactAnswer.isCompactMode ||
-                                    msg.compactAnswer.isPublicCatalogCard ||
-                                    msg.compactAnswer.blockedFields.length > 0)
+                                  msg.compactAnswer && shouldRenderCompactAnswerCard(msg.compactAnswer)
                                     ? msg.compactAnswer.copyText
                                     : formatChatAnswerWithFraming(msg.text, msg.answerFraming);
                                 copyToClipboard(textToCopy, msg.id);
@@ -2294,6 +2401,78 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
             >
               Đóng Căn Cứ Pháp Lý
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Bộ phận Một cửa / Trung tâm PVHCC địa bàn modal */}
+      {showOneStopOfficeModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 animate-fadeIn"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowOneStopOfficeModal(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="one-stop-dialog-title"
+            className="bg-white max-w-md w-full rounded-xl p-6 shadow-xl border border-[#CBD5E1] flex flex-col gap-3.5 animate-scaleUp"
+          >
+            <div className="flex items-center justify-between pb-2.5 border-b border-[#E2E8F0]">
+              <div className="flex items-center gap-2">
+                <Building2 className="w-5 h-5 text-[#B90E23]" />
+                <h3 id="one-stop-dialog-title" className="font-semibold text-sm sm:text-base text-[#0F172A]">
+                  Bộ phận Một cửa • {currentWard.name}
+                </h3>
+              </div>
+              <button
+                type="button"
+                aria-label="Đóng hộp thoại Bộ phận Một cửa"
+                onClick={() => setShowOneStopOfficeModal(false)}
+                className="p-1.5 rounded-md text-slate-600 hover:text-[#0F172A] hover:bg-[#F1F5F9] cursor-pointer gov-focus-ring"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="flex flex-col gap-2 text-xs sm:text-sm text-[#1E293B]">
+              <div>
+                <span className="text-slate-500 block text-xs">Địa chỉ tiếp nhận:</span>
+                <span className="font-medium">{currentWard.officeAddress}</span>
+              </div>
+              <div>
+                <span className="text-slate-500 block text-xs">Giờ làm việc:</span>
+                <span className="font-medium">{currentWard.workingHours}</span>
+              </div>
+              <div>
+                <span className="text-slate-500 block text-xs">Điện thoại hỗ trợ:</span>
+                <a
+                  href={`tel:${currentWard.phoneNumber.replace(/\s+/g, '')}`}
+                  className="font-semibold text-[#B90E23] hover:underline"
+                >
+                  {currentWard.phoneNumber}
+                </a>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowOneStopOfficeModal(false);
+                  navigate('/citizen/form#tracking');
+                }}
+                className="flex-1 py-2 px-3 bg-teal-50 hover:bg-teal-100 text-[#00695C] border border-teal-200 text-xs font-semibold rounded-md transition cursor-pointer gov-focus-ring"
+              >
+                Mở Hồ sơ của tôi
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowOneStopOfficeModal(false)}
+                className="py-2 px-4 bg-[#B90E23] hover:bg-[#8F0A1B] text-white text-xs font-semibold rounded-md transition cursor-pointer gov-focus-ring"
+              >
+                Đóng
+              </button>
+            </div>
           </div>
         </div>
       )}

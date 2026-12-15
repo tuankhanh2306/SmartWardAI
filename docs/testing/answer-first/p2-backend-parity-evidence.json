@@ -1,0 +1,189 @@
+{
+  "baseline": "3ce7669",
+  "feature": "32d162f",
+  "backendSourceDiffFiles": 0,
+  "endpoint": "/api/v1/agent/chat",
+  "jdk": 21,
+  "mavenTests": {
+    "failures": 0,
+    "passed": 746,
+    "skipped": 0,
+    "errors": 0
+  },
+  "datasets": [
+    {
+      "sha256": "AA4F5EAC74932B5CE98FBBA3FF95276E5DF7F2534C8317544DADDA9EC86B5528",
+      "count": 80,
+      "name": "ground-truth.json"
+    },
+    {
+      "sha256": "07073CA6D192E3C56D4B876A1536DED5C0975A62D814E704CBFE75666220B673",
+      "count": 32,
+      "name": "hard-traps-out-of-scope.json"
+    }
+  ],
+  "decisionCounts": [
+    {
+      "decision": "ABSTAIN",
+      "count": 35
+    },
+    {
+      "decision": "ANSWER",
+      "count": 41
+    },
+    {
+      "decision": "CLARIFY",
+      "count": 22
+    },
+    {
+      "decision": "HITL",
+      "count": 14
+    }
+  ],
+  "identicalBackendJar": "E0F1486E25B2993ADF5711DCCD90F812507DA96093C29A24EA6DA114979C5942",
+  "runs": [
+    {
+      "label": "develop-3ce7669",
+      "timeUtc": "2026-12-15T11:54:42.262Z",
+      "proof": {
+        "benchRun": "20261215115357-435d1e",
+        "verifyContainer": "smartward-bench-api-20261215115357-435d1e",
+        "apiBase": "http://127.0.0.1:18118",
+        "mappedPort": "18118",
+        "network": "smartward-bench-net-20261215115357-435d1e",
+        "postgresContainer": "smartward-bench-pg-20261215115357-435d1e",
+        "postgresDb": "smartward_bench_db",
+        "redisContainer": "smartward-bench-redis-20261215115357-435d1e",
+        "sidecarContainer": "smartward-bench-sidecar-20261215115357-435d1e",
+        "profile": "dev",
+        "llmAnswerEnabled": false,
+        "llmPlannerEnabled": false,
+        "embeddingProvider": "sidecar",
+        "jarSha256": "E0F1486E25B2993ADF5711DCCD90F812507DA96093C29A24EA6DA114979C5942",
+        "ragIndexStatus": "READY",
+        "ragIndexActiveModel": "bkai_pho_bert_ft_v1",
+        "ragIndexSyncComplete": true,
+        "readinessVerified": true
+      },
+      "count": 112,
+      "matchesExpectedBehavior": 81,
+      "httpErrors": 0,
+      "cacheHits": 1,
+      "dualProbe039": {
+        "agentChat": {
+          "endpoint": "/api/v1/agent/chat",
+          "httpStatus": 200,
+          "decision": "ABSTAIN",
+          "reason": "SCOPE_ROUTER_REDIRECT:COURT"
+        },
+        "ragAskStatus": 422
+      }
+    },
+    {
+      "label": "feature-chat-answer-first",
+      "timeUtc": "2026-12-15T11:55:25.792Z",
+      "proof": {
+        "benchRun": "20261215115445-39665f",
+        "verifyContainer": "smartward-bench-api-20261215115445-39665f",
+        "apiBase": "http://127.0.0.1:18118",
+        "mappedPort": "18118",
+        "network": "smartward-bench-net-20261215115445-39665f",
+        "postgresContainer": "smartward-bench-pg-20261215115445-39665f",
+        "postgresDb": "smartward_bench_db",
+        "redisContainer": "smartward-bench-redis-20261215115445-39665f",
+        "sidecarContainer": "smartward-bench-sidecar-20261215115445-39665f",
+        "profile": "dev",
+        "llmAnswerEnabled": false,
+        "llmPlannerEnabled": false,
+        "embeddingProvider": "sidecar",
+        "jarSha256": "E0F1486E25B2993ADF5711DCCD90F812507DA96093C29A24EA6DA114979C5942",
+        "ragIndexStatus": "READY",
+        "ragIndexActiveModel": "bkai_pho_bert_ft_v1",
+        "ragIndexSyncComplete": true,
+        "readinessVerified": true
+      },
+      "count": 112,
+      "matchesExpectedBehavior": 81,
+      "httpErrors": 0,
+      "cacheHits": 1,
+      "dualProbe039": {
+        "agentChat": {
+          "endpoint": "/api/v1/agent/chat",
+          "httpStatus": 200,
+          "decision": "ABSTAIN",
+          "reason": "SCOPE_ROUTER_REDIRECT:COURT"
+        },
+        "ragAskStatus": 422
+      }
+    }
+  ],
+  "compare": {
+    "total": 112,
+    "diffCount": 0,
+    "watched": [
+      {
+        "id": "RAG-DIR-006",
+        "m1Decision": "CLARIFY",
+        "m3Decision": "CLARIFY",
+        "m1Proc": "",
+        "m3Proc": "",
+        "m1Chunks": "",
+        "m3Chunks": "",
+        "m1Reason": "NEEDS_CONFIRMATION_CONFUSABLE_PAIR",
+        "m3Reason": "NEEDS_CONFIRMATION_CONFUSABLE_PAIR"
+      },
+      {
+        "id": "RAG-DIR-039",
+        "m1Decision": "ABSTAIN",
+        "m3Decision": "ABSTAIN",
+        "m1Proc": "",
+        "m3Proc": "",
+        "m1Chunks": "",
+        "m3Chunks": "",
+        "m1Reason": "SCOPE_ROUTER_REDIRECT:COURT",
+        "m3Reason": "SCOPE_ROUTER_REDIRECT:COURT"
+      },
+      {
+        "id": "HTRAP-30",
+        "m1Decision": "ANSWER",
+        "m3Decision": "ANSWER",
+        "m1Proc": "TTHC-BT-01",
+        "m3Proc": "TTHC-BT-01",
+        "m1Chunks": "TTHC-BT-01_V27_OVERVIEW",
+        "m3Chunks": "TTHC-BT-01_V27_OVERVIEW",
+        "m1Reason": "",
+        "m3Reason": ""
+      }
+    ],
+    "diffs": []
+  },
+  "repeatedCold006": {
+    "id": "RAG-DIR-006",
+    "proof": {
+      "benchRun": "20261215120134-f1c40c",
+      "verifyContainer": "smartward-bench-api-20261215120134-f1c40c",
+      "apiBase": "http://127.0.0.1:18119",
+      "mappedPort": "18119",
+      "network": "smartward-bench-net-20261215120134-f1c40c",
+      "postgresContainer": "smartward-bench-pg-20261215120134-f1c40c",
+      "postgresDb": "smartward_bench_db",
+      "redisContainer": "smartward-bench-redis-20261215120134-f1c40c",
+      "sidecarContainer": "smartward-bench-sidecar-20261215120134-f1c40c",
+      "profile": "dev",
+      "llmAnswerEnabled": false,
+      "llmPlannerEnabled": false,
+      "embeddingProvider": "sidecar",
+      "jarSha256": "E0F1486E25B2993ADF5711DCCD90F812507DA96093C29A24EA6DA114979C5942",
+      "ragIndexStatus": "READY",
+      "ragIndexActiveModel": "bkai_pho_bert_ft_v1",
+      "ragIndexSyncComplete": true,
+      "readinessVerified": true
+    },
+    "httpStatus": 200,
+    "rawDecision": "CLARIFY",
+    "cache": false,
+    "proc": null,
+    "reason": "NEEDS_CONFIRMATION_CONFUSABLE_PAIR",
+    "citations": []
+  }
+}

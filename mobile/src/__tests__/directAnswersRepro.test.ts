@@ -22,7 +22,7 @@ describe('T07-T10 Anti-Regression Tests (Mobile Direct Answers)', () => {
     expect(sanitized).not.toContain('*Lưu ý');
   });
 
-  it('produces concise <= 220-char summary on follow-up fee query when compact flag is ON and keeps default OFF legacy separately verifiable', () => {
+  it('keeps the pending follow-up fee concise in both flag modes', () => {
     const turn1 = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Đăng ký khai sinh');
     const longBody =
       '1. TÓM TẮT THỦ TỤC:\nĐăng ký khai sinh tại UBND cấp xã cho trẻ em sinh ra trên địa bàn.\n\n' +
@@ -58,16 +58,16 @@ describe('T07-T10 Anti-Regression Tests (Mobile Direct Answers)', () => {
       })
     );
     expect(compactOn.summary.length).toBeLessThanOrEqual(220);
-    expect(compactOn.summary).toContain('miễn lệ phí');
-    expect(compactOn.details).toContain('THÀNH PHẦN HỒ SƠ');
+    expect(compactOn.summary).toContain('chưa xác minh được');
+    expect(compactOn.details).toBeNull();
 
     const defaultOff = buildCompactChatAnswer(
       resolveDirectAnswer(turn2, reply, {
         flags: { compactDirectAnswerEnabled: false, publicCatalogCardEnabled: false },
       })
     );
-    expect(defaultOff.isCompactMode).toBe(false);
-    expect(defaultOff.summary.length).toBeGreaterThan(220);
+    expect(defaultOff.isCompactMode).toBe(true);
+    expect(defaultOff.summary).toBe(compactOn.summary);
   });
 
   it('never re-asks procedure name on single-candidate CLARIFY for birth fee and blocks unapproved catalog fee', () => {

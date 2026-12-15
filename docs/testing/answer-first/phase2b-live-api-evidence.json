@@ -1,0 +1,1495 @@
+{
+  "evaluatedAt": "2026-12-15T12:56:39.476Z",
+  "runId": "p2bmxopfss1",
+  "isolation": {
+    "verifyContainer": "smartward-bench-api-p2bmxopfss1",
+    "apiBase": "http://127.0.0.1:18096",
+    "imageId": "sha256:f6cf691eebef3e8e1702104cbadc294fb4d82ba2fa5fa498204aeb5940f17f79",
+    "jarSha256": "CF9C7F64AE83C938E52588205FC9597DDC9EC917C72BB583AB0A2B68742C1114",
+    "redisDbSizeBefore": "0",
+    "llmAnswerEnabled": false,
+    "llmPlannerEnabled": false,
+    "ragIndex": {
+      "status": "READY",
+      "activeModel": "bkai_pho_bert_ft_v1",
+      "syncComplete": true,
+      "syncedChunks": 101,
+      "pendingChunks": 101,
+      "failedChunks": 0,
+      "hasError": false
+    }
+  },
+  "liveChainsCount": 10,
+  "liveChains": [
+    {
+      "id": "LIVE-01",
+      "title": "Khai sinh: phí -> làm giấy khai sinh đúng hạn -> Còn bao lâu?",
+      "turns": [
+        {
+          "query": "phí khai sinh bao nhiêu",
+          "httpStatus": 200,
+          "httpMs": 220,
+          "rawDecision": "CLARIFY",
+          "resolvedProcedureCode": null,
+          "cached": false,
+          "abstained": true,
+          "needsClarification": true,
+          "permissionDenied": false,
+          "clientTopicAfterTurn": "TTHC-HT-01",
+          "clientRequestedFactsAfterTurn": [
+            "FEE"
+          ],
+          "clientConditionsAfterTurn": {
+            "extractEventKind": "BIRTH"
+          },
+          "webOff": {
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "summary": "Mình chưa xác minh được mức lệ phí đăng ký khai sinh tại Phường Rạch Giá. Bạn có thể hỏi Bộ phận Một cửa để biết mức áp dụng nhé.",
+            "actions": [
+              {
+                "id": "check-official-source",
+                "label": "Kiểm tra nguồn công bố",
+                "url": "https://vpcp.dichvucong.gov.vn/p/home/dvc-chi-tiet-thu-tuc-dung-chung.html?ma_thu_tuc=1.001193"
+              },
+              {
+                "id": "open-one-stop-office",
+                "label": "Nơi tiếp nhận Một cửa"
+              }
+            ],
+            "suggestions": []
+          },
+          "webOn": {
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "summary": "Mình chưa xác minh được mức lệ phí đăng ký khai sinh tại Phường Rạch Giá. Bạn có thể hỏi Bộ phận Một cửa để biết mức áp dụng nhé.",
+            "actions": [
+              {
+                "id": "check-official-source",
+                "label": "Kiểm tra nguồn công bố",
+                "url": "https://vpcp.dichvucong.gov.vn/p/home/dvc-chi-tiet-thu-tuc-dung-chung.html?ma_thu_tuc=1.001193"
+              },
+              {
+                "id": "open-one-stop-office",
+                "label": "Nơi tiếp nhận Một cửa"
+              }
+            ],
+            "suggestions": []
+          }
+        },
+        {
+          "query": "tôi làm giấy khai sinh đúng hạn",
+          "httpStatus": 200,
+          "httpMs": 59,
+          "rawDecision": "CLARIFY",
+          "resolvedProcedureCode": null,
+          "cached": false,
+          "abstained": true,
+          "needsClarification": true,
+          "permissionDenied": false,
+          "clientTopicAfterTurn": "TTHC-HT-01",
+          "clientRequestedFactsAfterTurn": [],
+          "clientConditionsAfterTurn": {
+            "extractEventKind": "BIRTH",
+            "timely60d": true
+          },
+          "webOff": {
+            "mode": "OVERVIEW_COMPACT",
+            "summary": "Bạn có thể mở hướng dẫn đăng ký khai sinh để xem giấy tờ cần chuẩn bị và cách nộp hồ sơ.",
+            "actions": [
+              {
+                "id": "check-official-source",
+                "label": "Xem hướng dẫn thủ tục",
+                "url": "https://vpcp.dichvucong.gov.vn/p/home/dvc-chi-tiet-thu-tuc-dung-chung.html?ma_thu_tuc=1.001193"
+              },
+              {
+                "id": "open-one-stop-office",
+                "label": "Nơi tiếp nhận Một cửa"
+              }
+            ],
+            "suggestions": []
+          },
+          "webOn": {
+            "mode": "OVERVIEW_COMPACT",
+            "summary": "Bạn có thể mở hướng dẫn đăng ký khai sinh để xem giấy tờ cần chuẩn bị và cách nộp hồ sơ.",
+            "actions": [
+              {
+                "id": "check-official-source",
+                "label": "Xem hướng dẫn thủ tục",
+                "url": "https://vpcp.dichvucong.gov.vn/p/home/dvc-chi-tiet-thu-tuc-dung-chung.html?ma_thu_tuc=1.001193"
+              },
+              {
+                "id": "open-one-stop-office",
+                "label": "Nơi tiếp nhận Một cửa"
+              }
+            ],
+            "suggestions": []
+          }
+        },
+        {
+          "query": "Còn bao lâu?",
+          "httpStatus": 200,
+          "httpMs": 66,
+          "rawDecision": "ANSWER",
+          "resolvedProcedureCode": "TTHC-HT-01",
+          "cached": false,
+          "abstained": false,
+          "needsClarification": false,
+          "permissionDenied": false,
+          "clientTopicAfterTurn": "TTHC-HT-01",
+          "clientRequestedFactsAfterTurn": [
+            "TIME"
+          ],
+          "clientConditionsAfterTurn": {
+            "extractEventKind": "BIRTH",
+            "timely60d": true
+          },
+          "webOff": {
+            "mode": "DIRECT_FACT_ANSWER",
+            "summary": "Thời hạn giải quyết (TTHC-HT-01): Thủ tục: Thủ tục đăng ký khai sinh. Cơ quan có thẩm quyền giải quyết: Bộ Tư pháp. Thời hạn giải quyết: ONLINE: 1 ngày | POSTAL: 1 ngày | DIRECT: 1 ngày. Mức phí/lệ phí: Miễn phí / Không thu lệ phí.\n• Nguồn đối chiếu: Danh mục TTHC đã công bố (TTHC-HT-01) [TTHC-HT-01:v44]\n\nMình hiểu bạn hỏi về Thủ tục đăng ký khai sinh.\n\n1. TÓM TẮT THỦ TỤC:\nThủ tục đăng ký khai sinh cho trẻ mới sinh được giải quyết trong 01 ngày làm việc tại Ủy ban nhân dân cấp xã.\n\n2. THÀNH PHẦN HỒ SƠ:\n- Tờ khai đăng ký khai sinh theo mẫu quy định.\n- Giấy chứng sinh do cơ sở y tế có thẩm quyền cấp (hoặc văn bản thay thế theo luật định).\n- Xuất trình bản chính Căn cước công dân hoặc Hộ chiếu của cha, mẹ để đối chiếu.\n- Giấy chứng nhận kết hôn của cha mẹ (trường hợp cha mẹ đã đăng ký kết hôn).\n\n3. THỜI HẠN GIẢI QUYẾT & LỆ PHÍ:\n- Lệ phí: Miễn lệ phí hoàn toàn khi đăng ký đúng thời hạn quy định.\n\n4. NƠI TIẾP NHẬN & XỬ LÝ:\nBộ phận Tiếp nhận và Trả kết quả (Một cửa) thuộc UBND cấp xã/phường nơi tiếp nhận hồ sơ.\n\n5. CĂN CỨ PHÁP LÝ & LƯU Ý:\n Căn cứ Luật Hộ tịch 2014 và Nghị định 123/2015/NĐ-CP của Chính phủ.\n\nLưu ý: Thông tin hướng dẫn trên chỉ mang tính chất tham khảo, không thay thế quyết định chính thức của công chức tiếp nhận hồ sơ tại Bộ phận Một cửa.",
+            "actions": [],
+            "suggestions": []
+          },
+          "webOn": {
+            "mode": "DIRECT_FACT_ANSWER",
+            "summary": "Thời hạn giải quyết là 1 ngày (áp dụng cho nộp trực tiếp, trực tuyến và bưu chính).",
+            "actions": [
+              {
+                "id": "open-details",
+                "label": "Xem chi tiết"
+              }
+            ],
+            "suggestions": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "LIVE-02",
+      "title": "Kết hôn không dấu: phí -> làm kết hôn lần đầu -> còn bao lâu?",
+      "turns": [
+        {
+          "query": "phi ket hon bao nhieu",
+          "httpStatus": 200,
+          "httpMs": 55,
+          "rawDecision": "CLARIFY",
+          "resolvedProcedureCode": null,
+          "cached": false,
+          "abstained": true,
+          "needsClarification": true,
+          "permissionDenied": false,
+          "clientTopicAfterTurn": "TTHC-HT-02",
+          "clientRequestedFactsAfterTurn": [
+            "FEE"
+          ],
+          "clientConditionsAfterTurn": {
+            "extractEventKind": "MARRIAGE"
+          },
+          "webOff": {
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "summary": "Mình chưa xác minh được lệ phí của thủ tục đăng ký kết hôn tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "actions": [
+              {
+                "id": "check-official-source",
+                "label": "Kiểm tra nguồn công bố",
+                "url": "https://vpcp.dichvucong.gov.vn/p/home/dvc-chi-tiet-thu-tuc-dung-chung.html?ma_thu_tuc=1.000894"
+              },
+              {
+                "id": "open-one-stop-office",
+                "label": "Nơi tiếp nhận Một cửa"
+              }
+            ],
+            "suggestions": []
+          },
+          "webOn": {
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "summary": "Mình chưa xác minh được lệ phí của thủ tục đăng ký kết hôn tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "actions": [
+              {
+                "id": "check-official-source",
+                "label": "Kiểm tra nguồn công bố",
+                "url": "https://vpcp.dichvucong.gov.vn/p/home/dvc-chi-tiet-thu-tuc-dung-chung.html?ma_thu_tuc=1.000894"
+              },
+              {
+                "id": "open-one-stop-office",
+                "label": "Nơi tiếp nhận Một cửa"
+              }
+            ],
+            "suggestions": []
+          }
+        },
+        {
+          "query": "toi lam giay ket hon lan dau",
+          "httpStatus": 200,
+          "httpMs": 53,
+          "rawDecision": "CLARIFY",
+          "resolvedProcedureCode": null,
+          "cached": false,
+          "abstained": true,
+          "needsClarification": true,
+          "permissionDenied": false,
+          "clientTopicAfterTurn": "TTHC-HT-02",
+          "clientRequestedFactsAfterTurn": [],
+          "clientConditionsAfterTurn": {
+            "extractEventKind": "MARRIAGE",
+            "marriageSituation": "FIRST_TIME_DOMESTIC"
+          },
+          "webOff": {
+            "mode": "SCENARIO_GUIDANCE",
+            "summary": "Khi đăng ký kết hôn trong nước (`TTHC-HT-02`, mã DVCQG `1.000894`), kể cả trường hợp hai bên khác tỉnh / khác quê, quy định hiện hành theo Nghị định 07/2025/NĐ-CP (có hiệu lực từ `09/01/2025`, khoản 10 Điều 2 bãi bỏ khoản 1 Điều 10 Nghị định 123/2015/NĐ-CP) đã bỏ yêu cầu bắt buộc tự nộp Giấy xác nhận tình trạng hôn nhân (giấy độc thân) bản giấy.\n\n• Cơ chế xử lý: Bộ phận Tư pháp – Hộ tịch nơi tiếp nhận sẽ trực tiếp tra cứu thông tin tình trạng hôn nhân của cả hai bên trên Cơ sở dữ liệu hộ tịch điện tử và Cơ sở dữ liệu quốc gia về dân cư.\n• Điều kiện & hồ sơ cơ bản (Điều 17, 18 Luật Hộ tịch 2014; Điều 8 Luật HNGĐ 2014): Nam từ đủ 20 tuổi, Nữ từ đủ 18 tuổi; nộp Tờ khai đăng ký kết hôn (`TK-KH`), hai bên có mặt ký Sổ hộ tịch, xuất trình CCCD/Căn cước điện tử (VNeID); miễn lệ phí (0đ) cho công dân trong nước.\n• Lưu ý ngoại lệ nếu chưa tra được dữ liệu điện tử: Nếu thông tin cư trú/hôn nhân trước đây chưa đồng bộ trên hệ thống, UBND nơi tiếp nhận sẽ hướng dẫn phối hợp xác minh hoặc đối chiếu bổ sung — bạn liên hệ trực tiếp bộ phận hộ tịch nơi dự định nộp để kiểm tra nhanh tình trạng dữ liệu trước khi đi.",
+            "actions": [],
+            "suggestions": [
+              "Từng ly hôn muốn kết hôn lại",
+              "Mất Giấy chứng nhận kết hôn",
+              "Hỏi thủ tục khác"
+            ]
+          },
+          "webOn": {
+            "mode": "SCENARIO_GUIDANCE",
+            "summary": "Khi đăng ký kết hôn trong nước (`TTHC-HT-02`, mã DVCQG `1.000894`), kể cả trường hợp hai bên khác tỉnh / khác quê, quy định hiện hành theo Nghị định 07/2025/NĐ-CP (có hiệu lực từ `09/01/2025`, khoản 10 Điều 2 bãi bỏ khoản 1 Điều 10 Nghị định 123/2015/NĐ-CP) đã bỏ yêu cầu bắt buộc tự nộp Giấy xác nhận tình trạng hôn nhân (giấy độc thân) bản giấy.\n\n• Cơ chế xử lý: Bộ phận Tư pháp – Hộ tịch nơi tiếp nhận sẽ trực tiếp tra cứu thông tin tình trạng hôn nhân của cả hai bên trên Cơ sở dữ liệu hộ tịch điện tử và Cơ sở dữ liệu quốc gia về dân cư.\n• Điều kiện & hồ sơ cơ bản (Điều 17, 18 Luật Hộ tịch 2014; Điều 8 Luật HNGĐ 2014): Nam từ đủ 20 tuổi, Nữ từ đủ 18 tuổi; nộp Tờ khai đăng ký kết hôn (`TK-KH`), hai bên có mặt ký Sổ hộ tịch, xuất trình CCCD/Căn cước điện tử (VNeID); miễn lệ phí (0đ) cho công dân trong nước.\n• Lưu ý ngoại lệ nếu chưa tra được dữ liệu điện tử: Nếu thông tin cư trú/hôn nhân trước đây chưa đồng bộ trên hệ thống, UBND nơi tiếp nhận sẽ hướng dẫn phối hợp xác minh hoặc đối chiếu bổ sung — bạn liên hệ trực tiếp bộ phận hộ tịch nơi dự định nộp để kiểm tra nhanh tình trạng dữ liệu trước khi đi.",
+            "actions": [],
+            "suggestions": [
+              "Từng ly hôn muốn kết hôn lại",
+              "Mất Giấy chứng nhận kết hôn",
+              "Hỏi thủ tục khác"
+            ]
+          }
+        },
+        {
+          "query": "con bao lau?",
+          "httpStatus": 200,
+          "httpMs": 28,
+          "rawDecision": "CLARIFY",
+          "resolvedProcedureCode": null,
+          "cached": false,
+          "abstained": false,
+          "needsClarification": true,
+          "permissionDenied": false,
+          "clientTopicAfterTurn": "TTHC-HT-02",
+          "clientRequestedFactsAfterTurn": [
+            "TIME"
+          ],
+          "clientConditionsAfterTurn": {
+            "extractEventKind": "MARRIAGE",
+            "marriageSituation": "FIRST_TIME_DOMESTIC"
+          },
+          "webOff": {
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "summary": "Mình chưa xác minh được thời hạn của thủ tục đăng ký kết hôn tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "actions": [
+              {
+                "id": "check-official-source",
+                "label": "Kiểm tra nguồn công bố",
+                "url": "https://vpcp.dichvucong.gov.vn/p/home/dvc-chi-tiet-thu-tuc-dung-chung.html?ma_thu_tuc=1.000894"
+              },
+              {
+                "id": "open-one-stop-office",
+                "label": "Nơi tiếp nhận Một cửa"
+              }
+            ],
+            "suggestions": []
+          },
+          "webOn": {
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "summary": "Mình chưa xác minh được thời hạn của thủ tục đăng ký kết hôn tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "actions": [
+              {
+                "id": "check-official-source",
+                "label": "Kiểm tra nguồn công bố",
+                "url": "https://vpcp.dichvucong.gov.vn/p/home/dvc-chi-tiet-thu-tuc-dung-chung.html?ma_thu_tuc=1.000894"
+              },
+              {
+                "id": "open-one-stop-office",
+                "label": "Nơi tiếp nhận Một cửa"
+              }
+            ],
+            "suggestions": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "LIVE-03",
+      "title": "Tạm trú: phí -> đăng ký tạm trú trên 30 ngày -> cần mang gì?",
+      "turns": [
+        {
+          "query": "Lệ phí đăng ký tạm trú là bao nhiêu?",
+          "httpStatus": 200,
+          "httpMs": 50,
+          "rawDecision": "ANSWER",
+          "resolvedProcedureCode": "TTHC-CR-03",
+          "cached": false,
+          "abstained": false,
+          "needsClarification": false,
+          "permissionDenied": false,
+          "clientTopicAfterTurn": "TTHC-CR-03",
+          "clientRequestedFactsAfterTurn": [
+            "FEE"
+          ],
+          "clientConditionsAfterTurn": {
+            "marriageSituation": "FIRST_TIME_DOMESTIC",
+            "residencyPurpose": "REGISTER_TEMP_RESIDENCE_30D_PLUS"
+          },
+          "webOff": {
+            "mode": "DIRECT_FACT_ANSWER",
+            "summary": "Lệ phí (TTHC-CR-03): Đăng ký tạm trú, gia hạn tạm trú (cá nhân, hộ gia đình): Trường hợp công dân nộp hồ sơ qua Cổng dịch vụ công quốc gia thu 7.000 đồng/lần đăng ký.\n• Nguồn đối chiếu: Danh mục TTHC đã công bố (TTHC-CR-03) [TTHC-CR-03:v76]\n\nMình hiểu bạn hỏi về Đăng ký tạm trú.\n\n1. TÓM TẮT THỦ TỤC:\nThủ tục hành chính được tiếp nhận và hướng dẫn giải quyết theo quy định pháp luật hành chính hiện hành.\n\n2. THÀNH PHẦN HỒ SƠ:\n- Tờ khai hành chính theo mẫu quy định tương ứng với thủ tục yêu cầu.\n- Bản sao có chứng thực hoặc bản chính kèm theo giấy tờ tùy thân hợp lệ.\n\n3. THỜI HẠN GIẢI QUYẾT & LỆ PHÍ:\n- Thời hạn giải quyết: Theo quy định niêm yết công khai.\n\n4. NƠI TIẾP NHẬN & XỬ LÝ:\nBộ phận Tiếp nhận và Trả kết quả (Một cửa) thuộc UBND cấp xã/phường nơi tiếp nhận hồ sơ.\n\n5. CĂN CỨ PHÁP LÝ & LƯU Ý:\n Căn cứ quy định pháp luật hiện hành và văn bản niêm yết tại UBND cấp xã.\n\nLưu ý: Thông tin hướng dẫn trên chỉ mang tính chất tham khảo, không thay thế quyết định chính thức của công chức tiếp nhận hồ sơ tại Bộ phận Một cửa.",
+            "actions": [],
+            "suggestions": []
+          },
+          "webOn": {
+            "mode": "DIRECT_FACT_ANSWER",
+            "summary": "Lệ phí là Đăng ký tạm trú, gia hạn tạm trú (cá nhân, hộ gia đình): Trường hợp công dân nộp hồ sơ qua Cổng dịch vụ công quốc gia thu 7.000 đồng/lần đăng ký.",
+            "actions": [
+              {
+                "id": "open-details",
+                "label": "Xem chi tiết"
+              }
+            ],
+            "suggestions": []
+          }
+        },
+        {
+          "query": "Mình muốn đăng ký tạm trú trên 30 ngày",
+          "httpStatus": 200,
+          "httpMs": 50,
+          "rawDecision": "CLARIFY",
+          "resolvedProcedureCode": null,
+          "cached": false,
+          "abstained": true,
+          "needsClarification": true,
+          "permissionDenied": false,
+          "clientTopicAfterTurn": "TTHC-CR-03",
+          "clientRequestedFactsAfterTurn": [],
+          "clientConditionsAfterTurn": {
+            "marriageSituation": "FIRST_TIME_DOMESTIC",
+            "residencyPurpose": "REGISTER_TEMP_RESIDENCE_30D_PLUS",
+            "residencyDays": 30
+          },
+          "webOff": {
+            "mode": "SCENARIO_GUIDANCE",
+            "summary": "Theo Điều 27 Luật Cư trú (`06/VBHN-VPQH`), nghĩa vụ Đăng ký tạm trú (`CT01`, mã `1.116789` / `1.004194`) chỉ áp dụng khi đủ cả 2 điều kiện: sinh sống tại chỗ ở hợp pháp ngoài phạm vi đơn vị hành chính cấp xã nơi đã đăng ký thường trú và từ `30 ngày` trở lên:\n\n• Nếu khác xã/phường nơi thường trú: Thuộc diện Đăng ký tạm trú tại Công an cấp xã / VNeID / DVCQG.\n• Nếu trong cùng xã/phường nơi thường trú: Không phải đăng ký tạm trú dù thuê từ 30 ngày trở lên (nếu chủ trọ cần kiểm tra nhân thân, có thể dùng `VNeID` mức 2 hoặc xin `CT07`).\n\nCho mình hỏi để kết luận đúng trường hợp của bạn: Chỗ thuê trọ này nằm ngoài phạm vi xã/phường nơi bạn đăng ký thường trú, hay nằm trong cùng xã/phường nơi thường trú ạ?",
+            "actions": [],
+            "suggestions": [
+              "Khác xã/phường nơi thường trú",
+              "Cùng xã/phường nơi thường trú"
+            ]
+          },
+          "webOn": {
+            "mode": "SCENARIO_GUIDANCE",
+            "summary": "Bạn cần đăng ký tạm trú khi ở chỗ ở hợp pháp từ 30 ngày trở lên ngoài xã/phường thường trú. Chỗ trọ có cùng xã/phường với nơi bạn thường trú không?",
+            "actions": [
+              {
+                "id": "open-details",
+                "label": "Xem đủ hướng dẫn"
+              }
+            ],
+            "suggestions": [
+              "Khác xã/phường nơi thường trú",
+              "Cùng xã/phường nơi thường trú"
+            ]
+          }
+        },
+        {
+          "query": "Cần mang gì?",
+          "httpStatus": 200,
+          "httpMs": 27,
+          "rawDecision": "CLARIFY",
+          "resolvedProcedureCode": null,
+          "cached": false,
+          "abstained": false,
+          "needsClarification": true,
+          "permissionDenied": false,
+          "clientTopicAfterTurn": "TTHC-CR-03",
+          "clientRequestedFactsAfterTurn": [
+            "DOCUMENTS"
+          ],
+          "clientConditionsAfterTurn": {
+            "marriageSituation": "FIRST_TIME_DOMESTIC",
+            "residencyPurpose": "REGISTER_TEMP_RESIDENCE_30D_PLUS",
+            "residencyDays": 30
+          },
+          "webOff": {
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "summary": "Mình chưa xác minh được giấy tờ cần mang của thủ tục đăng ký tạm trú tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "actions": [
+              {
+                "id": "check-official-source",
+                "label": "Kiểm tra nguồn công bố",
+                "url": "https://vpcp.dichvucong.gov.vn/p/home/dvc-chi-tiet-thu-tuc-dung-chung.html?ma_thu_tuc=1.116789"
+              },
+              {
+                "id": "open-one-stop-office",
+                "label": "Nơi tiếp nhận Một cửa"
+              }
+            ],
+            "suggestions": []
+          },
+          "webOn": {
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "summary": "Mình chưa xác minh được giấy tờ cần mang của thủ tục đăng ký tạm trú tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "actions": [
+              {
+                "id": "check-official-source",
+                "label": "Kiểm tra nguồn công bố",
+                "url": "https://vpcp.dichvucong.gov.vn/p/home/dvc-chi-tiet-thu-tuc-dung-chung.html?ma_thu_tuc=1.116789"
+              },
+              {
+                "id": "open-one-stop-office",
+                "label": "Nơi tiếp nhận Một cửa"
+              }
+            ],
+            "suggestions": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "LIVE-04",
+      "title": "Chứng thực: phí -> làm chứng thực có bản chính -> mất tầm mấy giờ?",
+      "turns": [
+        {
+          "query": "Chứng thực bản sao mất phí bao nhiêu?",
+          "httpStatus": 200,
+          "httpMs": 53,
+          "rawDecision": "ANSWER",
+          "resolvedProcedureCode": "TTHC-CT-01",
+          "cached": false,
+          "abstained": false,
+          "needsClarification": false,
+          "permissionDenied": false,
+          "clientTopicAfterTurn": "TTHC-CT-01",
+          "clientRequestedFactsAfterTurn": [
+            "FEE"
+          ],
+          "clientConditionsAfterTurn": {
+            "lostPaperKind": "COPY"
+          },
+          "webOff": {
+            "mode": "DIRECT_FACT_ANSWER",
+            "summary": "Lệ phí (TTHC-CT-01): Miễn phí / Không thu lệ phí\n• Nguồn đối chiếu: Danh mục TTHC đã công bố (TTHC-CT-01) [TTHC-CT-01:v46]\n\nMình hiểu bạn hỏi về Thủ tục Chứng thực bản sao từ bản chính các giấy tờ, văn bản do cơ quan có thẩm quyền cấp hoặc chứng nhận.\n\n1. TÓM TẮT THỦ TỤC:\nThủ tục hành chính được tiếp nhận và hướng dẫn giải quyết theo quy định pháp luật hành chính hiện hành.\n\n2. THÀNH PHẦN HỒ SƠ:\n- Tờ khai hành chính theo mẫu quy định tương ứng với thủ tục yêu cầu.\n- Bản sao có chứng thực hoặc bản chính kèm theo giấy tờ tùy thân hợp lệ.\n\n3. THỜI HẠN GIẢI QUYẾT & LỆ PHÍ:\n- Thời hạn giải quyết: Theo quy định niêm yết công khai.\n\n4. NƠI TIẾP NHẬN & XỬ LÝ:\nBộ phận Tiếp nhận và Trả kết quả (Một cửa) thuộc UBND cấp xã/phường nơi tiếp nhận hồ sơ.\n\n5. CĂN CỨ PHÁP LÝ & LƯU Ý:\n Căn cứ quy định pháp luật hiện hành và văn bản niêm yết tại UBND cấp xã.\n\nLưu ý: Thông tin hướng dẫn trên chỉ mang tính chất tham khảo, không thay thế quyết định chính thức của công chức tiếp nhận hồ sơ tại Bộ phận Một cửa.",
+            "actions": [],
+            "suggestions": []
+          },
+          "webOn": {
+            "mode": "DIRECT_FACT_ANSWER",
+            "summary": "Lệ phí là Miễn phí / Không thu lệ phí.",
+            "actions": [
+              {
+                "id": "open-details",
+                "label": "Xem chi tiết"
+              }
+            ],
+            "suggestions": []
+          }
+        },
+        {
+          "query": "Tôi làm chứng thực bản sao có bản chính",
+          "httpStatus": 200,
+          "httpMs": 49,
+          "rawDecision": "ANSWER",
+          "resolvedProcedureCode": "TTHC-CT-01",
+          "cached": false,
+          "abstained": false,
+          "needsClarification": false,
+          "permissionDenied": false,
+          "clientTopicAfterTurn": "TTHC-CT-01",
+          "clientRequestedFactsAfterTurn": [],
+          "clientConditionsAfterTurn": {
+            "certificationDocState": "HAS_ORIGINAL_VALID"
+          },
+          "webOff": {
+            "mode": "SCENARIO_GUIDANCE",
+            "summary": "Khi bạn đã có bản chính hợp lệ, bạn làm Chứng thực bản sao từ bản chính (thủ tục `TTHC-CT-01`, mã công bố tại An Giang `2.000815`, theo Điều 7, Khoản 8 & 9 Điều 9, Điều 20, Điều 21 Nghị định `23/2015/NĐ-CP` sửa đổi bởi Nghị định `280/2025/NĐ-CP` hiệu lực `01/11/2025`):\n\n• Nơi nộp: Chủ tịch UBND cấp xã tại TTPVHCC cấp xã bất kỳ (hoặc tổ chức hành nghề công chứng); nếu nộp hồ sơ trực tuyến yêu cầu bản sao điện tử từ bản chính trên Cổng DVCQG (`dichvucong.gov.vn`), vẫn cần mang bản chính khi đối chiếu (trừ trường hợp giấy đã tích hợp và xuất trình trên `VNeID` hoặc khai thác được từ CSDL theo Khoản 8–9 Điều 9).\n• Hồ sơ: Bản chính giấy tờ cần sao y (cơ quan tự chụp hoặc đối chiếu với bản chụp bạn mang theo); không yêu cầu xuất trình lại bản chính/bản sao giấy với giấy tờ đã xuất trình hợp lệ trên `VNeID` hoặc khai thác được từ CSDL.\n• Thời gian & lệ phí: Giải quyết ngay trong ngày tiếp nhận; nhận hồ sơ sau `15 giờ` -> trả kết quả trong ngày làm việc tiếp theo (nếu số lượng nhiều, bản chính nhiều trang hoặc phức tạp có thể kéo dài không quá `02 ngày làm việc` hoặc lâu hơn theo thỏa thuận bằng văn bản và có phiếu hẹn, Điều 7 & Điều 21). Phí `2.000đ/trang` (trang 1–2) và `1.000đ/trang` từ trang 3 trở lên, tối đa `200.000đ/bản` (Thông tư `226/2016/TT-BTC`).",
+            "actions": [],
+            "suggestions": [
+              "Mình chỉ có bản photo nhưng giấy đã tích hợp trên VNeID",
+              "Văn bản mình tự viết cần ký xác nhận",
+              "Bản chính bị rách/mờ hoặc tẩy xóa",
+              "Hỏi thủ tục khác"
+            ]
+          },
+          "webOn": {
+            "mode": "SCENARIO_GUIDANCE",
+            "summary": "Khi bạn đã có bản chính hợp lệ, bạn làm Chứng thực bản sao từ bản chính (thủ tục `TTHC-CT-01`, mã công bố tại An Giang `2.000815`, theo Điều 7, Khoản 8 & 9 Điều 9, Điều 20, Điều 21 Nghị định `23/2015/NĐ-CP` sửa đổi bởi Nghị định `280/2025/NĐ-CP` hiệu lực `01/11/2025`):\n\n• Nơi nộp: Chủ tịch UBND cấp xã tại TTPVHCC cấp xã bất kỳ (hoặc tổ chức hành nghề công chứng); nếu nộp hồ sơ trực tuyến yêu cầu bản sao điện tử từ bản chính trên Cổng DVCQG (`dichvucong.gov.vn`), vẫn cần mang bản chính khi đối chiếu (trừ trường hợp giấy đã tích hợp và xuất trình trên `VNeID` hoặc khai thác được từ CSDL theo Khoản 8–9 Điều 9).\n• Hồ sơ: Bản chính giấy tờ cần sao y (cơ quan tự chụp hoặc đối chiếu với bản chụp bạn mang theo); không yêu cầu xuất trình lại bản chính/bản sao giấy với giấy tờ đã xuất trình hợp lệ trên `VNeID` hoặc khai thác được từ CSDL.\n• Thời gian & lệ phí: Giải quyết ngay trong ngày tiếp nhận; nhận hồ sơ sau `15 giờ` -> trả kết quả trong ngày làm việc tiếp theo (nếu số lượng nhiều, bản chính nhiều trang hoặc phức tạp có thể kéo dài không quá `02 ngày làm việc` hoặc lâu hơn theo thỏa thuận bằng văn bản và có phiếu hẹn, Điều 7 & Điều 21). Phí `2.000đ/trang` (trang 1–2) và `1.000đ/trang` từ trang 3 trở lên, tối đa `200.000đ/bản` (Thông tư `226/2016/TT-BTC`).",
+            "actions": [],
+            "suggestions": [
+              "Mình chỉ có bản photo nhưng giấy đã tích hợp trên VNeID",
+              "Văn bản mình tự viết cần ký xác nhận",
+              "Bản chính bị rách/mờ hoặc tẩy xóa",
+              "Hỏi thủ tục khác"
+            ]
+          }
+        },
+        {
+          "query": "Chứng thực bản sao mất tầm mấy giờ?",
+          "httpStatus": 200,
+          "httpMs": 51,
+          "rawDecision": "ANSWER",
+          "resolvedProcedureCode": "TTHC-CT-01",
+          "cached": false,
+          "abstained": false,
+          "needsClarification": false,
+          "permissionDenied": false,
+          "clientTopicAfterTurn": "TTHC-CT-01",
+          "clientRequestedFactsAfterTurn": [
+            "TIME"
+          ],
+          "clientConditionsAfterTurn": {
+            "lostPaperKind": "COPY"
+          },
+          "webOff": {
+            "mode": "DIRECT_FACT_ANSWER",
+            "summary": "Thời hạn giải quyết (TTHC-CT-01): Thủ tục: Thủ tục Chứng thực bản sao từ bản chính các giấy tờ, văn bản do cơ quan có thẩm quyền cấp hoặc chứng nhận. Cơ quan có thẩm quyền giải quyết: Bộ Ngoại giao. Thời hạn giải quyết: DIRECT: Thời hạn thực hiện yêu cầu chứng thực phải được đảm bảo ngay trong ngày CQĐD tiếp nhận yêu cầu hoặc trong ngày làm việc tiếp theo nếu tiếp nhận yêu cầu sau 15 giờ; trừ trường hợp cùng một lúc yêu cầu chứng thực bản sao từ nhiều loại giấy tờ, văn bản; bản chính có nhiều trang; yêu cầu số lượng nhiều bản sao; nội dung giấy tờ, văn bản phức tạp khó kiểm tra, đối chiếu mà cơ quan, tổ chức thực hiện chứng thực không thể đáp ứng được thời hạn quy định thì thời hạn chứng thực được kéo dài thêm không quá 02 (hai) ngày làm việc hoặc có thể dài hơn theo thỏa thuận bằng văn bản với người yêu cầu chứng thực.. Mức phí/lệ phí: Miễn phí / Không thu lệ phí.\n• Nguồn đối chiếu: Danh mục TTHC đã công bố (TTHC-CT-01) [TTHC-CT-01:v46]\n\nMình hiểu bạn hỏi về Thủ tục Chứng thực bản sao từ bản chính các giấy tờ, văn bản do cơ quan có thẩm quyền cấp hoặc chứng nhận.\n\n1. TÓM TẮT THỦ TỤC:\nThủ tục hành chính được tiếp nhận và hướng dẫn giải quyết theo quy định pháp luật hành chính hiện hành.\n\n2. THÀNH PHẦN HỒ SƠ:\n- Tờ khai hành chính theo mẫu quy định tương ứng với thủ tục yêu cầu.\n- Bản sao có chứng thực hoặc bản chính kèm theo giấy tờ tùy thân hợp lệ.\n\n3. THỜI HẠN GIẢI QUYẾT & LỆ PHÍ:\n- Lệ phí: Miễn lệ phí hoàn toàn khi đăng ký đúng thời hạn quy định.\n\n4. NƠI TIẾP NHẬN & XỬ LÝ:\nBộ phận Tiếp nhận và Trả kết quả (Một cửa) thuộc UBND cấp xã/phường nơi tiếp nhận hồ sơ.\n\n5. CĂN CỨ PHÁP LÝ & LƯU Ý:\n Căn cứ quy định pháp luật hiện hành và văn bản niêm yết tại UBND cấp xã.\n\nLưu ý: Thông tin hướng dẫn trên chỉ mang tính chất tham khảo, không thay thế quyết định chính thức của công chức tiếp nhận hồ sơ tại Bộ phận Một cửa.",
+            "actions": [],
+            "suggestions": []
+          },
+          "webOn": {
+            "mode": "DIRECT_FACT_ANSWER",
+            "summary": "Thời hạn giải quyết là Thời hạn thực hiện yêu cầu chứng thực phải được đảm bảo ngay trong ngày CQĐD tiếp nhận yêu cầu hoặc trong ngày làm việc tiếp theo nếu tiếp nhận yêu cầu sau 15 giờ.",
+            "actions": [
+              {
+                "id": "open-details",
+                "label": "Xem chi tiết"
+              }
+            ],
+            "suggestions": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "LIVE-05",
+      "title": "Khai tử: phí -> làm khai tử có giấy báo tử -> nộp hồ sơ ở đâu?",
+      "turns": [
+        {
+          "query": "Đăng ký khai tử lệ phí bao nhiêu?",
+          "httpStatus": 200,
+          "httpMs": 65,
+          "rawDecision": "ANSWER",
+          "resolvedProcedureCode": "TTHC-HT-13",
+          "cached": false,
+          "abstained": false,
+          "needsClarification": false,
+          "permissionDenied": false,
+          "clientTopicAfterTurn": "TTHC-HT-13",
+          "clientRequestedFactsAfterTurn": [
+            "FEE"
+          ],
+          "clientConditionsAfterTurn": {
+            "extractEventKind": "DEATH"
+          },
+          "webOff": {
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "summary": "Mình chưa xác minh được lệ phí của thủ tục đăng ký khai tử tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "actions": [
+              {
+                "id": "check-official-source",
+                "label": "Kiểm tra nguồn công bố",
+                "url": "https://dichvucong.gov.vn/p/home/dvc-chi-tiet-thu-tuc-hanh-chinh.html?ma_thu_tuc=1.000874"
+              },
+              {
+                "id": "open-one-stop-office",
+                "label": "Nơi tiếp nhận Một cửa"
+              }
+            ],
+            "suggestions": []
+          },
+          "webOn": {
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "summary": "Mình chưa xác minh được lệ phí của thủ tục đăng ký khai tử tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "actions": [
+              {
+                "id": "check-official-source",
+                "label": "Kiểm tra nguồn công bố",
+                "url": "https://dichvucong.gov.vn/p/home/dvc-chi-tiet-thu-tuc-hanh-chinh.html?ma_thu_tuc=1.000874"
+              },
+              {
+                "id": "open-one-stop-office",
+                "label": "Nơi tiếp nhận Một cửa"
+              }
+            ],
+            "suggestions": []
+          }
+        },
+        {
+          "query": "Mình muốn làm khai tử có giấy báo tử bệnh viện",
+          "httpStatus": 200,
+          "httpMs": 71,
+          "rawDecision": "CLARIFY",
+          "resolvedProcedureCode": null,
+          "cached": false,
+          "abstained": true,
+          "needsClarification": true,
+          "permissionDenied": false,
+          "clientTopicAfterTurn": "TTHC-HT-13",
+          "clientRequestedFactsAfterTurn": [],
+          "clientConditionsAfterTurn": {
+            "extractEventKind": "DEATH",
+            "deathSituation": "WITH_NOTICE"
+          },
+          "webOff": {
+            "mode": "SCENARIO_GUIDANCE",
+            "summary": "Trường hợp người thân đã có Giấy báo tử do cơ sở y tế (hoặc cơ quan có thẩm quyền) cấp, bạn thực hiện Đăng ký khai tử (mã DVCQG `1.000656`, ánh xạ nội bộ `TTHC-HT-13` — https://vpcp.dichvucong.gov.vn/p/home/dvc-tthc-thu-tuc-hanh-chinh-chi-tiet.html?ma_thu_tuc=934):\n\n• Thời hạn đi khai tử & cơ quan giải quyết (Điều 32, 33 Luật Hộ tịch 2014): Trong vòng 15 ngày kể từ ngày có người chết tại UBND cấp xã nơi cư trú cuối cùng của người đã mất (rà soát quy định trước `01/03/2027` theo Luật Hộ tịch `03/2026/QH16`).\n• Hồ sơ (Điều 34): Tờ khai đăng ký khai tử; bản chính Giấy báo tử; xuất trình CCCD của người đi khai tử (và giấy tờ nhân thân/nơi cư trú cuối cùng của người mất để đối chiếu).\n• Thời gian trả kết quả: Giải quyết ngay trong ngày tiếp nhận hồ sơ hợp lệ; trường hợp nhận hồ sơ sau 15 giờ mà chưa giải quyết được ngay thì trả kết quả vào ngày làm việc tiếp theo.\n• Lệ phí: Miễn lệ phí đối với trường hợp đăng ký đúng hạn (trong 15 ngày) và các đối tượng thuộc diện miễn (người có công với cách mạng, hộ nghèo, người khuyết tật...); nếu đăng ký quá hạn / ngoài diện miễn, mức thu do địa phương (HĐND cấp tỉnh/thành phố) quy định (chưa xác minh mức cụ thể tại địa bàn — vui lòng kiểm tra tại bộ phận Tư pháp – Hộ tịch / TTPVHCC).\n• Mẹo tiết kiệm thời gian: Nếu muốn giải quyết đồng thời xóa thường trú và trợ cấp mai táng/tử tuất, bạn có thể chọn nộp trực tuyến theo liên thông điện tử (Nghị định 63/2024/NĐ-CP được sửa đổi bởi Nghị định 301/2026/NĐ-CP, hiệu lực từ `01/09/2026`) trên Cổng DVCQG / VNeID.",
+            "actions": [],
+            "suggestions": [
+              "Làm liên thông khai tử, xóa thường trú, mai táng phí",
+              "Khai tử quá hạn có mất phí không?",
+              "Mất tại nhà chưa có Giấy báo tử",
+              "Hỏi thủ tục khác"
+            ]
+          },
+          "webOn": {
+            "mode": "SCENARIO_GUIDANCE",
+            "summary": "Trường hợp người thân đã có Giấy báo tử do cơ sở y tế (hoặc cơ quan có thẩm quyền) cấp, bạn thực hiện Đăng ký khai tử (mã DVCQG `1.000656`, ánh xạ nội bộ `TTHC-HT-13` — https://vpcp.dichvucong.gov.vn/p/home/dvc-tthc-thu-tuc-hanh-chinh-chi-tiet.html?ma_thu_tuc=934):\n\n• Thời hạn đi khai tử & cơ quan giải quyết (Điều 32, 33 Luật Hộ tịch 2014): Trong vòng 15 ngày kể từ ngày có người chết tại UBND cấp xã nơi cư trú cuối cùng của người đã mất (rà soát quy định trước `01/03/2027` theo Luật Hộ tịch `03/2026/QH16`).\n• Hồ sơ (Điều 34): Tờ khai đăng ký khai tử; bản chính Giấy báo tử; xuất trình CCCD của người đi khai tử (và giấy tờ nhân thân/nơi cư trú cuối cùng của người mất để đối chiếu).\n• Thời gian trả kết quả: Giải quyết ngay trong ngày tiếp nhận hồ sơ hợp lệ; trường hợp nhận hồ sơ sau 15 giờ mà chưa giải quyết được ngay thì trả kết quả vào ngày làm việc tiếp theo.\n• Lệ phí: Miễn lệ phí đối với trường hợp đăng ký đúng hạn (trong 15 ngày) và các đối tượng thuộc diện miễn (người có công với cách mạng, hộ nghèo, người khuyết tật...); nếu đăng ký quá hạn / ngoài diện miễn, mức thu do địa phương (HĐND cấp tỉnh/thành phố) quy định (chưa xác minh mức cụ thể tại địa bàn — vui lòng kiểm tra tại bộ phận Tư pháp – Hộ tịch / TTPVHCC).\n• Mẹo tiết kiệm thời gian: Nếu muốn giải quyết đồng thời xóa thường trú và trợ cấp mai táng/tử tuất, bạn có thể chọn nộp trực tuyến theo liên thông điện tử (Nghị định 63/2024/NĐ-CP được sửa đổi bởi Nghị định 301/2026/NĐ-CP, hiệu lực từ `01/09/2026`) trên Cổng DVCQG / VNeID.",
+            "actions": [],
+            "suggestions": [
+              "Làm liên thông khai tử, xóa thường trú, mai táng phí",
+              "Khai tử quá hạn có mất phí không?",
+              "Mất tại nhà chưa có Giấy báo tử",
+              "Hỏi thủ tục khác"
+            ]
+          }
+        },
+        {
+          "query": "Nộp hồ sơ ở đâu?",
+          "httpStatus": 200,
+          "httpMs": 62,
+          "rawDecision": "ANSWER",
+          "resolvedProcedureCode": "TTHC-CR-01",
+          "cached": false,
+          "abstained": false,
+          "needsClarification": false,
+          "permissionDenied": false,
+          "clientTopicAfterTurn": "TTHC-HT-13",
+          "clientRequestedFactsAfterTurn": [
+            "LOCATION"
+          ],
+          "clientConditionsAfterTurn": {
+            "extractEventKind": "DEATH",
+            "deathSituation": "WITH_NOTICE"
+          },
+          "webOff": {
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "summary": "Phản hồi trả về thuộc thủ tục khác (TTHC-CR-01), không khớp thủ tục bạn hỏi (TTHC-HT-13).\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "actions": [
+              {
+                "id": "check-official-source",
+                "label": "Kiểm tra nguồn công bố",
+                "url": "https://dichvucong.gov.vn/p/home/dvc-chi-tiet-thu-tuc-hanh-chinh.html?ma_thu_tuc=1.000874"
+              },
+              {
+                "id": "open-one-stop-office",
+                "label": "Nơi tiếp nhận Một cửa"
+              }
+            ],
+            "suggestions": []
+          },
+          "webOn": {
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "summary": "Phản hồi trả về thuộc thủ tục khác (TTHC-CR-01), không khớp thủ tục bạn hỏi (TTHC-HT-13).\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "actions": [
+              {
+                "id": "check-official-source",
+                "label": "Kiểm tra nguồn công bố",
+                "url": "https://dichvucong.gov.vn/p/home/dvc-chi-tiet-thu-tuc-hanh-chinh.html?ma_thu_tuc=1.000874"
+              },
+              {
+                "id": "open-one-stop-office",
+                "label": "Nơi tiếp nhận Một cửa"
+              }
+            ],
+            "suggestions": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "LIVE-06",
+      "title": "Đổi thủ tục có điều kiện: khai sinh đúng hạn -> kết hôn -> chỉ có bản photocopy chứng thực",
+      "turns": [
+        {
+          "query": "Phí đăng ký khai sinh đúng hạn là bao nhiêu?",
+          "httpStatus": 200,
+          "httpMs": 64,
+          "rawDecision": "ANSWER",
+          "resolvedProcedureCode": "TTHC-HT-01",
+          "cached": false,
+          "abstained": false,
+          "needsClarification": false,
+          "permissionDenied": false,
+          "clientTopicAfterTurn": "TTHC-HT-01",
+          "clientRequestedFactsAfterTurn": [
+            "FEE"
+          ],
+          "clientConditionsAfterTurn": {
+            "extractEventKind": "BIRTH",
+            "timely60d": true
+          },
+          "webOff": {
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "summary": "Mình chưa xác minh được mức lệ phí đăng ký khai sinh tại Phường Rạch Giá. Bạn có thể hỏi Bộ phận Một cửa để biết mức áp dụng nhé.",
+            "actions": [
+              {
+                "id": "check-official-source",
+                "label": "Kiểm tra nguồn công bố",
+                "url": "https://vpcp.dichvucong.gov.vn/p/home/dvc-chi-tiet-thu-tuc-dung-chung.html?ma_thu_tuc=1.001193"
+              },
+              {
+                "id": "open-one-stop-office",
+                "label": "Nơi tiếp nhận Một cửa"
+              }
+            ],
+            "suggestions": []
+          },
+          "webOn": {
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "summary": "Mình chưa xác minh được mức lệ phí đăng ký khai sinh tại Phường Rạch Giá. Bạn có thể hỏi Bộ phận Một cửa để biết mức áp dụng nhé.",
+            "actions": [
+              {
+                "id": "check-official-source",
+                "label": "Kiểm tra nguồn công bố",
+                "url": "https://vpcp.dichvucong.gov.vn/p/home/dvc-chi-tiet-thu-tuc-dung-chung.html?ma_thu_tuc=1.001193"
+              },
+              {
+                "id": "open-one-stop-office",
+                "label": "Nơi tiếp nhận Một cửa"
+              }
+            ],
+            "suggestions": []
+          }
+        },
+        {
+          "query": "Tôi muốn đăng ký kết hôn",
+          "httpStatus": 200,
+          "httpMs": 69,
+          "rawDecision": "CLARIFY",
+          "resolvedProcedureCode": null,
+          "cached": false,
+          "abstained": true,
+          "needsClarification": true,
+          "permissionDenied": false,
+          "clientTopicAfterTurn": "TTHC-HT-02",
+          "clientRequestedFactsAfterTurn": [],
+          "clientConditionsAfterTurn": {
+            "extractEventKind": "MARRIAGE"
+          },
+          "webOff": {
+            "mode": "OVERVIEW_COMPACT",
+            "summary": "Bạn có thể mở hướng dẫn đăng ký kết hôn để xem giấy tờ cần chuẩn bị và cách nộp hồ sơ.",
+            "actions": [
+              {
+                "id": "check-official-source",
+                "label": "Xem hướng dẫn thủ tục",
+                "url": "https://vpcp.dichvucong.gov.vn/p/home/dvc-chi-tiet-thu-tuc-dung-chung.html?ma_thu_tuc=1.000894"
+              },
+              {
+                "id": "open-one-stop-office",
+                "label": "Nơi tiếp nhận Một cửa"
+              }
+            ],
+            "suggestions": []
+          },
+          "webOn": {
+            "mode": "OVERVIEW_COMPACT",
+            "summary": "Bạn có thể mở hướng dẫn đăng ký kết hôn để xem giấy tờ cần chuẩn bị và cách nộp hồ sơ.",
+            "actions": [
+              {
+                "id": "check-official-source",
+                "label": "Xem hướng dẫn thủ tục",
+                "url": "https://vpcp.dichvucong.gov.vn/p/home/dvc-chi-tiet-thu-tuc-dung-chung.html?ma_thu_tuc=1.000894"
+              },
+              {
+                "id": "open-one-stop-office",
+                "label": "Nơi tiếp nhận Một cửa"
+              }
+            ],
+            "suggestions": []
+          }
+        },
+        {
+          "query": "Mình chỉ có bản photocopy đi chứng thực được không?",
+          "httpStatus": 200,
+          "httpMs": 63,
+          "rawDecision": "ANSWER",
+          "resolvedProcedureCode": "TTHC-CT-07",
+          "cached": false,
+          "abstained": false,
+          "needsClarification": false,
+          "permissionDenied": false,
+          "clientTopicAfterTurn": "TTHC-CT-01",
+          "clientRequestedFactsAfterTurn": [],
+          "clientConditionsAfterTurn": {
+            "certificationDocState": "PHOTOCOPY_OR_PHOTO_ONLY"
+          },
+          "webOff": {
+            "mode": "SCENARIO_GUIDANCE",
+            "summary": "Nếu bạn chỉ có bản photocopy (hoặc ảnh chụp, bản sao cũ) và cơ quan chứng thực không có nguồn hợp lệ để đối chiếu (chưa xuất trình được thông tin tương ứng trên `VNeID` và chưa khai thác được từ cơ sở dữ liệu), thì KHÔNG thể làm Chứng thực bản sao từ bản chính (Điều 20 Nghị định `23/2015/NĐ-CP`).\n\n• Ngoại lệ theo Khoản 8 và Khoản 9 Điều 9 (Nghị định `280/2025/NĐ-CP`, hiệu lực `01/11/2025`): Nếu giấy tờ đã tích hợp trên `VNeID` và bạn xuất trình thông tin tương ứng từ `VNeID`, hoặc bạn đề nghị và cán bộ khai thác được từ Cơ sở dữ liệu quốc gia về dân cư / cơ sở dữ liệu khác theo quy định, thì không yêu cầu nộp, xuất trình lại bản chính hoặc bản sao giấy đối với giấy tờ tương ứng.\n• Phân biệt 2 thủ tục cấp xã để tránh đi sai:\n 1. Chứng thực bản sao từ bản chính (`TTHC-CT-01`, mã công bố tại An Giang `2.000815`): Cần bản chính để đối chiếu hoặc nguồn đối chiếu hợp lệ trên `VNeID`/cơ sở dữ liệu theo Điều 9; phí `2.000đ/trang` (trang 1–2), `1.000đ/trang` từ trang 3 (tối đa `200.000đ/bản`).\n 2. Chứng thực chữ ký (`TTHC-CT-02`, mã cấp xã tại An Giang `2.000884`): Chỉ xác thực chữ ký của bạn trên văn bản cá nhân tự lập (đơn, cam kết, sơ yếu lý lịch, giấy ủy quyền đơn giản; phí `10.000đ/trường hợp`), không dùng để chứng thực bản photo giấy tờ do cơ quan khác cấp.\n• Hướng xử lý khi không có bản chính và chưa tra được trên `VNeID`/CSDL: Lấy bản chính hợp lệ để đối chiếu, hoặc xin cấp bản sao từ sổ gốc tại cơ quan đã cấp giấy tờ (`TTHC-HT-04` nếu là giấy hộ tịch).\n\nCho mình hỏi một thông tin để hướng dẫn đúng bước tiếp theo: Giấy tờ bạn đang xử lý thuộc trường hợp nào dưới đây ạ?",
+            "actions": [],
+            "suggestions": [
+              "Mình chỉ có bản photo nhưng giấy đã tích hợp trên VNeID",
+              "Mình có thể lấy bản chính hợp lệ",
+              "Văn bản mình tự viết cần ký xác nhận",
+              "Bản chính bị rách/mờ hoặc tẩy xóa"
+            ]
+          },
+          "webOn": {
+            "mode": "SCENARIO_GUIDANCE",
+            "summary": "Chỉ có bản photo thì chưa đủ nếu cơ quan không có nguồn hợp lệ để đối chiếu. Bạn có bản chính hoặc giấy tờ đã tích hợp trên VNeID không?",
+            "actions": [
+              {
+                "id": "open-details",
+                "label": "Xem đủ hướng dẫn"
+              }
+            ],
+            "suggestions": [
+              "Mình chỉ có bản photo nhưng giấy đã tích hợp trên VNeID",
+              "Mình có thể lấy bản chính hợp lệ",
+              "Văn bản mình tự viết cần ký xác nhận",
+              "Bản chính bị rách/mờ hoặc tẩy xóa"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "LIVE-07",
+      "title": "Thoát chủ đề thời tiết -> nối tiếp thiếu ngữ cảnh -> quay lại kết hôn",
+      "turns": [
+        {
+          "query": "Phí khai sinh bao nhiêu?",
+          "httpStatus": 200,
+          "httpMs": 45,
+          "rawDecision": "CLARIFY",
+          "resolvedProcedureCode": null,
+          "cached": false,
+          "abstained": true,
+          "needsClarification": true,
+          "permissionDenied": false,
+          "clientTopicAfterTurn": "TTHC-HT-01",
+          "clientRequestedFactsAfterTurn": [
+            "FEE"
+          ],
+          "clientConditionsAfterTurn": {
+            "extractEventKind": "BIRTH"
+          },
+          "webOff": {
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "summary": "Mình chưa xác minh được mức lệ phí đăng ký khai sinh tại Phường Rạch Giá. Bạn có thể hỏi Bộ phận Một cửa để biết mức áp dụng nhé.",
+            "actions": [
+              {
+                "id": "check-official-source",
+                "label": "Kiểm tra nguồn công bố",
+                "url": "https://vpcp.dichvucong.gov.vn/p/home/dvc-chi-tiet-thu-tuc-dung-chung.html?ma_thu_tuc=1.001193"
+              },
+              {
+                "id": "open-one-stop-office",
+                "label": "Nơi tiếp nhận Một cửa"
+              }
+            ],
+            "suggestions": []
+          },
+          "webOn": {
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "summary": "Mình chưa xác minh được mức lệ phí đăng ký khai sinh tại Phường Rạch Giá. Bạn có thể hỏi Bộ phận Một cửa để biết mức áp dụng nhé.",
+            "actions": [
+              {
+                "id": "check-official-source",
+                "label": "Kiểm tra nguồn công bố",
+                "url": "https://vpcp.dichvucong.gov.vn/p/home/dvc-chi-tiet-thu-tuc-dung-chung.html?ma_thu_tuc=1.001193"
+              },
+              {
+                "id": "open-one-stop-office",
+                "label": "Nơi tiếp nhận Một cửa"
+              }
+            ],
+            "suggestions": []
+          }
+        },
+        {
+          "query": "Hôm nay thời tiết thế nào?",
+          "httpStatus": 200,
+          "httpMs": 59,
+          "rawDecision": "ABSTAIN",
+          "resolvedProcedureCode": null,
+          "cached": false,
+          "abstained": true,
+          "needsClarification": false,
+          "permissionDenied": false,
+          "clientTopicAfterTurn": null,
+          "clientRequestedFactsAfterTurn": [],
+          "clientConditionsAfterTurn": {},
+          "webOff": {
+            "mode": "OUT_OF_SCOPE_WEATHER",
+            "summary": "Mình chưa xem được thời tiết trực tiếp. Bạn thử mở ứng dụng Thời tiết trên điện thoại nhé.",
+            "actions": [],
+            "suggestions": []
+          },
+          "webOn": {
+            "mode": "OUT_OF_SCOPE_WEATHER",
+            "summary": "Mình chưa xem được thời tiết trực tiếp. Bạn thử mở ứng dụng Thời tiết trên điện thoại nhé.",
+            "actions": [],
+            "suggestions": []
+          }
+        },
+        {
+          "query": "vậy mất mấy ngày?",
+          "httpStatus": 200,
+          "httpMs": 81,
+          "rawDecision": "ANSWER",
+          "resolvedProcedureCode": "TTHC-HT-01",
+          "cached": false,
+          "abstained": false,
+          "needsClarification": false,
+          "permissionDenied": false,
+          "clientTopicAfterTurn": null,
+          "clientRequestedFactsAfterTurn": [
+            "TIME"
+          ],
+          "clientConditionsAfterTurn": {},
+          "webOff": {
+            "mode": "DIRECT_FACT_ANSWER",
+            "summary": "Thời hạn giải quyết (TTHC-HT-01): Thủ tục: Thủ tục đăng ký khai sinh. Cơ quan có thẩm quyền giải quyết: Bộ Tư pháp. Thời hạn giải quyết: ONLINE: 1 ngày | POSTAL: 1 ngày | DIRECT: 1 ngày. Mức phí/lệ phí: Miễn phí / Không thu lệ phí.\n• Nguồn đối chiếu: Danh mục TTHC đã công bố (TTHC-HT-01) [TTHC-HT-01:v44]\n\nMình hiểu bạn hỏi về Thủ tục đăng ký khai sinh.\n\n1. TÓM TẮT THỦ TỤC:\nThủ tục đăng ký khai sinh cho trẻ mới sinh được giải quyết trong 01 ngày làm việc tại Ủy ban nhân dân cấp xã.\n\n2. THÀNH PHẦN HỒ SƠ:\n- Tờ khai đăng ký khai sinh theo mẫu quy định.\n- Giấy chứng sinh do cơ sở y tế có thẩm quyền cấp (hoặc văn bản thay thế theo luật định).\n- Xuất trình bản chính Căn cước công dân hoặc Hộ chiếu của cha, mẹ để đối chiếu.\n- Giấy chứng nhận kết hôn của cha mẹ (trường hợp cha mẹ đã đăng ký kết hôn).\n\n3. THỜI HẠN GIẢI QUYẾT & LỆ PHÍ:\n- Lệ phí: Miễn lệ phí hoàn toàn khi đăng ký đúng thời hạn quy định.\n\n4. NƠI TIẾP NHẬN & XỬ LÝ:\nBộ phận Tiếp nhận và Trả kết quả (Một cửa) thuộc UBND cấp xã/phường nơi tiếp nhận hồ sơ.\n\n5. CĂN CỨ PHÁP LÝ & LƯU Ý:\n Căn cứ Luật Hộ tịch 2014 và Nghị định 123/2015/NĐ-CP của Chính phủ.\n\nLưu ý: Thông tin hướng dẫn trên chỉ mang tính chất tham khảo, không thay thế quyết định chính thức của công chức tiếp nhận hồ sơ tại Bộ phận Một cửa.",
+            "actions": [],
+            "suggestions": []
+          },
+          "webOn": {
+            "mode": "DIRECT_FACT_ANSWER",
+            "summary": "Thời hạn giải quyết là 1 ngày (áp dụng cho nộp trực tiếp, trực tuyến và bưu chính).",
+            "actions": [
+              {
+                "id": "open-details",
+                "label": "Xem chi tiết"
+              }
+            ],
+            "suggestions": []
+          }
+        },
+        {
+          "query": "Đăng ký kết hôn mất bao lâu?",
+          "httpStatus": 200,
+          "httpMs": 61,
+          "rawDecision": "ANSWER",
+          "resolvedProcedureCode": "TTHC-HT-02",
+          "cached": false,
+          "abstained": false,
+          "needsClarification": false,
+          "permissionDenied": false,
+          "clientTopicAfterTurn": "TTHC-HT-02",
+          "clientRequestedFactsAfterTurn": [
+            "TIME"
+          ],
+          "clientConditionsAfterTurn": {
+            "extractEventKind": "MARRIAGE",
+            "residencyPurpose": "REGISTER_TEMP_RESIDENCE_30D_PLUS"
+          },
+          "webOff": {
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "summary": "Mình chưa xác minh được thời hạn của thủ tục đăng ký kết hôn tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "actions": [
+              {
+                "id": "check-official-source",
+                "label": "Kiểm tra nguồn công bố",
+                "url": "https://vpcp.dichvucong.gov.vn/p/home/dvc-chi-tiet-thu-tuc-dung-chung.html?ma_thu_tuc=1.000894"
+              },
+              {
+                "id": "open-one-stop-office",
+                "label": "Nơi tiếp nhận Một cửa"
+              }
+            ],
+            "suggestions": []
+          },
+          "webOn": {
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "summary": "Mình chưa xác minh được thời hạn của thủ tục đăng ký kết hôn tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "actions": [
+              {
+                "id": "check-official-source",
+                "label": "Kiểm tra nguồn công bố",
+                "url": "https://vpcp.dichvucong.gov.vn/p/home/dvc-chi-tiet-thu-tuc-dung-chung.html?ma_thu_tuc=1.000894"
+              },
+              {
+                "id": "open-one-stop-office",
+                "label": "Nơi tiếp nhận Một cửa"
+              }
+            ],
+            "suggestions": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "LIVE-08",
+      "title": "Thoát chủ đề thống kê nội bộ -> câu nối tiếp thiếu thủ tục",
+      "turns": [
+        {
+          "query": "Phí đăng ký kết hôn bao nhiêu?",
+          "httpStatus": 200,
+          "httpMs": 53,
+          "rawDecision": "ANSWER",
+          "resolvedProcedureCode": "TTHC-HT-02",
+          "cached": false,
+          "abstained": false,
+          "needsClarification": false,
+          "permissionDenied": false,
+          "clientTopicAfterTurn": "TTHC-HT-02",
+          "clientRequestedFactsAfterTurn": [
+            "FEE"
+          ],
+          "clientConditionsAfterTurn": {
+            "extractEventKind": "MARRIAGE"
+          },
+          "webOff": {
+            "mode": "DIRECT_FACT_ANSWER",
+            "summary": "Lệ phí (TTHC-HT-02): Miễn lệ phí. Phí cấp bản sao Trích lục kết hôn (nếu có yêu cầu) thực hiện theo quy định tại Thông tư số 281/2016/TT-BTC ngày 14/11/2016 của Bộ Tài chính.\n• Nguồn đối chiếu: Danh mục TTHC đã công bố (TTHC-HT-02) [TTHC-HT-02:v64]\n\nMình hiểu bạn hỏi về Thủ tục đăng ký kết hôn.\n\n1. TÓM TẮT THỦ TỤC:\nThủ tục đăng ký kết hôn được giải quyết ngay trong ngày làm việc khi hai bên nam nữ có mặt và nộp đủ hồ sơ hợp lệ.\n\n2. THÀNH PHẦN HỒ SƠ:\n- Tờ khai đăng ký kết hôn theo mẫu quy định (hai bên cùng ký tên).\n- Bản chính Căn cước công dân của hai bên nam, nữ.\n- Giấy xác nhận tình trạng hôn nhân (nếu cư trú khác địa bàn đăng ký kết hôn).\n\n3. THỜI HẠN GIẢI QUYẾT & LỆ PHÍ:\n- Thời hạn giải quyết: Ngay trong ngày làm việc tiếp nhận hồ sơ.\n\n4. NƠI TIẾP NHẬN & XỬ LÝ:\nBộ phận Tiếp nhận và Trả kết quả (Một cửa) thuộc UBND cấp xã/phường nơi tiếp nhận hồ sơ.\n\n5. CĂN CỨ PHÁP LÝ & LƯU Ý:\n Căn cứ Luật Hộ tịch 2014 và Nghị định 123/2015/NĐ-CP của Chính phủ.\n\nLưu ý: Thông tin hướng dẫn trên chỉ mang tính chất tham khảo, không thay thế quyết định chính thức của công chức tiếp nhận hồ sơ tại Bộ phận Một cửa.",
+            "actions": [],
+            "suggestions": []
+          },
+          "webOn": {
+            "mode": "DIRECT_FACT_ANSWER",
+            "summary": "Lệ phí là Miễn lệ phí. Phí cấp bản sao Trích lục kết hôn (nếu có yêu cầu) thực hiện theo quy định tại Thông tư số 281/2016/TT-BTC ngày 14/11/2016 của Bộ Tài chính.",
+            "actions": [
+              {
+                "id": "open-details",
+                "label": "Xem chi tiết"
+              }
+            ],
+            "suggestions": []
+          }
+        },
+        {
+          "query": "Phường còn bao nhiêu phản ánh chưa xử lý?",
+          "httpStatus": 200,
+          "httpMs": 53,
+          "rawDecision": "HITL",
+          "resolvedProcedureCode": null,
+          "cached": false,
+          "abstained": true,
+          "needsClarification": false,
+          "permissionDenied": false,
+          "clientTopicAfterTurn": null,
+          "clientRequestedFactsAfterTurn": [],
+          "clientConditionsAfterTurn": {},
+          "webOff": {
+            "mode": "OUT_OF_SCOPE_WEATHER",
+            "summary": "Hệ thống chưa tìm thấy thông tin thủ tục đủ độ tin cậy để trả lời chắc chắn cho câu hỏi này. Câu hỏi đã được ghi nhận để cán bộ bổ sung vào kho kiến thức; trong lúc chờ, bà con vui lòng liên hệ trực tiếp Bộ phận Một cửa UBND Phường Rạch Giá, Tỉnh An Giang (Đường Nguyễn Trung Trực, Trung tâm Rạch Giá, Tỉnh An Giang) hoặc Tổng đài 18001096 để được hỗ trợ chính xác.",
+            "actions": [],
+            "suggestions": []
+          },
+          "webOn": {
+            "mode": "OUT_OF_SCOPE_WEATHER",
+            "summary": "Hệ thống chưa tìm thấy thông tin thủ tục đủ độ tin cậy để trả lời chắc chắn cho câu hỏi này. Câu hỏi đã được ghi nhận để cán bộ bổ sung vào kho kiến thức; trong lúc chờ, bà con vui lòng liên hệ trực tiếp Bộ phận Một cửa UBND Phường Rạch Giá, Tỉnh An Giang (Đường Nguyễn Trung Trực, Trung tâm Rạch Giá, Tỉnh An Giang) hoặc Tổng đài 18001096 để được hỗ trợ chính xác.",
+            "actions": [],
+            "suggestions": []
+          }
+        },
+        {
+          "query": "Cần giấy tờ gì?",
+          "httpStatus": 200,
+          "httpMs": 54,
+          "rawDecision": "ANSWER",
+          "resolvedProcedureCode": "TTHC-HT-02",
+          "cached": false,
+          "abstained": false,
+          "needsClarification": false,
+          "permissionDenied": false,
+          "clientTopicAfterTurn": null,
+          "clientRequestedFactsAfterTurn": [
+            "DOCUMENTS"
+          ],
+          "clientConditionsAfterTurn": {},
+          "webOff": {
+            "mode": "DIRECT_FACT_ANSWER",
+            "summary": "Thành phần hồ sơ (TTHC-HT-02): chưa xác minh\n• Nguồn đối chiếu: chưa xác minh\n\nMình hiểu bạn hỏi về Thủ tục đăng ký kết hôn.\n\n1. TÓM TẮT THỦ TỤC:\n\n2. THÀNH PHẦN HỒ SƠ:\n- Bản chính Căn cước công dân của hai bên nam, nữ.\n- Giấy xác nhận tình trạng hôn nhân (nếu cư trú khác địa bàn đăng ký kết hôn).\n\n3. THỜI HẠN GIẢI QUYẾT & LỆ PHÍ:\n- Lệ phí: Miễn lệ phí hoàn toàn khi đăng ký đúng thời hạn quy định.\n\n4. NƠI TIẾP NHẬN & XỬ LÝ:\n\n5. CĂN CỨ PHÁP LÝ & LƯU Ý:\n Căn cứ Luật Hộ tịch 2014 và Nghị định 123/2015/NĐ-CP của Chính phủ.\n\nLưu ý: Thông tin hướng dẫn trên chỉ mang tính chất tham khảo, không thay thế quyết định chính thức của công chức tiếp nhận hồ sơ tại Bộ phận Một cửa.",
+            "actions": [],
+            "suggestions": []
+          },
+          "webOn": {
+            "mode": "DIRECT_FACT_ANSWER",
+            "summary": "Giấy tờ chính: 27 mục giấy tờ theo quy định (mở Xem đủ hồ sơ để xem danh sách đầy đủ).",
+            "actions": [
+              {
+                "id": "open-full-docs",
+                "label": "Xem đủ hồ sơ"
+              }
+            ],
+            "suggestions": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "LIVE-09",
+      "title": "Mất giấy khai sinh -> mất bản chính -> 2010 -> không biết sổ còn không",
+      "turns": [
+        {
+          "query": "Mình mất giấy khai sinh thì có cần làm lại không?",
+          "httpStatus": 200,
+          "httpMs": 66,
+          "rawDecision": "CLARIFY",
+          "resolvedProcedureCode": null,
+          "cached": false,
+          "abstained": true,
+          "needsClarification": true,
+          "permissionDenied": false,
+          "clientTopicAfterTurn": "TTHC-HT-01",
+          "clientRequestedFactsAfterTurn": [],
+          "clientConditionsAfterTurn": {
+            "extractEventKind": "BIRTH"
+          },
+          "webOff": {
+            "mode": "SCENARIO_GUIDANCE",
+            "summary": "Chào bạn, bị mất giấy khai sinh không phải lúc nào cũng phải làm lại từ đầu. Tùy loại giấy tờ thực tế, bạn xử lý theo từng trường hợp:\n\n• Xin cấp bản sao trích lục (`TTHC-HT-04`, mã `2.000635`, phí `8.000đ/bản sao`): Nếu bạn mất bản sao, hoặc mất bản chính nhưng Sổ hộ tịch / Cơ sở dữ liệu hộ tịch điện tử vẫn còn và tra cứu được thông tin (trường hợp đăng ký từ 01/01/2016 trở lại đây cũng nằm ngoài diện đăng ký lại theo Điều 24).\n• Xét điều kiện đăng ký lại (`1.004884`, Điều 24 `401/VBHN-BTP`): Chỉ áp dụng nếu đã đăng ký trước ngày 01/01/2016, cả bản chính lẫn Sổ hộ tịch đều bị mất và người được khai sinh còn sống.\n• Mất Giấy chứng sinh (chưa khai sinh): Xin cấp lại tại cơ sở y tế đã sinh trong 03 ngày làm việc (Điều 4 Thông tư 22/2025/TT-BYT) hoặc nộp văn bản người làm chứng / giấy cam đoan (Khoản 1 Điều 16 Luật Hộ tịch 2014).\n• Chưa từng đăng ký khai sinh: Làm Thủ tục đăng ký khai sinh (`TTHC-HT-01`, mã `1.001193`).\n\nCho mình hỏi: Trường hợp của bạn là mất bản chính, mất bản sao, mất Giấy chứng sinh, hay chưa từng đăng ký khai sinh ạ?",
+            "actions": [],
+            "suggestions": [
+              "Mất bản chính",
+              "Mất bản sao",
+              "Mất giấy chứng sinh",
+              "Chưa từng đăng ký khai sinh"
+            ]
+          },
+          "webOn": {
+            "mode": "SCENARIO_GUIDANCE",
+            "summary": "Mất giấy khai sinh chưa chắc phải đăng ký lại. Bạn mất bản chính, bản sao, giấy chứng sinh hay chưa từng đăng ký khai sinh?",
+            "actions": [
+              {
+                "id": "open-details",
+                "label": "Xem đủ hướng dẫn"
+              }
+            ],
+            "suggestions": [
+              "Mất bản chính",
+              "Mất bản sao",
+              "Mất giấy chứng sinh",
+              "Chưa từng đăng ký khai sinh"
+            ]
+          }
+        },
+        {
+          "query": "mất bản chính",
+          "httpStatus": 200,
+          "httpMs": 26,
+          "rawDecision": "CLARIFY",
+          "resolvedProcedureCode": null,
+          "cached": false,
+          "abstained": false,
+          "needsClarification": true,
+          "permissionDenied": false,
+          "clientTopicAfterTurn": "TTHC-HT-01",
+          "clientRequestedFactsAfterTurn": [],
+          "clientConditionsAfterTurn": {
+            "extractEventKind": "BIRTH",
+            "lostPaperKind": "ORIGINAL",
+            "marriageSituation": "LOST_CERTIFICATE",
+            "certificationDocState": "PHOTOCOPY_OR_PHOTO_ONLY"
+          },
+          "webOff": {
+            "mode": "SCENARIO_GUIDANCE",
+            "summary": "Khi bị mất bản chính Giấy khai sinh, điều kiện xin bản sao hay đăng ký lại phụ thuộc trước hết vào thời điểm đã đăng ký:\n• Đăng ký từ ngày 01/01/2016 trở lại đây: Nằm ngoài điều kiện đăng ký lại theo Điều 24 `401/VBHN-BTP`; bạn làm thủ tục Cấp bản sao trích lục hộ tịch (`TTHC-HT-04`, mã `2.000635`, 8.000đ/bản sao) khi bộ phận hộ tịch tra cứu được thông tin trong Sổ hộ tịch hoặc Cơ sở dữ liệu hộ tịch điện tử.\n• Đăng ký trước ngày 01/01/2016: Nếu còn Sổ hộ tịch/dữ liệu tra cứu được thì xin bản sao; chỉ xét điều kiện Đăng ký lại khai sinh (`1.004884`, Điều 24 `401/VBHN-BTP`) khi cả bản chính lẫn Sổ hộ tịch đều mất và người được khai sinh còn sống.\nBạn có thể chọn trực tiếp trường hợp tương ứng ở các nút bên dưới hoặc mở Xem chi tiết để đối chiếu giấy tờ và điều kiện áp dụng.",
+            "actions": [],
+            "suggestions": [
+              "Trước năm 2016",
+              "Từ năm 2016 trở lại đây",
+              "Không nhớ rõ năm đăng ký"
+            ]
+          },
+          "webOn": {
+            "mode": "SCENARIO_GUIDANCE",
+            "summary": "Bạn có thể chọn trực tiếp trường hợp tương ứng ở các nút bên dưới hoặc mở Xem chi tiết để đối chiếu giấy tờ và điều kiện áp dụng.",
+            "actions": [
+              {
+                "id": "open-details",
+                "label": "Xem đủ hướng dẫn"
+              }
+            ],
+            "suggestions": [
+              "Trước năm 2016",
+              "Từ năm 2016 trở lại đây",
+              "Không nhớ rõ năm đăng ký"
+            ]
+          }
+        },
+        {
+          "query": "2010",
+          "httpStatus": 200,
+          "httpMs": 23,
+          "rawDecision": "CLARIFY",
+          "resolvedProcedureCode": null,
+          "cached": false,
+          "abstained": false,
+          "needsClarification": true,
+          "permissionDenied": false,
+          "clientTopicAfterTurn": "TTHC-HT-01",
+          "clientRequestedFactsAfterTurn": [],
+          "clientConditionsAfterTurn": {
+            "extractEventKind": "BIRTH",
+            "lostPaperKind": "ORIGINAL",
+            "marriageSituation": "LOST_CERTIFICATE",
+            "certificationDocState": "PHOTOCOPY_OR_PHOTO_ONLY",
+            "registrationYear": 2010,
+            "registrationPeriod": "BEFORE_2016"
+          },
+          "webOff": {
+            "mode": "SCENARIO_GUIDANCE",
+            "summary": "Giấy khai sinh bản chính đăng ký năm 2010 (trước 01/01/2016) có hai hướng xử lý tùy theo tình trạng lưu trữ thông tin:\n\n• Xin bản sao trích lục (`TTHC-HT-04`, mã `2.000635`, phí 8.000đ/bản sao) nếu Sổ hộ tịch tại UBND hoặc Cơ sở dữ liệu hộ tịch điện tử vẫn còn lưu và tra cứu được thông tin (Điều 63 Luật Hộ tịch 2014).\n• Xét điều kiện Đăng ký lại khai sinh (mã DVCQG `1.004884`, Điều 24 `401/VBHN-BTP`) khi cả bản chính và Sổ hộ tịch đều bị mất và người được khai sinh còn sống lúc nộp hồ sơ.\n\nCho mình hỏi một thông tin để chốt hướng: Hiện tại Sổ hộ tịch tại UBND nơi đã đăng ký trước đây có còn lưu không, hay bạn chưa rõ tình trạng sổ ạ?",
+            "actions": [],
+            "suggestions": [
+              "Không biết sổ còn không",
+              "Sổ hộ tịch vẫn còn",
+              "Sổ hộ tịch cũng mất rồi"
+            ]
+          },
+          "webOn": {
+            "mode": "SCENARIO_GUIDANCE",
+            "summary": "Để chốt hướng: Hiện tại Sổ hộ tịch tại UBND nơi đã đăng ký trước đây có còn lưu không, hay bạn chưa rõ tình trạng sổ ạ?",
+            "actions": [
+              {
+                "id": "open-details",
+                "label": "Xem đủ hướng dẫn"
+              }
+            ],
+            "suggestions": [
+              "Không biết sổ còn không",
+              "Sổ hộ tịch vẫn còn",
+              "Sổ hộ tịch cũng mất rồi"
+            ]
+          }
+        },
+        {
+          "query": "không biết sổ còn không",
+          "httpStatus": 200,
+          "httpMs": 72,
+          "rawDecision": "ANSWER",
+          "resolvedProcedureCode": "TTHC-HT-01",
+          "cached": false,
+          "abstained": false,
+          "needsClarification": false,
+          "permissionDenied": false,
+          "clientTopicAfterTurn": "TTHC-HT-01",
+          "clientRequestedFactsAfterTurn": [],
+          "clientConditionsAfterTurn": {
+            "extractEventKind": "BIRTH",
+            "lostPaperKind": "ORIGINAL",
+            "marriageSituation": "LOST_CERTIFICATE",
+            "certificationDocState": "PHOTOCOPY_OR_PHOTO_ONLY",
+            "registrationYear": 2010,
+            "registrationPeriod": "BEFORE_2016",
+            "hasCivilRegistryBook": "UNKNOWN"
+          },
+          "webOff": {
+            "mode": "SCENARIO_GUIDANCE",
+            "summary": "Với trường hợp mất bản chính đăng ký năm 2010 (trước 01/01/2016) và chưa rõ Sổ hộ tịch còn lưu hay không, bước đầu tiên cần xác minh tại bộ phận hộ tịch:\n\n1. Bước 1 — Liên hệ bộ phận Tư pháp – Hộ tịch để kiểm tra Sổ hộ tịch: Mang CCCD / Căn cước điện tử (VNeID) và bản sao giấy tờ cũ liên quan đến UBND cấp xã nơi đã đăng ký khai sinh trước đây hoặc UBND cấp xã nơi bạn đang thường trú để tra cứu Sổ hộ tịch gốc và Cơ sở dữ liệu hộ tịch điện tử (theo Điều 25 `401/VBHN-BTP`, nơi thường trú có thể gửi văn bản xác minh về nơi đã đăng ký cũ).\n2. Bước 2 — Điều kiện áp dụng sau khi có kết quả kiểm tra sổ:\n • Nếu còn Sổ hộ tịch hoặc tra cứu được dữ liệu điện tử: Bạn không đăng ký lại mà làm Cấp bản sao trích lục hộ tịch (`TTHC-HT-04`, mã `2.000635`, phí 8.000đ/bản sao theo Điều 63 Luật Hộ tịch 2014 và Thông tư 281/2016/TT-BTC).\n • Nếu xác nhận cả bản chính và Sổ hộ tịch đều mất và người được khai sinh còn sống lúc nộp hồ sơ: Bạn đủ điều kiện xem xét Đăng ký lại khai sinh (mã DVCQG `1.004884`, Điều 24–26 `401/VBHN-BTP`; thời hạn công bố là 05 ngày làm việc, trường hợp phải xác minh thì không quá 25 ngày). Cách thức nộp, lệ phí và hồ sơ đối chiếu cụ thể tại địa bàn bạn xác nhận trực tiếp với bộ phận hộ tịch tiếp nhận.",
+            "actions": [],
+            "suggestions": [
+              "Cấp bản sao trích lục hộ tịch",
+              "Đăng ký khai sinh",
+              "Hỏi thủ tục khác"
+            ]
+          },
+          "webOn": {
+            "mode": "SCENARIO_GUIDANCE",
+            "summary": "Với trường hợp mất bản chính đăng ký năm 2010 (trước 01/01/2016) và chưa rõ Sổ hộ tịch còn lưu hay không, bước đầu tiên cần xác minh tại bộ phận hộ tịch:\n\n1. Bước 1 — Liên hệ bộ phận Tư pháp – Hộ tịch để kiểm tra Sổ hộ tịch: Mang CCCD / Căn cước điện tử (VNeID) và bản sao giấy tờ cũ liên quan đến UBND cấp xã nơi đã đăng ký khai sinh trước đây hoặc UBND cấp xã nơi bạn đang thường trú để tra cứu Sổ hộ tịch gốc và Cơ sở dữ liệu hộ tịch điện tử (theo Điều 25 `401/VBHN-BTP`, nơi thường trú có thể gửi văn bản xác minh về nơi đã đăng ký cũ).\n2. Bước 2 — Điều kiện áp dụng sau khi có kết quả kiểm tra sổ:\n • Nếu còn Sổ hộ tịch hoặc tra cứu được dữ liệu điện tử: Bạn không đăng ký lại mà làm Cấp bản sao trích lục hộ tịch (`TTHC-HT-04`, mã `2.000635`, phí 8.000đ/bản sao theo Điều 63 Luật Hộ tịch 2014 và Thông tư 281/2016/TT-BTC).\n • Nếu xác nhận cả bản chính và Sổ hộ tịch đều mất và người được khai sinh còn sống lúc nộp hồ sơ: Bạn đủ điều kiện xem xét Đăng ký lại khai sinh (mã DVCQG `1.004884`, Điều 24–26 `401/VBHN-BTP`; thời hạn công bố là 05 ngày làm việc, trường hợp phải xác minh thì không quá 25 ngày). Cách thức nộp, lệ phí và hồ sơ đối chiếu cụ thể tại địa bàn bạn xác nhận trực tiếp với bộ phận hộ tịch tiếp nhận.",
+            "actions": [],
+            "suggestions": [
+              "Cấp bản sao trích lục hộ tịch",
+              "Đăng ký khai sinh",
+              "Hỏi thủ tục khác"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "LIVE-10",
+      "title": "Làm thay & ở xa: làm khai tử thay bà nội -> đang làm ăn xa đăng ký tạm trú online",
+      "turns": [
+        {
+          "query": "Tôi đi làm đăng ký khai tử thay cho bà nội được không?",
+          "httpStatus": 200,
+          "httpMs": 61,
+          "rawDecision": "CLARIFY",
+          "resolvedProcedureCode": null,
+          "cached": false,
+          "abstained": true,
+          "needsClarification": true,
+          "permissionDenied": false,
+          "clientTopicAfterTurn": "TTHC-HT-13",
+          "clientRequestedFactsAfterTurn": [],
+          "clientConditionsAfterTurn": {
+            "isRequestingForOther": true,
+            "extractEventKind": "DEATH",
+            "socialSubjectRole": "BA",
+            "isProxyRequest": true
+          },
+          "webOff": {
+            "mode": "PROXY_OR_REMOTE_GUIDANCE",
+            "summary": "Với đăng ký khai tử, vợ/chồng, con, cha/mẹ hoặc người thân thích có thể trực tiếp đi khai tử cho người đã mất mà không cần giấy ủy quyền.\nNếu nhờ người ngoài không phải người thân thích đi nộp thay thì cần văn bản ủy quyền hợp pháp và giấy tờ tùy thân của người đi nộp.",
+            "actions": [
+              {
+                "id": "check-official-source",
+                "label": "Xem hướng dẫn thủ tục",
+                "url": "https://dichvucong.gov.vn/p/home/dvc-chi-tiet-thu-tuc-hanh-chinh.html?ma_thu_tuc=1.000874"
+              },
+              {
+                "id": "open-one-stop-office",
+                "label": "Nơi tiếp nhận Một cửa"
+              }
+            ],
+            "suggestions": []
+          },
+          "webOn": {
+            "mode": "PROXY_OR_REMOTE_GUIDANCE",
+            "summary": "Với đăng ký khai tử, vợ/chồng, con, cha/mẹ hoặc người thân thích có thể trực tiếp đi khai tử cho người đã mất mà không cần giấy ủy quyền.\nNếu nhờ người ngoài không phải người thân thích đi nộp thay thì cần văn bản ủy quyền hợp pháp và giấy tờ tùy thân của người đi nộp.",
+            "actions": [
+              {
+                "id": "check-official-source",
+                "label": "Xem hướng dẫn thủ tục",
+                "url": "https://dichvucong.gov.vn/p/home/dvc-chi-tiet-thu-tuc-hanh-chinh.html?ma_thu_tuc=1.000874"
+              },
+              {
+                "id": "open-one-stop-office",
+                "label": "Nơi tiếp nhận Một cửa"
+              }
+            ],
+            "suggestions": []
+          }
+        },
+        {
+          "query": "Mình đang đi làm ăn xa có đăng ký tạm trú online được không?",
+          "httpStatus": 200,
+          "httpMs": 56,
+          "rawDecision": "CLARIFY",
+          "resolvedProcedureCode": null,
+          "cached": false,
+          "abstained": true,
+          "needsClarification": true,
+          "permissionDenied": false,
+          "clientTopicAfterTurn": "TTHC-CR-03",
+          "clientRequestedFactsAfterTurn": [],
+          "clientConditionsAfterTurn": {
+            "marriageSituation": "FIRST_TIME_DOMESTIC",
+            "residencyPurpose": "REGISTER_TEMP_RESIDENCE_30D_PLUS",
+            "isRemoteRequest": true
+          },
+          "webOff": {
+            "mode": "PROXY_OR_REMOTE_GUIDANCE",
+            "summary": "Với đăng ký tạm trú, bạn có thể nộp hồ sơ trực tuyến qua Cổng DVC Bộ Công an, Cổng DVCQG hoặc VNeID bằng tài khoản định danh điện tử nếu có đủ giấy tờ chứng minh chỗ ở hợp pháp.\nTrường hợp cần chủ hộ xác nhận hoặc kiểm tra giấy tờ gốc, Công an Phường Rạch Giá sẽ hướng dẫn qua bước tiếp nhận trực tiếp.",
+            "actions": [
+              {
+                "id": "check-official-source",
+                "label": "Xem hướng dẫn thủ tục",
+                "url": "https://vpcp.dichvucong.gov.vn/p/home/dvc-chi-tiet-thu-tuc-dung-chung.html?ma_thu_tuc=1.116789"
+              },
+              {
+                "id": "open-one-stop-office",
+                "label": "Nơi tiếp nhận Một cửa"
+              }
+            ],
+            "suggestions": []
+          },
+          "webOn": {
+            "mode": "PROXY_OR_REMOTE_GUIDANCE",
+            "summary": "Với đăng ký tạm trú, bạn có thể nộp hồ sơ trực tuyến qua Cổng DVC Bộ Công an, Cổng DVCQG hoặc VNeID bằng tài khoản định danh điện tử nếu có đủ giấy tờ chứng minh chỗ ở hợp pháp.\nTrường hợp cần chủ hộ xác nhận hoặc kiểm tra giấy tờ gốc, Công an Phường Rạch Giá sẽ hướng dẫn qua bước tiếp nhận trực tiếp.",
+            "actions": [
+              {
+                "id": "check-official-source",
+                "label": "Xem hướng dẫn thủ tục",
+                "url": "https://vpcp.dichvucong.gov.vn/p/home/dvc-chi-tiet-thu-tuc-dung-chung.html?ma_thu_tuc=1.116789"
+              },
+              {
+                "id": "open-one-stop-office",
+                "label": "Nơi tiếp nhận Một cửa"
+              }
+            ],
+            "suggestions": []
+          }
+        }
+      ]
+    }
+  ],
+  "playwrightLiveBrowser": {
+    "offOff": [
+      {
+        "query": "phí khai sinh bao nhiêu",
+        "text": "Chưa xác minh được lệ phí từ nguồn trích dẫn hợp lệ.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.\n\nKiểm tra nguồn công bố\nNơi tiếp nhận Một cửa\nĐăng ký khai sinh — Điều 15, 16 Luật Hộ tịch 2014; Nghị định 123/2015/NĐ-CP; Thông tư 04/2020/TT-BTP\n+2\n19:56\nNghe\nSao chép",
+        "links": [
+          {
+            "text": "Kiểm tra nguồn công bố",
+            "href": "https://vpcp.dichvucong.gov.vn/p/home/dvc-chi-tiet-thu-tuc-dung-chung.html?ma_thu_tuc=1.001193"
+          }
+        ],
+        "buttons": [
+          "Nơi tiếp nhận Một cửa",
+          "Đăng ký khai sinh — Điều 15, 16 Luật Hộ tịch 2014; Nghị định 123/2015/NĐ-CP; Thông tư 04/2020/TT-BTP+2",
+          "Nghe",
+          "Sao chép"
+        ]
+      },
+      {
+        "query": "tôi làm giấy khai sinh đúng hạn",
+        "text": "Đăng ký khai sinh (Hộ tịch)\n\nThủ tục Đăng ký khai sinh (Hộ tịch) được tiếp nhận và giải quyết tại UBND Phường Rạch Giá, Tỉnh An Giang. 2. THÀNH PHẦN HỒ SƠ:\n\nTờ khai đăng ký khai sinh theo mẫu - Bản chính Giấy chứng sinh do cơ sở khám chữa bệnh cấp (nếu không có: văn bản xác nhận của người làm chứng hoặc giấy cam đoan về việc sinh) - Văn bản ủy quyền (nếu ủy quyền thực hiện; trường hợp là ông, bà, cha, mẹ, anh, chị, em ruột thì không cần chứng thực) - Xuất trình CCCD/Hộ chiếu của người đi đăng ký và văn bản chứng minh quan hệ hôn nhân của cha mẹ (nếu có) 3. THỜI HẠN GIẢI QUYẾT & LỆ PHÍ:\nThời hạn giải quyết: Giải quyết trong 01 ngày làm việc (trường hợp cần xác minh thì không quá 05 ngày làm việc) - Mức lệ phí: Miễn phí hoàn toàn khi đăng ký đúng hạn (trong 60 ngày kể từ ngày sinh); Đăng ký quá hạn thu theo HĐND cấp tỉnh 4. NƠI TIẾP NHẬN & XỬ LÝ:\nTTHC-HT-01\nMẫu TK-KS\nTTPVHCC → UBND xã\nMiễn phí\nThủ tục đăng ký khai sinh\nNơi nộp: Trung tâm Phục vụ hành chính công cấp xã (Phường Rạch Giá)\nXem địa chỉ, giờ làm việc & căn cứ\nHộ tịch\nXem mẫu A4\nChuẩn bị hồ sơ\nĐăng ký khai sinh — Điều 15, 16 Luật Hộ tịch 2014; Nghị định 123/2015/NĐ-CP; Thông tư 04/2020/TT-BTP\n+2\n19:56\nNghe\nSao chép",
+        "links": [],
+        "buttons": [
+          "Xem địa chỉ, giờ làm việc & căn cứ",
+          "Xem mẫu A4",
+          "Chuẩn bị hồ sơ",
+          "Đăng ký khai sinh — Điều 15, 16 Luật Hộ tịch 2014; Nghị định 123/2015/NĐ-CP; Thông tư 04/2020/TT-BTP+2",
+          "Nghe",
+          "Sao chép"
+        ]
+      },
+      {
+        "query": "Còn bao lâu?",
+        "text": "Thời hạn giải quyết (TTHC-HT-01): Giải quyết trong 01 ngày làm việc (trường hợp cần xác minh thì không quá 05 ngày làm việc).; Lệ phí: Miễn phí hoàn toàn khi đăng ký đúng hạn (trong 60 ngày kể từ ngày sinh);\n\nNguồn đối chiếu: Đăng ký khai sinh (Hộ tịch)\n\n1. TÓM TẮT THỦ TỤC:\n\nThủ tục Đăng ký khai sinh (Hộ tịch) được tiếp nhận và giải quyết tại UBND Phường Rạch Giá, Tỉnh An Giang.\n\n2. THÀNH PHẦN HỒ SƠ:\n\nTờ khai đăng ký khai sinh theo mẫu\nBản chính Giấy chứng sinh do cơ sở khám chữa bệnh cấp (nếu không có: văn bản xác nhận của người làm chứng hoặc giấy cam đoan về việc sinh)\nVăn bản ủy quyền (nếu ủy quyền thực hiện; trường hợp là ông, bà, cha, mẹ, anh, chị, em ruột thì không cần chứng thực)\nXuất trình CCCD/Hộ chiếu của người đi đăng ký và văn bản chứng minh quan hệ hôn nhân của cha mẹ (nếu có)\n\n3. THỜI HẠN GIẢI QUYẾT & LỆ PHÍ:\n\nMức lệ phí: Miễn phí hoàn toàn khi đăng ký đúng hạn (trong 60 ngày kể từ ngày sinh); Đăng ký quá hạn thu theo HĐND cấp tỉnh\n\n4. NƠI TIẾP NHẬN & XỬ LÝ:\n\nBộ phận Tiếp nhận và Trả kết quả (Một Cửa) thuộc UBND Phường Rạch Giá, Tỉnh An Giang (Địa chỉ: Đường Nguyễn Trung Trực, Trung tâm Rạch Giá, Tỉnh An Giang).\n\n5. CĂN CỨ PHÁP LÝ & LƯU Ý:\n\nCăn cứ Điều 15, 16 Luật Hộ tịch 2014; Nghị định 123/2015/NĐ-CP; Thông tư 04/2020/TT-BTP.\n\nLưu ý: Thông tin hướng dẫn trên chỉ mang tính chất tham khảo, không thay thế quyết định chính thức của công chức tiếp nhận hồ sơ tại Bộ phận Một cửa.\n\n📌 CÁC THỦ TỤC LIÊN QUAN CÙNG ĐƯỢC ĐỀ CẬP:\n\n(Bà con có thể nhấn vào từng thủ tục hoặc đặt câu hỏi chi tiết về thủ tục mình quan tâm để được hướng dẫn riêng nhé!)\n\nTTHC-HT-01\nMẫu TK-KS\nTTPVHCC → UBND xã\nMiễn phí\nThủ tục đăng ký khai sinh\nNơi nộp: Trung tâm Phục vụ hành chính công cấp xã (Phường Rạch Giá)\nXem địa chỉ, giờ làm việc & căn cứ\nHộ tịch\nXem mẫu A4\nChuẩn bị hồ sơ\nĐăng ký khai sinh — Điều 15, 16 Luật Hộ tịch 2014; Nghị định 123/2015/NĐ-CP; Thông tư 04/2020/TT-BTP\n+2\n19:56\nNghe\nSao chép",
+        "links": [],
+        "buttons": [
+          "Xem địa chỉ, giờ làm việc & căn cứ",
+          "Xem mẫu A4",
+          "Chuẩn bị hồ sơ",
+          "Đăng ký khai sinh — Điều 15, 16 Luật Hộ tịch 2014; Nghị định 123/2015/NĐ-CP; Thông tư 04/2020/TT-BTP+2",
+          "Nghe",
+          "Sao chép"
+        ]
+      }
+    ],
+    "onOn": [
+      {
+        "query": "phí khai sinh bao nhiêu",
+        "text": "Chưa xác minh được lệ phí từ nguồn trích dẫn hợp lệ.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.\n\nKiểm tra nguồn công bố\nNơi tiếp nhận Một cửa\nĐăng ký khai sinh — Điều 15, 16 Luật Hộ tịch 2014; Nghị định 123/2015/NĐ-CP; Thông tư 04/2020/TT-BTP\n+2\n19:56\nNghe\nSao chép",
+        "links": [
+          {
+            "text": "Kiểm tra nguồn công bố",
+            "href": "https://vpcp.dichvucong.gov.vn/p/home/dvc-chi-tiet-thu-tuc-dung-chung.html?ma_thu_tuc=1.001193"
+          }
+        ],
+        "buttons": [
+          "Nơi tiếp nhận Một cửa",
+          "Đăng ký khai sinh — Điều 15, 16 Luật Hộ tịch 2014; Nghị định 123/2015/NĐ-CP; Thông tư 04/2020/TT-BTP+2",
+          "Nghe",
+          "Sao chép"
+        ]
+      },
+      {
+        "query": "tôi làm giấy khai sinh đúng hạn",
+        "text": "Thủ tục Đăng ký khai sinh (Hộ tịch) được tiếp nhận và giải quyết tại UBND Phường Rạch Giá, Tỉnh An Giang.\n\nXem chi tiết\nĐăng ký khai sinh — Điều 15, 16 Luật Hộ tịch 2014; Nghị định 123/2015/NĐ-CP; Thông tư 04/2020/TT-BTP\n+2\n19:56\nNghe\nĐọc đầy đủ\nSao chép",
+        "links": [],
+        "buttons": [
+          "Xem chi tiết",
+          "Đăng ký khai sinh — Điều 15, 16 Luật Hộ tịch 2014; Nghị định 123/2015/NĐ-CP; Thông tư 04/2020/TT-BTP+2",
+          "Nghe",
+          "Đọc đầy đủ",
+          "Sao chép"
+        ]
+      },
+      {
+        "query": "Còn bao lâu?",
+        "text": "Thời hạn giải quyết là Giải quyết trong 01 ngày làm việc (trường hợp cần xác minh thì không quá 05 ngày làm việc).\n\nNguồn: Đăng ký khai sinh (Hộ tịch) [TTHC-HT-01_OFFICIAL]\nXem chi tiết\nĐăng ký khai sinh — Điều 15, 16 Luật Hộ tịch 2014; Nghị định 123/2015/NĐ-CP; Thông tư 04/2020/TT-BTP\n+2\n19:56\nNghe\nĐọc đầy đủ\nSao chép",
+        "links": [],
+        "buttons": [
+          "Xem chi tiết",
+          "Đăng ký khai sinh — Điều 15, 16 Luật Hộ tịch 2014; Nghị định 123/2015/NĐ-CP; Thông tư 04/2020/TT-BTP+2",
+          "Nghe",
+          "Đọc đầy đủ",
+          "Sao chép"
+        ]
+      }
+    ]
+  }
+}

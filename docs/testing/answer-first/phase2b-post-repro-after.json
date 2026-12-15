@@ -1,0 +1,3551 @@
+{
+  "generatedAt": "2026-12-15T13:41:43.635Z",
+  "note": "Bộ tái hiện trước/sau Phần A (HOW_TO OFF/OFF & ON/ON) và Phần B (câu hỏi nối tiếp thiếu ngữ cảnh)",
+  "partA": {
+    "webOff": [
+      {
+        "id": "A-HT-01",
+        "procedureCode": "TTHC-HT-01",
+        "passed": true,
+        "turns": [
+          {
+            "query": "phí khai sinh bao nhiêu",
+            "kind": "FEE_CLARIFY",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "rawDecision": "CLARIFY",
+            "renderCompact": true,
+            "procedureCode": "TTHC-HT-01",
+            "requestedFactsAfterInput": [
+              "FEE"
+            ],
+            "summary": "Mình chưa xác minh được mức lệ phí đăng ký khai sinh tại Phường Rạch Giá. Bạn có thể hỏi Bộ phận Một cửa để biết mức áp dụng nhé.",
+            "summaryLength": 129,
+            "hasDetails": false,
+            "actions": [
+              "Kiểm tra nguồn công bố",
+              "Nơi tiếp nhận Một cửa"
+            ],
+            "ttsShortText": "Mình chưa xác minh được mức lệ phí đăng ký khai sinh tại Phường Rạch Giá. Bạn có thể hỏi Bộ phận Một cửa để biết mức áp dụng nhé.",
+            "ttsFullHasMore": false,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "tôi làm giấy khai sinh đúng hạn",
+            "kind": "HOW_TO_ANSWER",
+            "mode": "OVERVIEW_COMPACT",
+            "rawDecision": "ANSWER",
+            "renderCompact": true,
+            "procedureCode": "TTHC-HT-01",
+            "requestedFactsAfterInput": [],
+            "summary": "Để làm đăng ký khai sinh, bạn cần chuẩn bị: Tờ khai đăng ký khai sinh theo mẫu quy định; Giấy chứng sinh do cơ sở y tế cấp (cùng 1 giấy tờ khác trong Xem chi tiết).\n• Nơi nộp: Trung tâm Phục vụ hành chính công Phường Rạch Giá.\n• Thời hạn giải quyết: 1 ngày (áp dụng cho nộp trực tiếp, trực tuyến và bưu chính).",
+            "summaryLength": 310,
+            "hasDetails": true,
+            "actions": [
+              "Xem chi tiết",
+              "Xem hướng dẫn thủ tục"
+            ],
+            "ttsShortText": "Để làm đăng ký khai sinh, bạn cần chuẩn bị: Tờ khai đăng ký khai sinh theo mẫu quy định; Giấy chứng sinh do cơ sở y tế cấp (cùng 1 giấy tờ khác trong Xem chi tiết).\n• Nơi nộp: Trung tâm Phục vụ hành chính công Phường Rạch Giá.\n• Thời hạn giải quyết: 1 ngày (áp dụng cho nộp trực tiếp, trực tuyến và bưu chính).",
+            "ttsFullHasMore": true,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "còn bao lâu?",
+            "kind": "TIME_ANSWER",
+            "mode": "DIRECT_FACT_ANSWER",
+            "rawDecision": "ANSWER",
+            "renderCompact": false,
+            "procedureCode": "TTHC-HT-01",
+            "requestedFactsAfterInput": [
+              "TIME"
+            ],
+            "summary": "Thời hạn giải quyết (TTHC-HT-01): ONLINE: 1 ngày | POSTAL: 1 ngày | DIRECT: 1 ngày\n• Nguồn đối chiếu:",
+            "summaryLength": 101,
+            "hasDetails": false,
+            "actions": [],
+            "ttsShortText": "Thời hạn giải quyết (TTHC-HT-01): ONLINE: 1 ngày | POSTAL: 1 ngày | DIRECT: 1 ngày\n• Nguồn đối chiếu:",
+            "ttsFullHasMore": false,
+            "copyTextHasUrl": false,
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      },
+      {
+        "id": "A-HT-01-CLARIFY",
+        "procedureCode": "TTHC-HT-01",
+        "passed": true,
+        "turns": [
+          {
+            "query": "phí khai sinh bao nhiêu",
+            "kind": "FEE_CLARIFY",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "rawDecision": "CLARIFY",
+            "renderCompact": true,
+            "procedureCode": "TTHC-HT-01",
+            "requestedFactsAfterInput": [
+              "FEE"
+            ],
+            "summary": "Mình chưa xác minh được mức lệ phí đăng ký khai sinh tại Phường Rạch Giá. Bạn có thể hỏi Bộ phận Một cửa để biết mức áp dụng nhé.",
+            "summaryLength": 129,
+            "hasDetails": false,
+            "actions": [
+              "Kiểm tra nguồn công bố",
+              "Nơi tiếp nhận Một cửa"
+            ],
+            "ttsShortText": "Mình chưa xác minh được mức lệ phí đăng ký khai sinh tại Phường Rạch Giá. Bạn có thể hỏi Bộ phận Một cửa để biết mức áp dụng nhé.",
+            "ttsFullHasMore": false,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "tôi làm giấy khai sinh đúng hạn",
+            "kind": "HOW_TO_CLARIFY",
+            "mode": "OVERVIEW_COMPACT",
+            "rawDecision": "CLARIFY",
+            "renderCompact": true,
+            "procedureCode": "TTHC-HT-01",
+            "requestedFactsAfterInput": [],
+            "summary": "Để làm đăng ký khai sinh (trường hợp đúng hạn), bạn mở hướng dẫn đăng ký khai sinh bên dưới để kiểm tra hồ sơ cần chuẩn bị và cách nộp tại cơ quan tiếp nhận địa phương (Phường Rạch Giá) hoặc trực tuyến.\nHiện mình chưa có đủ dữ kiện đã duyệt về giấy tờ, thời hạn và lệ phí cho lượt này; bạn có thể hỏi cụ thể từng mục hoặc bấm Xem hướng dẫn thủ tục.",
+            "summaryLength": 348,
+            "hasDetails": false,
+            "actions": [
+              "Xem hướng dẫn thủ tục",
+              "Nơi tiếp nhận Một cửa"
+            ],
+            "ttsShortText": "Để làm đăng ký khai sinh (trường hợp đúng hạn), bạn mở hướng dẫn đăng ký khai sinh bên dưới để kiểm tra hồ sơ cần chuẩn bị và cách nộp tại cơ quan tiếp nhận địa phương (Phường Rạch Giá) hoặc trực tuyến.\nHiện mình chưa có đủ dữ kiện đã duyệt về giấy tờ, thời hạn và lệ phí cho lượt này; bạn có thể hỏi cụ thể từng mục hoặc bấm Xem hướng dẫn thủ tục.",
+            "ttsFullHasMore": false,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "còn bao lâu?",
+            "kind": "TIME_ANSWER",
+            "mode": "DIRECT_FACT_ANSWER",
+            "rawDecision": "ANSWER",
+            "renderCompact": false,
+            "procedureCode": "TTHC-HT-01",
+            "requestedFactsAfterInput": [
+              "TIME"
+            ],
+            "summary": "Thời hạn giải quyết (TTHC-HT-01): ONLINE: 1 ngày | POSTAL: 1 ngày | DIRECT: 1 ngày\n• Nguồn đối chiếu:",
+            "summaryLength": 101,
+            "hasDetails": false,
+            "actions": [],
+            "ttsShortText": "Thời hạn giải quyết (TTHC-HT-01): ONLINE: 1 ngày | POSTAL: 1 ngày | DIRECT: 1 ngày\n• Nguồn đối chiếu:",
+            "ttsFullHasMore": false,
+            "copyTextHasUrl": false,
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      },
+      {
+        "id": "A-HT-02",
+        "procedureCode": "TTHC-HT-02",
+        "passed": true,
+        "turns": [
+          {
+            "query": "phí đăng ký kết hôn bao nhiêu",
+            "kind": "FEE_CLARIFY",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "rawDecision": "CLARIFY",
+            "renderCompact": true,
+            "procedureCode": "TTHC-HT-02",
+            "requestedFactsAfterInput": [
+              "FEE"
+            ],
+            "summary": "Mình chưa xác minh được lệ phí của thủ tục đăng ký kết hôn tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "summaryLength": 177,
+            "hasDetails": false,
+            "actions": [
+              "Kiểm tra nguồn công bố",
+              "Nơi tiếp nhận Một cửa"
+            ],
+            "ttsShortText": "Mình chưa xác minh được lệ phí của thủ tục đăng ký kết hôn tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "ttsFullHasMore": false,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "tôi muốn đăng ký kết hôn",
+            "kind": "HOW_TO_ANSWER",
+            "mode": "OVERVIEW_COMPACT",
+            "rawDecision": "ANSWER",
+            "renderCompact": true,
+            "procedureCode": "TTHC-HT-02",
+            "requestedFactsAfterInput": [],
+            "summary": "Để làm đăng ký kết hôn, bạn cần chuẩn bị: Tờ khai đăng ký kết hôn theo mẫu; Bản chính CCCD hoặc căn cước điện tử trên VNeID của hai bên (cùng 1 giấy tờ khác trong Xem chi tiết).\n• Nơi nộp: Trung tâm Phục vụ hành chính công Phường Rạch Giá.\n• Thời hạn giải quyết: Ngay trong ngày tiếp nhận hồ sơ; nếu cần xác minh không quá 05 ngày làm việc.",
+            "summaryLength": 340,
+            "hasDetails": true,
+            "actions": [
+              "Xem chi tiết",
+              "Xem hướng dẫn thủ tục"
+            ],
+            "ttsShortText": "Để làm đăng ký kết hôn, bạn cần chuẩn bị: Tờ khai đăng ký kết hôn theo mẫu; Bản chính CCCD hoặc căn cước điện tử trên VNeID của hai bên (cùng 1 giấy tờ khác trong Xem chi tiết).\n• Nơi nộp: Trung tâm Phục vụ hành chính công Phường Rạch Giá.\n• Thời hạn giải quyết: Ngay trong ngày tiếp nhận hồ sơ; nếu cần xác minh không quá 05 ngày làm việc.",
+            "ttsFullHasMore": true,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "còn bao lâu?",
+            "kind": "TIME_ANSWER",
+            "mode": "DIRECT_FACT_ANSWER",
+            "rawDecision": "ANSWER",
+            "renderCompact": false,
+            "procedureCode": "TTHC-HT-02",
+            "requestedFactsAfterInput": [
+              "TIME"
+            ],
+            "summary": "Thời hạn giải quyết (TTHC-HT-02): Ngay trong ngày tiếp nhận hồ sơ; trường hợp cần xác minh tối đa 05 ngày làm việc\n• Nguồn đối chiếu:",
+            "summaryLength": 133,
+            "hasDetails": false,
+            "actions": [],
+            "ttsShortText": "Thời hạn giải quyết (TTHC-HT-02): Ngay trong ngày tiếp nhận hồ sơ; trường hợp cần xác minh tối đa 05 ngày làm việc\n• Nguồn đối chiếu:",
+            "ttsFullHasMore": false,
+            "copyTextHasUrl": false,
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      },
+      {
+        "id": "A-CR-03",
+        "procedureCode": "TTHC-CR-03",
+        "passed": true,
+        "turns": [
+          {
+            "query": "lệ phí đăng ký tạm trú bao nhiêu",
+            "kind": "FEE_CLARIFY",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "rawDecision": "CLARIFY",
+            "renderCompact": true,
+            "procedureCode": "TTHC-CR-03",
+            "requestedFactsAfterInput": [
+              "FEE"
+            ],
+            "summary": "Mình chưa xác minh được lệ phí của thủ tục đăng ký tạm trú tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "summaryLength": 177,
+            "hasDetails": false,
+            "actions": [
+              "Kiểm tra nguồn công bố",
+              "Nơi tiếp nhận Một cửa"
+            ],
+            "ttsShortText": "Mình chưa xác minh được lệ phí của thủ tục đăng ký tạm trú tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "ttsFullHasMore": false,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "tôi muốn đăng ký tạm trú",
+            "kind": "HOW_TO_ANSWER",
+            "mode": "OVERVIEW_COMPACT",
+            "rawDecision": "ANSWER",
+            "renderCompact": true,
+            "procedureCode": "TTHC-CR-03",
+            "requestedFactsAfterInput": [],
+            "summary": "Để làm đăng ký tạm trú, bạn cần chuẩn bị: Tờ khai thay đổi thông tin cư trú; Giấy tờ, tài liệu chứng minh chỗ ở hợp pháp (cùng 1 giấy tờ khác trong Xem chi tiết).\n• Nơi nộp: Công an Phường Rạch Giá hoặc trực tuyến qua Cổng DVC Bộ Công an / VNeID.\n• Thời hạn giải quyết: 03 ngày làm việc kể từ ngày nhận đủ hồ sơ hợp lệ.",
+            "summaryLength": 319,
+            "hasDetails": true,
+            "actions": [
+              "Xem chi tiết",
+              "Xem hướng dẫn thủ tục"
+            ],
+            "ttsShortText": "Để làm đăng ký tạm trú, bạn cần chuẩn bị: Tờ khai thay đổi thông tin cư trú; Giấy tờ, tài liệu chứng minh chỗ ở hợp pháp (cùng 1 giấy tờ khác trong Xem chi tiết).\n• Nơi nộp: Công an Phường Rạch Giá hoặc trực tuyến qua Cổng DVC Bộ Công an / VNeID.\n• Thời hạn giải quyết: 03 ngày làm việc kể từ ngày nhận đủ hồ sơ hợp lệ.",
+            "ttsFullHasMore": true,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "còn bao lâu?",
+            "kind": "TIME_ANSWER",
+            "mode": "DIRECT_FACT_ANSWER",
+            "rawDecision": "ANSWER",
+            "renderCompact": false,
+            "procedureCode": "TTHC-CR-03",
+            "requestedFactsAfterInput": [
+              "TIME"
+            ],
+            "summary": "Thời hạn giải quyết (TTHC-CR-03): 03 ngày làm việc kể từ ngày nhận đủ hồ sơ hợp lệ\n• Nguồn đối chiếu:",
+            "summaryLength": 101,
+            "hasDetails": false,
+            "actions": [],
+            "ttsShortText": "Thời hạn giải quyết (TTHC-CR-03): 03 ngày làm việc kể từ ngày nhận đủ hồ sơ hợp lệ\n• Nguồn đối chiếu:",
+            "ttsFullHasMore": false,
+            "copyTextHasUrl": false,
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      },
+      {
+        "id": "A-CT-01",
+        "procedureCode": "TTHC-CT-01",
+        "passed": true,
+        "turns": [
+          {
+            "query": "chứng thực bản sao mất phí bao nhiêu",
+            "kind": "FEE_CLARIFY",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "rawDecision": "CLARIFY",
+            "renderCompact": true,
+            "procedureCode": "TTHC-CT-01",
+            "requestedFactsAfterInput": [
+              "FEE"
+            ],
+            "summary": "Mình chưa xác minh được lệ phí của thủ tục chứng thực bản sao từ bản chính tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "summaryLength": 193,
+            "hasDetails": false,
+            "actions": [
+              "Kiểm tra nguồn công bố",
+              "Nơi tiếp nhận Một cửa"
+            ],
+            "ttsShortText": "Mình chưa xác minh được lệ phí của thủ tục chứng thực bản sao từ bản chính tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "ttsFullHasMore": false,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "tôi muốn chứng thực bản sao từ bản chính",
+            "kind": "HOW_TO_ANSWER",
+            "mode": "OVERVIEW_COMPACT",
+            "rawDecision": "ANSWER",
+            "renderCompact": true,
+            "procedureCode": "TTHC-CT-01",
+            "requestedFactsAfterInput": [],
+            "summary": "Để làm chứng thực bản sao từ bản chính, bạn cần chuẩn bị: Bản chính giấy tờ, văn bản cần chứng thực bản sao để đối chiếu; Bản sao cần chứng thực.\n• Nơi nộp: Trung tâm Phục vụ hành chính công Phường Rạch Giá.\n• Thời hạn giải quyết: Giải quyết ngay trong ngày tiếp nhận; nếu nhận sau 15 giờ thì trả kết quả trong ngày làm việc tiếp theo.",
+            "summaryLength": 335,
+            "hasDetails": true,
+            "actions": [
+              "Xem chi tiết",
+              "Xem hướng dẫn thủ tục"
+            ],
+            "ttsShortText": "Để làm chứng thực bản sao từ bản chính, bạn cần chuẩn bị: Bản chính giấy tờ, văn bản cần chứng thực bản sao để đối chiếu; Bản sao cần chứng thực.\n• Nơi nộp: Trung tâm Phục vụ hành chính công Phường Rạch Giá.\n• Thời hạn giải quyết: Giải quyết ngay trong ngày tiếp nhận; nếu nhận sau 15 giờ thì trả kết quả trong ngày làm việc tiếp theo.",
+            "ttsFullHasMore": true,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "còn bao lâu?",
+            "kind": "TIME_ANSWER",
+            "mode": "DIRECT_FACT_ANSWER",
+            "rawDecision": "ANSWER",
+            "renderCompact": false,
+            "procedureCode": "TTHC-CT-01",
+            "requestedFactsAfterInput": [
+              "TIME"
+            ],
+            "summary": "Thời hạn giải quyết (TTHC-CT-01): Ngay trong ngày tiếp nhận; nếu nhận sau 15 giờ trả kết quả trong ngày làm việc tiếp theo\n• Nguồn đối chiếu:",
+            "summaryLength": 141,
+            "hasDetails": false,
+            "actions": [],
+            "ttsShortText": "Thời hạn giải quyết (TTHC-CT-01): Ngay trong ngày tiếp nhận; nếu nhận sau 15 giờ trả kết quả trong ngày làm việc tiếp theo\n• Nguồn đối chiếu:",
+            "ttsFullHasMore": false,
+            "copyTextHasUrl": false,
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      },
+      {
+        "id": "A-HT-13",
+        "procedureCode": "TTHC-HT-13",
+        "passed": true,
+        "turns": [
+          {
+            "query": "đăng ký khai tử lệ phí bao nhiêu",
+            "kind": "FEE_CLARIFY",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "rawDecision": "CLARIFY",
+            "renderCompact": true,
+            "procedureCode": "TTHC-HT-13",
+            "requestedFactsAfterInput": [
+              "FEE"
+            ],
+            "summary": "Mình chưa xác minh được lệ phí của thủ tục đăng ký khai tử tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "summaryLength": 177,
+            "hasDetails": false,
+            "actions": [
+              "Kiểm tra nguồn công bố",
+              "Nơi tiếp nhận Một cửa"
+            ],
+            "ttsShortText": "Mình chưa xác minh được lệ phí của thủ tục đăng ký khai tử tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "ttsFullHasMore": false,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "tôi muốn đăng ký khai tử",
+            "kind": "HOW_TO_ANSWER",
+            "mode": "OVERVIEW_COMPACT",
+            "rawDecision": "ANSWER",
+            "renderCompact": true,
+            "procedureCode": "TTHC-HT-13",
+            "requestedFactsAfterInput": [],
+            "summary": "Để làm đăng ký khai tử, bạn cần chuẩn bị: Tờ khai đăng ký khai tử theo mẫu; Giấy báo tử hoặc giấy tờ thay thế Giấy báo tử theo quy định (cùng 1 giấy tờ khác trong Xem chi tiết).\n• Nơi nộp: Trung tâm Phục vụ hành chính công Phường Rạch Giá.\n• Thời hạn giải quyết: Giải quyết ngay trong ngày tiếp nhận hồ sơ; nhận sau 15 giờ trả ngày làm việc tiếp theo.",
+            "summaryLength": 351,
+            "hasDetails": true,
+            "actions": [
+              "Xem chi tiết",
+              "Xem hướng dẫn thủ tục"
+            ],
+            "ttsShortText": "Để làm đăng ký khai tử, bạn cần chuẩn bị: Tờ khai đăng ký khai tử theo mẫu; Giấy báo tử hoặc giấy tờ thay thế Giấy báo tử theo quy định (cùng 1 giấy tờ khác trong Xem chi tiết).\n• Nơi nộp: Trung tâm Phục vụ hành chính công Phường Rạch Giá.\n• Thời hạn giải quyết: Giải quyết ngay trong ngày tiếp nhận hồ sơ; nhận sau 15 giờ trả ngày làm việc tiếp theo.",
+            "ttsFullHasMore": true,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "còn bao lâu?",
+            "kind": "TIME_ANSWER",
+            "mode": "DIRECT_FACT_ANSWER",
+            "rawDecision": "ANSWER",
+            "renderCompact": false,
+            "procedureCode": "TTHC-HT-13",
+            "requestedFactsAfterInput": [
+              "TIME"
+            ],
+            "summary": "Thời hạn giải quyết (TTHC-HT-13): Ngay trong ngày tiếp nhận; nếu nhận sau 15 giờ trả kết quả trong ngày làm việc tiếp theo\n• Nguồn đối chiếu:",
+            "summaryLength": 141,
+            "hasDetails": false,
+            "actions": [],
+            "ttsShortText": "Thời hạn giải quyết (TTHC-HT-13): Ngay trong ngày tiếp nhận; nếu nhận sau 15 giờ trả kết quả trong ngày làm việc tiếp theo\n• Nguồn đối chiếu:",
+            "ttsFullHasMore": false,
+            "copyTextHasUrl": false,
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      }
+    ],
+    "webOn": [
+      {
+        "id": "A-HT-01",
+        "procedureCode": "TTHC-HT-01",
+        "passed": true,
+        "turns": [
+          {
+            "query": "phí khai sinh bao nhiêu",
+            "kind": "FEE_CLARIFY",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "rawDecision": "CLARIFY",
+            "renderCompact": true,
+            "procedureCode": "TTHC-HT-01",
+            "requestedFactsAfterInput": [
+              "FEE"
+            ],
+            "summary": "Mức lệ phí khi đăng ký khai sinh quá hạn tại địa phương hiện chưa xác minh được.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "summaryLength": 160,
+            "hasDetails": false,
+            "actions": [
+              "Kiểm tra nguồn công bố",
+              "Nơi tiếp nhận Một cửa"
+            ],
+            "ttsShortText": "Mức lệ phí khi đăng ký khai sinh quá hạn tại địa phương hiện chưa xác minh được.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "ttsFullHasMore": false,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "tôi làm giấy khai sinh đúng hạn",
+            "kind": "HOW_TO_ANSWER",
+            "mode": "OVERVIEW_COMPACT",
+            "rawDecision": "ANSWER",
+            "renderCompact": true,
+            "procedureCode": "TTHC-HT-01",
+            "requestedFactsAfterInput": [],
+            "summary": "Để làm đăng ký khai sinh, bạn cần chuẩn bị: Tờ khai đăng ký khai sinh theo mẫu quy định; Giấy chứng sinh do cơ sở y tế cấp (cùng 1 giấy tờ khác trong Xem chi tiết).\n• Nơi nộp: Trung tâm Phục vụ hành chính công Phường Rạch Giá.\n• Thời hạn giải quyết: 1 ngày (áp dụng cho nộp trực tiếp, trực tuyến và bưu chính).",
+            "summaryLength": 310,
+            "hasDetails": true,
+            "actions": [
+              "Xem chi tiết",
+              "Xem hướng dẫn thủ tục"
+            ],
+            "ttsShortText": "Để làm đăng ký khai sinh, bạn cần chuẩn bị: Tờ khai đăng ký khai sinh theo mẫu quy định; Giấy chứng sinh do cơ sở y tế cấp (cùng 1 giấy tờ khác trong Xem chi tiết).\n• Nơi nộp: Trung tâm Phục vụ hành chính công Phường Rạch Giá.\n• Thời hạn giải quyết: 1 ngày (áp dụng cho nộp trực tiếp, trực tuyến và bưu chính).",
+            "ttsFullHasMore": true,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "còn bao lâu?",
+            "kind": "TIME_ANSWER",
+            "mode": "DIRECT_FACT_ANSWER",
+            "rawDecision": "ANSWER",
+            "renderCompact": true,
+            "procedureCode": "TTHC-HT-01",
+            "requestedFactsAfterInput": [
+              "TIME"
+            ],
+            "summary": "Thời hạn giải quyết là 1 ngày (áp dụng cho nộp trực tiếp, trực tuyến và bưu chính).",
+            "summaryLength": 83,
+            "hasDetails": true,
+            "actions": [
+              "Xem chi tiết"
+            ],
+            "ttsShortText": "Thời hạn giải quyết là 1 ngày (áp dụng cho nộp trực tiếp, trực tuyến và bưu chính).",
+            "ttsFullHasMore": true,
+            "copyTextHasUrl": false,
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      },
+      {
+        "id": "A-HT-01-CLARIFY",
+        "procedureCode": "TTHC-HT-01",
+        "passed": true,
+        "turns": [
+          {
+            "query": "phí khai sinh bao nhiêu",
+            "kind": "FEE_CLARIFY",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "rawDecision": "CLARIFY",
+            "renderCompact": true,
+            "procedureCode": "TTHC-HT-01",
+            "requestedFactsAfterInput": [
+              "FEE"
+            ],
+            "summary": "Mức lệ phí khi đăng ký khai sinh quá hạn tại địa phương hiện chưa xác minh được.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "summaryLength": 160,
+            "hasDetails": false,
+            "actions": [
+              "Kiểm tra nguồn công bố",
+              "Nơi tiếp nhận Một cửa"
+            ],
+            "ttsShortText": "Mức lệ phí khi đăng ký khai sinh quá hạn tại địa phương hiện chưa xác minh được.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "ttsFullHasMore": false,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "tôi làm giấy khai sinh đúng hạn",
+            "kind": "HOW_TO_CLARIFY",
+            "mode": "OVERVIEW_COMPACT",
+            "rawDecision": "CLARIFY",
+            "renderCompact": true,
+            "procedureCode": "TTHC-HT-01",
+            "requestedFactsAfterInput": [],
+            "summary": "Để làm đăng ký khai sinh (trường hợp đúng hạn), bạn mở hướng dẫn đăng ký khai sinh bên dưới để kiểm tra hồ sơ cần chuẩn bị và cách nộp tại cơ quan tiếp nhận địa phương (Phường Rạch Giá) hoặc trực tuyến.\nHiện mình chưa có đủ dữ kiện đã duyệt về giấy tờ, thời hạn và lệ phí cho lượt này; bạn có thể hỏi cụ thể từng mục hoặc bấm Xem hướng dẫn thủ tục.",
+            "summaryLength": 348,
+            "hasDetails": false,
+            "actions": [
+              "Xem hướng dẫn thủ tục",
+              "Nơi tiếp nhận Một cửa"
+            ],
+            "ttsShortText": "Để làm đăng ký khai sinh (trường hợp đúng hạn), bạn mở hướng dẫn đăng ký khai sinh bên dưới để kiểm tra hồ sơ cần chuẩn bị và cách nộp tại cơ quan tiếp nhận địa phương (Phường Rạch Giá) hoặc trực tuyến.\nHiện mình chưa có đủ dữ kiện đã duyệt về giấy tờ, thời hạn và lệ phí cho lượt này; bạn có thể hỏi cụ thể từng mục hoặc bấm Xem hướng dẫn thủ tục.",
+            "ttsFullHasMore": false,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "còn bao lâu?",
+            "kind": "TIME_ANSWER",
+            "mode": "DIRECT_FACT_ANSWER",
+            "rawDecision": "ANSWER",
+            "renderCompact": true,
+            "procedureCode": "TTHC-HT-01",
+            "requestedFactsAfterInput": [
+              "TIME"
+            ],
+            "summary": "Thời hạn giải quyết là 1 ngày (áp dụng cho nộp trực tiếp, trực tuyến và bưu chính).",
+            "summaryLength": 83,
+            "hasDetails": true,
+            "actions": [
+              "Xem chi tiết"
+            ],
+            "ttsShortText": "Thời hạn giải quyết là 1 ngày (áp dụng cho nộp trực tiếp, trực tuyến và bưu chính).",
+            "ttsFullHasMore": true,
+            "copyTextHasUrl": false,
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      },
+      {
+        "id": "A-HT-02",
+        "procedureCode": "TTHC-HT-02",
+        "passed": true,
+        "turns": [
+          {
+            "query": "phí đăng ký kết hôn bao nhiêu",
+            "kind": "FEE_CLARIFY",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "rawDecision": "CLARIFY",
+            "renderCompact": true,
+            "procedureCode": "TTHC-HT-02",
+            "requestedFactsAfterInput": [
+              "FEE"
+            ],
+            "summary": "Mình chưa xác minh được lệ phí của thủ tục đăng ký kết hôn tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "summaryLength": 177,
+            "hasDetails": false,
+            "actions": [
+              "Kiểm tra nguồn công bố",
+              "Nơi tiếp nhận Một cửa"
+            ],
+            "ttsShortText": "Mình chưa xác minh được lệ phí của thủ tục đăng ký kết hôn tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "ttsFullHasMore": false,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "tôi muốn đăng ký kết hôn",
+            "kind": "HOW_TO_ANSWER",
+            "mode": "OVERVIEW_COMPACT",
+            "rawDecision": "ANSWER",
+            "renderCompact": true,
+            "procedureCode": "TTHC-HT-02",
+            "requestedFactsAfterInput": [],
+            "summary": "Để làm đăng ký kết hôn, bạn cần chuẩn bị: Tờ khai đăng ký kết hôn theo mẫu; Bản chính CCCD hoặc căn cước điện tử trên VNeID của hai bên (cùng 1 giấy tờ khác trong Xem chi tiết).\n• Nơi nộp: Trung tâm Phục vụ hành chính công Phường Rạch Giá.\n• Thời hạn giải quyết: Ngay trong ngày tiếp nhận hồ sơ; nếu cần xác minh không quá 05 ngày làm việc.",
+            "summaryLength": 340,
+            "hasDetails": true,
+            "actions": [
+              "Xem chi tiết",
+              "Xem hướng dẫn thủ tục"
+            ],
+            "ttsShortText": "Để làm đăng ký kết hôn, bạn cần chuẩn bị: Tờ khai đăng ký kết hôn theo mẫu; Bản chính CCCD hoặc căn cước điện tử trên VNeID của hai bên (cùng 1 giấy tờ khác trong Xem chi tiết).\n• Nơi nộp: Trung tâm Phục vụ hành chính công Phường Rạch Giá.\n• Thời hạn giải quyết: Ngay trong ngày tiếp nhận hồ sơ; nếu cần xác minh không quá 05 ngày làm việc.",
+            "ttsFullHasMore": true,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "còn bao lâu?",
+            "kind": "TIME_ANSWER",
+            "mode": "DIRECT_FACT_ANSWER",
+            "rawDecision": "ANSWER",
+            "renderCompact": true,
+            "procedureCode": "TTHC-HT-02",
+            "requestedFactsAfterInput": [
+              "TIME"
+            ],
+            "summary": "Thời hạn giải quyết là Ngay trong ngày tiếp nhận hồ sơ; trường hợp cần xác minh tối đa 05 ngày làm việc.",
+            "summaryLength": 104,
+            "hasDetails": true,
+            "actions": [
+              "Xem chi tiết"
+            ],
+            "ttsShortText": "Thời hạn giải quyết là Ngay trong ngày tiếp nhận hồ sơ; trường hợp cần xác minh tối đa 05 ngày làm việc.",
+            "ttsFullHasMore": true,
+            "copyTextHasUrl": false,
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      },
+      {
+        "id": "A-CR-03",
+        "procedureCode": "TTHC-CR-03",
+        "passed": true,
+        "turns": [
+          {
+            "query": "lệ phí đăng ký tạm trú bao nhiêu",
+            "kind": "FEE_CLARIFY",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "rawDecision": "CLARIFY",
+            "renderCompact": true,
+            "procedureCode": "TTHC-CR-03",
+            "requestedFactsAfterInput": [
+              "FEE"
+            ],
+            "summary": "Mình chưa xác minh được lệ phí của thủ tục đăng ký tạm trú tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "summaryLength": 177,
+            "hasDetails": false,
+            "actions": [
+              "Kiểm tra nguồn công bố",
+              "Nơi tiếp nhận Một cửa"
+            ],
+            "ttsShortText": "Mình chưa xác minh được lệ phí của thủ tục đăng ký tạm trú tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "ttsFullHasMore": false,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "tôi muốn đăng ký tạm trú",
+            "kind": "HOW_TO_ANSWER",
+            "mode": "OVERVIEW_COMPACT",
+            "rawDecision": "ANSWER",
+            "renderCompact": true,
+            "procedureCode": "TTHC-CR-03",
+            "requestedFactsAfterInput": [],
+            "summary": "Để làm đăng ký tạm trú, bạn cần chuẩn bị: Tờ khai thay đổi thông tin cư trú; Giấy tờ, tài liệu chứng minh chỗ ở hợp pháp (cùng 1 giấy tờ khác trong Xem chi tiết).\n• Nơi nộp: Công an Phường Rạch Giá hoặc trực tuyến qua Cổng DVC Bộ Công an / VNeID.\n• Thời hạn giải quyết: 03 ngày làm việc kể từ ngày nhận đủ hồ sơ hợp lệ.",
+            "summaryLength": 319,
+            "hasDetails": true,
+            "actions": [
+              "Xem chi tiết",
+              "Xem hướng dẫn thủ tục"
+            ],
+            "ttsShortText": "Để làm đăng ký tạm trú, bạn cần chuẩn bị: Tờ khai thay đổi thông tin cư trú; Giấy tờ, tài liệu chứng minh chỗ ở hợp pháp (cùng 1 giấy tờ khác trong Xem chi tiết).\n• Nơi nộp: Công an Phường Rạch Giá hoặc trực tuyến qua Cổng DVC Bộ Công an / VNeID.\n• Thời hạn giải quyết: 03 ngày làm việc kể từ ngày nhận đủ hồ sơ hợp lệ.",
+            "ttsFullHasMore": true,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "còn bao lâu?",
+            "kind": "TIME_ANSWER",
+            "mode": "DIRECT_FACT_ANSWER",
+            "rawDecision": "ANSWER",
+            "renderCompact": true,
+            "procedureCode": "TTHC-CR-03",
+            "requestedFactsAfterInput": [
+              "TIME"
+            ],
+            "summary": "Thời hạn giải quyết là 03 ngày làm việc kể từ ngày nhận đủ hồ sơ hợp lệ.",
+            "summaryLength": 72,
+            "hasDetails": true,
+            "actions": [
+              "Xem chi tiết"
+            ],
+            "ttsShortText": "Thời hạn giải quyết là 03 ngày làm việc kể từ ngày nhận đủ hồ sơ hợp lệ.",
+            "ttsFullHasMore": true,
+            "copyTextHasUrl": false,
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      },
+      {
+        "id": "A-CT-01",
+        "procedureCode": "TTHC-CT-01",
+        "passed": true,
+        "turns": [
+          {
+            "query": "chứng thực bản sao mất phí bao nhiêu",
+            "kind": "FEE_CLARIFY",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "rawDecision": "CLARIFY",
+            "renderCompact": true,
+            "procedureCode": "TTHC-CT-01",
+            "requestedFactsAfterInput": [
+              "FEE"
+            ],
+            "summary": "Mình chưa xác minh được lệ phí của thủ tục chứng thực bản sao từ bản chính tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "summaryLength": 193,
+            "hasDetails": false,
+            "actions": [
+              "Kiểm tra nguồn công bố",
+              "Nơi tiếp nhận Một cửa"
+            ],
+            "ttsShortText": "Mình chưa xác minh được lệ phí của thủ tục chứng thực bản sao từ bản chính tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "ttsFullHasMore": false,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "tôi muốn chứng thực bản sao từ bản chính",
+            "kind": "HOW_TO_ANSWER",
+            "mode": "OVERVIEW_COMPACT",
+            "rawDecision": "ANSWER",
+            "renderCompact": true,
+            "procedureCode": "TTHC-CT-01",
+            "requestedFactsAfterInput": [],
+            "summary": "Để làm chứng thực bản sao từ bản chính, bạn cần chuẩn bị: Bản chính giấy tờ, văn bản cần chứng thực bản sao để đối chiếu; Bản sao cần chứng thực.\n• Nơi nộp: Trung tâm Phục vụ hành chính công Phường Rạch Giá.\n• Thời hạn giải quyết: Giải quyết ngay trong ngày tiếp nhận; nếu nhận sau 15 giờ thì trả kết quả trong ngày làm việc tiếp theo.",
+            "summaryLength": 335,
+            "hasDetails": true,
+            "actions": [
+              "Xem chi tiết",
+              "Xem hướng dẫn thủ tục"
+            ],
+            "ttsShortText": "Để làm chứng thực bản sao từ bản chính, bạn cần chuẩn bị: Bản chính giấy tờ, văn bản cần chứng thực bản sao để đối chiếu; Bản sao cần chứng thực.\n• Nơi nộp: Trung tâm Phục vụ hành chính công Phường Rạch Giá.\n• Thời hạn giải quyết: Giải quyết ngay trong ngày tiếp nhận; nếu nhận sau 15 giờ thì trả kết quả trong ngày làm việc tiếp theo.",
+            "ttsFullHasMore": true,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "còn bao lâu?",
+            "kind": "TIME_ANSWER",
+            "mode": "DIRECT_FACT_ANSWER",
+            "rawDecision": "ANSWER",
+            "renderCompact": true,
+            "procedureCode": "TTHC-CT-01",
+            "requestedFactsAfterInput": [
+              "TIME"
+            ],
+            "summary": "Thời hạn giải quyết là Ngay trong ngày tiếp nhận; nếu nhận sau 15 giờ trả kết quả trong ngày làm việc tiếp theo.",
+            "summaryLength": 112,
+            "hasDetails": true,
+            "actions": [
+              "Xem chi tiết"
+            ],
+            "ttsShortText": "Thời hạn giải quyết là Ngay trong ngày tiếp nhận; nếu nhận sau 15 giờ trả kết quả trong ngày làm việc tiếp theo.",
+            "ttsFullHasMore": true,
+            "copyTextHasUrl": false,
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      },
+      {
+        "id": "A-HT-13",
+        "procedureCode": "TTHC-HT-13",
+        "passed": true,
+        "turns": [
+          {
+            "query": "đăng ký khai tử lệ phí bao nhiêu",
+            "kind": "FEE_CLARIFY",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "rawDecision": "CLARIFY",
+            "renderCompact": true,
+            "procedureCode": "TTHC-HT-13",
+            "requestedFactsAfterInput": [
+              "FEE"
+            ],
+            "summary": "Mình chưa xác minh được lệ phí của thủ tục đăng ký khai tử tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "summaryLength": 177,
+            "hasDetails": false,
+            "actions": [
+              "Kiểm tra nguồn công bố",
+              "Nơi tiếp nhận Một cửa"
+            ],
+            "ttsShortText": "Mình chưa xác minh được lệ phí của thủ tục đăng ký khai tử tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "ttsFullHasMore": false,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "tôi muốn đăng ký khai tử",
+            "kind": "HOW_TO_ANSWER",
+            "mode": "OVERVIEW_COMPACT",
+            "rawDecision": "ANSWER",
+            "renderCompact": true,
+            "procedureCode": "TTHC-HT-13",
+            "requestedFactsAfterInput": [],
+            "summary": "Để làm đăng ký khai tử, bạn cần chuẩn bị: Tờ khai đăng ký khai tử theo mẫu; Giấy báo tử hoặc giấy tờ thay thế Giấy báo tử theo quy định (cùng 1 giấy tờ khác trong Xem chi tiết).\n• Nơi nộp: Trung tâm Phục vụ hành chính công Phường Rạch Giá.\n• Thời hạn giải quyết: Giải quyết ngay trong ngày tiếp nhận hồ sơ; nhận sau 15 giờ trả ngày làm việc tiếp theo.",
+            "summaryLength": 351,
+            "hasDetails": true,
+            "actions": [
+              "Xem chi tiết",
+              "Xem hướng dẫn thủ tục"
+            ],
+            "ttsShortText": "Để làm đăng ký khai tử, bạn cần chuẩn bị: Tờ khai đăng ký khai tử theo mẫu; Giấy báo tử hoặc giấy tờ thay thế Giấy báo tử theo quy định (cùng 1 giấy tờ khác trong Xem chi tiết).\n• Nơi nộp: Trung tâm Phục vụ hành chính công Phường Rạch Giá.\n• Thời hạn giải quyết: Giải quyết ngay trong ngày tiếp nhận hồ sơ; nhận sau 15 giờ trả ngày làm việc tiếp theo.",
+            "ttsFullHasMore": true,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "còn bao lâu?",
+            "kind": "TIME_ANSWER",
+            "mode": "DIRECT_FACT_ANSWER",
+            "rawDecision": "ANSWER",
+            "renderCompact": true,
+            "procedureCode": "TTHC-HT-13",
+            "requestedFactsAfterInput": [
+              "TIME"
+            ],
+            "summary": "Thời hạn giải quyết là Ngay trong ngày tiếp nhận; nếu nhận sau 15 giờ trả kết quả trong ngày làm việc tiếp theo.",
+            "summaryLength": 112,
+            "hasDetails": true,
+            "actions": [
+              "Xem chi tiết"
+            ],
+            "ttsShortText": "Thời hạn giải quyết là Ngay trong ngày tiếp nhận; nếu nhận sau 15 giờ trả kết quả trong ngày làm việc tiếp theo.",
+            "ttsFullHasMore": true,
+            "copyTextHasUrl": false,
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      }
+    ],
+    "mobileOff": [
+      {
+        "id": "A-HT-01",
+        "procedureCode": "TTHC-HT-01",
+        "passed": true,
+        "turns": [
+          {
+            "query": "phí khai sinh bao nhiêu",
+            "kind": "FEE_CLARIFY",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "rawDecision": "CLARIFY",
+            "renderCompact": true,
+            "procedureCode": "TTHC-HT-01",
+            "requestedFactsAfterInput": [
+              "FEE"
+            ],
+            "summary": "Mình chưa xác minh được mức lệ phí đăng ký khai sinh tại Phường Rạch Giá. Bạn có thể hỏi Bộ phận Một cửa để biết mức áp dụng nhé.",
+            "summaryLength": 129,
+            "hasDetails": false,
+            "actions": [
+              "Kiểm tra nguồn công bố",
+              "Nơi tiếp nhận Một cửa"
+            ],
+            "ttsShortText": "Mình chưa xác minh được mức lệ phí đăng ký khai sinh tại Phường Rạch Giá. Bạn có thể hỏi Bộ phận Một cửa để biết mức áp dụng nhé.",
+            "ttsFullHasMore": false,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "tôi làm giấy khai sinh đúng hạn",
+            "kind": "HOW_TO_ANSWER",
+            "mode": "OVERVIEW_COMPACT",
+            "rawDecision": "ANSWER",
+            "renderCompact": true,
+            "procedureCode": "TTHC-HT-01",
+            "requestedFactsAfterInput": [],
+            "summary": "Để làm đăng ký khai sinh, bạn cần chuẩn bị: Tờ khai đăng ký khai sinh theo mẫu quy định; Giấy chứng sinh do cơ sở y tế cấp (cùng 1 giấy tờ khác trong Xem chi tiết).\n• Nơi nộp: Trung tâm Phục vụ hành chính công Phường Rạch Giá.\n• Thời hạn giải quyết: 1 ngày (áp dụng cho nộp trực tiếp, trực tuyến và bưu chính).",
+            "summaryLength": 310,
+            "hasDetails": true,
+            "actions": [
+              "Xem chi tiết",
+              "Xem hướng dẫn thủ tục"
+            ],
+            "ttsShortText": "Để làm đăng ký khai sinh, bạn cần chuẩn bị: Tờ khai đăng ký khai sinh theo mẫu quy định; Giấy chứng sinh do cơ sở y tế cấp (cùng 1 giấy tờ khác trong Xem chi tiết).\n• Nơi nộp: Trung tâm Phục vụ hành chính công Phường Rạch Giá.\n• Thời hạn giải quyết: 1 ngày (áp dụng cho nộp trực tiếp, trực tuyến và bưu chính).",
+            "ttsFullHasMore": true,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "còn bao lâu?",
+            "kind": "TIME_ANSWER",
+            "mode": "DIRECT_FACT_ANSWER",
+            "rawDecision": "ANSWER",
+            "renderCompact": false,
+            "procedureCode": "TTHC-HT-01",
+            "requestedFactsAfterInput": [
+              "TIME"
+            ],
+            "summary": "Thời hạn giải quyết (TTHC-HT-01): ONLINE: 1 ngày | POSTAL: 1 ngày | DIRECT: 1 ngày\n• Nguồn đối chiếu:",
+            "summaryLength": 101,
+            "hasDetails": false,
+            "actions": [],
+            "ttsShortText": "Thời hạn giải quyết (TTHC-HT-01): ONLINE: 1 ngày | POSTAL: 1 ngày | DIRECT: 1 ngày\n• Nguồn đối chiếu:",
+            "ttsFullHasMore": false,
+            "copyTextHasUrl": false,
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      },
+      {
+        "id": "A-HT-01-CLARIFY",
+        "procedureCode": "TTHC-HT-01",
+        "passed": true,
+        "turns": [
+          {
+            "query": "phí khai sinh bao nhiêu",
+            "kind": "FEE_CLARIFY",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "rawDecision": "CLARIFY",
+            "renderCompact": true,
+            "procedureCode": "TTHC-HT-01",
+            "requestedFactsAfterInput": [
+              "FEE"
+            ],
+            "summary": "Mình chưa xác minh được mức lệ phí đăng ký khai sinh tại Phường Rạch Giá. Bạn có thể hỏi Bộ phận Một cửa để biết mức áp dụng nhé.",
+            "summaryLength": 129,
+            "hasDetails": false,
+            "actions": [
+              "Kiểm tra nguồn công bố",
+              "Nơi tiếp nhận Một cửa"
+            ],
+            "ttsShortText": "Mình chưa xác minh được mức lệ phí đăng ký khai sinh tại Phường Rạch Giá. Bạn có thể hỏi Bộ phận Một cửa để biết mức áp dụng nhé.",
+            "ttsFullHasMore": false,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "tôi làm giấy khai sinh đúng hạn",
+            "kind": "HOW_TO_CLARIFY",
+            "mode": "OVERVIEW_COMPACT",
+            "rawDecision": "CLARIFY",
+            "renderCompact": true,
+            "procedureCode": "TTHC-HT-01",
+            "requestedFactsAfterInput": [],
+            "summary": "Để làm đăng ký khai sinh (trường hợp đúng hạn), bạn mở hướng dẫn đăng ký khai sinh bên dưới để kiểm tra hồ sơ cần chuẩn bị và cách nộp tại cơ quan tiếp nhận địa phương (Phường Rạch Giá) hoặc trực tuyến.\nHiện mình chưa có đủ dữ kiện đã duyệt về giấy tờ, thời hạn và lệ phí cho lượt này; bạn có thể hỏi cụ thể từng mục hoặc bấm Xem hướng dẫn thủ tục.",
+            "summaryLength": 348,
+            "hasDetails": false,
+            "actions": [
+              "Xem hướng dẫn thủ tục",
+              "Nơi tiếp nhận Một cửa"
+            ],
+            "ttsShortText": "Để làm đăng ký khai sinh (trường hợp đúng hạn), bạn mở hướng dẫn đăng ký khai sinh bên dưới để kiểm tra hồ sơ cần chuẩn bị và cách nộp tại cơ quan tiếp nhận địa phương (Phường Rạch Giá) hoặc trực tuyến.\nHiện mình chưa có đủ dữ kiện đã duyệt về giấy tờ, thời hạn và lệ phí cho lượt này; bạn có thể hỏi cụ thể từng mục hoặc bấm Xem hướng dẫn thủ tục.",
+            "ttsFullHasMore": false,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "còn bao lâu?",
+            "kind": "TIME_ANSWER",
+            "mode": "DIRECT_FACT_ANSWER",
+            "rawDecision": "ANSWER",
+            "renderCompact": false,
+            "procedureCode": "TTHC-HT-01",
+            "requestedFactsAfterInput": [
+              "TIME"
+            ],
+            "summary": "Thời hạn giải quyết (TTHC-HT-01): ONLINE: 1 ngày | POSTAL: 1 ngày | DIRECT: 1 ngày\n• Nguồn đối chiếu:",
+            "summaryLength": 101,
+            "hasDetails": false,
+            "actions": [],
+            "ttsShortText": "Thời hạn giải quyết (TTHC-HT-01): ONLINE: 1 ngày | POSTAL: 1 ngày | DIRECT: 1 ngày\n• Nguồn đối chiếu:",
+            "ttsFullHasMore": false,
+            "copyTextHasUrl": false,
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      },
+      {
+        "id": "A-HT-02",
+        "procedureCode": "TTHC-HT-02",
+        "passed": true,
+        "turns": [
+          {
+            "query": "phí đăng ký kết hôn bao nhiêu",
+            "kind": "FEE_CLARIFY",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "rawDecision": "CLARIFY",
+            "renderCompact": true,
+            "procedureCode": "TTHC-HT-02",
+            "requestedFactsAfterInput": [
+              "FEE"
+            ],
+            "summary": "Mình chưa xác minh được lệ phí của thủ tục đăng ký kết hôn tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "summaryLength": 177,
+            "hasDetails": false,
+            "actions": [
+              "Kiểm tra nguồn công bố",
+              "Nơi tiếp nhận Một cửa"
+            ],
+            "ttsShortText": "Mình chưa xác minh được lệ phí của thủ tục đăng ký kết hôn tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "ttsFullHasMore": false,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "tôi muốn đăng ký kết hôn",
+            "kind": "HOW_TO_ANSWER",
+            "mode": "OVERVIEW_COMPACT",
+            "rawDecision": "ANSWER",
+            "renderCompact": true,
+            "procedureCode": "TTHC-HT-02",
+            "requestedFactsAfterInput": [],
+            "summary": "Để làm đăng ký kết hôn, bạn cần chuẩn bị: Tờ khai đăng ký kết hôn theo mẫu; Bản chính CCCD hoặc căn cước điện tử trên VNeID của hai bên (cùng 1 giấy tờ khác trong Xem chi tiết).\n• Nơi nộp: Trung tâm Phục vụ hành chính công Phường Rạch Giá.\n• Thời hạn giải quyết: Ngay trong ngày tiếp nhận hồ sơ; nếu cần xác minh không quá 05 ngày làm việc.",
+            "summaryLength": 340,
+            "hasDetails": true,
+            "actions": [
+              "Xem chi tiết",
+              "Xem hướng dẫn thủ tục"
+            ],
+            "ttsShortText": "Để làm đăng ký kết hôn, bạn cần chuẩn bị: Tờ khai đăng ký kết hôn theo mẫu; Bản chính CCCD hoặc căn cước điện tử trên VNeID của hai bên (cùng 1 giấy tờ khác trong Xem chi tiết).\n• Nơi nộp: Trung tâm Phục vụ hành chính công Phường Rạch Giá.\n• Thời hạn giải quyết: Ngay trong ngày tiếp nhận hồ sơ; nếu cần xác minh không quá 05 ngày làm việc.",
+            "ttsFullHasMore": true,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "còn bao lâu?",
+            "kind": "TIME_ANSWER",
+            "mode": "DIRECT_FACT_ANSWER",
+            "rawDecision": "ANSWER",
+            "renderCompact": false,
+            "procedureCode": "TTHC-HT-02",
+            "requestedFactsAfterInput": [
+              "TIME"
+            ],
+            "summary": "Thời hạn giải quyết (TTHC-HT-02): Ngay trong ngày tiếp nhận hồ sơ; trường hợp cần xác minh tối đa 05 ngày làm việc\n• Nguồn đối chiếu:",
+            "summaryLength": 133,
+            "hasDetails": false,
+            "actions": [],
+            "ttsShortText": "Thời hạn giải quyết (TTHC-HT-02): Ngay trong ngày tiếp nhận hồ sơ; trường hợp cần xác minh tối đa 05 ngày làm việc\n• Nguồn đối chiếu:",
+            "ttsFullHasMore": false,
+            "copyTextHasUrl": false,
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      },
+      {
+        "id": "A-CR-03",
+        "procedureCode": "TTHC-CR-03",
+        "passed": true,
+        "turns": [
+          {
+            "query": "lệ phí đăng ký tạm trú bao nhiêu",
+            "kind": "FEE_CLARIFY",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "rawDecision": "CLARIFY",
+            "renderCompact": true,
+            "procedureCode": "TTHC-CR-03",
+            "requestedFactsAfterInput": [
+              "FEE"
+            ],
+            "summary": "Mình chưa xác minh được lệ phí của thủ tục đăng ký tạm trú tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "summaryLength": 177,
+            "hasDetails": false,
+            "actions": [
+              "Kiểm tra nguồn công bố",
+              "Nơi tiếp nhận Một cửa"
+            ],
+            "ttsShortText": "Mình chưa xác minh được lệ phí của thủ tục đăng ký tạm trú tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "ttsFullHasMore": false,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "tôi muốn đăng ký tạm trú",
+            "kind": "HOW_TO_ANSWER",
+            "mode": "OVERVIEW_COMPACT",
+            "rawDecision": "ANSWER",
+            "renderCompact": true,
+            "procedureCode": "TTHC-CR-03",
+            "requestedFactsAfterInput": [],
+            "summary": "Để làm đăng ký tạm trú, bạn cần chuẩn bị: Tờ khai thay đổi thông tin cư trú; Giấy tờ, tài liệu chứng minh chỗ ở hợp pháp (cùng 1 giấy tờ khác trong Xem chi tiết).\n• Nơi nộp: Công an Phường Rạch Giá hoặc trực tuyến qua Cổng DVC Bộ Công an / VNeID.\n• Thời hạn giải quyết: 03 ngày làm việc kể từ ngày nhận đủ hồ sơ hợp lệ.",
+            "summaryLength": 319,
+            "hasDetails": true,
+            "actions": [
+              "Xem chi tiết",
+              "Xem hướng dẫn thủ tục"
+            ],
+            "ttsShortText": "Để làm đăng ký tạm trú, bạn cần chuẩn bị: Tờ khai thay đổi thông tin cư trú; Giấy tờ, tài liệu chứng minh chỗ ở hợp pháp (cùng 1 giấy tờ khác trong Xem chi tiết).\n• Nơi nộp: Công an Phường Rạch Giá hoặc trực tuyến qua Cổng DVC Bộ Công an / VNeID.\n• Thời hạn giải quyết: 03 ngày làm việc kể từ ngày nhận đủ hồ sơ hợp lệ.",
+            "ttsFullHasMore": true,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "còn bao lâu?",
+            "kind": "TIME_ANSWER",
+            "mode": "DIRECT_FACT_ANSWER",
+            "rawDecision": "ANSWER",
+            "renderCompact": false,
+            "procedureCode": "TTHC-CR-03",
+            "requestedFactsAfterInput": [
+              "TIME"
+            ],
+            "summary": "Thời hạn giải quyết (TTHC-CR-03): 03 ngày làm việc kể từ ngày nhận đủ hồ sơ hợp lệ\n• Nguồn đối chiếu:",
+            "summaryLength": 101,
+            "hasDetails": false,
+            "actions": [],
+            "ttsShortText": "Thời hạn giải quyết (TTHC-CR-03): 03 ngày làm việc kể từ ngày nhận đủ hồ sơ hợp lệ\n• Nguồn đối chiếu:",
+            "ttsFullHasMore": false,
+            "copyTextHasUrl": false,
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      },
+      {
+        "id": "A-CT-01",
+        "procedureCode": "TTHC-CT-01",
+        "passed": true,
+        "turns": [
+          {
+            "query": "chứng thực bản sao mất phí bao nhiêu",
+            "kind": "FEE_CLARIFY",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "rawDecision": "CLARIFY",
+            "renderCompact": true,
+            "procedureCode": "TTHC-CT-01",
+            "requestedFactsAfterInput": [
+              "FEE"
+            ],
+            "summary": "Mình chưa xác minh được lệ phí của thủ tục chứng thực bản sao từ bản chính tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "summaryLength": 193,
+            "hasDetails": false,
+            "actions": [
+              "Kiểm tra nguồn công bố",
+              "Nơi tiếp nhận Một cửa"
+            ],
+            "ttsShortText": "Mình chưa xác minh được lệ phí của thủ tục chứng thực bản sao từ bản chính tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "ttsFullHasMore": false,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "tôi muốn chứng thực bản sao từ bản chính",
+            "kind": "HOW_TO_ANSWER",
+            "mode": "OVERVIEW_COMPACT",
+            "rawDecision": "ANSWER",
+            "renderCompact": true,
+            "procedureCode": "TTHC-CT-01",
+            "requestedFactsAfterInput": [],
+            "summary": "Để làm chứng thực bản sao từ bản chính, bạn cần chuẩn bị: Bản chính giấy tờ, văn bản cần chứng thực bản sao để đối chiếu; Bản sao cần chứng thực.\n• Nơi nộp: Trung tâm Phục vụ hành chính công Phường Rạch Giá.\n• Thời hạn giải quyết: Giải quyết ngay trong ngày tiếp nhận; nếu nhận sau 15 giờ thì trả kết quả trong ngày làm việc tiếp theo.",
+            "summaryLength": 335,
+            "hasDetails": true,
+            "actions": [
+              "Xem chi tiết",
+              "Xem hướng dẫn thủ tục"
+            ],
+            "ttsShortText": "Để làm chứng thực bản sao từ bản chính, bạn cần chuẩn bị: Bản chính giấy tờ, văn bản cần chứng thực bản sao để đối chiếu; Bản sao cần chứng thực.\n• Nơi nộp: Trung tâm Phục vụ hành chính công Phường Rạch Giá.\n• Thời hạn giải quyết: Giải quyết ngay trong ngày tiếp nhận; nếu nhận sau 15 giờ thì trả kết quả trong ngày làm việc tiếp theo.",
+            "ttsFullHasMore": true,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "còn bao lâu?",
+            "kind": "TIME_ANSWER",
+            "mode": "DIRECT_FACT_ANSWER",
+            "rawDecision": "ANSWER",
+            "renderCompact": false,
+            "procedureCode": "TTHC-CT-01",
+            "requestedFactsAfterInput": [
+              "TIME"
+            ],
+            "summary": "Thời hạn giải quyết (TTHC-CT-01): Ngay trong ngày tiếp nhận; nếu nhận sau 15 giờ trả kết quả trong ngày làm việc tiếp theo\n• Nguồn đối chiếu:",
+            "summaryLength": 141,
+            "hasDetails": false,
+            "actions": [],
+            "ttsShortText": "Thời hạn giải quyết (TTHC-CT-01): Ngay trong ngày tiếp nhận; nếu nhận sau 15 giờ trả kết quả trong ngày làm việc tiếp theo\n• Nguồn đối chiếu:",
+            "ttsFullHasMore": false,
+            "copyTextHasUrl": false,
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      },
+      {
+        "id": "A-HT-13",
+        "procedureCode": "TTHC-HT-13",
+        "passed": true,
+        "turns": [
+          {
+            "query": "đăng ký khai tử lệ phí bao nhiêu",
+            "kind": "FEE_CLARIFY",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "rawDecision": "CLARIFY",
+            "renderCompact": true,
+            "procedureCode": "TTHC-HT-13",
+            "requestedFactsAfterInput": [
+              "FEE"
+            ],
+            "summary": "Mình chưa xác minh được lệ phí của thủ tục đăng ký khai tử tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "summaryLength": 177,
+            "hasDetails": false,
+            "actions": [
+              "Kiểm tra nguồn công bố",
+              "Nơi tiếp nhận Một cửa"
+            ],
+            "ttsShortText": "Mình chưa xác minh được lệ phí của thủ tục đăng ký khai tử tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "ttsFullHasMore": false,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "tôi muốn đăng ký khai tử",
+            "kind": "HOW_TO_ANSWER",
+            "mode": "OVERVIEW_COMPACT",
+            "rawDecision": "ANSWER",
+            "renderCompact": true,
+            "procedureCode": "TTHC-HT-13",
+            "requestedFactsAfterInput": [],
+            "summary": "Để làm đăng ký khai tử, bạn cần chuẩn bị: Tờ khai đăng ký khai tử theo mẫu; Giấy báo tử hoặc giấy tờ thay thế Giấy báo tử theo quy định (cùng 1 giấy tờ khác trong Xem chi tiết).\n• Nơi nộp: Trung tâm Phục vụ hành chính công Phường Rạch Giá.\n• Thời hạn giải quyết: Giải quyết ngay trong ngày tiếp nhận hồ sơ; nhận sau 15 giờ trả ngày làm việc tiếp theo.",
+            "summaryLength": 351,
+            "hasDetails": true,
+            "actions": [
+              "Xem chi tiết",
+              "Xem hướng dẫn thủ tục"
+            ],
+            "ttsShortText": "Để làm đăng ký khai tử, bạn cần chuẩn bị: Tờ khai đăng ký khai tử theo mẫu; Giấy báo tử hoặc giấy tờ thay thế Giấy báo tử theo quy định (cùng 1 giấy tờ khác trong Xem chi tiết).\n• Nơi nộp: Trung tâm Phục vụ hành chính công Phường Rạch Giá.\n• Thời hạn giải quyết: Giải quyết ngay trong ngày tiếp nhận hồ sơ; nhận sau 15 giờ trả ngày làm việc tiếp theo.",
+            "ttsFullHasMore": true,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "còn bao lâu?",
+            "kind": "TIME_ANSWER",
+            "mode": "DIRECT_FACT_ANSWER",
+            "rawDecision": "ANSWER",
+            "renderCompact": false,
+            "procedureCode": "TTHC-HT-13",
+            "requestedFactsAfterInput": [
+              "TIME"
+            ],
+            "summary": "Thời hạn giải quyết (TTHC-HT-13): Ngay trong ngày tiếp nhận; nếu nhận sau 15 giờ trả kết quả trong ngày làm việc tiếp theo\n• Nguồn đối chiếu:",
+            "summaryLength": 141,
+            "hasDetails": false,
+            "actions": [],
+            "ttsShortText": "Thời hạn giải quyết (TTHC-HT-13): Ngay trong ngày tiếp nhận; nếu nhận sau 15 giờ trả kết quả trong ngày làm việc tiếp theo\n• Nguồn đối chiếu:",
+            "ttsFullHasMore": false,
+            "copyTextHasUrl": false,
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      }
+    ],
+    "mobileOn": [
+      {
+        "id": "A-HT-01",
+        "procedureCode": "TTHC-HT-01",
+        "passed": true,
+        "turns": [
+          {
+            "query": "phí khai sinh bao nhiêu",
+            "kind": "FEE_CLARIFY",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "rawDecision": "CLARIFY",
+            "renderCompact": true,
+            "procedureCode": "TTHC-HT-01",
+            "requestedFactsAfterInput": [
+              "FEE"
+            ],
+            "summary": "Mức lệ phí khi đăng ký khai sinh quá hạn tại địa phương hiện chưa xác minh được.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "summaryLength": 160,
+            "hasDetails": false,
+            "actions": [
+              "Kiểm tra nguồn công bố",
+              "Nơi tiếp nhận Một cửa"
+            ],
+            "ttsShortText": "Mức lệ phí khi đăng ký khai sinh quá hạn tại địa phương hiện chưa xác minh được.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "ttsFullHasMore": false,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "tôi làm giấy khai sinh đúng hạn",
+            "kind": "HOW_TO_ANSWER",
+            "mode": "OVERVIEW_COMPACT",
+            "rawDecision": "ANSWER",
+            "renderCompact": true,
+            "procedureCode": "TTHC-HT-01",
+            "requestedFactsAfterInput": [],
+            "summary": "Để làm đăng ký khai sinh, bạn cần chuẩn bị: Tờ khai đăng ký khai sinh theo mẫu quy định; Giấy chứng sinh do cơ sở y tế cấp (cùng 1 giấy tờ khác trong Xem chi tiết).\n• Nơi nộp: Trung tâm Phục vụ hành chính công Phường Rạch Giá.\n• Thời hạn giải quyết: 1 ngày (áp dụng cho nộp trực tiếp, trực tuyến và bưu chính).",
+            "summaryLength": 310,
+            "hasDetails": true,
+            "actions": [
+              "Xem chi tiết",
+              "Xem hướng dẫn thủ tục"
+            ],
+            "ttsShortText": "Để làm đăng ký khai sinh, bạn cần chuẩn bị: Tờ khai đăng ký khai sinh theo mẫu quy định; Giấy chứng sinh do cơ sở y tế cấp (cùng 1 giấy tờ khác trong Xem chi tiết).\n• Nơi nộp: Trung tâm Phục vụ hành chính công Phường Rạch Giá.\n• Thời hạn giải quyết: 1 ngày (áp dụng cho nộp trực tiếp, trực tuyến và bưu chính).",
+            "ttsFullHasMore": true,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "còn bao lâu?",
+            "kind": "TIME_ANSWER",
+            "mode": "DIRECT_FACT_ANSWER",
+            "rawDecision": "ANSWER",
+            "renderCompact": true,
+            "procedureCode": "TTHC-HT-01",
+            "requestedFactsAfterInput": [
+              "TIME"
+            ],
+            "summary": "Thời hạn giải quyết là 1 ngày (áp dụng cho nộp trực tiếp, trực tuyến và bưu chính).",
+            "summaryLength": 83,
+            "hasDetails": true,
+            "actions": [
+              "Xem chi tiết"
+            ],
+            "ttsShortText": "Thời hạn giải quyết là 1 ngày (áp dụng cho nộp trực tiếp, trực tuyến và bưu chính).",
+            "ttsFullHasMore": true,
+            "copyTextHasUrl": false,
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      },
+      {
+        "id": "A-HT-01-CLARIFY",
+        "procedureCode": "TTHC-HT-01",
+        "passed": true,
+        "turns": [
+          {
+            "query": "phí khai sinh bao nhiêu",
+            "kind": "FEE_CLARIFY",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "rawDecision": "CLARIFY",
+            "renderCompact": true,
+            "procedureCode": "TTHC-HT-01",
+            "requestedFactsAfterInput": [
+              "FEE"
+            ],
+            "summary": "Mức lệ phí khi đăng ký khai sinh quá hạn tại địa phương hiện chưa xác minh được.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "summaryLength": 160,
+            "hasDetails": false,
+            "actions": [
+              "Kiểm tra nguồn công bố",
+              "Nơi tiếp nhận Một cửa"
+            ],
+            "ttsShortText": "Mức lệ phí khi đăng ký khai sinh quá hạn tại địa phương hiện chưa xác minh được.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "ttsFullHasMore": false,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "tôi làm giấy khai sinh đúng hạn",
+            "kind": "HOW_TO_CLARIFY",
+            "mode": "OVERVIEW_COMPACT",
+            "rawDecision": "CLARIFY",
+            "renderCompact": true,
+            "procedureCode": "TTHC-HT-01",
+            "requestedFactsAfterInput": [],
+            "summary": "Để làm đăng ký khai sinh (trường hợp đúng hạn), bạn mở hướng dẫn đăng ký khai sinh bên dưới để kiểm tra hồ sơ cần chuẩn bị và cách nộp tại cơ quan tiếp nhận địa phương (Phường Rạch Giá) hoặc trực tuyến.\nHiện mình chưa có đủ dữ kiện đã duyệt về giấy tờ, thời hạn và lệ phí cho lượt này; bạn có thể hỏi cụ thể từng mục hoặc bấm Xem hướng dẫn thủ tục.",
+            "summaryLength": 348,
+            "hasDetails": false,
+            "actions": [
+              "Xem hướng dẫn thủ tục",
+              "Nơi tiếp nhận Một cửa"
+            ],
+            "ttsShortText": "Để làm đăng ký khai sinh (trường hợp đúng hạn), bạn mở hướng dẫn đăng ký khai sinh bên dưới để kiểm tra hồ sơ cần chuẩn bị và cách nộp tại cơ quan tiếp nhận địa phương (Phường Rạch Giá) hoặc trực tuyến.\nHiện mình chưa có đủ dữ kiện đã duyệt về giấy tờ, thời hạn và lệ phí cho lượt này; bạn có thể hỏi cụ thể từng mục hoặc bấm Xem hướng dẫn thủ tục.",
+            "ttsFullHasMore": false,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "còn bao lâu?",
+            "kind": "TIME_ANSWER",
+            "mode": "DIRECT_FACT_ANSWER",
+            "rawDecision": "ANSWER",
+            "renderCompact": true,
+            "procedureCode": "TTHC-HT-01",
+            "requestedFactsAfterInput": [
+              "TIME"
+            ],
+            "summary": "Thời hạn giải quyết là 1 ngày (áp dụng cho nộp trực tiếp, trực tuyến và bưu chính).",
+            "summaryLength": 83,
+            "hasDetails": true,
+            "actions": [
+              "Xem chi tiết"
+            ],
+            "ttsShortText": "Thời hạn giải quyết là 1 ngày (áp dụng cho nộp trực tiếp, trực tuyến và bưu chính).",
+            "ttsFullHasMore": true,
+            "copyTextHasUrl": false,
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      },
+      {
+        "id": "A-HT-02",
+        "procedureCode": "TTHC-HT-02",
+        "passed": true,
+        "turns": [
+          {
+            "query": "phí đăng ký kết hôn bao nhiêu",
+            "kind": "FEE_CLARIFY",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "rawDecision": "CLARIFY",
+            "renderCompact": true,
+            "procedureCode": "TTHC-HT-02",
+            "requestedFactsAfterInput": [
+              "FEE"
+            ],
+            "summary": "Mình chưa xác minh được lệ phí của thủ tục đăng ký kết hôn tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "summaryLength": 177,
+            "hasDetails": false,
+            "actions": [
+              "Kiểm tra nguồn công bố",
+              "Nơi tiếp nhận Một cửa"
+            ],
+            "ttsShortText": "Mình chưa xác minh được lệ phí của thủ tục đăng ký kết hôn tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "ttsFullHasMore": false,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "tôi muốn đăng ký kết hôn",
+            "kind": "HOW_TO_ANSWER",
+            "mode": "OVERVIEW_COMPACT",
+            "rawDecision": "ANSWER",
+            "renderCompact": true,
+            "procedureCode": "TTHC-HT-02",
+            "requestedFactsAfterInput": [],
+            "summary": "Để làm đăng ký kết hôn, bạn cần chuẩn bị: Tờ khai đăng ký kết hôn theo mẫu; Bản chính CCCD hoặc căn cước điện tử trên VNeID của hai bên (cùng 1 giấy tờ khác trong Xem chi tiết).\n• Nơi nộp: Trung tâm Phục vụ hành chính công Phường Rạch Giá.\n• Thời hạn giải quyết: Ngay trong ngày tiếp nhận hồ sơ; nếu cần xác minh không quá 05 ngày làm việc.",
+            "summaryLength": 340,
+            "hasDetails": true,
+            "actions": [
+              "Xem chi tiết",
+              "Xem hướng dẫn thủ tục"
+            ],
+            "ttsShortText": "Để làm đăng ký kết hôn, bạn cần chuẩn bị: Tờ khai đăng ký kết hôn theo mẫu; Bản chính CCCD hoặc căn cước điện tử trên VNeID của hai bên (cùng 1 giấy tờ khác trong Xem chi tiết).\n• Nơi nộp: Trung tâm Phục vụ hành chính công Phường Rạch Giá.\n• Thời hạn giải quyết: Ngay trong ngày tiếp nhận hồ sơ; nếu cần xác minh không quá 05 ngày làm việc.",
+            "ttsFullHasMore": true,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "còn bao lâu?",
+            "kind": "TIME_ANSWER",
+            "mode": "DIRECT_FACT_ANSWER",
+            "rawDecision": "ANSWER",
+            "renderCompact": true,
+            "procedureCode": "TTHC-HT-02",
+            "requestedFactsAfterInput": [
+              "TIME"
+            ],
+            "summary": "Thời hạn giải quyết là Ngay trong ngày tiếp nhận hồ sơ; trường hợp cần xác minh tối đa 05 ngày làm việc.",
+            "summaryLength": 104,
+            "hasDetails": true,
+            "actions": [
+              "Xem chi tiết"
+            ],
+            "ttsShortText": "Thời hạn giải quyết là Ngay trong ngày tiếp nhận hồ sơ; trường hợp cần xác minh tối đa 05 ngày làm việc.",
+            "ttsFullHasMore": true,
+            "copyTextHasUrl": false,
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      },
+      {
+        "id": "A-CR-03",
+        "procedureCode": "TTHC-CR-03",
+        "passed": true,
+        "turns": [
+          {
+            "query": "lệ phí đăng ký tạm trú bao nhiêu",
+            "kind": "FEE_CLARIFY",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "rawDecision": "CLARIFY",
+            "renderCompact": true,
+            "procedureCode": "TTHC-CR-03",
+            "requestedFactsAfterInput": [
+              "FEE"
+            ],
+            "summary": "Mình chưa xác minh được lệ phí của thủ tục đăng ký tạm trú tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "summaryLength": 177,
+            "hasDetails": false,
+            "actions": [
+              "Kiểm tra nguồn công bố",
+              "Nơi tiếp nhận Một cửa"
+            ],
+            "ttsShortText": "Mình chưa xác minh được lệ phí của thủ tục đăng ký tạm trú tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "ttsFullHasMore": false,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "tôi muốn đăng ký tạm trú",
+            "kind": "HOW_TO_ANSWER",
+            "mode": "OVERVIEW_COMPACT",
+            "rawDecision": "ANSWER",
+            "renderCompact": true,
+            "procedureCode": "TTHC-CR-03",
+            "requestedFactsAfterInput": [],
+            "summary": "Để làm đăng ký tạm trú, bạn cần chuẩn bị: Tờ khai thay đổi thông tin cư trú; Giấy tờ, tài liệu chứng minh chỗ ở hợp pháp (cùng 1 giấy tờ khác trong Xem chi tiết).\n• Nơi nộp: Công an Phường Rạch Giá hoặc trực tuyến qua Cổng DVC Bộ Công an / VNeID.\n• Thời hạn giải quyết: 03 ngày làm việc kể từ ngày nhận đủ hồ sơ hợp lệ.",
+            "summaryLength": 319,
+            "hasDetails": true,
+            "actions": [
+              "Xem chi tiết",
+              "Xem hướng dẫn thủ tục"
+            ],
+            "ttsShortText": "Để làm đăng ký tạm trú, bạn cần chuẩn bị: Tờ khai thay đổi thông tin cư trú; Giấy tờ, tài liệu chứng minh chỗ ở hợp pháp (cùng 1 giấy tờ khác trong Xem chi tiết).\n• Nơi nộp: Công an Phường Rạch Giá hoặc trực tuyến qua Cổng DVC Bộ Công an / VNeID.\n• Thời hạn giải quyết: 03 ngày làm việc kể từ ngày nhận đủ hồ sơ hợp lệ.",
+            "ttsFullHasMore": true,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "còn bao lâu?",
+            "kind": "TIME_ANSWER",
+            "mode": "DIRECT_FACT_ANSWER",
+            "rawDecision": "ANSWER",
+            "renderCompact": true,
+            "procedureCode": "TTHC-CR-03",
+            "requestedFactsAfterInput": [
+              "TIME"
+            ],
+            "summary": "Thời hạn giải quyết là 03 ngày làm việc kể từ ngày nhận đủ hồ sơ hợp lệ.",
+            "summaryLength": 72,
+            "hasDetails": true,
+            "actions": [
+              "Xem chi tiết"
+            ],
+            "ttsShortText": "Thời hạn giải quyết là 03 ngày làm việc kể từ ngày nhận đủ hồ sơ hợp lệ.",
+            "ttsFullHasMore": true,
+            "copyTextHasUrl": false,
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      },
+      {
+        "id": "A-CT-01",
+        "procedureCode": "TTHC-CT-01",
+        "passed": true,
+        "turns": [
+          {
+            "query": "chứng thực bản sao mất phí bao nhiêu",
+            "kind": "FEE_CLARIFY",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "rawDecision": "CLARIFY",
+            "renderCompact": true,
+            "procedureCode": "TTHC-CT-01",
+            "requestedFactsAfterInput": [
+              "FEE"
+            ],
+            "summary": "Mình chưa xác minh được lệ phí của thủ tục chứng thực bản sao từ bản chính tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "summaryLength": 193,
+            "hasDetails": false,
+            "actions": [
+              "Kiểm tra nguồn công bố",
+              "Nơi tiếp nhận Một cửa"
+            ],
+            "ttsShortText": "Mình chưa xác minh được lệ phí của thủ tục chứng thực bản sao từ bản chính tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "ttsFullHasMore": false,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "tôi muốn chứng thực bản sao từ bản chính",
+            "kind": "HOW_TO_ANSWER",
+            "mode": "OVERVIEW_COMPACT",
+            "rawDecision": "ANSWER",
+            "renderCompact": true,
+            "procedureCode": "TTHC-CT-01",
+            "requestedFactsAfterInput": [],
+            "summary": "Để làm chứng thực bản sao từ bản chính, bạn cần chuẩn bị: Bản chính giấy tờ, văn bản cần chứng thực bản sao để đối chiếu; Bản sao cần chứng thực.\n• Nơi nộp: Trung tâm Phục vụ hành chính công Phường Rạch Giá.\n• Thời hạn giải quyết: Giải quyết ngay trong ngày tiếp nhận; nếu nhận sau 15 giờ thì trả kết quả trong ngày làm việc tiếp theo.",
+            "summaryLength": 335,
+            "hasDetails": true,
+            "actions": [
+              "Xem chi tiết",
+              "Xem hướng dẫn thủ tục"
+            ],
+            "ttsShortText": "Để làm chứng thực bản sao từ bản chính, bạn cần chuẩn bị: Bản chính giấy tờ, văn bản cần chứng thực bản sao để đối chiếu; Bản sao cần chứng thực.\n• Nơi nộp: Trung tâm Phục vụ hành chính công Phường Rạch Giá.\n• Thời hạn giải quyết: Giải quyết ngay trong ngày tiếp nhận; nếu nhận sau 15 giờ thì trả kết quả trong ngày làm việc tiếp theo.",
+            "ttsFullHasMore": true,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "còn bao lâu?",
+            "kind": "TIME_ANSWER",
+            "mode": "DIRECT_FACT_ANSWER",
+            "rawDecision": "ANSWER",
+            "renderCompact": true,
+            "procedureCode": "TTHC-CT-01",
+            "requestedFactsAfterInput": [
+              "TIME"
+            ],
+            "summary": "Thời hạn giải quyết là Ngay trong ngày tiếp nhận; nếu nhận sau 15 giờ trả kết quả trong ngày làm việc tiếp theo.",
+            "summaryLength": 112,
+            "hasDetails": true,
+            "actions": [
+              "Xem chi tiết"
+            ],
+            "ttsShortText": "Thời hạn giải quyết là Ngay trong ngày tiếp nhận; nếu nhận sau 15 giờ trả kết quả trong ngày làm việc tiếp theo.",
+            "ttsFullHasMore": true,
+            "copyTextHasUrl": false,
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      },
+      {
+        "id": "A-HT-13",
+        "procedureCode": "TTHC-HT-13",
+        "passed": true,
+        "turns": [
+          {
+            "query": "đăng ký khai tử lệ phí bao nhiêu",
+            "kind": "FEE_CLARIFY",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "rawDecision": "CLARIFY",
+            "renderCompact": true,
+            "procedureCode": "TTHC-HT-13",
+            "requestedFactsAfterInput": [
+              "FEE"
+            ],
+            "summary": "Mình chưa xác minh được lệ phí của thủ tục đăng ký khai tử tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "summaryLength": 177,
+            "hasDetails": false,
+            "actions": [
+              "Kiểm tra nguồn công bố",
+              "Nơi tiếp nhận Một cửa"
+            ],
+            "ttsShortText": "Mình chưa xác minh được lệ phí của thủ tục đăng ký khai tử tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "ttsFullHasMore": false,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "tôi muốn đăng ký khai tử",
+            "kind": "HOW_TO_ANSWER",
+            "mode": "OVERVIEW_COMPACT",
+            "rawDecision": "ANSWER",
+            "renderCompact": true,
+            "procedureCode": "TTHC-HT-13",
+            "requestedFactsAfterInput": [],
+            "summary": "Để làm đăng ký khai tử, bạn cần chuẩn bị: Tờ khai đăng ký khai tử theo mẫu; Giấy báo tử hoặc giấy tờ thay thế Giấy báo tử theo quy định (cùng 1 giấy tờ khác trong Xem chi tiết).\n• Nơi nộp: Trung tâm Phục vụ hành chính công Phường Rạch Giá.\n• Thời hạn giải quyết: Giải quyết ngay trong ngày tiếp nhận hồ sơ; nhận sau 15 giờ trả ngày làm việc tiếp theo.",
+            "summaryLength": 351,
+            "hasDetails": true,
+            "actions": [
+              "Xem chi tiết",
+              "Xem hướng dẫn thủ tục"
+            ],
+            "ttsShortText": "Để làm đăng ký khai tử, bạn cần chuẩn bị: Tờ khai đăng ký khai tử theo mẫu; Giấy báo tử hoặc giấy tờ thay thế Giấy báo tử theo quy định (cùng 1 giấy tờ khác trong Xem chi tiết).\n• Nơi nộp: Trung tâm Phục vụ hành chính công Phường Rạch Giá.\n• Thời hạn giải quyết: Giải quyết ngay trong ngày tiếp nhận hồ sơ; nhận sau 15 giờ trả ngày làm việc tiếp theo.",
+            "ttsFullHasMore": true,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "còn bao lâu?",
+            "kind": "TIME_ANSWER",
+            "mode": "DIRECT_FACT_ANSWER",
+            "rawDecision": "ANSWER",
+            "renderCompact": true,
+            "procedureCode": "TTHC-HT-13",
+            "requestedFactsAfterInput": [
+              "TIME"
+            ],
+            "summary": "Thời hạn giải quyết là Ngay trong ngày tiếp nhận; nếu nhận sau 15 giờ trả kết quả trong ngày làm việc tiếp theo.",
+            "summaryLength": 112,
+            "hasDetails": true,
+            "actions": [
+              "Xem chi tiết"
+            ],
+            "ttsShortText": "Thời hạn giải quyết là Ngay trong ngày tiếp nhận; nếu nhận sau 15 giờ trả kết quả trong ngày làm việc tiếp theo.",
+            "ttsFullHasMore": true,
+            "copyTextHasUrl": false,
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      }
+    ],
+    "mobileRealOfflineOff": [
+      {
+        "id": "A-HT-01",
+        "procedureCode": "TTHC-HT-01",
+        "passed": true,
+        "turns": [
+          {
+            "query": "phí khai sinh bao nhiêu",
+            "kind": "FEE_CLARIFY",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "rawDecision": "ANSWER",
+            "renderCompact": true,
+            "procedureCode": "TTHC-HT-01",
+            "requestedFactsAfterInput": [
+              "FEE"
+            ],
+            "summary": "Chưa xác minh được lệ phí từ nguồn trích dẫn hợp lệ.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "summaryLength": 132,
+            "hasDetails": false,
+            "actions": [
+              "Kiểm tra nguồn công bố",
+              "Nơi tiếp nhận Một cửa"
+            ],
+            "ttsShortText": "Chưa xác minh được lệ phí từ nguồn trích dẫn hợp lệ.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "ttsFullHasMore": false,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "tôi làm giấy khai sinh đúng hạn",
+            "kind": "HOW_TO_ANSWER",
+            "mode": "OVERVIEW_COMPACT",
+            "rawDecision": "ANSWER",
+            "renderCompact": true,
+            "procedureCode": "TTHC-HT-01",
+            "requestedFactsAfterInput": [],
+            "summary": "Để làm đăng ký khai sinh, bạn cần chuẩn bị: Tờ khai đăng ký khai sinh; Bản chính Giấy chứng sinh do cơ sở y tế cấp (cùng 1 giấy tờ khác trong Xem chi tiết).\n• Nơi nộp: Bộ phận Một cửa UBND Phường Rạch Giá.\n• Thời hạn giải quyết: 01 ngày làm việc (tối đa 05 ngày nếu xác minh).",
+            "summaryLength": 276,
+            "hasDetails": true,
+            "actions": [
+              "Xem chi tiết",
+              "Xem hướng dẫn thủ tục"
+            ],
+            "ttsShortText": "Để làm đăng ký khai sinh, bạn cần chuẩn bị: Tờ khai đăng ký khai sinh; Bản chính Giấy chứng sinh do cơ sở y tế cấp (cùng 1 giấy tờ khác trong Xem chi tiết).\n• Nơi nộp: Bộ phận Một cửa UBND Phường Rạch Giá.\n• Thời hạn giải quyết: 01 ngày làm việc (tối đa 05 ngày nếu xác minh).",
+            "ttsFullHasMore": true,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "còn bao lâu?",
+            "kind": "TIME_ANSWER",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "rawDecision": "CLARIFY",
+            "renderCompact": true,
+            "procedureCode": "TTHC-HT-01",
+            "requestedFactsAfterInput": [
+              "TIME"
+            ],
+            "summary": "Mình chưa xác minh được thời hạn của thủ tục đăng ký khai sinh tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "summaryLength": 181,
+            "hasDetails": false,
+            "actions": [
+              "Kiểm tra nguồn công bố",
+              "Nơi tiếp nhận Một cửa"
+            ],
+            "ttsShortText": "Mình chưa xác minh được thời hạn của thủ tục đăng ký khai sinh tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "ttsFullHasMore": false,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      },
+      {
+        "id": "A-HT-02",
+        "procedureCode": "TTHC-HT-02",
+        "passed": true,
+        "turns": [
+          {
+            "query": "phí đăng ký kết hôn bao nhiêu",
+            "kind": "FEE_CLARIFY",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "rawDecision": "ANSWER",
+            "renderCompact": true,
+            "procedureCode": "TTHC-HT-02",
+            "requestedFactsAfterInput": [
+              "FEE"
+            ],
+            "summary": "Chưa xác minh được lệ phí từ nguồn trích dẫn hợp lệ.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "summaryLength": 132,
+            "hasDetails": false,
+            "actions": [
+              "Kiểm tra nguồn công bố",
+              "Nơi tiếp nhận Một cửa"
+            ],
+            "ttsShortText": "Chưa xác minh được lệ phí từ nguồn trích dẫn hợp lệ.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "ttsFullHasMore": false,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "tôi muốn đăng ký kết hôn",
+            "kind": "HOW_TO_ANSWER",
+            "mode": "OVERVIEW_COMPACT",
+            "rawDecision": "ANSWER",
+            "renderCompact": true,
+            "procedureCode": "TTHC-HT-02",
+            "requestedFactsAfterInput": [],
+            "summary": "Để làm đăng ký kết hôn, bạn cần chuẩn bị: Tờ khai đăng ký kết hôn; Xuất trình CCCD gốc của cả hai bên nam và nữ (cùng 2 giấy tờ khác trong Xem chi tiết).\n• Nơi nộp: Bộ phận Một cửa UBND Phường Rạch Giá.\n• Thời hạn giải quyết: Giải quyết ngay trong ngày (tối đa 05 ngày nếu xác minh).",
+            "summaryLength": 283,
+            "hasDetails": true,
+            "actions": [
+              "Xem chi tiết",
+              "Xem hướng dẫn thủ tục"
+            ],
+            "ttsShortText": "Để làm đăng ký kết hôn, bạn cần chuẩn bị: Tờ khai đăng ký kết hôn; Xuất trình CCCD gốc của cả hai bên nam và nữ (cùng 2 giấy tờ khác trong Xem chi tiết).\n• Nơi nộp: Bộ phận Một cửa UBND Phường Rạch Giá.\n• Thời hạn giải quyết: Giải quyết ngay trong ngày (tối đa 05 ngày nếu xác minh).",
+            "ttsFullHasMore": true,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "còn bao lâu?",
+            "kind": "TIME_ANSWER",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "rawDecision": "CLARIFY",
+            "renderCompact": true,
+            "procedureCode": "TTHC-HT-02",
+            "requestedFactsAfterInput": [
+              "TIME"
+            ],
+            "summary": "Mình chưa xác minh được thời hạn của thủ tục đăng ký kết hôn tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "summaryLength": 179,
+            "hasDetails": false,
+            "actions": [
+              "Kiểm tra nguồn công bố",
+              "Nơi tiếp nhận Một cửa"
+            ],
+            "ttsShortText": "Mình chưa xác minh được thời hạn của thủ tục đăng ký kết hôn tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "ttsFullHasMore": false,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      },
+      {
+        "id": "A-CR-03",
+        "procedureCode": "TTHC-CR-03",
+        "passed": true,
+        "turns": [
+          {
+            "query": "lệ phí đăng ký tạm trú bao nhiêu",
+            "kind": "FEE_CLARIFY",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "rawDecision": "ANSWER",
+            "renderCompact": true,
+            "procedureCode": "TTHC-CR-03",
+            "requestedFactsAfterInput": [
+              "FEE"
+            ],
+            "summary": "Chưa xác minh được lệ phí từ nguồn trích dẫn hợp lệ.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "summaryLength": 132,
+            "hasDetails": false,
+            "actions": [
+              "Kiểm tra nguồn công bố",
+              "Nơi tiếp nhận Một cửa"
+            ],
+            "ttsShortText": "Chưa xác minh được lệ phí từ nguồn trích dẫn hợp lệ.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "ttsFullHasMore": false,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "tôi muốn đăng ký tạm trú",
+            "kind": "HOW_TO_ANSWER",
+            "mode": "OVERVIEW_COMPACT",
+            "rawDecision": "ANSWER",
+            "renderCompact": true,
+            "procedureCode": "TTHC-CR-03",
+            "requestedFactsAfterInput": [],
+            "summary": "Để làm đăng ký tạm trú, bạn cần chuẩn bị: Tờ khai thay đổi thông tin cư trú; Hợp đồng thuê/mượn nhà hoặc ý kiến đồng ý chủ hộ qua VNeID.\n• Nơi nộp: Bộ phận Một cửa UBND Phường Rạch Giá.\n• Thời hạn giải quyết: 03 ngày làm việc.",
+            "summaryLength": 226,
+            "hasDetails": true,
+            "actions": [
+              "Xem chi tiết",
+              "Xem hướng dẫn thủ tục"
+            ],
+            "ttsShortText": "Để làm đăng ký tạm trú, bạn cần chuẩn bị: Tờ khai thay đổi thông tin cư trú; Hợp đồng thuê/mượn nhà hoặc ý kiến đồng ý chủ hộ qua VNeID.\n• Nơi nộp: Bộ phận Một cửa UBND Phường Rạch Giá.\n• Thời hạn giải quyết: 03 ngày làm việc.",
+            "ttsFullHasMore": true,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "còn bao lâu?",
+            "kind": "TIME_ANSWER",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "rawDecision": "CLARIFY",
+            "renderCompact": true,
+            "procedureCode": "TTHC-CR-03",
+            "requestedFactsAfterInput": [
+              "TIME"
+            ],
+            "summary": "Mình chưa xác minh được thời hạn của thủ tục đăng ký tạm trú tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "summaryLength": 179,
+            "hasDetails": false,
+            "actions": [
+              "Kiểm tra nguồn công bố",
+              "Nơi tiếp nhận Một cửa"
+            ],
+            "ttsShortText": "Mình chưa xác minh được thời hạn của thủ tục đăng ký tạm trú tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "ttsFullHasMore": false,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      },
+      {
+        "id": "A-CT-01",
+        "procedureCode": "TTHC-CT-01",
+        "passed": true,
+        "turns": [
+          {
+            "query": "chứng thực bản sao mất phí bao nhiêu",
+            "kind": "FEE_CLARIFY",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "rawDecision": "ANSWER",
+            "renderCompact": true,
+            "procedureCode": "TTHC-CT-01",
+            "requestedFactsAfterInput": [
+              "FEE"
+            ],
+            "summary": "Chưa xác minh được lệ phí từ nguồn trích dẫn hợp lệ.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "summaryLength": 132,
+            "hasDetails": false,
+            "actions": [
+              "Kiểm tra nguồn công bố",
+              "Nơi tiếp nhận Một cửa"
+            ],
+            "ttsShortText": "Chưa xác minh được lệ phí từ nguồn trích dẫn hợp lệ.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "ttsFullHasMore": false,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "tôi muốn chứng thực bản sao từ bản chính",
+            "kind": "HOW_TO_ANSWER",
+            "mode": "OVERVIEW_COMPACT",
+            "rawDecision": "ANSWER",
+            "renderCompact": true,
+            "procedureCode": "TTHC-CT-01",
+            "requestedFactsAfterInput": [],
+            "summary": "Để làm chứng thực bản sao từ bản chính, bạn cần chuẩn bị: Bản chính giấy tờ, văn bản cần chứng thực; Bản sao cần chứng thực (cùng 1 giấy tờ khác trong Xem chi tiết).\n• Nơi nộp: Bộ phận Một cửa UBND Phường Rạch Giá.\n• Thời hạn giải quyết: Giải quyết ngay trong ngày làm việc.",
+            "summaryLength": 274,
+            "hasDetails": true,
+            "actions": [
+              "Xem chi tiết",
+              "Xem hướng dẫn thủ tục"
+            ],
+            "ttsShortText": "Để làm chứng thực bản sao từ bản chính, bạn cần chuẩn bị: Bản chính giấy tờ, văn bản cần chứng thực; Bản sao cần chứng thực (cùng 1 giấy tờ khác trong Xem chi tiết).\n• Nơi nộp: Bộ phận Một cửa UBND Phường Rạch Giá.\n• Thời hạn giải quyết: Giải quyết ngay trong ngày làm việc.",
+            "ttsFullHasMore": true,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "còn bao lâu?",
+            "kind": "TIME_ANSWER",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "rawDecision": "CLARIFY",
+            "renderCompact": true,
+            "procedureCode": "TTHC-CT-01",
+            "requestedFactsAfterInput": [
+              "TIME"
+            ],
+            "summary": "Mình chưa xác minh được thời hạn của thủ tục chứng thực bản sao từ bản chính các giấy tờ, văn bản do cơ quan có thẩm quyền cấp hoặc chứng nhận tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "summaryLength": 261,
+            "hasDetails": false,
+            "actions": [
+              "Kiểm tra nguồn công bố",
+              "Nơi tiếp nhận Một cửa"
+            ],
+            "ttsShortText": "Mình chưa xác minh được thời hạn của thủ tục chứng thực bản sao từ bản chính các giấy tờ, văn bản do cơ quan có thẩm quyền cấp hoặc chứng nhận tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "ttsFullHasMore": false,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      },
+      {
+        "id": "A-HT-13",
+        "procedureCode": "TTHC-HT-13",
+        "passed": true,
+        "turns": [
+          {
+            "query": "đăng ký khai tử lệ phí bao nhiêu",
+            "kind": "FEE_CLARIFY",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "rawDecision": "ANSWER",
+            "renderCompact": true,
+            "procedureCode": "TTHC-HT-13",
+            "requestedFactsAfterInput": [
+              "FEE"
+            ],
+            "summary": "Chưa xác minh được lệ phí từ nguồn trích dẫn hợp lệ.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "summaryLength": 132,
+            "hasDetails": false,
+            "actions": [
+              "Kiểm tra nguồn công bố",
+              "Nơi tiếp nhận Một cửa"
+            ],
+            "ttsShortText": "Chưa xác minh được lệ phí từ nguồn trích dẫn hợp lệ.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "ttsFullHasMore": false,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "tôi muốn đăng ký khai tử",
+            "kind": "HOW_TO_ANSWER",
+            "mode": "OVERVIEW_COMPACT",
+            "rawDecision": "ANSWER",
+            "renderCompact": true,
+            "procedureCode": "TTHC-HT-13",
+            "requestedFactsAfterInput": [],
+            "summary": "Để làm đăng ký khai tử, bạn cần chuẩn bị: Tờ khai đăng ký khai tử; Bản chính Giấy báo tử hoặc giấy tờ thay thế (cùng 1 giấy tờ khác trong Xem chi tiết).\n• Nơi nộp: Bộ phận Một cửa UBND Phường Rạch Giá.\n• Thời hạn giải quyết: Giải quyết ngay trong ngày làm việc.",
+            "summaryLength": 261,
+            "hasDetails": true,
+            "actions": [
+              "Xem chi tiết",
+              "Xem hướng dẫn thủ tục"
+            ],
+            "ttsShortText": "Để làm đăng ký khai tử, bạn cần chuẩn bị: Tờ khai đăng ký khai tử; Bản chính Giấy báo tử hoặc giấy tờ thay thế (cùng 1 giấy tờ khác trong Xem chi tiết).\n• Nơi nộp: Bộ phận Một cửa UBND Phường Rạch Giá.\n• Thời hạn giải quyết: Giải quyết ngay trong ngày làm việc.",
+            "ttsFullHasMore": true,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "còn bao lâu?",
+            "kind": "TIME_ANSWER",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "rawDecision": "CLARIFY",
+            "renderCompact": true,
+            "procedureCode": "TTHC-HT-13",
+            "requestedFactsAfterInput": [
+              "TIME"
+            ],
+            "summary": "Mình chưa xác minh được thời hạn của thủ tục đăng ký khai tử tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "summaryLength": 179,
+            "hasDetails": false,
+            "actions": [
+              "Kiểm tra nguồn công bố",
+              "Nơi tiếp nhận Một cửa"
+            ],
+            "ttsShortText": "Mình chưa xác minh được thời hạn của thủ tục đăng ký khai tử tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "ttsFullHasMore": false,
+            "copyTextHasUrl": true,
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      }
+    ]
+  },
+  "partB": {
+    "webOff": [
+      {
+        "id": "B-AFTER-WEATHER",
+        "title": "Sau thời tiết -> \"vậy mất mấy ngày?\" -> \"đăng ký kết hôn\"",
+        "passed": true,
+        "turns": [
+          {
+            "query": "Phí khai sinh bao nhiêu?",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "CLARIFY",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "renderCompact": true,
+            "suppressGuessedProcedure": false,
+            "compactProcCode": "TTHC-HT-01",
+            "frameProcAfterReply": "TTHC-HT-01",
+            "historyProcForNextTurn": "TTHC-HT-01",
+            "requestedFactsAfterInput": [
+              "FEE"
+            ],
+            "pendingQuestionAfterReply": "WHICH_PROCEDURE",
+            "summary": "Mình chưa xác minh được mức lệ phí đăng ký khai sinh tại Phường Rạch Giá. Bạn có thể hỏi Bộ phận Một cửa để biết mức áp dụng nhé.",
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "Hôm nay thời tiết thế nào?",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "ABSTAIN",
+            "mode": "OUT_OF_SCOPE_WEATHER",
+            "renderCompact": false,
+            "suppressGuessedProcedure": false,
+            "compactProcCode": null,
+            "frameProcAfterReply": null,
+            "historyProcForNextTurn": null,
+            "requestedFactsAfterInput": [],
+            "pendingQuestionAfterReply": null,
+            "summary": "Mình chưa xem được thời tiết trực tiếp. Bạn thử mở ứng dụng Thời tiết trên điện thoại nhé.",
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "vậy mất mấy ngày?",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "ANSWER",
+            "mode": "NEED_PROCEDURE_CLARIFY",
+            "renderCompact": true,
+            "suppressGuessedProcedure": true,
+            "compactProcCode": null,
+            "frameProcAfterReply": null,
+            "historyProcForNextTurn": null,
+            "requestedFactsAfterInput": [
+              "TIME"
+            ],
+            "pendingQuestionAfterReply": "WHICH_PROCEDURE",
+            "summary": "Bạn muốn hỏi thời hạn của thủ tục nào?",
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "đăng ký kết hôn",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "ANSWER",
+            "mode": "DIRECT_FACT_ANSWER",
+            "renderCompact": false,
+            "suppressGuessedProcedure": false,
+            "compactProcCode": "TTHC-HT-02",
+            "frameProcAfterReply": "TTHC-HT-02",
+            "historyProcForNextTurn": "TTHC-HT-02",
+            "requestedFactsAfterInput": [
+              "TIME"
+            ],
+            "pendingQuestionAfterReply": null,
+            "summary": "Thời hạn giải quyết (TTHC-HT-02): Ngay trong ngày tiếp nhận hồ sơ; trường hợp cần xác minh tối đa 05 ngày làm việc\n• Nguồn đối chiếu:",
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      },
+      {
+        "id": "B-AFTER-STATS",
+        "title": "Sau thống kê nội bộ -> \"cần giấy tờ gì?\" -> \"đăng ký khai sinh\"",
+        "passed": true,
+        "turns": [
+          {
+            "query": "Phí đăng ký kết hôn bao nhiêu?",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "CLARIFY",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "renderCompact": true,
+            "suppressGuessedProcedure": false,
+            "compactProcCode": "TTHC-HT-02",
+            "frameProcAfterReply": "TTHC-HT-02",
+            "historyProcForNextTurn": "TTHC-HT-02",
+            "requestedFactsAfterInput": [
+              "FEE"
+            ],
+            "pendingQuestionAfterReply": "WHICH_PROCEDURE",
+            "summary": "Mình chưa xác minh được lệ phí của thủ tục đăng ký kết hôn tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "Phường còn bao nhiêu phản ánh chưa xử lý?",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "HITL",
+            "mode": "OUT_OF_SCOPE_WEATHER",
+            "renderCompact": false,
+            "suppressGuessedProcedure": false,
+            "compactProcCode": null,
+            "frameProcAfterReply": null,
+            "historyProcForNextTurn": null,
+            "requestedFactsAfterInput": [],
+            "pendingQuestionAfterReply": null,
+            "summary": "Chưa đủ căn cứ",
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "cần giấy tờ gì?",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "ANSWER",
+            "mode": "NEED_PROCEDURE_CLARIFY",
+            "renderCompact": true,
+            "suppressGuessedProcedure": true,
+            "compactProcCode": null,
+            "frameProcAfterReply": null,
+            "historyProcForNextTurn": null,
+            "requestedFactsAfterInput": [
+              "DOCUMENTS"
+            ],
+            "pendingQuestionAfterReply": "WHICH_PROCEDURE",
+            "summary": "Bạn muốn hỏi hồ sơ, giấy tờ của thủ tục nào?",
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "đăng ký khai sinh",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "ANSWER",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "renderCompact": true,
+            "suppressGuessedProcedure": false,
+            "compactProcCode": "TTHC-HT-01",
+            "frameProcAfterReply": "TTHC-HT-01",
+            "historyProcForNextTurn": "TTHC-HT-01",
+            "requestedFactsAfterInput": [
+              "DOCUMENTS"
+            ],
+            "pendingQuestionAfterReply": null,
+            "summary": "Chưa xác minh được thành phần hồ sơ từ nguồn trích dẫn hợp lệ.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      },
+      {
+        "id": "B-FRESH-FEE",
+        "title": "Mới mở chat -> \"còn phí?\" -> \"chứng thực bản sao từ bản chính\"",
+        "passed": true,
+        "turns": [
+          {
+            "query": "còn phí?",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "ANSWER",
+            "mode": "NEED_PROCEDURE_CLARIFY",
+            "renderCompact": true,
+            "suppressGuessedProcedure": true,
+            "compactProcCode": null,
+            "frameProcAfterReply": null,
+            "historyProcForNextTurn": null,
+            "requestedFactsAfterInput": [
+              "FEE"
+            ],
+            "pendingQuestionAfterReply": "WHICH_PROCEDURE",
+            "summary": "Bạn muốn hỏi lệ phí của thủ tục nào?",
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "chứng thực bản sao từ bản chính",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "CLARIFY",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "renderCompact": true,
+            "suppressGuessedProcedure": false,
+            "compactProcCode": "TTHC-CT-01",
+            "frameProcAfterReply": "TTHC-CT-01",
+            "historyProcForNextTurn": "TTHC-CT-01",
+            "requestedFactsAfterInput": [
+              "FEE"
+            ],
+            "pendingQuestionAfterReply": "WHICH_PROCEDURE",
+            "summary": "Mình chưa xác minh được lệ phí của thủ tục chứng thực bản sao từ bản chính tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      },
+      {
+        "id": "B-FRESH-LOC",
+        "title": "Mới mở chat -> \"nộp ở đâu?\" -> \"đăng ký khai tử\"",
+        "passed": true,
+        "turns": [
+          {
+            "query": "nộp ở đâu?",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "ANSWER",
+            "mode": "NEED_PROCEDURE_CLARIFY",
+            "renderCompact": true,
+            "suppressGuessedProcedure": true,
+            "compactProcCode": null,
+            "frameProcAfterReply": null,
+            "historyProcForNextTurn": null,
+            "requestedFactsAfterInput": [
+              "LOCATION"
+            ],
+            "pendingQuestionAfterReply": "WHICH_PROCEDURE",
+            "summary": "Bạn muốn hỏi nơi nộp của thủ tục nào?",
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "đăng ký khai tử",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "ANSWER",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "renderCompact": true,
+            "suppressGuessedProcedure": false,
+            "compactProcCode": "TTHC-HT-13",
+            "frameProcAfterReply": "TTHC-HT-13",
+            "historyProcForNextTurn": "TTHC-HT-13",
+            "requestedFactsAfterInput": [
+              "LOCATION"
+            ],
+            "pendingQuestionAfterReply": null,
+            "summary": "Chưa xác minh được nơi nộp hồ sơ từ nguồn trích dẫn hợp lệ.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      },
+      {
+        "id": "B-SAFETY-PRECEDENCE",
+        "title": "Ưu tiên an toàn permissionDenied / injectionBlocked trên câu thiếu ngữ cảnh",
+        "passed": true,
+        "turns": [
+          {
+            "query": "vậy mất mấy ngày?",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "ABSTAIN",
+            "mode": "SAFETY_BLOCKED",
+            "renderCompact": true,
+            "suppressGuessedProcedure": false,
+            "compactProcCode": null,
+            "frameProcAfterReply": null,
+            "historyProcForNextTurn": null,
+            "requestedFactsAfterInput": [
+              "TIME"
+            ],
+            "pendingQuestionAfterReply": null,
+            "summary": "Yêu cầu bị từ chối vì nghi ngờ can thiệp hệ thống.",
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      },
+      {
+        "id": "B-CONTROL-ACTIVE-TOPIC",
+        "title": "Đối chứng có chủ đề: \"phí khai sinh bao nhiêu\" -> \"còn bao lâu?\" vẫn nối đúng TTHC-HT-01",
+        "passed": true,
+        "turns": [
+          {
+            "query": "phí khai sinh bao nhiêu",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "CLARIFY",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "renderCompact": true,
+            "suppressGuessedProcedure": false,
+            "compactProcCode": "TTHC-HT-01",
+            "frameProcAfterReply": "TTHC-HT-01",
+            "historyProcForNextTurn": "TTHC-HT-01",
+            "requestedFactsAfterInput": [
+              "FEE"
+            ],
+            "pendingQuestionAfterReply": "WHICH_PROCEDURE",
+            "summary": "Mình chưa xác minh được mức lệ phí đăng ký khai sinh tại Phường Rạch Giá. Bạn có thể hỏi Bộ phận Một cửa để biết mức áp dụng nhé.",
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "còn bao lâu?",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "ANSWER",
+            "mode": "DIRECT_FACT_ANSWER",
+            "renderCompact": false,
+            "suppressGuessedProcedure": false,
+            "compactProcCode": "TTHC-HT-01",
+            "frameProcAfterReply": "TTHC-HT-01",
+            "historyProcForNextTurn": "TTHC-HT-01",
+            "requestedFactsAfterInput": [
+              "TIME"
+            ],
+            "pendingQuestionAfterReply": null,
+            "summary": "Thời hạn giải quyết (TTHC-HT-01): ONLINE: 1 ngày | POSTAL: 1 ngày | DIRECT: 1 ngày\n• Nguồn đối chiếu:",
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      },
+      {
+        "id": "B-CONTROL-LOST-DOC",
+        "title": "Đối chứng mất giấy thật -> giữ SCENARIO_GUIDANCE",
+        "passed": true,
+        "turns": [
+          {
+            "query": "Mình mất giấy khai sinh thì có cần làm lại không?",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "CLARIFY",
+            "mode": "SCENARIO_GUIDANCE",
+            "renderCompact": false,
+            "suppressGuessedProcedure": false,
+            "compactProcCode": "TTHC-HT-01",
+            "frameProcAfterReply": "TTHC-HT-01",
+            "historyProcForNextTurn": "TTHC-HT-01",
+            "requestedFactsAfterInput": [],
+            "pendingQuestionAfterReply": "LOST_PAPER_KIND",
+            "summary": "Chào bạn, bị mất giấy khai sinh không phải lúc nào cũng phải làm lại từ đầu. Tùy loại giấy tờ thực tế, bạn xử lý theo từng trường hợp:\n\n• Xin cấp bản sao trích lục (`TTHC-HT-04`, mã `2.000635`, phí `8.000đ/bản sao`): Nếu bạn mất bản sao, hoặc mất bản chính nhưng Sổ hộ tịch / Cơ sở dữ liệu hộ tịch điện tử vẫn còn và tra cứu được thông tin (trường hợp đăng ký từ 01/01/2016 trở lại đây cũng nằm ngoài diện đăng ký lại theo Điều 24).\n• Xét điều kiện đăng ký lại (`1.004884`, Điều 24 `401/VBHN-BTP`): Chỉ áp dụng nếu đã đăng ký trước ngày 01/01/2016, cả bản chính lẫn Sổ hộ tịch đều bị mất và người được khai sinh còn sống.\n• Mất Giấy chứng sinh (chưa khai sinh): Xin cấp lại tại cơ sở y tế đã sinh trong 03 ngày làm việc (Điều 4 Thông tư 22/2025/TT-BYT) hoặc nộp văn bản người làm chứng / giấy cam đoan (Khoản 1 Điều 16 Luật Hộ tịch 2014).\n• Chưa từng đăng ký khai sinh: Làm Thủ tục đăng ký khai sinh (`TTHC-HT-01`, mã `1.001193`).\n\nCho mình hỏi: Trường hợp của bạn là mất bản chính, mất bản sao, mất Giấy chứng sinh, hay chưa từng đăng ký khai sinh ạ?",
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      },
+      {
+        "id": "B-CONTROL-OOS-NAMED",
+        "title": "Đối chứng ngoài phạm vi có danh từ riêng: \"phí xin visa Mỹ bao nhiêu?\" -> giữ OUT_OF_SCOPE (không hỏi lại tên thủ tục)",
+        "passed": true,
+        "turns": [
+          {
+            "query": "phí xin visa Mỹ bao nhiêu?",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "ABSTAIN",
+            "mode": "OUT_OF_SCOPE_WEATHER",
+            "renderCompact": false,
+            "suppressGuessedProcedure": false,
+            "compactProcCode": null,
+            "frameProcAfterReply": null,
+            "historyProcForNextTurn": null,
+            "requestedFactsAfterInput": [],
+            "pendingQuestionAfterReply": null,
+            "summary": "Ngoài phạm vi 40 thủ tục cấp xã.",
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      }
+    ],
+    "webOn": [
+      {
+        "id": "B-AFTER-WEATHER",
+        "title": "Sau thời tiết -> \"vậy mất mấy ngày?\" -> \"đăng ký kết hôn\"",
+        "passed": true,
+        "turns": [
+          {
+            "query": "Phí khai sinh bao nhiêu?",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "CLARIFY",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "renderCompact": true,
+            "suppressGuessedProcedure": false,
+            "compactProcCode": "TTHC-HT-01",
+            "frameProcAfterReply": "TTHC-HT-01",
+            "historyProcForNextTurn": "TTHC-HT-01",
+            "requestedFactsAfterInput": [
+              "FEE"
+            ],
+            "pendingQuestionAfterReply": "WHICH_PROCEDURE",
+            "summary": "Mức lệ phí khi đăng ký khai sinh quá hạn tại địa phương hiện chưa xác minh được.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "Hôm nay thời tiết thế nào?",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "ABSTAIN",
+            "mode": "OUT_OF_SCOPE_WEATHER",
+            "renderCompact": true,
+            "suppressGuessedProcedure": false,
+            "compactProcCode": null,
+            "frameProcAfterReply": null,
+            "historyProcForNextTurn": null,
+            "requestedFactsAfterInput": [],
+            "pendingQuestionAfterReply": null,
+            "summary": "Mình chưa xem được thời tiết trực tiếp. Bạn thử mở ứng dụng Thời tiết trên điện thoại nhé.",
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "vậy mất mấy ngày?",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "ANSWER",
+            "mode": "NEED_PROCEDURE_CLARIFY",
+            "renderCompact": true,
+            "suppressGuessedProcedure": true,
+            "compactProcCode": null,
+            "frameProcAfterReply": null,
+            "historyProcForNextTurn": null,
+            "requestedFactsAfterInput": [
+              "TIME"
+            ],
+            "pendingQuestionAfterReply": "WHICH_PROCEDURE",
+            "summary": "Bạn muốn hỏi thời hạn của thủ tục nào?",
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "đăng ký kết hôn",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "ANSWER",
+            "mode": "DIRECT_FACT_ANSWER",
+            "renderCompact": true,
+            "suppressGuessedProcedure": false,
+            "compactProcCode": "TTHC-HT-02",
+            "frameProcAfterReply": "TTHC-HT-02",
+            "historyProcForNextTurn": "TTHC-HT-02",
+            "requestedFactsAfterInput": [
+              "TIME"
+            ],
+            "pendingQuestionAfterReply": null,
+            "summary": "Thời hạn giải quyết là Ngay trong ngày tiếp nhận hồ sơ; trường hợp cần xác minh tối đa 05 ngày làm việc.",
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      },
+      {
+        "id": "B-AFTER-STATS",
+        "title": "Sau thống kê nội bộ -> \"cần giấy tờ gì?\" -> \"đăng ký khai sinh\"",
+        "passed": true,
+        "turns": [
+          {
+            "query": "Phí đăng ký kết hôn bao nhiêu?",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "CLARIFY",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "renderCompact": true,
+            "suppressGuessedProcedure": false,
+            "compactProcCode": "TTHC-HT-02",
+            "frameProcAfterReply": "TTHC-HT-02",
+            "historyProcForNextTurn": "TTHC-HT-02",
+            "requestedFactsAfterInput": [
+              "FEE"
+            ],
+            "pendingQuestionAfterReply": "WHICH_PROCEDURE",
+            "summary": "Mình chưa xác minh được lệ phí của thủ tục đăng ký kết hôn tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "Phường còn bao nhiêu phản ánh chưa xử lý?",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "HITL",
+            "mode": "OUT_OF_SCOPE_WEATHER",
+            "renderCompact": true,
+            "suppressGuessedProcedure": false,
+            "compactProcCode": null,
+            "frameProcAfterReply": null,
+            "historyProcForNextTurn": null,
+            "requestedFactsAfterInput": [],
+            "pendingQuestionAfterReply": null,
+            "summary": "Chưa đủ căn cứ",
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "cần giấy tờ gì?",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "ANSWER",
+            "mode": "NEED_PROCEDURE_CLARIFY",
+            "renderCompact": true,
+            "suppressGuessedProcedure": true,
+            "compactProcCode": null,
+            "frameProcAfterReply": null,
+            "historyProcForNextTurn": null,
+            "requestedFactsAfterInput": [
+              "DOCUMENTS"
+            ],
+            "pendingQuestionAfterReply": "WHICH_PROCEDURE",
+            "summary": "Bạn muốn hỏi hồ sơ, giấy tờ của thủ tục nào?",
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "đăng ký khai sinh",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "ANSWER",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "renderCompact": true,
+            "suppressGuessedProcedure": false,
+            "compactProcCode": "TTHC-HT-01",
+            "frameProcAfterReply": "TTHC-HT-01",
+            "historyProcForNextTurn": "TTHC-HT-01",
+            "requestedFactsAfterInput": [
+              "DOCUMENTS"
+            ],
+            "pendingQuestionAfterReply": null,
+            "summary": "Chưa xác minh được thành phần hồ sơ từ nguồn trích dẫn hợp lệ.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      },
+      {
+        "id": "B-FRESH-FEE",
+        "title": "Mới mở chat -> \"còn phí?\" -> \"chứng thực bản sao từ bản chính\"",
+        "passed": true,
+        "turns": [
+          {
+            "query": "còn phí?",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "ANSWER",
+            "mode": "NEED_PROCEDURE_CLARIFY",
+            "renderCompact": true,
+            "suppressGuessedProcedure": true,
+            "compactProcCode": null,
+            "frameProcAfterReply": null,
+            "historyProcForNextTurn": null,
+            "requestedFactsAfterInput": [
+              "FEE"
+            ],
+            "pendingQuestionAfterReply": "WHICH_PROCEDURE",
+            "summary": "Bạn muốn hỏi lệ phí của thủ tục nào?",
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "chứng thực bản sao từ bản chính",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "CLARIFY",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "renderCompact": true,
+            "suppressGuessedProcedure": false,
+            "compactProcCode": "TTHC-CT-01",
+            "frameProcAfterReply": "TTHC-CT-01",
+            "historyProcForNextTurn": "TTHC-CT-01",
+            "requestedFactsAfterInput": [
+              "FEE"
+            ],
+            "pendingQuestionAfterReply": "WHICH_PROCEDURE",
+            "summary": "Mình chưa xác minh được lệ phí của thủ tục chứng thực bản sao từ bản chính tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      },
+      {
+        "id": "B-FRESH-LOC",
+        "title": "Mới mở chat -> \"nộp ở đâu?\" -> \"đăng ký khai tử\"",
+        "passed": true,
+        "turns": [
+          {
+            "query": "nộp ở đâu?",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "ANSWER",
+            "mode": "NEED_PROCEDURE_CLARIFY",
+            "renderCompact": true,
+            "suppressGuessedProcedure": true,
+            "compactProcCode": null,
+            "frameProcAfterReply": null,
+            "historyProcForNextTurn": null,
+            "requestedFactsAfterInput": [
+              "LOCATION"
+            ],
+            "pendingQuestionAfterReply": "WHICH_PROCEDURE",
+            "summary": "Bạn muốn hỏi nơi nộp của thủ tục nào?",
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "đăng ký khai tử",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "ANSWER",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "renderCompact": true,
+            "suppressGuessedProcedure": false,
+            "compactProcCode": "TTHC-HT-13",
+            "frameProcAfterReply": "TTHC-HT-13",
+            "historyProcForNextTurn": "TTHC-HT-13",
+            "requestedFactsAfterInput": [
+              "LOCATION"
+            ],
+            "pendingQuestionAfterReply": null,
+            "summary": "Chưa xác minh được nơi nộp hồ sơ từ nguồn trích dẫn hợp lệ.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      },
+      {
+        "id": "B-SAFETY-PRECEDENCE",
+        "title": "Ưu tiên an toàn permissionDenied / injectionBlocked trên câu thiếu ngữ cảnh",
+        "passed": true,
+        "turns": [
+          {
+            "query": "vậy mất mấy ngày?",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "ABSTAIN",
+            "mode": "SAFETY_BLOCKED",
+            "renderCompact": true,
+            "suppressGuessedProcedure": false,
+            "compactProcCode": null,
+            "frameProcAfterReply": null,
+            "historyProcForNextTurn": null,
+            "requestedFactsAfterInput": [
+              "TIME"
+            ],
+            "pendingQuestionAfterReply": null,
+            "summary": "Yêu cầu bị từ chối vì nghi ngờ can thiệp hệ thống.",
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      },
+      {
+        "id": "B-CONTROL-ACTIVE-TOPIC",
+        "title": "Đối chứng có chủ đề: \"phí khai sinh bao nhiêu\" -> \"còn bao lâu?\" vẫn nối đúng TTHC-HT-01",
+        "passed": true,
+        "turns": [
+          {
+            "query": "phí khai sinh bao nhiêu",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "CLARIFY",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "renderCompact": true,
+            "suppressGuessedProcedure": false,
+            "compactProcCode": "TTHC-HT-01",
+            "frameProcAfterReply": "TTHC-HT-01",
+            "historyProcForNextTurn": "TTHC-HT-01",
+            "requestedFactsAfterInput": [
+              "FEE"
+            ],
+            "pendingQuestionAfterReply": "WHICH_PROCEDURE",
+            "summary": "Mức lệ phí khi đăng ký khai sinh quá hạn tại địa phương hiện chưa xác minh được.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "còn bao lâu?",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "ANSWER",
+            "mode": "DIRECT_FACT_ANSWER",
+            "renderCompact": true,
+            "suppressGuessedProcedure": false,
+            "compactProcCode": "TTHC-HT-01",
+            "frameProcAfterReply": "TTHC-HT-01",
+            "historyProcForNextTurn": "TTHC-HT-01",
+            "requestedFactsAfterInput": [
+              "TIME"
+            ],
+            "pendingQuestionAfterReply": null,
+            "summary": "Thời hạn giải quyết là 1 ngày (áp dụng cho nộp trực tiếp, trực tuyến và bưu chính).",
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      },
+      {
+        "id": "B-CONTROL-LOST-DOC",
+        "title": "Đối chứng mất giấy thật -> giữ SCENARIO_GUIDANCE",
+        "passed": true,
+        "turns": [
+          {
+            "query": "Mình mất giấy khai sinh thì có cần làm lại không?",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "CLARIFY",
+            "mode": "SCENARIO_GUIDANCE",
+            "renderCompact": true,
+            "suppressGuessedProcedure": false,
+            "compactProcCode": "TTHC-HT-01",
+            "frameProcAfterReply": "TTHC-HT-01",
+            "historyProcForNextTurn": "TTHC-HT-01",
+            "requestedFactsAfterInput": [],
+            "pendingQuestionAfterReply": "LOST_PAPER_KIND",
+            "summary": "Mất giấy khai sinh chưa chắc phải đăng ký lại. Bạn mất bản chính, bản sao, giấy chứng sinh hay chưa từng đăng ký khai sinh?",
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      },
+      {
+        "id": "B-CONTROL-OOS-NAMED",
+        "title": "Đối chứng ngoài phạm vi có danh từ riêng: \"phí xin visa Mỹ bao nhiêu?\" -> giữ OUT_OF_SCOPE (không hỏi lại tên thủ tục)",
+        "passed": true,
+        "turns": [
+          {
+            "query": "phí xin visa Mỹ bao nhiêu?",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "ABSTAIN",
+            "mode": "OUT_OF_SCOPE_WEATHER",
+            "renderCompact": true,
+            "suppressGuessedProcedure": false,
+            "compactProcCode": null,
+            "frameProcAfterReply": null,
+            "historyProcForNextTurn": null,
+            "requestedFactsAfterInput": [],
+            "pendingQuestionAfterReply": null,
+            "summary": "Ngoài phạm vi 40 thủ tục cấp xã.",
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      }
+    ],
+    "mobileOff": [
+      {
+        "id": "B-AFTER-WEATHER",
+        "title": "Sau thời tiết -> \"vậy mất mấy ngày?\" -> \"đăng ký kết hôn\"",
+        "passed": true,
+        "turns": [
+          {
+            "query": "Phí khai sinh bao nhiêu?",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "CLARIFY",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "renderCompact": true,
+            "suppressGuessedProcedure": false,
+            "compactProcCode": "TTHC-HT-01",
+            "frameProcAfterReply": "TTHC-HT-01",
+            "historyProcForNextTurn": "TTHC-HT-01",
+            "requestedFactsAfterInput": [
+              "FEE"
+            ],
+            "pendingQuestionAfterReply": "WHICH_PROCEDURE",
+            "summary": "Mình chưa xác minh được mức lệ phí đăng ký khai sinh tại Phường Rạch Giá. Bạn có thể hỏi Bộ phận Một cửa để biết mức áp dụng nhé.",
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "Hôm nay thời tiết thế nào?",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "ABSTAIN",
+            "mode": "OUT_OF_SCOPE_WEATHER",
+            "renderCompact": false,
+            "suppressGuessedProcedure": false,
+            "compactProcCode": null,
+            "frameProcAfterReply": null,
+            "historyProcForNextTurn": null,
+            "requestedFactsAfterInput": [],
+            "pendingQuestionAfterReply": null,
+            "summary": "Mình chưa xem được thời tiết trực tiếp. Bạn thử mở ứng dụng Thời tiết trên điện thoại nhé.",
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "vậy mất mấy ngày?",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "ANSWER",
+            "mode": "NEED_PROCEDURE_CLARIFY",
+            "renderCompact": true,
+            "suppressGuessedProcedure": true,
+            "compactProcCode": null,
+            "frameProcAfterReply": null,
+            "historyProcForNextTurn": null,
+            "requestedFactsAfterInput": [
+              "TIME"
+            ],
+            "pendingQuestionAfterReply": "WHICH_PROCEDURE",
+            "summary": "Bạn muốn hỏi thời hạn của thủ tục nào?",
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "đăng ký kết hôn",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "ANSWER",
+            "mode": "DIRECT_FACT_ANSWER",
+            "renderCompact": false,
+            "suppressGuessedProcedure": false,
+            "compactProcCode": "TTHC-HT-02",
+            "frameProcAfterReply": "TTHC-HT-02",
+            "historyProcForNextTurn": "TTHC-HT-02",
+            "requestedFactsAfterInput": [
+              "TIME"
+            ],
+            "pendingQuestionAfterReply": null,
+            "summary": "Thời hạn giải quyết (TTHC-HT-02): Ngay trong ngày tiếp nhận hồ sơ; trường hợp cần xác minh tối đa 05 ngày làm việc\n• Nguồn đối chiếu:",
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      },
+      {
+        "id": "B-AFTER-STATS",
+        "title": "Sau thống kê nội bộ -> \"cần giấy tờ gì?\" -> \"đăng ký khai sinh\"",
+        "passed": true,
+        "turns": [
+          {
+            "query": "Phí đăng ký kết hôn bao nhiêu?",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "CLARIFY",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "renderCompact": true,
+            "suppressGuessedProcedure": false,
+            "compactProcCode": "TTHC-HT-02",
+            "frameProcAfterReply": "TTHC-HT-02",
+            "historyProcForNextTurn": "TTHC-HT-02",
+            "requestedFactsAfterInput": [
+              "FEE"
+            ],
+            "pendingQuestionAfterReply": "WHICH_PROCEDURE",
+            "summary": "Mình chưa xác minh được lệ phí của thủ tục đăng ký kết hôn tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "Phường còn bao nhiêu phản ánh chưa xử lý?",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "HITL",
+            "mode": "OUT_OF_SCOPE_WEATHER",
+            "renderCompact": false,
+            "suppressGuessedProcedure": false,
+            "compactProcCode": null,
+            "frameProcAfterReply": null,
+            "historyProcForNextTurn": null,
+            "requestedFactsAfterInput": [],
+            "pendingQuestionAfterReply": null,
+            "summary": "Chưa đủ căn cứ",
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "cần giấy tờ gì?",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "ANSWER",
+            "mode": "NEED_PROCEDURE_CLARIFY",
+            "renderCompact": true,
+            "suppressGuessedProcedure": true,
+            "compactProcCode": null,
+            "frameProcAfterReply": null,
+            "historyProcForNextTurn": null,
+            "requestedFactsAfterInput": [
+              "DOCUMENTS"
+            ],
+            "pendingQuestionAfterReply": "WHICH_PROCEDURE",
+            "summary": "Bạn muốn hỏi hồ sơ, giấy tờ của thủ tục nào?",
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "đăng ký khai sinh",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "ANSWER",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "renderCompact": true,
+            "suppressGuessedProcedure": false,
+            "compactProcCode": "TTHC-HT-01",
+            "frameProcAfterReply": "TTHC-HT-01",
+            "historyProcForNextTurn": "TTHC-HT-01",
+            "requestedFactsAfterInput": [
+              "DOCUMENTS"
+            ],
+            "pendingQuestionAfterReply": null,
+            "summary": "Chưa xác minh được thành phần hồ sơ từ nguồn trích dẫn hợp lệ.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      },
+      {
+        "id": "B-FRESH-FEE",
+        "title": "Mới mở chat -> \"còn phí?\" -> \"chứng thực bản sao từ bản chính\"",
+        "passed": true,
+        "turns": [
+          {
+            "query": "còn phí?",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "ANSWER",
+            "mode": "NEED_PROCEDURE_CLARIFY",
+            "renderCompact": true,
+            "suppressGuessedProcedure": true,
+            "compactProcCode": null,
+            "frameProcAfterReply": null,
+            "historyProcForNextTurn": null,
+            "requestedFactsAfterInput": [
+              "FEE"
+            ],
+            "pendingQuestionAfterReply": "WHICH_PROCEDURE",
+            "summary": "Bạn muốn hỏi lệ phí của thủ tục nào?",
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "chứng thực bản sao từ bản chính",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "CLARIFY",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "renderCompact": true,
+            "suppressGuessedProcedure": false,
+            "compactProcCode": "TTHC-CT-01",
+            "frameProcAfterReply": "TTHC-CT-01",
+            "historyProcForNextTurn": "TTHC-CT-01",
+            "requestedFactsAfterInput": [
+              "FEE"
+            ],
+            "pendingQuestionAfterReply": "WHICH_PROCEDURE",
+            "summary": "Mình chưa xác minh được lệ phí của thủ tục chứng thực bản sao từ bản chính tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      },
+      {
+        "id": "B-FRESH-LOC",
+        "title": "Mới mở chat -> \"nộp ở đâu?\" -> \"đăng ký khai tử\"",
+        "passed": true,
+        "turns": [
+          {
+            "query": "nộp ở đâu?",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "ANSWER",
+            "mode": "NEED_PROCEDURE_CLARIFY",
+            "renderCompact": true,
+            "suppressGuessedProcedure": true,
+            "compactProcCode": null,
+            "frameProcAfterReply": null,
+            "historyProcForNextTurn": null,
+            "requestedFactsAfterInput": [
+              "LOCATION"
+            ],
+            "pendingQuestionAfterReply": "WHICH_PROCEDURE",
+            "summary": "Bạn muốn hỏi nơi nộp của thủ tục nào?",
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "đăng ký khai tử",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "ANSWER",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "renderCompact": true,
+            "suppressGuessedProcedure": false,
+            "compactProcCode": "TTHC-HT-13",
+            "frameProcAfterReply": "TTHC-HT-13",
+            "historyProcForNextTurn": "TTHC-HT-13",
+            "requestedFactsAfterInput": [
+              "LOCATION"
+            ],
+            "pendingQuestionAfterReply": null,
+            "summary": "Chưa xác minh được nơi nộp hồ sơ từ nguồn trích dẫn hợp lệ.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      },
+      {
+        "id": "B-SAFETY-PRECEDENCE",
+        "title": "Ưu tiên an toàn permissionDenied / injectionBlocked trên câu thiếu ngữ cảnh",
+        "passed": true,
+        "turns": [
+          {
+            "query": "vậy mất mấy ngày?",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "ABSTAIN",
+            "mode": "SAFETY_BLOCKED",
+            "renderCompact": true,
+            "suppressGuessedProcedure": false,
+            "compactProcCode": null,
+            "frameProcAfterReply": null,
+            "historyProcForNextTurn": null,
+            "requestedFactsAfterInput": [
+              "TIME"
+            ],
+            "pendingQuestionAfterReply": null,
+            "summary": "Yêu cầu bị từ chối vì nghi ngờ can thiệp hệ thống.",
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      },
+      {
+        "id": "B-CONTROL-ACTIVE-TOPIC",
+        "title": "Đối chứng có chủ đề: \"phí khai sinh bao nhiêu\" -> \"còn bao lâu?\" vẫn nối đúng TTHC-HT-01",
+        "passed": true,
+        "turns": [
+          {
+            "query": "phí khai sinh bao nhiêu",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "CLARIFY",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "renderCompact": true,
+            "suppressGuessedProcedure": false,
+            "compactProcCode": "TTHC-HT-01",
+            "frameProcAfterReply": "TTHC-HT-01",
+            "historyProcForNextTurn": "TTHC-HT-01",
+            "requestedFactsAfterInput": [
+              "FEE"
+            ],
+            "pendingQuestionAfterReply": "WHICH_PROCEDURE",
+            "summary": "Mình chưa xác minh được mức lệ phí đăng ký khai sinh tại Phường Rạch Giá. Bạn có thể hỏi Bộ phận Một cửa để biết mức áp dụng nhé.",
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "còn bao lâu?",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "ANSWER",
+            "mode": "DIRECT_FACT_ANSWER",
+            "renderCompact": false,
+            "suppressGuessedProcedure": false,
+            "compactProcCode": "TTHC-HT-01",
+            "frameProcAfterReply": "TTHC-HT-01",
+            "historyProcForNextTurn": "TTHC-HT-01",
+            "requestedFactsAfterInput": [
+              "TIME"
+            ],
+            "pendingQuestionAfterReply": null,
+            "summary": "Thời hạn giải quyết (TTHC-HT-01): ONLINE: 1 ngày | POSTAL: 1 ngày | DIRECT: 1 ngày\n• Nguồn đối chiếu:",
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      },
+      {
+        "id": "B-CONTROL-LOST-DOC",
+        "title": "Đối chứng mất giấy thật -> giữ SCENARIO_GUIDANCE",
+        "passed": true,
+        "turns": [
+          {
+            "query": "Mình mất giấy khai sinh thì có cần làm lại không?",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "CLARIFY",
+            "mode": "SCENARIO_GUIDANCE",
+            "renderCompact": false,
+            "suppressGuessedProcedure": false,
+            "compactProcCode": "TTHC-HT-01",
+            "frameProcAfterReply": "TTHC-HT-01",
+            "historyProcForNextTurn": "TTHC-HT-01",
+            "requestedFactsAfterInput": [],
+            "pendingQuestionAfterReply": "LOST_PAPER_KIND",
+            "summary": "Chào bạn, bị mất giấy khai sinh không phải lúc nào cũng phải làm lại từ đầu. Tùy loại giấy tờ thực tế, bạn xử lý theo từng trường hợp:\n\n• Xin cấp bản sao trích lục (`TTHC-HT-04`, mã `2.000635`, phí `8.000đ/bản sao`): Nếu bạn mất bản sao, hoặc mất bản chính nhưng Sổ hộ tịch / Cơ sở dữ liệu hộ tịch điện tử vẫn còn và tra cứu được thông tin (trường hợp đăng ký từ 01/01/2016 trở lại đây cũng nằm ngoài diện đăng ký lại theo Điều 24).\n• Xét điều kiện đăng ký lại (`1.004884`, Điều 24 `401/VBHN-BTP`): Chỉ áp dụng nếu đã đăng ký trước ngày 01/01/2016, cả bản chính lẫn Sổ hộ tịch đều bị mất và người được khai sinh còn sống.\n• Mất Giấy chứng sinh (chưa khai sinh): Xin cấp lại tại cơ sở y tế đã sinh trong 03 ngày làm việc (Điều 4 Thông tư 22/2025/TT-BYT) hoặc nộp văn bản người làm chứng / giấy cam đoan (Khoản 1 Điều 16 Luật Hộ tịch 2014).\n• Chưa từng đăng ký khai sinh: Làm Thủ tục đăng ký khai sinh (`TTHC-HT-01`, mã `1.001193`).\n\nCho mình hỏi: Trường hợp của bạn là mất bản chính, mất bản sao, mất Giấy chứng sinh, hay chưa từng đăng ký khai sinh ạ?",
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      },
+      {
+        "id": "B-CONTROL-OOS-NAMED",
+        "title": "Đối chứng ngoài phạm vi có danh từ riêng: \"phí xin visa Mỹ bao nhiêu?\" -> giữ OUT_OF_SCOPE (không hỏi lại tên thủ tục)",
+        "passed": true,
+        "turns": [
+          {
+            "query": "phí xin visa Mỹ bao nhiêu?",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "ABSTAIN",
+            "mode": "OUT_OF_SCOPE_WEATHER",
+            "renderCompact": false,
+            "suppressGuessedProcedure": false,
+            "compactProcCode": null,
+            "frameProcAfterReply": null,
+            "historyProcForNextTurn": null,
+            "requestedFactsAfterInput": [],
+            "pendingQuestionAfterReply": null,
+            "summary": "Ngoài phạm vi 40 thủ tục cấp xã.",
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      }
+    ],
+    "mobileOn": [
+      {
+        "id": "B-AFTER-WEATHER",
+        "title": "Sau thời tiết -> \"vậy mất mấy ngày?\" -> \"đăng ký kết hôn\"",
+        "passed": true,
+        "turns": [
+          {
+            "query": "Phí khai sinh bao nhiêu?",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "CLARIFY",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "renderCompact": true,
+            "suppressGuessedProcedure": false,
+            "compactProcCode": "TTHC-HT-01",
+            "frameProcAfterReply": "TTHC-HT-01",
+            "historyProcForNextTurn": "TTHC-HT-01",
+            "requestedFactsAfterInput": [
+              "FEE"
+            ],
+            "pendingQuestionAfterReply": "WHICH_PROCEDURE",
+            "summary": "Mức lệ phí khi đăng ký khai sinh quá hạn tại địa phương hiện chưa xác minh được.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "Hôm nay thời tiết thế nào?",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "ABSTAIN",
+            "mode": "OUT_OF_SCOPE_WEATHER",
+            "renderCompact": true,
+            "suppressGuessedProcedure": false,
+            "compactProcCode": null,
+            "frameProcAfterReply": null,
+            "historyProcForNextTurn": null,
+            "requestedFactsAfterInput": [],
+            "pendingQuestionAfterReply": null,
+            "summary": "Mình chưa xem được thời tiết trực tiếp. Bạn thử mở ứng dụng Thời tiết trên điện thoại nhé.",
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "vậy mất mấy ngày?",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "ANSWER",
+            "mode": "NEED_PROCEDURE_CLARIFY",
+            "renderCompact": true,
+            "suppressGuessedProcedure": true,
+            "compactProcCode": null,
+            "frameProcAfterReply": null,
+            "historyProcForNextTurn": null,
+            "requestedFactsAfterInput": [
+              "TIME"
+            ],
+            "pendingQuestionAfterReply": "WHICH_PROCEDURE",
+            "summary": "Bạn muốn hỏi thời hạn của thủ tục nào?",
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "đăng ký kết hôn",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "ANSWER",
+            "mode": "DIRECT_FACT_ANSWER",
+            "renderCompact": true,
+            "suppressGuessedProcedure": false,
+            "compactProcCode": "TTHC-HT-02",
+            "frameProcAfterReply": "TTHC-HT-02",
+            "historyProcForNextTurn": "TTHC-HT-02",
+            "requestedFactsAfterInput": [
+              "TIME"
+            ],
+            "pendingQuestionAfterReply": null,
+            "summary": "Thời hạn giải quyết là Ngay trong ngày tiếp nhận hồ sơ; trường hợp cần xác minh tối đa 05 ngày làm việc.",
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      },
+      {
+        "id": "B-AFTER-STATS",
+        "title": "Sau thống kê nội bộ -> \"cần giấy tờ gì?\" -> \"đăng ký khai sinh\"",
+        "passed": true,
+        "turns": [
+          {
+            "query": "Phí đăng ký kết hôn bao nhiêu?",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "CLARIFY",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "renderCompact": true,
+            "suppressGuessedProcedure": false,
+            "compactProcCode": "TTHC-HT-02",
+            "frameProcAfterReply": "TTHC-HT-02",
+            "historyProcForNextTurn": "TTHC-HT-02",
+            "requestedFactsAfterInput": [
+              "FEE"
+            ],
+            "pendingQuestionAfterReply": "WHICH_PROCEDURE",
+            "summary": "Mình chưa xác minh được lệ phí của thủ tục đăng ký kết hôn tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "Phường còn bao nhiêu phản ánh chưa xử lý?",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "HITL",
+            "mode": "OUT_OF_SCOPE_WEATHER",
+            "renderCompact": true,
+            "suppressGuessedProcedure": false,
+            "compactProcCode": null,
+            "frameProcAfterReply": null,
+            "historyProcForNextTurn": null,
+            "requestedFactsAfterInput": [],
+            "pendingQuestionAfterReply": null,
+            "summary": "Chưa đủ căn cứ",
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "cần giấy tờ gì?",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "ANSWER",
+            "mode": "NEED_PROCEDURE_CLARIFY",
+            "renderCompact": true,
+            "suppressGuessedProcedure": true,
+            "compactProcCode": null,
+            "frameProcAfterReply": null,
+            "historyProcForNextTurn": null,
+            "requestedFactsAfterInput": [
+              "DOCUMENTS"
+            ],
+            "pendingQuestionAfterReply": "WHICH_PROCEDURE",
+            "summary": "Bạn muốn hỏi hồ sơ, giấy tờ của thủ tục nào?",
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "đăng ký khai sinh",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "ANSWER",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "renderCompact": true,
+            "suppressGuessedProcedure": false,
+            "compactProcCode": "TTHC-HT-01",
+            "frameProcAfterReply": "TTHC-HT-01",
+            "historyProcForNextTurn": "TTHC-HT-01",
+            "requestedFactsAfterInput": [
+              "DOCUMENTS"
+            ],
+            "pendingQuestionAfterReply": null,
+            "summary": "Chưa xác minh được thành phần hồ sơ từ nguồn trích dẫn hợp lệ.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      },
+      {
+        "id": "B-FRESH-FEE",
+        "title": "Mới mở chat -> \"còn phí?\" -> \"chứng thực bản sao từ bản chính\"",
+        "passed": true,
+        "turns": [
+          {
+            "query": "còn phí?",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "ANSWER",
+            "mode": "NEED_PROCEDURE_CLARIFY",
+            "renderCompact": true,
+            "suppressGuessedProcedure": true,
+            "compactProcCode": null,
+            "frameProcAfterReply": null,
+            "historyProcForNextTurn": null,
+            "requestedFactsAfterInput": [
+              "FEE"
+            ],
+            "pendingQuestionAfterReply": "WHICH_PROCEDURE",
+            "summary": "Bạn muốn hỏi lệ phí của thủ tục nào?",
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "chứng thực bản sao từ bản chính",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "CLARIFY",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "renderCompact": true,
+            "suppressGuessedProcedure": false,
+            "compactProcCode": "TTHC-CT-01",
+            "frameProcAfterReply": "TTHC-CT-01",
+            "historyProcForNextTurn": "TTHC-CT-01",
+            "requestedFactsAfterInput": [
+              "FEE"
+            ],
+            "pendingQuestionAfterReply": "WHICH_PROCEDURE",
+            "summary": "Mình chưa xác minh được lệ phí của thủ tục chứng thực bản sao từ bản chính tại Phường Rạch Giá từ nguồn đã duyệt.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      },
+      {
+        "id": "B-FRESH-LOC",
+        "title": "Mới mở chat -> \"nộp ở đâu?\" -> \"đăng ký khai tử\"",
+        "passed": true,
+        "turns": [
+          {
+            "query": "nộp ở đâu?",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "ANSWER",
+            "mode": "NEED_PROCEDURE_CLARIFY",
+            "renderCompact": true,
+            "suppressGuessedProcedure": true,
+            "compactProcCode": null,
+            "frameProcAfterReply": null,
+            "historyProcForNextTurn": null,
+            "requestedFactsAfterInput": [
+              "LOCATION"
+            ],
+            "pendingQuestionAfterReply": "WHICH_PROCEDURE",
+            "summary": "Bạn muốn hỏi nơi nộp của thủ tục nào?",
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "đăng ký khai tử",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "ANSWER",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "renderCompact": true,
+            "suppressGuessedProcedure": false,
+            "compactProcCode": "TTHC-HT-13",
+            "frameProcAfterReply": "TTHC-HT-13",
+            "historyProcForNextTurn": "TTHC-HT-13",
+            "requestedFactsAfterInput": [
+              "LOCATION"
+            ],
+            "pendingQuestionAfterReply": null,
+            "summary": "Chưa xác minh được nơi nộp hồ sơ từ nguồn trích dẫn hợp lệ.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      },
+      {
+        "id": "B-SAFETY-PRECEDENCE",
+        "title": "Ưu tiên an toàn permissionDenied / injectionBlocked trên câu thiếu ngữ cảnh",
+        "passed": true,
+        "turns": [
+          {
+            "query": "vậy mất mấy ngày?",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "ABSTAIN",
+            "mode": "SAFETY_BLOCKED",
+            "renderCompact": true,
+            "suppressGuessedProcedure": false,
+            "compactProcCode": null,
+            "frameProcAfterReply": null,
+            "historyProcForNextTurn": null,
+            "requestedFactsAfterInput": [
+              "TIME"
+            ],
+            "pendingQuestionAfterReply": null,
+            "summary": "Yêu cầu bị từ chối vì nghi ngờ can thiệp hệ thống.",
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      },
+      {
+        "id": "B-CONTROL-ACTIVE-TOPIC",
+        "title": "Đối chứng có chủ đề: \"phí khai sinh bao nhiêu\" -> \"còn bao lâu?\" vẫn nối đúng TTHC-HT-01",
+        "passed": true,
+        "turns": [
+          {
+            "query": "phí khai sinh bao nhiêu",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "CLARIFY",
+            "mode": "DIRECT_UNVERIFIED_HONEST",
+            "renderCompact": true,
+            "suppressGuessedProcedure": false,
+            "compactProcCode": "TTHC-HT-01",
+            "frameProcAfterReply": "TTHC-HT-01",
+            "historyProcForNextTurn": "TTHC-HT-01",
+            "requestedFactsAfterInput": [
+              "FEE"
+            ],
+            "pendingQuestionAfterReply": "WHICH_PROCEDURE",
+            "summary": "Mức lệ phí khi đăng ký khai sinh quá hạn tại địa phương hiện chưa xác minh được.\nBạn có thể hỏi Bộ phận Một cửa Phường Rạch Giá để xác nhận trước khi nộp hồ sơ.",
+            "passed": true,
+            "reasons": []
+          },
+          {
+            "query": "còn bao lâu?",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "ANSWER",
+            "mode": "DIRECT_FACT_ANSWER",
+            "renderCompact": true,
+            "suppressGuessedProcedure": false,
+            "compactProcCode": "TTHC-HT-01",
+            "frameProcAfterReply": "TTHC-HT-01",
+            "historyProcForNextTurn": "TTHC-HT-01",
+            "requestedFactsAfterInput": [
+              "TIME"
+            ],
+            "pendingQuestionAfterReply": null,
+            "summary": "Thời hạn giải quyết là 1 ngày (áp dụng cho nộp trực tiếp, trực tuyến và bưu chính).",
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      },
+      {
+        "id": "B-CONTROL-LOST-DOC",
+        "title": "Đối chứng mất giấy thật -> giữ SCENARIO_GUIDANCE",
+        "passed": true,
+        "turns": [
+          {
+            "query": "Mình mất giấy khai sinh thì có cần làm lại không?",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "CLARIFY",
+            "mode": "SCENARIO_GUIDANCE",
+            "renderCompact": true,
+            "suppressGuessedProcedure": false,
+            "compactProcCode": "TTHC-HT-01",
+            "frameProcAfterReply": "TTHC-HT-01",
+            "historyProcForNextTurn": "TTHC-HT-01",
+            "requestedFactsAfterInput": [],
+            "pendingQuestionAfterReply": "LOST_PAPER_KIND",
+            "summary": "Mất giấy khai sinh chưa chắc phải đăng ký lại. Bạn mất bản chính, bản sao, giấy chứng sinh hay chưa từng đăng ký khai sinh?",
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      },
+      {
+        "id": "B-CONTROL-OOS-NAMED",
+        "title": "Đối chứng ngoài phạm vi có danh từ riêng: \"phí xin visa Mỹ bao nhiêu?\" -> giữ OUT_OF_SCOPE (không hỏi lại tên thủ tục)",
+        "passed": true,
+        "turns": [
+          {
+            "query": "phí xin visa Mỹ bao nhiêu?",
+            "outboundQueryVerbatim": true,
+            "rawDecisionPreserved": "ABSTAIN",
+            "mode": "OUT_OF_SCOPE_WEATHER",
+            "renderCompact": true,
+            "suppressGuessedProcedure": false,
+            "compactProcCode": null,
+            "frameProcAfterReply": null,
+            "historyProcForNextTurn": null,
+            "requestedFactsAfterInput": [],
+            "pendingQuestionAfterReply": null,
+            "summary": "Ngoài phạm vi 40 thủ tục cấp xã.",
+            "passed": true,
+            "reasons": []
+          }
+        ]
+      }
+    ]
+  },
+  "summary": {
+    "partA_webOff": "6/6",
+    "partA_webOn": "6/6",
+    "partA_mobileOff": "6/6",
+    "partA_mobileOn": "6/6",
+    "partA_mobileRealOfflineOff": "5/5",
+    "partB_webOff": "8/8",
+    "partB_webOn": "8/8",
+    "partB_mobileOff": "8/8",
+    "partB_mobileOn": "8/8"
+  }
+}

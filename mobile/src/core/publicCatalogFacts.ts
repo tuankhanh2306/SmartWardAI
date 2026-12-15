@@ -20,6 +20,8 @@ export interface PublicCatalogFieldFact {
   scope: string;
   reviewerStatus: AuditedReviewerStatus;
   humanApproved: boolean;
+  expiresAt?: string | null;
+  officerEvidence?: { name: string; approvedOn: string };
 }
 
 export interface PublicCatalogProcedureFacts {

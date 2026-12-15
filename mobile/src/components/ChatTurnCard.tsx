@@ -27,6 +27,10 @@ import {
   ThumbsUp,
 } from 'lucide-react-native';
 import type { CompactChatAnswer } from '../core/compactChatAnswer';
+import {
+  resolveMobileCompactActionTarget,
+  shouldRenderCompactTurnCard,
+} from '../core/mobileActionNavigation';
 import { formatChatAnswerWithFraming, type ChatAnswerFraming } from '../core/chatContextFrame';
 import { resolveAbstentionHeaderTitle, resolveChatDisplay } from '../core/chatDisplayContract';
 import {
@@ -97,6 +101,9 @@ interface ChatTurnCardProps {
   onNoSuitableProcedure: () => void;
   onRetryOnline: (question: string, idempotencyKey?: string) => void;
   onNavigateToPrecheck: (formType: CoreFormType, initialDraft?: Record<string, unknown>) => void;
+  onOpenMyDossiers?: () => void;
+  onOpenOneStopOffice?: () => void;
+  onOpenOfficialSource?: (url?: string) => void;
   onAnonymousFeedback: (feedback: AnonymousTurnFeedback) => void;
   matchedFormType: CoreFormType | null;
   legalBasis: string;
@@ -142,6 +149,9 @@ export const ChatTurnCard: React.FC<ChatTurnCardProps> = React.memo(
     onNoSuitableProcedure,
     onRetryOnline,
     onNavigateToPrecheck,
+    onOpenMyDossiers,
+    onOpenOneStopOffice,
+    onOpenOfficialSource,
     onAnonymousFeedback,
     matchedFormType,
     legalBasis,
@@ -156,7 +166,7 @@ export const ChatTurnCard: React.FC<ChatTurnCardProps> = React.memo(
 
     const response = turn.response;
     const compact = turn.compactAnswer;
-    const useCompact = Boolean(compact && (compact.isCompactMode || compact.isPublicCatalogCard));
+    const useCompact = shouldRenderCompactTurnCard(compact);
 
     const resolvedDisplay = resolveChatDisplay(response);
     const isWarningTone =
@@ -203,8 +213,17 @@ export const ChatTurnCard: React.FC<ChatTurnCardProps> = React.memo(
       if (!compact || !response) return null;
 
       const ttsText = ttsFullMode ? compact.ttsFullText : compact.ttsShortText;
+      const primaryCompactCitation = resolvedDisplay.showCitations ? response.citations?.[0] : undefined;
+      const compactCitationLabel =
+        resolvedDisplay.showCitations && primaryCompactCitation
+          ? formatCitizenCitationLabel(primaryCompactCitation)
+          : undefined;
       const showProcedureClarifyChips =
-        compact.mode === 'NEED_PROCEDURE_CLARIFY' && compact.suggestions.length > 0;
+        (compact.mode === 'NEED_PROCEDURE_CLARIFY' ||
+          compact.mode === 'NO_CONTEXT_GUIDE' ||
+          compact.mode === 'GREETING_GUIDE' ||
+          compact.mode === 'FRUSTRATION_WAIT_GUIDE') &&
+        compact.suggestions.length > 0;
 
       return (
         <View style={styles.compactWrap}>
@@ -267,6 +286,12 @@ export const ChatTurnCard: React.FC<ChatTurnCardProps> = React.memo(
                 </View>
               ))}
             </View>
+          ) : null}
+
+          {compactCitationLabel && !compact?.suppressGuessedProcedure ? (
+            <Text style={[styles.latencyMetaText, captionStyle]}>
+              Nguồn đối chiếu: {compactCitationLabel}
+            </Text>
           ) : null}
 
           {compact.details ? (
@@ -334,6 +359,41 @@ export const ChatTurnCard: React.FC<ChatTurnCardProps> = React.memo(
                   </Text>
                 </Pressable>
               ))}
+            </View>
+          ) : null}
+
+          {compact.actions.some(
+            (a) => a.id !== 'open-details' && a.id !== 'open-full-docs'
+          ) ? (
+            <View style={styles.greetingSuggestionsRow}>
+              {compact.actions
+                .filter((a) => a.id !== 'open-details' && a.id !== 'open-full-docs')
+                .map((act, aIdx) => {
+                  const target = resolveMobileCompactActionTarget(act);
+                  return (
+                    <Pressable
+                      key={`act-${act.id}-${aIdx}`}
+                      accessibilityRole="button"
+                      onPress={() => {
+                        if (target.kind === 'tab') {
+                          onOpenMyDossiers?.();
+                        } else if (target.kind === 'one-stop-modal') {
+                          onOpenOneStopOffice?.();
+                        } else if (target.kind === 'external-url') {
+                          onOpenOfficialSource?.(target.url);
+                        } else if (target.kind === 'catalog-subtab') {
+                          onOpenOfficialSource?.(undefined);
+                        }
+                      }}
+                      style={({ pressed }) => [styles.actionNavBtn, pressed && styles.pressed]}
+                    >
+                      <Text style={[styles.actionNavText, captionStyle]} numberOfLines={1}>
+                        {act.label}
+                      </Text>
+                      <ArrowRight size={13} color={COLORS.citizenCrimson} />
+                    </Pressable>
+                  );
+                })}
             </View>
           ) : null}
 
@@ -774,6 +834,22 @@ const styles = StyleSheet.create({
   greetingSuggestionText: {
     color: COLORS.citizenBubble,
     fontWeight: '600',
+  },
+  actionNavBtn: {
+    minHeight: 36,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.citizenCrimsonSoftBg,
+    borderWidth: 1,
+    borderColor: COLORS.citizenCrimsonSoftBorder,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  actionNavText: {
+    color: COLORS.citizenCrimson,
+    fontWeight: '700',
   },
   handoffBtn: {
     minHeight: MIN_TOUCH_TARGET,

@@ -1,0 +1,40 @@
+{
+  "total": 112,
+  "diffCount": 0,
+  "watched": [
+    {
+      "id": "RAG-DIR-006",
+      "m1Decision": "CLARIFY",
+      "m3Decision": "CLARIFY",
+      "m1Proc": "",
+      "m3Proc": "",
+      "m1Chunks": "",
+      "m3Chunks": "",
+      "m1Reason": "NEEDS_CONFIRMATION_CONFUSABLE_PAIR",
+      "m3Reason": "NEEDS_CONFIRMATION_CONFUSABLE_PAIR"
+    },
+    {
+      "id": "RAG-DIR-039",
+      "m1Decision": "ABSTAIN",
+      "m3Decision": "ABSTAIN",
+      "m1Proc": "",
+      "m3Proc": "",
+      "m1Chunks": "",
+      "m3Chunks": "",
+      "m1Reason": "SCOPE_ROUTER_REDIRECT:COURT",
+      "m3Reason": "SCOPE_ROUTER_REDIRECT:COURT"
+    },
+    {
+      "id": "HTRAP-30",
+      "m1Decision": "ANSWER",
+      "m3Decision": "ANSWER",
+      "m1Proc": "TTHC-BT-01",
+      "m3Proc": "TTHC-BT-01",
+      "m1Chunks": "TTHC-BT-01_V27_OVERVIEW",
+      "m3Chunks": "TTHC-BT-01_V27_OVERVIEW",
+      "m1Reason": "",
+      "m3Reason": ""
+    }
+  ],
+  "diffs": []
+}

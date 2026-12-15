@@ -91,6 +91,17 @@ export function updateScrollMetrics(
     contentHeight: metrics.contentHeight,
     layoutHeight: metrics.layoutHeight,
     isUserScrolledUp: scrolledUp,
+    anchoredTurnId: scrolledUp ? null : state.anchoredTurnId,
+  };
+}
+
+export function onUserScrollDragStart(state: ChatScrollState): ChatScrollState {
+  if (!state.anchoredTurnId) {
+    return state;
+  }
+  return {
+    ...state,
+    anchoredTurnId: null,
   };
 }
 
@@ -143,6 +154,7 @@ export function onAsyncReplySettled(
     scrollAction: 'NONE',
     nextState: {
       ...state,
+      anchoredTurnId: null,
       inFlightNormalizedQuery: null,
     },
   };

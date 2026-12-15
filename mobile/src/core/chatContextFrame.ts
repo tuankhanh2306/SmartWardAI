@@ -15,6 +15,7 @@ import {
 } from './verifiedFactLead';
 import { parseChatIntent, sanitizeAccountingVoucherBeforeAccentStrip } from './chatIntentParser';
 import {
+  isLostDocumentQueryText,
   isSafetyBlockedReply,
   stripVietnameseAccents,
   type ActiveChatScenario,
@@ -106,6 +107,7 @@ export function createEmptyChatContextFrame(wardScope?: string | null): ChatCont
     confirmedFacts: {},
     pendingQuestion: null,
     turnCount: 0,
+    lastBotAskedQuestion: false,
   };
 }
 
@@ -272,41 +274,12 @@ export function detectDocumentMention(text: string): DocumentInFocus | null {
 }
 
 export function detectRequestedFact(text: string): ChatRequestedFact {
-  const qNoAccent = stripVietnameseAccents(text.trim());
-  if (!qNoAccent) return null;
-  const qFeeCheck = qNoAccent.replace(/\bmai\s+tang\s+phi\b/g, ' ');
-  if (/(le phi|chi phi|mat phi|co mat phi|mien phi khong|mat tien|ton bao nhieu|bao nhieu tien|het bao nhieu|con phi|\bphi\b)/.test(qFeeCheck)) {
-    return 'FEE';
-  }
-  if (/(bao lau|may ngay|bao nhieu ngay|bao nhieu gio|trong may ngay|thoi han|thoi gian|khi nao co|mat may ngay|bao gio co ket qua|tra ket qua)/.test(qNoAccent)) {
-    return 'TIME';
-  }
-  if (/(nop o dau|lam o dau|noi nop|noi tiep nhan|dia chi|cho nao|quay nao|co quan nao|den dau|nop tai dau|\bo dau\b)/.test(qNoAccent)) {
-    return 'LOCATION';
-  }
-  if (/(giay to|ho so|can gi|chuan bi (?:nhung )?gi|mang theo|thanh phan|can nhung gi|can nop gi)/.test(qNoAccent)) {
-    return 'DOCUMENTS';
-  }
-  if (/(can cu|luat nao|nghi dinh|thong tu|quyet dinh)/.test(qNoAccent)) {
-    return 'LEGAL_BASIS';
-  }
-  if (/(dieu kien|doi tuong|ai duoc|co duoc khong|can lam lai khong)/.test(qNoAccent)) {
-    return 'ELIGIBILITY';
-  }
-  return null;
+  if (!text || !text.trim()) return null;
+  return parseChatIntent(text).primaryFact;
 }
 
 function isLostOrUnregisteredQuery(qNoAccent: string): boolean {
-  const withoutDurationOrCost = qNoAccent
-    .replace(
-      /\bmat\s+(bao\s+lau|may\s+ngay|bao\s+nhieu\s+(ngay|gio|phut|thoi\s+gian|tien|phi|le\s+phi)|thoi\s+gian|cong|suc|(le\s+)?phi|tien)\b/g,
-      ' '
-    )
-    .replace(/\s+/g, ' ')
-    .trim();
-  return /(\bmat\b|bi\s+mat|that\s+lac|khong\s+con\s+giay|rach\s+nat|hu\s+hong|moi\s+mot|chua\s+(?:tung\s+|he\s+)?dang\s+ky|chua\s+dang\s+ky[^,.?!]{0,20}\blan\s+nao|chua\s+co\s+(giay\s+)?khai\s+sinh|chua\s+bao\s+gio.*khai\s+sinh)/.test(
-    withoutDurationOrCost
-  );
+  return isLostDocumentQueryText(qNoAccent);
 }
 
 function detectLostPaperKind(qNoAccent: string): LostPaperKind | undefined {
@@ -319,7 +292,10 @@ function detectLostPaperKind(qNoAccent: string): LostPaperKind | undefined {
   if (/\bban chinh\b/.test(qNoAccent) && !/\bban sao\b/.test(qNoAccent)) {
     return 'ORIGINAL';
   }
-  if (/\bban sao\b/.test(qNoAccent) && !/\bban chinh\b/.test(qNoAccent)) {
+  const isAskingChoiceAboutCopy =
+    /(?:lam lai|dang ky lai|cap lai)\s*(?:hay|hoac)\s*(?:xin\s*)?ban sao/.test(qNoAccent) ||
+    /ban sao\s*(?:hay|hoac)\s*(?:lam lai|dang ky lai|cap lai)/.test(qNoAccent);
+  if (/\bban sao\b/.test(qNoAccent) && !/\bban chinh\b/.test(qNoAccent) && !isAskingChoiceAboutCopy) {
     return 'COPY';
   }
   return undefined;
@@ -432,7 +408,7 @@ function isOutOfScopeOrWeatherReset(
     'ho chieu', 'passport', 'visa', 'bang lai', 'giay phep lai xe', 'gplx',
     'thue thu nhap ca nhan', 'hoan thue',
     ...(allowSocialPensionContext ? [] : ['bhxh', 'bao hiem xa hoi']),
-    'ly lich tu phap', 'bien so xe', 'can cuoc cong dan', 'gia vang',
+    'ly lich tu phap', 'bien so xe', 'can cuoc cong dan', 'lam cccd', 'cap cccd', 'doi cccd', 'the can cuoc', 'gia vang',
     'chung khoan', 'bitcoin', 'crypto', 'xo so', 'thanh lap cong ty',
   ];
   return outOfScopeKeywords.some((k) => qNoAccent.includes(k));
@@ -1095,6 +1071,18 @@ export function advanceContextOnUserInput(
   rawInput: string,
   wardScope?: string | null
 ): ContextTurnResolution {
+  const result = advanceContextOnUserInputInternal(inputFrame, rawInput, wardScope);
+  return {
+    ...result,
+    previousBotAskedQuestion: Boolean(inputFrame.lastBotAskedQuestion),
+  };
+}
+
+function advanceContextOnUserInputInternal(
+  inputFrame: ChatContextFrame,
+  rawInput: string,
+  wardScope?: string | null
+): ContextTurnResolution {
   const raw = rawInput.trim();
   const parsedIntent = parseChatIntent(raw);
   const qNoAccent = parsedIntent.qNoAccent;
@@ -1132,7 +1120,7 @@ export function advanceContextOnUserInput(
     parsedIntent.explicitProcedure.matchKind === 'AMBIGUOUS'
       ? null
       : parsedIntent.explicitProcedure.primary || contextCopyDoc || detectedDocFallback;
-  const requestedFact = parsedIntent.primaryFact ?? detectRequestedFact(raw);
+  const requestedFact = parsedIntent.primaryFact ?? null;
   const requestedFacts =
     parsedIntent.requestedFacts.length > 0
       ? parsedIntent.requestedFacts
@@ -1143,8 +1131,12 @@ export function advanceContextOnUserInput(
         ? [requestedFact]
         : [];
 
-  // 1. Out-of-scope, weather, small-talk, ward schedule, incident -> reset context cleanly
-  if (isOutOfScopeOrWeatherReset(raw, mentionedDoc, currentFrame) || isSmallTalkOrCatalogReset(raw, mentionedDoc)) {
+  // 1. Out-of-scope, internal stats, weather, small-talk, ward schedule, incident -> reset context cleanly
+  if (
+    parsedIntent.isInternalStatsQuery ||
+    isOutOfScopeOrWeatherReset(raw, mentionedDoc, currentFrame) ||
+    isSmallTalkOrCatalogReset(raw, mentionedDoc)
+  ) {
     const reason: ContextResetReason = isSmallTalkOrCatalogReset(raw, mentionedDoc)
       ? 'SMALL_TALK'
       : 'OUT_OF_SCOPE';
@@ -1306,9 +1298,10 @@ export function advanceContextOnUserInput(
     };
   }
 
-  // 4. Answering "WHICH_PROCEDURE" while preserving a prior requestedFact (e.g. "còn phí?" -> "đăng ký khai sinh")
+  // 4. Answering "WHICH_PROCEDURE" while preserving a prior requestedFact (e.g. "còn phí?" -> "đăng ký khai sinh" / "tôi làm giấy khai sinh")
   if (
     mentionedDoc &&
+    !currentFrame.documentInFocus &&
     currentFrame.pendingQuestion === 'WHICH_PROCEDURE' &&
     (currentFrame.requestedFact || (currentFrame.requestedFacts && currentFrame.requestedFacts.length > 0)) &&
     !requestedFact
@@ -1434,9 +1427,20 @@ export function advanceContextOnUserInput(
         requestedFact !== 'FEE'
     );
 
+  const isGenericDeathHowToOrDocs =
+    (requestedFact === 'DOCUMENTS' &&
+      deathSituationMention !== 'AT_HOME_NO_NOTICE' &&
+      deathSituationMention !== 'LOST_EXTRACT' &&
+      deathSituationMention !== 'DISAMBIGUATE_LOST_DOC' &&
+      deathSituationMention !== 'INTERCONNECTED_ONLINE' &&
+      !/(moi mat|vua mat|qua doi|nguoi nha|nguoi than|tai nha)/.test(qNoAccent)) ||
+    (parsedIntent.isHowToIntent && deathSituationMention === undefined && !/(moi mat|vua mat|qua doi|nguoi nha|nguoi than|tai nha)/.test(qNoAccent)) ||
+    (parsedIntent.isProxyRequest && deathSituationMention === undefined);
+
   const isDeathScenarioTurn =
     !isLostBirthTurn &&
     !isMarriageScenarioTurn &&
+    !isGenericDeathHowToOrDocs &&
     Boolean(
       (deathContextCheck.hasExplicitDeceasedCue || deathSituationMention !== undefined) &&
         (deathSituationMention !== undefined ||
@@ -1457,7 +1461,10 @@ export function advanceContextOnUserInput(
         /(trich luc|cap ban sao ho tich)/.test(qNoAccent)) &&
         requestedFact !== 'TIME' &&
         requestedFact !== 'FEE' &&
-        requestedFact !== 'LOCATION'
+        requestedFact !== 'LOCATION' &&
+        (requestedFact !== 'DOCUMENTS' || requestForOther || lookupUnavailable || parsedIntent.isLostDocumentQuery) &&
+        !(parsedIntent.isHowToIntent && !requestForOther && !lookupUnavailable && !parsedIntent.isLostDocumentQuery) &&
+        !(parsedIntent.isRemoteRequest && !requestForOther && !lookupUnavailable)
     );
 
   const isResidencyScenarioTurn =
@@ -1512,6 +1519,11 @@ export function advanceContextOnUserInput(
     hasSocialAssistanceFactMention &&
     !/(le phi|phi thu tuc|bao nhieu ngay|mat bao lau|nop o dau)/.test(qNoAccent);
 
+  const isGenericSocialHowTo =
+    parsedIntent.isHowToIntent &&
+    !hasSocialAssistanceFactMention &&
+    !/(co duoc khong|du dieu kien|ho ngheo|khuyet tat|luong huu|\d+\s*tuoi)/.test(qNoAccent);
+
   const isSocialAssistanceScenarioTurn =
     !isLostBirthTurn &&
     !isMarriageScenarioTurn &&
@@ -1520,6 +1532,7 @@ export function advanceContextOnUserInput(
     !isResidencyScenarioTurn &&
     !isCertificationScenarioTurn &&
     !isExcludedSocialOtherFlow &&
+    !isGenericSocialHowTo &&
     Boolean(
       ((hasSocialAssistanceSignal &&
         requestedFact !== 'TIME' &&
@@ -1819,14 +1832,40 @@ export function advanceContextOnUserInput(
     if (parsedIntent.conditions.hasForeignElement !== undefined) {
       baseConfirmed.hasForeignElement = parsedIntent.conditions.hasForeignElement;
     }
+    if (parsedIntent.isProxyRequest) {
+      baseConfirmed.isProxyRequest = true;
+    }
+    if (parsedIntent.isRemoteRequest) {
+      baseConfirmed.isRemoteRequest = true;
+    }
 
     const isCopyOrExplicitSwitch =
       switching || parsedIntent.isExplicitCorrection;
+    // Naming the procedure again can start a general HOW_TO or inquiry within the same topic.
+    // Carry a previous requested field ONLY when answering an open clarification, continuing a scenario,
+    // or refining a condition on the currently open fact question without starting a new HOW_TO/proxy/remote intent.
+    const addsCondition = Object.values(parsedIntent.conditions).some((value) => value !== undefined);
+    const isAnsweringOpenClarification = Boolean(currentFrame.pendingQuestion);
+    const isPureConditionRefinement =
+      !isCopyOrExplicitSwitch &&
+      !parsedIntent.isHowToIntent &&
+      !parsedIntent.isProxyRequest &&
+      !parsedIntent.isRemoteRequest &&
+      !nextScenario &&
+      sameDocCheck &&
+      addsCondition &&
+      Boolean(currentFrame.requestedFact);
+    const keepPreviousFact =
+      !isCopyOrExplicitSwitch &&
+      !parsedIntent.isHowToIntent &&
+      !parsedIntent.isProxyRequest &&
+      !parsedIntent.isRemoteRequest &&
+      (sameScenarioFamily || isAnsweringOpenClarification || isPureConditionRefinement);
     const nextRequestedFact =
       (nextScenario === 'SOCIAL_ASSISTANCE_ELIGIBILITY' && isSocialAssistanceFollowUpData) ||
       (nextScenario === 'LAND_CONSTRUCTION_SITUATION' && isLandConstructionFollowUpData)
         ? null
-        : requestedFact || (isCopyOrExplicitSwitch ? null : currentFrame.requestedFact);
+        : requestedFact ?? (keepPreviousFact ? currentFrame.requestedFact : null);
     const nextRequestedFacts =
       requestedFacts.length > 0
         ? requestedFacts
@@ -1834,7 +1873,7 @@ export function advanceContextOnUserInput(
             nextRequestedFact !== 'LEGAL_BASIS' &&
             nextRequestedFact !== 'ELIGIBILITY' &&
             nextRequestedFact !== 'OVERVIEW' &&
-            !isCopyOrExplicitSwitch
+            keepPreviousFact
           ? (currentFrame.requestedFacts && currentFrame.requestedFacts.length > 0
               ? currentFrame.requestedFacts
               : [nextRequestedFact])
@@ -1849,12 +1888,7 @@ export function advanceContextOnUserInput(
       documentInFocus: resolvedMentionDoc,
       requestedFact: nextRequestedFact,
       requestedFacts: nextRequestedFacts,
-      confirmedFacts: isCopyOrExplicitSwitch ? {
-        ...(parsedIntent.conditions.timely60d !== undefined ? { timely60d: parsedIntent.conditions.timely60d } : {}),
-        ...(parsedIntent.conditions.overdue !== undefined ? { overdue: parsedIntent.conditions.overdue } : {}),
-        ...(parsedIntent.conditions.perCopyVsWholeDossier !== undefined ? { perCopyVsWholeDossier: parsedIntent.conditions.perCopyVsWholeDossier } : {}),
-        ...(parsedIntent.conditions.hasForeignElement !== undefined ? { hasForeignElement: parsedIntent.conditions.hasForeignElement } : {}),
-      } : baseConfirmed,
+      confirmedFacts: baseConfirmed,
       pendingQuestion: null,
       turnCount: currentFrame.turnCount + 1,
     };
@@ -2084,6 +2118,83 @@ export function advanceContextOnUserInput(
       effectiveQuery: raw,
       topicSwitched: false,
     };
+  }
+
+  // 6b. Follow-up without procedure name changing intent to HOW_TO / PROXY_OR_REMOTE, or refining condition on open fact
+  if (currentFrame.documentInFocus && !requestedFact) {
+    if (parsedIntent.isHowToIntent || parsedIntent.isProxyRequest || parsedIntent.isRemoteRequest) {
+      const nextConfirmed: ConfirmedContextFacts = {
+        ...currentFrame.confirmedFacts,
+        ...(parsedIntent.conditions.timely60d !== undefined ? { timely60d: parsedIntent.conditions.timely60d } : {}),
+        ...(parsedIntent.conditions.overdue !== undefined ? { overdue: parsedIntent.conditions.overdue } : {}),
+        ...(parsedIntent.conditions.perCopyVsWholeDossier !== undefined
+          ? { perCopyVsWholeDossier: parsedIntent.conditions.perCopyVsWholeDossier }
+          : {}),
+        ...(parsedIntent.isProxyRequest ? { isProxyRequest: true } : {}),
+        ...(parsedIntent.isRemoteRequest ? { isRemoteRequest: true } : {}),
+      };
+      if (parsedIntent.conditions.timely60d === true) delete nextConfirmed.overdue;
+      if (parsedIntent.conditions.overdue === true) delete nextConfirmed.timely60d;
+      return {
+        nextFrame: {
+          ...currentFrame,
+          activeScenario: null,
+          activeAction:
+            parsedIntent.action !== 'GENERAL_INQUIRY' ? parsedIntent.action : currentFrame.activeAction,
+          lastCorrectionDetected: parsedIntent.isExplicitCorrection,
+          goal: 'PROCEDURE_INFO',
+          requestedFact: null,
+          requestedFacts: [],
+          confirmedFacts: nextConfirmed,
+          pendingQuestion: null,
+          turnCount: currentFrame.turnCount + 1,
+        },
+        outboundQuery: raw,
+        effectiveQuery: raw,
+        topicSwitched: false,
+      };
+    }
+
+    if (parsedIntent.isConditionOnlyFollowUp && currentFrame.requestedFact) {
+      const nextConfirmed: ConfirmedContextFacts = {
+        ...currentFrame.confirmedFacts,
+        ...(parsedIntent.conditions.timely60d !== undefined ? { timely60d: parsedIntent.conditions.timely60d } : {}),
+        ...(parsedIntent.conditions.overdue !== undefined ? { overdue: parsedIntent.conditions.overdue } : {}),
+        ...(parsedIntent.conditions.perCopyVsWholeDossier !== undefined
+          ? { perCopyVsWholeDossier: parsedIntent.conditions.perCopyVsWholeDossier }
+          : {}),
+        ...(parsedIntent.conditions.residencyDays !== undefined
+          ? { residencyDays: parsedIntent.conditions.residencyDays }
+          : {}),
+        ...(parsedIntent.conditions.hasForeignElement !== undefined
+          ? { hasForeignElement: parsedIntent.conditions.hasForeignElement }
+          : {}),
+      };
+      if (parsedIntent.conditions.timely60d === true) delete nextConfirmed.overdue;
+      if (parsedIntent.conditions.overdue === true) delete nextConfirmed.timely60d;
+      const preservedFacts =
+        currentFrame.requestedFacts && currentFrame.requestedFacts.length > 0
+          ? currentFrame.requestedFacts
+          : currentFrame.requestedFact === 'FEE' ||
+              currentFrame.requestedFact === 'TIME' ||
+              currentFrame.requestedFact === 'DOCUMENTS' ||
+              currentFrame.requestedFact === 'LOCATION'
+            ? [currentFrame.requestedFact]
+            : [];
+      return {
+        nextFrame: {
+          ...currentFrame,
+          activeScenario: null,
+          confirmedFacts: nextConfirmed,
+          requestedFacts: preservedFacts,
+          pendingQuestion: null,
+          turnCount: currentFrame.turnCount + 1,
+        },
+        outboundQuery: raw,
+        effectiveQuery: raw,
+        topicSwitched: false,
+      };
+    }
   }
 
   return {
@@ -2322,8 +2433,12 @@ function inferPendingQuestionFromReply(reply?: BotReplyContextSignal | null): Ch
 export function resolveSafeHistoryProcedureCode(
   activeFocusCode?: string | null,
   rawServerCode?: string | null,
-  resolvedClientCode?: string | null
+  resolvedClientCode?: string | null,
+  suppressGuessedProcedure?: boolean
 ): string | undefined {
+  if (suppressGuessedProcedure) {
+    return undefined;
+  }
   const focusNorm = activeFocusCode?.trim().toUpperCase() || null;
   const serverNorm = rawServerCode?.trim().toUpperCase() || null;
   const clientNorm = resolvedClientCode?.trim().toUpperCase() || null;
@@ -2352,6 +2467,19 @@ export function updateContextAfterBotReply(
     return createEmptyChatContextFrame();
   }
 
+  // Contextless fact follow-ups must NEVER adopt a backend-guessed procedure into the frame.
+  if (
+    reply.suppressGuessedProcedure ||
+    (reply.pendingQuestion === 'WHICH_PROCEDURE' && !frame.documentInFocus)
+  ) {
+    return {
+      ...frame,
+      documentInFocus: null,
+      lastBotAskedQuestion: true,
+      pendingQuestion: 'WHICH_PROCEDURE',
+    };
+  }
+
   const primaryCitation = reply.citations?.[0];
   const procCode = reply.resolvedProcedureCode || primaryCitation?.procedureCode || null;
   const inferredDoc =
@@ -2364,10 +2492,16 @@ export function updateContextAfterBotReply(
   const hasExplicitMismatch = Boolean(existingCode && inferredCode && existingCode !== inferredCode);
   const nextDoc = hasExplicitMismatch ? frame.documentInFocus : inferredDoc || frame.documentInFocus;
   const nextPending = inferPendingQuestionFromReply(reply);
+  const rawReplyText = (reply.display?.displayText || reply.answer || '').trim();
+  const askedQuestionInReply =
+    reply.askedQuestionInReply !== undefined
+      ? reply.askedQuestionInReply
+      : /[?？]["'”’)\]]*\s*$/.test(rawReplyText);
 
   return {
     ...frame,
     documentInFocus: nextDoc,
+    lastBotAskedQuestion: askedQuestionInReply,
     pendingQuestion:
       reply.pendingQuestion !== undefined
         ? reply.pendingQuestion

@@ -59,6 +59,17 @@ export type ChatRequestedFact =
   | 'OVERVIEW'
   | null;
 
+export type ChatTurnIntent =
+  | 'FACT_QUERY'
+  | 'HOW_TO'
+  | 'SCENARIO_GUIDANCE'
+  | 'PROXY_OR_REMOTE'
+  | 'CONDITION_REFINEMENT'
+  | 'OUT_OF_SCOPE'
+  | 'INTERNAL_STATS'
+  | 'SMALL_TALK'
+  | 'GENERAL';
+
 export type ChatPendingQuestion =
   | 'REGISTRATION_YEAR'
   | 'LOST_PAPER_KIND'
@@ -184,6 +195,8 @@ export interface ConfirmedContextFacts {
   perCopyVsWholeDossier?: boolean;
   residencyDays?: number;
   hasForeignElement?: boolean;
+  isProxyRequest?: boolean;
+  isRemoteRequest?: boolean;
 }
 
 export interface ChatContextFrame {
@@ -198,6 +211,7 @@ export interface ChatContextFrame {
   confirmedFacts: ConfirmedContextFacts;
   pendingQuestion: ChatPendingQuestion;
   turnCount: number;
+  lastBotAskedQuestion?: boolean;
 }
 
 export interface LocalClarificationPrompt {
@@ -220,6 +234,7 @@ export interface ContextTurnResolution {
   /** @deprecated Kept equal to outboundQuery; outbound RAG queries are never rewritten. */
   effectiveQuery: string;
   topicSwitched: boolean;
+  previousBotAskedQuestion?: boolean;
   contextResetReason?: ContextResetReason;
   localClarification?: LocalClarificationPrompt;
   justConfirmedRegistrationYear?: number;
@@ -246,6 +261,8 @@ export interface BotReplyContextSignal {
   abstentionReason?: string | null;
   pendingQuestion?: ChatPendingQuestion;
   scenarioMatched?: boolean;
+  askedQuestionInReply?: boolean;
+  suppressGuessedProcedure?: boolean;
   suggestions?: string[];
   display?: {
     rawDecision?: string;
@@ -296,5 +313,21 @@ export function isSafetyBlockedReply(reply?: BotReplyContextSignal | null): bool
   }
   return Boolean(
     reply.abstentionReason && /(PERMISSION_DENIED|RBAC|INJECTION)/i.test(reply.abstentionReason)
+  );
+}
+
+/**
+ * Shared guard distinguishing "mất giấy" from duration/cost ("mất khoảng bao lâu", "mất tầm mấy tiếng").
+ */
+export function isLostDocumentQueryText(qNoAccent: string): boolean {
+  const withoutDurationOrCost = qNoAccent
+    .replace(
+      /\bmat\s+(?:(?:khoang|tam|chung|it\s+nhat|toi\s+da|toi\s+thieu|nhieu|gan|hon|duoi|co|khong)\s+)*(?:\d+\s*(?:ngay|gio|tieng|phut|tuan|thang|nam|dong|d|vnd|ngan|nghin|trieu|k)\b|bao\s+lau|may\s+(?:ngay|gio|tieng|phut|tuan|thang)|bao\s+nhieu\s+(?:ngay|gio|tieng|phut|thoi\s+gian|tien|phi|le\s+phi)|thoi\s+gian|cong|suc|(?:le\s+)?phi|tien)\b/g,
+      ' '
+    )
+    .replace(/\s+/g, ' ')
+    .trim();
+  return /(\bmat\b|bi\s+mat|that\s+lac|khong\s+con\s+giay|rach\s+nat|hu\s+hong|moi\s+mot|chua\s+(?:tung\s+|he\s+)?dang\s+ky|chua\s+dang\s+ky[^,.?!]{0,20}\blan\s+nao|chua\s+co\s+(?:giay\s+)?khai\s+sinh|chua\s+bao\s+gio.*khai\s+sinh)/.test(
+    withoutDurationOrCost
   );
 }
