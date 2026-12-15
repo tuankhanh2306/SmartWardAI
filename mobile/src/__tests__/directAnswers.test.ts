@@ -105,4 +105,99 @@ describe('T05-T06 Direct Answer Resolver & Compact Builder', () => {
     );
     expect(c9.summary).toBe('Bạn đang hỏi phí làm giấy gì vậy?');
   });
+
+  it('merges TIME channels to Vietnamese, compacts LOCATION/SCENARIO <=220 with details, and unifies birth fee note', () => {
+    const cfReply: BotReplyContextSignal = {
+      answer:
+        'Mình hiểu bạn hỏi về Thủ tục đăng ký khai sinh.\n\n1. TÓM TẮT:\nThủ tục đăng ký khai sinh được giải quyết trong 01 ngày làm việc tại UBND cấp xã.',
+      resolvedProcedureCode: 'TTHC-HT-01',
+      citations: [{ chunkCode: 'C1', procedureCode: 'TTHC-HT-01', wardCode: 'AG_P_RACHGIA', content: 'Thời hạn 01 ngày.' }],
+      display: {
+        rawDecision: 'ANSWER',
+        verifiedProcedureCode: 'TTHC-HT-01',
+        verifiedFacts: {
+          TIME: {
+            value: 'Thời hạn giải quyết: ONLINE: 1 ngày | POSTAL: 1 ngày | DIRECT: 1 ngày. Mức phí/lệ phí: Miễn phí.',
+            sourceCode: 'C1',
+            verified: true,
+            procedureCode: 'TTHC-HT-01',
+            wardScope: 'AG_P_RACHGIA',
+          },
+          LOCATION: {
+            value:
+              'UBND Phường Rạch Giá, Tỉnh An Giang — Đường Nguyễn Trung Trực, Trung tâm Rạch Giá, Tỉnh An Giang (- Cơ quan tiếp nhận: TTPVHCC cấp xã.)',
+            sourceCode: 'C1',
+            verified: true,
+            procedureCode: 'TTHC-HT-01',
+            wardScope: 'AG_P_RACHGIA',
+          },
+        },
+      },
+    };
+    const compactFlags = { compactDirectAnswerEnabled: true, publicCatalogCardEnabled: false };
+
+    const timeRes = buildCompactChatAnswer(
+      resolveDirectAnswer('còn bao lâu? khai sinh', cfReply, {
+        flags: compactFlags,
+        activeWardScope: 'AG_P_RACHGIA',
+        activeWardName: 'Phường Rạch Giá',
+      })
+    );
+    expect(timeRes.summary.length).toBeLessThanOrEqual(220);
+    expect(timeRes.summary).not.toMatch(/\b(?:ONLINE|POSTAL|DIRECT)\b/);
+    expect(timeRes.summary).toContain('trực tiếp');
+
+    const locRes = buildCompactChatAnswer(
+      resolveDirectAnswer('nộp ở đâu? khai sinh', cfReply, {
+        flags: compactFlags,
+        activeWardScope: 'AG_P_RACHGIA',
+        activeWardName: 'Phường Rạch Giá',
+      })
+    );
+    expect(locRes.summary.length).toBeLessThanOrEqual(220);
+    expect([locRes.summary, locRes.details || ''].join('\n')).toContain('TTPVHCC cấp xã');
+
+    const overviewRes = buildCompactChatAnswer(
+      resolveDirectAnswer('Đăng ký khai sinh', cfReply, {
+        flags: compactFlags,
+        activeWardScope: 'AG_P_RACHGIA',
+        activeWardName: 'Phường Rạch Giá',
+      })
+    );
+    expect(overviewRes.summary.startsWith('Mình hiểu bạn hỏi về')).toBe(false);
+
+    const r6 = advanceContextOnUserInput(createEmptyChatContextFrame('AG_P_RACHGIA'), 'Đăng ký khai sinh', 'AG_P_RACHGIA');
+    const r8 = advanceContextOnUserInput(r6.nextFrame, 'không, mình xin bản sao', 'AG_P_RACHGIA');
+    const sc8 = buildCompactChatAnswer(
+      resolveDirectAnswer(r8, { abstained: true, needsClarification: true }, {
+        flags: compactFlags,
+        activeWardScope: 'AG_P_RACHGIA',
+        activeWardName: 'Phường Rạch Giá',
+      })
+    );
+    expect(sc8.mode).toBe('SCENARIO_GUIDANCE');
+    expect(sc8.summary.length).toBeLessThanOrEqual(220);
+    expect(sc8.detailsButtonLabel).toBe('Xem đủ hướng dẫn');
+    expect(sc8.ttsFullText).toBe(sc8.details);
+    expect(sc8.sourceRefs.every((s) => s.kind !== 'RAG_VERIFIED')).toBe(true);
+
+    for (const probeQ of [
+      'ở trọ 35 ngày thì có cần đăng ký tạm trú không?',
+      'Mình chỉ có bản photo, đi chứng thực được không?',
+    ]) {
+      const resP = advanceContextOnUserInput(createEmptyChatContextFrame('AG_P_RACHGIA'), probeQ, 'AG_P_RACHGIA');
+      const cP = buildCompactChatAnswer(
+        resolveDirectAnswer(resP, { abstained: true, needsClarification: true }, {
+          flags: compactFlags,
+          activeWardScope: 'AG_P_RACHGIA',
+          activeWardName: 'Phường Rạch Giá',
+        })
+      );
+      expect(cP.summary).not.toContain('2 điều.');
+      expect(cP.summary).not.toContain('chưa xuất.');
+      expect(cP.summary).not.toMatch(/\.\s+[a-zà-ỹ]/);
+      expect((cP.summary.match(/\(/g) || []).length).toBe((cP.summary.match(/\)/g) || []).length);
+      expect(cP.sourceRefs.every((s) => s.kind !== 'RAG_VERIFIED')).toBe(true);
+    }
+  });
 });

@@ -390,6 +390,16 @@ async function run() {
       const t3 = await getLatestBotBubbleText(page);
       assert(t3.includes('Phường Rạch Giá'), 'Follow-up LOCATION resolves cleanly');
 
+      // Verify compact card expand toggle & TTS toggle ("Đọc đầy đủ" -> "Nghe") actually work in Web DOM!
+      const toggleBtn = page.locator('button:has-text("Xem chi tiết")').last();
+      assert(await toggleBtn.isVisible(), 'Compact card must render "Xem chi tiết" collapsed button in Web DOM');
+      await toggleBtn.click();
+      const expandedText = await getLatestBotBubbleText(page);
+      assert(expandedText.includes('Tờ khai đăng ký khai sinh'), 'Clicking "Xem chi tiết" expands compact details in Web DOM');
+
+      await page.locator('button:has-text("Đọc đầy đủ")').last().click();
+      assert(await page.locator('button:has-text("Đọc ngắn")').last().isVisible(), 'Web TTS full toggle switches to "Đọc ngắn"');
+
       // Anonymous feedback click triggers ZERO /rag/feedback requests
       await page.locator('button[title="Chưa đúng ý"]').last().click();
       await page.locator('button:has-text("Hỏi lại thừa")').last().click();

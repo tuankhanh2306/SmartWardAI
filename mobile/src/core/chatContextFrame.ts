@@ -2319,6 +2319,21 @@ function inferPendingQuestionFromReply(reply?: BotReplyContextSignal | null): Ch
   return 'WHICH_PROCEDURE';
 }
 
+export function resolveSafeHistoryProcedureCode(
+  activeFocusCode?: string | null,
+  rawServerCode?: string | null,
+  resolvedClientCode?: string | null
+): string | undefined {
+  const focusNorm = activeFocusCode?.trim().toUpperCase() || null;
+  const serverNorm = rawServerCode?.trim().toUpperCase() || null;
+  const clientNorm = resolvedClientCode?.trim().toUpperCase() || null;
+
+  if (focusNorm && serverNorm && serverNorm !== focusNorm) {
+    return focusNorm;
+  }
+  return clientNorm || serverNorm || focusNorm || undefined;
+}
+
 export function updateContextAfterBotReply(
   frame: ChatContextFrame,
   reply?: BotReplyContextSignal | null
@@ -2344,7 +2359,10 @@ export function updateContextAfterBotReply(
       ? mapProcedureCodeToDocument(procCode, primaryCitation?.procedureName)
       : null;
 
-  const nextDoc = inferredDoc || frame.documentInFocus;
+  const existingCode = frame.documentInFocus?.procedureCode?.trim().toUpperCase() || null;
+  const inferredCode = inferredDoc?.procedureCode?.trim().toUpperCase() || null;
+  const hasExplicitMismatch = Boolean(existingCode && inferredCode && existingCode !== inferredCode);
+  const nextDoc = hasExplicitMismatch ? frame.documentInFocus : inferredDoc || frame.documentInFocus;
   const nextPending = inferPendingQuestionFromReply(reply);
 
   return {

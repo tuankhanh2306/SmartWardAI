@@ -15,6 +15,7 @@ import { assertIsolatedBenchEnvironment } from './benchIsolationGuard.mjs';
 import {
   advanceContextOnUserInput,
   createEmptyChatContextFrame,
+  resolveSafeHistoryProcedureCode,
   updateContextAfterBotReply,
 } from '../../shared/chatContextFrame.ts';
 import { resolveDirectAnswer } from '../../shared/directAnswerResolver.ts';
@@ -86,6 +87,20 @@ function wilson95(successes, total) {
   };
 }
 
+function getRenderedCollapsedLength(view) {
+  const parts = [];
+  if (view.clarifyHeader && view.clarifyHeader !== view.summary) {
+    parts.push(view.clarifyHeader);
+  }
+  if (view.summary) {
+    parts.push(view.summary);
+  }
+  if (Array.isArray(view.essentialConditions) && view.essentialConditions.length > 0) {
+    parts.push(view.essentialConditions.map((c) => `• ${c}`).join('\n'));
+  }
+  return parts.join('\n').length;
+}
+
 async function runLiveTenTurns(csvRows) {
   const flagModes = [
     { name: 'OFF_OFF_DEFAULT', flags: { compactDirectAnswerEnabled: false, publicCatalogCardEnabled: false } },
@@ -127,10 +142,15 @@ async function runLiveTenTurns(csvRows) {
           pendingQuestion: compact.pendingQuestion,
         });
         history.push({ role: 'citizen', content: res.outboundQuery, procedureCode: direct.procedureCode || undefined });
-        history.push({ role: 'assistant', content: payload?.answer || '', procedureCode: payload?.resolvedProcedureCode || undefined });
+        const rawServerCode = payload?.resolvedProcedureCode || payload?.citations?.[0]?.procedureCode || null;
+        history.push({
+          role: 'assistant',
+          content: compact.blockedFields.length > 0 ? compact.summary : (payload?.answer || ''),
+          procedureCode: resolveSafeHistoryProcedureCode(frame.documentInFocus?.procedureCode ?? null, rawServerCode, direct.procedureCode || null),
+        });
 
-        const defaultLen = compact.summary.length;
-        const expandedLen = compact.details ? compact.summary.length + compact.details.length : defaultLen;
+        const defaultLen = getRenderedCollapsedLength(compact);
+        const expandedLen = compact.details ? defaultLen + compact.details.length : defaultLen;
         const redundantClarify = Boolean(
           t.expectedCode && compact.clarifyHeader !== null
         );
@@ -260,6 +280,8 @@ function runDev400Simulation(csvRows) {
   let newRedundantClarify = 0;
   let clearFirstTurnTotal = 0;
   let clearFirstTurnHit = 0;
+  let clearFirstTurnVerifiedDelivered = 0;
+  let clearFirstTurnHonestUnverified = 0;
   let singleFactTotal = 0;
   let singleFactUnder220 = 0;
   let singleFactWithCond = 0;
@@ -300,6 +322,11 @@ function runDev400Simulation(csvRows) {
       clearFirstTurnTotal++;
       if (newView.procedureCode === turn.expectedProcedureCode && newView.clarifyHeader === null) {
         clearFirstTurnHit++;
+        if (newView.blockedFields.length === 0 && newView.provenance !== 'UNVERIFIED_HONEST') {
+          clearFirstTurnVerifiedDelivered++;
+        } else {
+          clearFirstTurnHonestUnverified++;
+        }
       }
     }
 
@@ -309,10 +336,11 @@ function runDev400Simulation(csvRows) {
       if (newView.clarifyHeader !== null) newRedundantClarify++;
     }
 
+    const renderedCollapsedLen = getRenderedCollapsedLength(newView);
     if (turn.expectedFields.length === 1 && isClearTurn) {
       singleFactTotal++;
-      if (newView.summary.length <= 220) singleFactUnder220++;
-      else if (newView.essentialConditions.length > 0 && newView.summary.length <= 220) singleFactWithCond++;
+      if (renderedCollapsedLen <= 220) singleFactUnder220++;
+      else if (newView.essentialConditions.length > 0 && renderedCollapsedLen <= 220) singleFactWithCond++;
     }
 
     if (turn.category === 'MULTI_TURN_3x40') {
@@ -334,8 +362,8 @@ function runDev400Simulation(csvRows) {
       requestedFields: turn.expectedFields.join('+'),
       essentialConditionPresent: newView.essentialConditions.length > 0,
       redundantClarify: isClearTurn && newView.clarifyHeader !== null,
-      defaultLength: newView.summary.length,
-      expandedLength: newView.details ? newView.summary.length + newView.details.length : newView.summary.length,
+      defaultLength: renderedCollapsedLen,
+      expandedLength: newView.details ? renderedCollapsedLen + newView.details.length : renderedCollapsedLen,
       latencyMs: 0,
       scrollMutations: 0,
       result: !turn.expectedProcedureCode || newView.procedureCode === turn.expectedProcedureCode || newView.mode === 'SCENARIO_GUIDANCE' ? 'PASS' : 'MISS',
@@ -346,8 +374,20 @@ function runDev400Simulation(csvRows) {
   const convPassed = Array.from(convGroups.values()).filter(Boolean).length;
 
   return {
+    datasetKind: 'SIMULATED_DEV_400_NOT_REAL_BLIND',
     devTurnsEvaluated: devData.turns.length,
     firstTurnClearHit: { hits: clearFirstTurnHit, total: clearFirstTurnTotal, wilson95: wilson95(clearFirstTurnHit, clearFirstTurnTotal) },
+    firstTurnClearCodeMatch: { hits: clearFirstTurnHit, total: clearFirstTurnTotal, wilson95: wilson95(clearFirstTurnHit, clearFirstTurnTotal) },
+    firstTurnVerifiedFactDelivered: {
+      hits: clearFirstTurnVerifiedDelivered,
+      total: clearFirstTurnTotal,
+      wilson95: wilson95(clearFirstTurnVerifiedDelivered, clearFirstTurnTotal),
+    },
+    firstTurnHonestUnverifiedBlocked: {
+      hits: clearFirstTurnHonestUnverified,
+      total: clearFirstTurnTotal,
+      wilson95: wilson95(clearFirstTurnHonestUnverified, clearFirstTurnTotal),
+    },
     redundantClarify: {
       before: { count: oldRedundantClarify, total: devData.turns.length, wilson95: wilson95(oldRedundantClarify, devData.turns.length) },
       after: { count: newRedundantClarify, total: devData.turns.length, wilson95: wilson95(newRedundantClarify, devData.turns.length) },

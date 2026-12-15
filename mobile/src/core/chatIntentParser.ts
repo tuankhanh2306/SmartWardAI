@@ -306,8 +306,34 @@ function stripNegatedCorrectionPrefix(qNoAccent: string): string {
     .trim();
 }
 
-export function parseRequestedFactsInOrder(qNoAccent: string): VerifiedFactFieldKey[] {
+function stripNonDocumentPhrases(qNoAccent: string, matchedProcedureName?: string | null): string {
+  let masked = qNoAccent
+    // Idiomatic action verbs ("nộp hồ sơ ở đâu", "tiếp nhận hồ sơ mất bao lâu") ask LOCATION/TIME, not DOCUMENTS
+    .replace(/\b(nop|tiep nhan|giai quyet|lam)\s+ho\s+so\b/g, '$1')
+    .replace(/\b(?:trong\s+)?ho\s+so\s+(?:de\s+|o\s+dau|mat\s+bao\s+lau)\b/g, ' ');
+
+  if (matchedProcedureName) {
+    const procTokens = normalizeTokenText(stripVietnameseAccents(matchedProcedureName));
+    // If the procedure's canonical name itself contains "giay to" or "ho so", mask out those noun phrases
+    // from the matched name span so a TIME/LOCATION question doesn't falsely add DOCUMENTS.
+    if (/\b(?:giay to|ho so)\b/.test(procTokens) && procTokens.length >= 12) {
+      const normalizedQuery = normalizeTokenText(qNoAccent);
+      if (normalizedQuery.includes(procTokens)) {
+        const cleanedProc = procTokens.replace(/\b(?:giay to|ho so)\b/g, ' ');
+        return normalizeTokenText(normalizedQuery.replace(procTokens, cleanedProc))
+          .replace(/\b(nop|tiep nhan|giai quyet|lam)\s+ho\s+so\b/g, '$1');
+      }
+    }
+  }
+  return masked.replace(/\s+/g, ' ').trim();
+}
+
+export function parseRequestedFactsInOrder(
+  qNoAccent: string,
+  matchedProcedureName?: string | null
+): VerifiedFactFieldKey[] {
   const qFeeCheck = qNoAccent.replace(/\bmai\s+tang\s+phi\b/g, ' ');
+  const qDocsCheck = stripNonDocumentPhrases(qNoAccent, matchedProcedureName);
   const candidates: Array<{ field: VerifiedFactFieldKey; index: number }> = [];
 
   const patterns: Array<{ field: VerifiedFactFieldKey; re: RegExp }> = [
@@ -330,7 +356,7 @@ export function parseRequestedFactsInOrder(qNoAccent: string): VerifiedFactField
   ];
 
   for (const { field, re } of patterns) {
-    const source = field === 'FEE' ? qFeeCheck : qNoAccent;
+    const source = field === 'FEE' ? qFeeCheck : field === 'DOCUMENTS' ? qDocsCheck : qNoAccent;
     const m = re.exec(source);
     if (m) {
       candidates.push({ field, index: m.index });
@@ -518,7 +544,8 @@ export function parseChatIntent(rawInput: string): ParsedChatIntent {
   const isLostDocumentQuery = isLostDocumentIntent(qNoAccent);
   const action = detectAction(qForMatch, isLostDocumentQuery);
 
-  const requestedFacts = parseRequestedFactsInOrder(qNoAccent);
+  const explicitProcedure = detectExplicitProcedure(qForMatch);
+  const requestedFacts = parseRequestedFactsInOrder(qNoAccent, explicitProcedure.primary?.procedureName);
   let primaryFact: ChatRequestedFact = requestedFacts[0] || null;
   if (!primaryFact) {
     if (/(can cu|luat nao|nghi dinh|thong tu|quyet dinh)/.test(qNoAccent)) {
@@ -527,8 +554,6 @@ export function parseChatIntent(rawInput: string): ParsedChatIntent {
       primaryFact = 'ELIGIBILITY';
     }
   }
-
-  const explicitProcedure = detectExplicitProcedure(qForMatch);
   const hasForeignElement = /\b(?:nuoc ngoai|ngoai quoc|viet kieu|song o nuoc ngoai|nguoi nuoc ngoai|co yeu to nuoc ngoai)\b/.test(
     qNoAccent
   );

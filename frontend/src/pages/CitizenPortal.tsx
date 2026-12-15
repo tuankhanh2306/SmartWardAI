@@ -22,6 +22,7 @@ import {
   formatChatAnswerWithFraming,
   resetChatContextFrame,
   resolvePostDecisionPresentation,
+  resolveSafeHistoryProcedureCode,
   updateContextAfterBotReply,
   type ChatAnswerFraming,
   type ChatContextFrame,
@@ -246,11 +247,15 @@ const StructuredBotMessage: React.FC<StructuredBotMessageProps> = ({
   isSimpleMode,
   onOpenCitation,
 }) => {
+  const compact = msg.compactAnswer;
+  const useCompactCard = Boolean(compact && (compact.isCompactMode || compact.isPublicCatalogCard));
   const requestedSectionId = useMemo(
     () => msg.preferredSectionId ?? detectRequestedSectionId(msg.userQuestion),
     [msg.preferredSectionId, msg.userQuestion]
   );
-  const [detailExpanded, setDetailExpanded] = useState<boolean>(() => requestedSectionId !== null);
+  const [detailExpanded, setDetailExpanded] = useState<boolean>(() =>
+    useCompactCard ? false : requestedSectionId !== null
+  );
   const [openSections, setOpenSections] = useState<Set<number>>(() =>
     requestedSectionId !== null ? new Set([requestedSectionId]) : new Set()
   );
@@ -409,6 +414,84 @@ const StructuredBotMessage: React.FC<StructuredBotMessageProps> = ({
     );
   };
 
+  if (useCompactCard && compact) {
+    return (
+      <div className="flex flex-col gap-2.5 text-sm md:text-base leading-relaxed text-[#0F172A]">
+        {compact.clarifyHeader && compact.clarifyHeader !== compact.summary && (
+          <p className="text-sm font-semibold text-amber-900">{compact.clarifyHeader}</p>
+        )}
+        {compact.multiFieldLines && compact.multiFieldLines.length > 1 ? (
+          <div className="flex flex-col gap-1.5">
+            {compact.multiFieldLines.map((line) => (
+              <p key={line.field} className="leading-relaxed">
+                <strong className="font-semibold text-[#0F172A]">{line.label}: </strong>
+                <span>{line.text}</span>
+              </p>
+            ))}
+          </div>
+        ) : (
+          <p className="whitespace-pre-wrap leading-relaxed font-medium text-[#0F172A]">
+            {compact.summary}
+          </p>
+        )}
+
+        {compact.essentialConditions.length > 0 && (
+          <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-950 flex flex-col gap-1">
+            {compact.essentialConditions.map((cond, idx) => (
+              <span key={idx}>• {cond}</span>
+            ))}
+          </div>
+        )}
+
+        {compact.sourceRefs.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {compact.sourceRefs.map((src, idx) => (
+              <span
+                key={idx}
+                className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${
+                  src.kind === 'PUBLIC_CATALOG'
+                    ? 'bg-blue-50 text-blue-900 border-blue-200'
+                    : src.kind === 'SCENARIO_LEGAL_BASIS'
+                      ? 'bg-amber-50 text-amber-900 border-amber-200'
+                      : src.kind === 'OFFLINE_CATALOG'
+                        ? 'bg-slate-100 text-slate-700 border-slate-300'
+                        : 'bg-emerald-50 text-emerald-900 border-emerald-200'
+                }`}
+              >
+                {src.kind === 'PUBLIC_CATALOG'
+                  ? `Danh mục công khai: ${src.label}`
+                  : src.kind === 'SCENARIO_LEGAL_BASIS'
+                    ? `Căn cứ tham chiếu: ${src.label}`
+                    : src.kind === 'OFFLINE_CATALOG'
+                      ? src.label
+                      : `Nguồn: ${src.label}`}
+              </span>
+            ))}
+          </div>
+        )}
+
+        {compact.details && (
+          <div className="pt-1">
+            <button
+              type="button"
+              aria-expanded={detailExpanded}
+              onClick={() => setDetailExpanded((prev) => !prev)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 hover:bg-[#FEF2F2] text-[#9F0C1E] text-xs font-semibold border border-slate-200 hover:border-[#FECACA] transition-colors cursor-pointer gov-focus-ring"
+            >
+              {detailExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+              <span>{detailExpanded ? 'Thu gọn chi tiết' : compact.detailsButtonLabel || 'Xem chi tiết'}</span>
+            </button>
+            {detailExpanded && (
+              <div className="mt-2 p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs sm:text-sm text-slate-800 whitespace-pre-wrap leading-relaxed">
+                {compact.details}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   // If not structured into multiple sections, render standard markdown lines
   if (parsedSections.length === 0) {
     return (
@@ -523,80 +606,6 @@ const StructuredBotMessage: React.FC<StructuredBotMessageProps> = ({
       accordionTriggerRefs.current[nextIdx]?.focus();
     }
   };
-
-  const compact = msg.compactAnswer;
-  const useCompactCard = Boolean(compact && (compact.isCompactMode || compact.isPublicCatalogCard));
-
-  if (useCompactCard && compact) {
-    return (
-      <div className="flex flex-col gap-2.5 text-sm md:text-base leading-relaxed text-[#0F172A]">
-        {compact.multiFieldLines && compact.multiFieldLines.length > 1 ? (
-          <div className="flex flex-col gap-1.5">
-            {compact.multiFieldLines.map((line) => (
-              <p key={line.field} className="leading-relaxed">
-                <strong className="font-semibold text-[#0F172A]">{line.label}: </strong>
-                <span>{line.text}</span>
-              </p>
-            ))}
-          </div>
-        ) : (
-          <p className="whitespace-pre-wrap leading-relaxed font-medium text-[#0F172A]">
-            {compact.summary}
-          </p>
-        )}
-
-        {compact.essentialConditions.length > 0 && (
-          <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-950 flex flex-col gap-1">
-            {compact.essentialConditions.map((cond, idx) => (
-              <span key={idx}>• {cond}</span>
-            ))}
-          </div>
-        )}
-
-        {compact.sourceRefs.length > 0 && (
-          <div className="flex flex-wrap gap-1.5">
-            {compact.sourceRefs.map((src, idx) => (
-              <span
-                key={idx}
-                className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${
-                  src.kind === 'PUBLIC_CATALOG'
-                    ? 'bg-blue-50 text-blue-900 border-blue-200'
-                    : src.kind === 'OFFLINE_CATALOG'
-                      ? 'bg-slate-100 text-slate-700 border-slate-300'
-                      : 'bg-emerald-50 text-emerald-900 border-emerald-200'
-                }`}
-              >
-                {src.kind === 'PUBLIC_CATALOG'
-                  ? `Danh mục công khai: ${src.label}`
-                  : src.kind === 'OFFLINE_CATALOG'
-                    ? src.label
-                    : `Nguồn: ${src.label}`}
-              </span>
-            ))}
-          </div>
-        )}
-
-        {compact.details && (
-          <div className="pt-1">
-            <button
-              type="button"
-              aria-expanded={detailExpanded}
-              onClick={() => setDetailExpanded((prev) => !prev)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 hover:bg-[#FEF2F2] text-[#9F0C1E] text-xs font-semibold border border-slate-200 hover:border-[#FECACA] transition-colors cursor-pointer gov-focus-ring"
-            >
-              {detailExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-              <span>{detailExpanded ? 'Thu gọn chi tiết' : compact.detailsButtonLabel || 'Xem chi tiết'}</span>
-            </button>
-            {detailExpanded && (
-              <div className="mt-2 p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs sm:text-sm text-slate-800 whitespace-pre-wrap leading-relaxed">
-                {compact.details}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-    );
-  }
 
   return (
     <div className="flex flex-col gap-2 text-sm md:text-base leading-relaxed text-[#0F172A]">
@@ -1020,14 +1029,33 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
       const isOosOrSmallTalk =
         turnResolution.contextResetReason === 'OUT_OF_SCOPE' ||
         turnResolution.contextResetReason === 'SMALL_TALK';
+      const activeFocusCode = turnResolution.nextFrame.documentInFocus?.procedureCode ?? null;
       const historyPayload =
         turnResolution.topicSwitched || isOosOrSmallTalk
           ? []
-          : priorSameTopicMessages.slice(-6).map((m) => ({
-              sender: m.sender,
-              text: m.text,
-              procedureCode: m.ragData?.resolvedProcedureCode || m.ragData?.citations?.[0]?.procedureCode,
-            }));
+          : priorSameTopicMessages.slice(-6).map((m) => {
+              const rawServerCode =
+                m.ragData?.resolvedProcedureCode || m.ragData?.citations?.[0]?.procedureCode || null;
+              const safeCode = resolveSafeHistoryProcedureCode(
+                activeFocusCode,
+                rawServerCode,
+                m.compactAnswer?.procedureCode ?? null
+              );
+              const serverMismatch = Boolean(
+                activeFocusCode &&
+                  rawServerCode &&
+                  rawServerCode.trim().toUpperCase() !== activeFocusCode.trim().toUpperCase()
+              );
+              const safeText =
+                m.sender === 'bot' && (serverMismatch || (m.compactAnswer?.blockedFields?.length ?? 0) > 0)
+                  ? m.compactAnswer?.summary || m.text
+                  : m.text;
+              return {
+                sender: m.sender,
+                text: safeText,
+                procedureCode: safeCode,
+              };
+            });
 
       const reqStart = performance.now();
       const resp = await askCivicAgent(

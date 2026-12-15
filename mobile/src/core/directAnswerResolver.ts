@@ -122,6 +122,81 @@ const FIELD_NAMES_VI: Record<VerifiedFactFieldKey, string> = {
   LOCATION: 'nơi nộp hồ sơ',
 };
 
+const CHANNEL_LABELS_VI: Record<string, string> = {
+  DIRECT: 'trực tiếp',
+  ONLINE: 'trực tuyến',
+  POSTAL: 'bưu chính',
+};
+
+const CHANNEL_ORDER = ['DIRECT', 'ONLINE', 'POSTAL'];
+
+function formatJoinVietnameseList(items: string[]): string {
+  if (items.length === 0) return '';
+  if (items.length === 1) return items[0];
+  if (items.length === 2) return `${items[0]} và ${items[1]}`;
+  return `${items.slice(0, -1).join(', ')} và ${items[items.length - 1]}`;
+}
+
+export function formatVietnameseChannelTime(raw: string): string {
+  const cleaned = raw.trim().replace(/[.]+$/, '');
+  if (!/\b(?:ONLINE|POSTAL|DIRECT)\s*:/i.test(cleaned)) {
+    return cleaned;
+  }
+
+  // Split optional trailing conditions separated after channel block
+  const parts = cleaned.split(/\s*\|\s*/);
+  const channelMap = new Map<string, string>();
+  const extraNotes: string[] = [];
+
+  for (const part of parts) {
+    const m = part.trim().match(/^(ONLINE|POSTAL|DIRECT)\s*:\s*(.+)$/i);
+    if (!m) {
+      if (part.trim()) extraNotes.push(part.trim());
+      continue;
+    }
+    const key = m[1].toUpperCase();
+    let val = m[2].trim();
+    const dotSplit = val.match(/^([^.;]+?)(?:\.\s+(.+))$/);
+    if (dotSplit && key === parts[parts.length - 1]?.trim().split(':')[0]?.trim().toUpperCase()) {
+      val = dotSplit[1].trim();
+      if (dotSplit[2]?.trim()) extraNotes.push(dotSplit[2].trim());
+    }
+    channelMap.set(key, val);
+  }
+
+  if (channelMap.size === 0) return cleaned;
+
+  const grouped = new Map<string, string[]>();
+  for (const ch of CHANNEL_ORDER) {
+    const dur = channelMap.get(ch);
+    if (!dur) continue;
+    const normDur = dur.replace(/\s+/g, ' ').trim();
+    const existing = grouped.get(normDur) || [];
+    existing.push(CHANNEL_LABELS_VI[ch]);
+    grouped.set(normDur, existing);
+  }
+
+  let formatted = '';
+  if (grouped.size === 1) {
+    const [[onlyDur, chLabels]] = Array.from(grouped.entries());
+    formatted = `${onlyDur} (áp dụng cho nộp ${formatJoinVietnameseList(chLabels)})`;
+  } else {
+    formatted = Array.from(grouped.entries())
+      .map(([dur, chLabels]) => `nộp ${formatJoinVietnameseList(chLabels)}: ${dur}`)
+      .join('; ');
+  }
+
+  if (extraNotes.length > 0) {
+    formatted = `${formatted}. ${extraNotes.join('. ')}`;
+  }
+  return formatted.trim();
+}
+
+export function buildBirthFeeUnverifiedMessage(wardName?: string | null): string {
+  const wardLabel = (wardName || '').trim() || 'phường bạn';
+  return `Mình chưa xác minh được mức lệ phí đăng ký khai sinh tại ${wardLabel}. Bạn có thể hỏi Bộ phận Một cửa để biết mức áp dụng nhé.`;
+}
+
 export interface FeeSafetyAnalysis {
   hasPositiveAmount: boolean;
   isExplicitFree: boolean;
@@ -375,7 +450,7 @@ function resolveRagVerifiedField(
   }
 
   // If a combined TIME metadata blob includes procedure preamble or an embedded unrequested fee clause,
-  // extract only the clean processing-time clause so unapproved fee lines never leak inside TIME answers.
+  // extract only the clean processing-time clause and convert technical channel codes to Vietnamese.
   if (field === 'TIME' && value) {
     const timeClauseMatch = value.match(/Thời hạn giải quyết\s*:\s*([\s\S]+?)(?=(?:\.\s*|\s+)(?:Mức\s*phí|Lệ\s*phí)\s*(?:\/\s*lệ\s*phí)?\s*:|$)/i);
     if (timeClauseMatch && timeClauseMatch[1]?.trim()) {
@@ -388,6 +463,7 @@ function resolveRagVerifiedField(
         value = strippedFeeTail.replace(/[.]+$/, '');
       }
     }
+    value = formatVietnameseChannelTime(value);
   }
 
   if (!value || !sourceRef || sourceRef === 'chưa xác minh') {
@@ -433,8 +509,7 @@ function resolveRagVerifiedField(
           verified: false,
           value: null,
           essentialCondition: null,
-          unverifiedNote:
-            'Nguồn hiện tại thiếu điều kiện áp dụng (đúng hạn 60 ngày) nên chưa xác minh đủ mức lệ phí miễn.',
+          unverifiedNote: buildBirthFeeUnverifiedMessage(activeWardName),
           sourceRef: null,
           blockReason: 'SOURCE_CONFLICT',
         };

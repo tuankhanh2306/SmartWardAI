@@ -84,6 +84,7 @@ import {
   createEmptyChatContextFrame,
   resetChatContextFrame,
   resolvePostDecisionPresentation,
+  resolveSafeHistoryProcedureCode,
   updateContextAfterBotReply,
   type ChatAnswerFraming,
   type ChatContextFrame,
@@ -524,17 +525,35 @@ export const LegalRagChatScreen: React.FC = () => {
       }
 
       // Optimistic UI: Show citizen message & compact pending state inside same card (zero offline flash!)
+      const activeFocusCode = turnResolution.nextFrame.documentInFocus?.procedureCode ?? null;
       const history: NonNullable<RagAskRequest['history']> = [];
       if (!turnResolution.topicSwitched && !isOosOrSmallTalk) {
         for (const prevTurn of turns
           .filter((t) => t.topicEpoch === activeTopicEpoch && !t.pending && t.response)
           .slice(-2)) {
+          const rawServerCode =
+            prevTurn.response!.resolvedProcedureCode ||
+            prevTurn.response!.citations?.[0]?.procedureCode ||
+            null;
+          const safeCode = resolveSafeHistoryProcedureCode(
+            activeFocusCode,
+            rawServerCode,
+            prevTurn.compactAnswer?.procedureCode ?? null
+          );
+          const serverMismatch = Boolean(
+            activeFocusCode &&
+              rawServerCode &&
+              rawServerCode.trim().toUpperCase() !== activeFocusCode.trim().toUpperCase()
+          );
+          const safeBotText =
+            serverMismatch || (prevTurn.compactAnswer?.blockedFields?.length ?? 0) > 0
+              ? prevTurn.compactAnswer?.summary || prevTurn.response!.answer
+              : prevTurn.response!.answer;
           history.push({ sender: 'citizen', text: prevTurn.question });
           history.push({
             sender: 'bot',
-            text: prevTurn.response!.answer,
-            procedureCode:
-              prevTurn.response!.resolvedProcedureCode || prevTurn.response!.citations?.[0]?.procedureCode,
+            text: safeBotText,
+            procedureCode: safeCode,
           });
         }
       }

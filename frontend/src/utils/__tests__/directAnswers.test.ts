@@ -259,4 +259,141 @@ test('handles multi-field query, long DOCUMENTS button, weather, safety, and Sec
   assert.ok(t10Compact.summary.includes('miễn lệ phí'));
 });
 
+test('formats Vietnamese channels, informative OVERVIEW, compact LOCATION/SCENARIO, and unified unverified birth fee', () => {
+  const cfBlobReply: BotReplyContextSignal = {
+    answer:
+      'Mình hiểu bạn hỏi về Thủ tục đăng ký khai sinh.\n\n' +
+      '1. TÓM TẮT THỦ TỤC:\nThủ tục đăng ký khai sinh cho trẻ mới sinh được giải quyết trong 01 ngày làm việc tại Ủy ban nhân dân cấp xã.\n\n' +
+      '3. THỜI HẠN GIẢI QUYẾT & LỆ PHÍ:\n• Thời hạn giải quyết: ONLINE: 1 ngày | POSTAL: 1 ngày | DIRECT: 1 ngày. Mức phí/lệ phí: Miễn phí / Không thu lệ phí.\n\n' +
+      '4. NƠI TIẾP NHẬN:\nUBND Phường Rạch Giá, Tỉnh An Giang — Đường Nguyễn Trung Trực, Trung tâm Rạch Giá.',
+    resolvedProcedureCode: 'TTHC-HT-01',
+    citations: [
+      {
+        chunkCode: 'TTHC-HT-01_V1',
+        procedureCode: 'TTHC-HT-01',
+        wardCode: 'AG_P_RACHGIA',
+        content:
+          'Thủ tục: Thủ tục đăng ký khai sinh. Thời hạn giải quyết: ONLINE: 1 ngày | POSTAL: 1 ngày | DIRECT: 1 ngày. Mức phí/lệ phí: Miễn phí / Không thu lệ phí.',
+      },
+    ],
+    display: {
+      rawDecision: 'ANSWER',
+      verifiedProcedureCode: 'TTHC-HT-01',
+      verifiedFacts: {
+        TIME: {
+          value: 'Thủ tục: Thủ tục đăng ký khai sinh. Cơ quan có thẩm quyền giải quyết: Bộ Tư pháp. Thời hạn giải quyết: ONLINE: 1 ngày | POSTAL: 1 ngày | DIRECT: 1 ngày. Mức phí/lệ phí: Miễn phí / Không thu lệ phí.',
+          sourceCode: 'TTHC-HT-01_V1',
+          verified: true,
+          procedureCode: 'TTHC-HT-01',
+          wardScope: 'AG_P_RACHGIA',
+        },
+        LOCATION: {
+          value:
+            'UBND Phường Rạch Giá, Tỉnh An Giang — Đường Nguyễn Trung Trực, Trung tâm Rạch Giá, Tỉnh An Giang (- Cơ quan tiếp nhận & trả kết quả: Trung tâm Phục vụ hành chính công cấp xã (NĐ 118/2025, sửa đổi bởi NĐ 367/2025 & NĐ 309/2026). - Cơ quan thẩm định & ký kết quả: Công chức chuyên môn thẩm định → Lãnh đạo UBND cấp xã ký duyệt.)',
+          sourceCode: 'TTHC-HT-01_V1',
+          verified: true,
+          procedureCode: 'TTHC-HT-01',
+          wardScope: 'AG_P_RACHGIA',
+        },
+        FEE: {
+          value: 'Miễn phí / Không thu lệ phí',
+          sourceCode: 'TTHC-HT-01_V1',
+          verified: true,
+          procedureCode: 'TTHC-HT-01',
+          wardScope: 'AG_P_RACHGIA',
+        },
+      },
+    },
+  };
+
+  const compactFlags = { compactDirectAnswerEnabled: true, publicCatalogCardEnabled: false };
+
+  const timeCompact = buildCompactChatAnswer(
+    resolveDirectAnswer('còn bao lâu?', cfBlobReply, {
+      flags: compactFlags,
+      activeWardScope: 'AG_P_RACHGIA',
+      activeWardName: 'Phường Rạch Giá',
+    })
+  );
+  assert.ok(timeCompact.summary.length <= 220);
+  assert.ok(!/\b(?:ONLINE|POSTAL|DIRECT)\b/.test(timeCompact.summary));
+  assert.ok(timeCompact.summary.includes('trực tiếp') && timeCompact.summary.includes('trực tuyến'));
+  assert.ok(!/Miễn phí/i.test(timeCompact.summary));
+
+  const locCompact = buildCompactChatAnswer(
+    resolveDirectAnswer('nộp ở đâu?', cfBlobReply, {
+      flags: compactFlags,
+      activeWardScope: 'AG_P_RACHGIA',
+      activeWardName: 'Phường Rạch Giá',
+    })
+  );
+  assert.ok(locCompact.summary.length <= 220);
+  assert.ok(locCompact.details && locCompact.details.includes('Trung tâm Phục vụ hành chính công'));
+  assert.equal(locCompact.essentialConditions.length, 0);
+
+  const feeUnverified = buildCompactChatAnswer(
+    resolveDirectAnswer('chi phí làm giấy bao nhiêu khai sinh', cfBlobReply, {
+      flags: compactFlags,
+      activeWardScope: 'AG_P_RACHGIA',
+      activeWardName: 'Phường Rạch Giá',
+    })
+  );
+  assert.ok(!feeUnverified.summary.includes('xác minh đủ mức lệ phí miễn'));
+  assert.ok(!/miễn lệ phí|Miễn phí|0đ/i.test(feeUnverified.summary));
+  assert.ok(feeUnverified.summary.includes('chưa xác minh được mức lệ phí'));
+
+  const overview = buildCompactChatAnswer(
+    resolveDirectAnswer('Đăng ký khai sinh', cfBlobReply, {
+      flags: compactFlags,
+      activeWardScope: 'AG_P_RACHGIA',
+      activeWardName: 'Phường Rạch Giá',
+    })
+  );
+  assert.ok(!overview.summary.startsWith('Mình hiểu bạn hỏi về'));
+  assert.ok(overview.summary.includes('01 ngày làm việc') || overview.summary.includes('Ủy ban nhân dân cấp xã'));
+
+  // T7-08 scenario compact + full details + TTS/Copy
+  const f1 = createEmptyChatContextFrame('AG_P_RACHGIA');
+  const r6 = advanceContextOnUserInput(f1, 'Đăng ký khai sinh', 'AG_P_RACHGIA');
+  const r8 = advanceContextOnUserInput(r6.nextFrame, 'không, mình xin bản sao', 'AG_P_RACHGIA');
+  const sc8 = buildCompactChatAnswer(
+    resolveDirectAnswer(r8, { abstained: true, needsClarification: true }, {
+      flags: compactFlags,
+      activeWardScope: 'AG_P_RACHGIA',
+      activeWardName: 'Phường Rạch Giá',
+    })
+  );
+  assert.equal(sc8.mode, 'SCENARIO_GUIDANCE');
+  assert.ok(sc8.summary.length <= 220);
+  assert.ok(sc8.summary.endsWith('?'));
+  assert.equal(sc8.detailsButtonLabel, 'Xem đủ hướng dẫn');
+  assert.ok((sc8.details || '').length > 400);
+  assert.equal(sc8.ttsShortText, sc8.summary);
+  assert.equal(sc8.ttsFullText, sc8.details);
+  assert.equal(sc8.copyText, sc8.details);
+  assert.ok(sc8.sourceRefs.every((s) => s.kind !== 'RAG_VERIFIED'), 'Scenario sources never mislabeled as RAG_VERIFIED');
+
+  // Exact ON/OFF user probes: must NEVER truncate mid-word ("2 điều.", "chưa xuất.") or lowercase after period
+  for (const probeQ of [
+    'ở trọ 35 ngày thì có cần đăng ký tạm trú không?',
+    'Mình chỉ có bản photo, đi chứng thực được không?',
+  ]) {
+    const resP = advanceContextOnUserInput(createEmptyChatContextFrame('AG_P_RACHGIA'), probeQ, 'AG_P_RACHGIA');
+    const cP = buildCompactChatAnswer(
+      resolveDirectAnswer(resP, { abstained: true, needsClarification: true }, {
+        flags: compactFlags,
+        activeWardScope: 'AG_P_RACHGIA',
+        activeWardName: 'Phường Rạch Giá',
+      })
+    );
+    assert.ok(!cP.summary.includes('2 điều.'), `No mid-word slice: ${cP.summary}`);
+    assert.ok(!cP.summary.includes('chưa xuất.'), `No mid-word period slice: ${cP.summary}`);
+    assert.ok(!/\.\s+[a-zà-ỹ]/.test(cP.summary), `No lowercase continuation after period: ${cP.summary}`);
+    const openCount = (cP.summary.match(/\(/g) || []).length;
+    const closeCount = (cP.summary.match(/\)/g) || []).length;
+    assert.equal(openCount, closeCount, `Balanced parentheses in: ${cP.summary}`);
+    assert.ok(cP.sourceRefs.every((s) => s.kind !== 'RAG_VERIFIED'), 'Scenario legalSources use SCENARIO_LEGAL_BASIS');
+  }
+});
+
 console.log('\ndirectAnswers.test.ts complete.');

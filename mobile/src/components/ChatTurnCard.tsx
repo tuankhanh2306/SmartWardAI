@@ -258,9 +258,11 @@ export const ChatTurnCard: React.FC<ChatTurnCardProps> = React.memo(
                   <Text style={[styles.sourceBadgeText, captionStyle]}>
                     {src.kind === 'PUBLIC_CATALOG'
                       ? `Danh mục công khai: ${src.label}`
-                      : src.kind === 'OFFLINE_CATALOG'
-                        ? src.label
-                        : `Nguồn: ${src.label}`}
+                      : src.kind === 'SCENARIO_LEGAL_BASIS'
+                        ? `Căn cứ tham chiếu: ${src.label}`
+                        : src.kind === 'OFFLINE_CATALOG'
+                          ? src.label
+                          : `Nguồn: ${src.label}`}
                   </Text>
                 </View>
               ))}

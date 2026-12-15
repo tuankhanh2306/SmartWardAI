@@ -18,6 +18,7 @@ import {
 } from './chatContextTypes';
 import {
   analyzeFeeValueSafety,
+  buildBirthFeeUnverifiedMessage,
   type DirectAnswerResolution,
   type FactProvenance,
   type ResolvedFieldFact,
@@ -25,7 +26,7 @@ import {
 
 export interface CompactAnswerSourceRef {
   label: string;
-  kind: FactProvenance | 'OFFICIAL_POINTER' | 'OFFLINE_CATALOG';
+  kind: FactProvenance | 'SCENARIO_LEGAL_BASIS' | 'OFFICIAL_POINTER' | 'OFFLINE_CATALOG';
 }
 
 export interface CompactAnswerAction {
@@ -120,9 +121,9 @@ function buildUnverifiedHonestLine(
   const procLabel = getShortProcedureLabel(resolution);
   const wardLabel = resolution.activeWardName || 'phường bạn';
   if (resolution.procedureCode === 'TTHC-HT-01' && field === 'FEE') {
-    return `Mình chưa xác minh được mức phí đăng ký khai sinh ở ${wardLabel} từ nguồn đã được duyệt.`;
+    return buildBirthFeeUnverifiedMessage(wardLabel);
   }
-  return `Mình chưa xác minh được ${FIELD_DISPLAY_LABELS[field].toLowerCase()} của thủ tục ${procLabel} ở ${wardLabel} từ nguồn đã được duyệt.`;
+  return `Mình chưa xác minh được ${FIELD_DISPLAY_LABELS[field].toLowerCase()} của thủ tục ${procLabel} tại ${wardLabel} từ nguồn đã duyệt.`;
 }
 
 export function sanitizeDetailsAgainstBlockedFields(
@@ -208,6 +209,18 @@ export function sanitizeDetailsAgainstBlockedFields(
   return joined || null;
 }
 
+function hasBalancedParens(text: string): boolean {
+  let depth = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '(') depth++;
+    else if (text[i] === ')') {
+      depth--;
+      if (depth < 0) return false;
+    }
+  }
+  return depth === 0;
+}
+
 function summarizeDocumentsValue(rawDocs: string): { summaryValue: string; truncated: boolean; itemCount: number } {
   const parts = rawDocs
     .split(/[;\n]+/)
@@ -216,27 +229,43 @@ function summarizeDocumentsValue(rawDocs: string): { summaryValue: string; trunc
   if (parts.length <= 2 && rawDocs.length <= 165) {
     return { summaryValue: parts.join('; '), truncated: false, itemCount: parts.length };
   }
-  const core: string[] = [];
+  const suffix = ` (mở Xem đủ hồ sơ để xem đủ ${parts.length} mục).`;
+  const budget = 215 - 'Giấy tờ chính: '.length - suffix.length;
+  const wholeItems: string[] = [];
+  let used = 0;
   for (const p of parts) {
-    if (core.length >= 2) break;
-    core.push(p.length > 72 ? `${p.slice(0, 69).trimEnd()} — Xem đủ hồ sơ` : p);
+    if (wholeItems.length >= 2) break;
+    const sepLen = wholeItems.length > 0 ? 2 : 0;
+    if (hasBalancedParens(p) && used + sepLen + p.length <= budget) {
+      wholeItems.push(p);
+      used += sepLen + p.length;
+    } else {
+      break;
+    }
   }
-  const summaryValue = `${core.join('; ')} (nhóm giấy tờ chính; bấm Xem đủ hồ sơ để xem chi tiết ${parts.length} mục).`;
+  if (wholeItems.length > 0) {
+    return {
+      summaryValue: `${wholeItems.join('; ')}${suffix}`,
+      truncated: true,
+      itemCount: parts.length,
+    };
+  }
   return {
-    summaryValue,
+    summaryValue: `${parts.length} mục giấy tờ theo quy định (mở Xem đủ hồ sơ để xem danh sách đầy đủ).`,
     truncated: true,
     itemCount: parts.length,
   };
 }
 
 /**
- * Splits a long verified value (>220 chars) cleanly into a concise first clause (<=220, never ending in '...')
- * plus trailing exception/condition clause placed into `essentialConditions` so conditions like
- * "trừ diện miễn." are NEVER lost!
+ * Splits a long verified value (>220 chars) strictly at complete whole-clause boundaries
+ * with balanced parentheses — ZERO character-budget slicing — and places legal exceptions
+ * (such as "trừ diện miễn.") in `essentialConditions`.
  */
 function splitLongValuePreservingExceptions(
   fullSentence: string,
-  conditions: string[]
+  conditions: string[],
+  options?: { hasDetailsPanel?: boolean }
 ): { shortSummary: string; updatedConditions: string[] } {
   const updatedConditions = [...conditions];
   const withDot = /[.!?]$/.test(fullSentence.trim()) ? fullSentence.trim() : `${fullSentence.trim()}.`;
@@ -259,21 +288,44 @@ function splitLongValuePreservingExceptions(
     }
   }
 
-  // Pick a clean clause boundary within 200 chars without ever appending '...'
-  const firstBreak = withDot.slice(0, 200);
-  const parenIdx = firstBreak.indexOf(' (');
-  const commaIdx = Math.max(
-    firstBreak.lastIndexOf('. '),
-    firstBreak.lastIndexOf('; '),
-    firstBreak.lastIndexOf(', '),
-    parenIdx >= 40 ? parenIdx : -1
-  );
-  const splitIdx = commaIdx >= 40 ? commaIdx : firstBreak.length;
+  // Find candidate whole-clause boundaries <= 219 chars (never slice mid-phrase or mid-parentheses)
+  const candidateIndices: number[] = [];
+  const parenStart = withDot.indexOf(' (');
+  if (parenStart >= 30 && parenStart <= 219 && hasBalancedParens(withDot.slice(0, parenStart))) {
+    candidateIndices.push(parenStart);
+  }
+  const sentenceRe = /[.!?]\s+(?=[A-ZĐÀ-Ỹ0-9])/g;
+  let sm: RegExpExecArray | null;
+  while ((sm = sentenceRe.exec(withDot)) !== null) {
+    const idx = sm.index + 1;
+    if (idx >= 30 && idx <= 219 && hasBalancedParens(withDot.slice(0, idx))) {
+      candidateIndices.push(idx);
+    }
+  }
+  const semiRe = /;\s+/g;
+  let sem: RegExpExecArray | null;
+  while ((sem = semiRe.exec(withDot)) !== null) {
+    const idx = sem.index;
+    if (idx >= 30 && idx <= 219 && hasBalancedParens(withDot.slice(0, idx))) {
+      candidateIndices.push(idx);
+    }
+  }
+
+  if (candidateIndices.length === 0) {
+    // No safe whole-clause boundary <= 220 chars: keep unabridged instead of cutting mid-word
+    return { shortSummary: withDot, updatedConditions };
+  }
+
+  const splitIdx = Math.max(...candidateIndices);
   let head = withDot.slice(0, splitIdx).trim();
   head = /[.!?]$/.test(head) ? head : `${head}.`;
 
-  // If the full text wasn't captured in head + exception, attach ONLY the remaining non-overlapping tail cleanly
-  if (splitIdx < withDot.length && updatedConditions.length === 0) {
+  // When a details panel ("Xem chi tiết") is already rendered, keep descriptive non-exception tails in details
+  // rather than duplicating 200+ char agency breakdowns into essentialConditions.
+  const hasLegalCondition =
+    Boolean(excMatch) ||
+    /(?:\btrừ\b|ngoại trừ|đúng hạn|quá hạn|trong 60 ngày|sau 15 giờ|trước 01\/01\/2016)/i.test(withDot);
+  if (splitIdx < withDot.length && updatedConditions.length === 0 && (!options?.hasDetailsPanel || hasLegalCondition)) {
     const remainder = withDot
       .slice(splitIdx)
       .replace(/^[\s.,;\-—]+/, '')
@@ -317,7 +369,7 @@ function formatSingleVerifiedSummary(
   if (fieldRes.field === 'DOCUMENTS' && fieldRes.value) {
     const docSummary = summarizeDocumentsValue(fieldRes.value);
     const line = `Giấy tờ chính: ${docSummary.summaryValue}`;
-    const split = splitLongValuePreservingExceptions(line, conditions);
+    const split = splitLongValuePreservingExceptions(line, conditions, { hasDetailsPanel: true });
     return {
       summary: split.shortSummary,
       conditions: split.updatedConditions,
@@ -343,7 +395,9 @@ function formatSingleVerifiedSummary(
     };
   }
 
-  const split = splitLongValuePreservingExceptions(withDot, conditions);
+  const split = splitLongValuePreservingExceptions(withDot, conditions, {
+    hasDetailsPanel: Boolean(resolution.rawAnswerText?.trim() || withDot.length > 220),
+  });
   return {
     summary: split.shortSummary,
     conditions: split.updatedConditions,
@@ -367,21 +421,146 @@ function buildCompactOverviewSummary(resolution: DirectAnswerResolution): string
   const procLabel = getShortProcedureLabel(resolution);
   const rawClean = cleanPlainCitizenText(resolution.rawAnswerText);
   if (!rawClean) {
-    return `Thủ tục ${procLabel}: bạn mở Xem chi tiết để kiểm tra thành phần hồ sơ, lệ phí, thời hạn và nơi nộp.`;
+    return `Thủ tục ${procLabel}: bạn mở Xem chi tiết để xem hồ sơ, lệ phí, thời hạn và nơi nộp.`;
   }
-  const firstSentence = rawClean
-    .split(/(?<=[.!?])\s+|\n+/)
-    .find((s) => s.trim().length > 12 && !/^[1-5]\./.test(s.trim()) && !s.startsWith('Lưu ý'));
-  if (firstSentence && firstSentence.length <= 210) {
-    return firstSentence.trim();
+
+  const isGenericEcho = (s: string) =>
+    /^(?:Mình hiểu bạn hỏi về|Mình gửi bạn thông tin|Dưới đây là|Hướng dẫn thực hiện thủ tục .* căn cứ quy định pháp luật hiện hành|[1-5]\.|TÓM TẮT|THÀNH PHẦN HỒ SƠ|THỜI HẠN GIẢI QUYẾT|NƠI TIẾP NHẬN|CĂN CỨ PHÁP LÝ|Lưu ý)/i.test(
+      s.trim()
+    ) || s.trim().endsWith(':');
+  const isRiskyUnverifiedBirthFeeSentence = (s: string) =>
+    resolution.procedureCode === 'TTHC-HT-01' &&
+    /lệ phí|miễn phí|0đ/i.test(s) &&
+    !/đúng hạn|60 ngày/i.test(s);
+
+  const sentences = rawClean
+    .replace(/^[1-5]\.\s*[^:\n]+:\s*/gm, '\n')
+    .split(/\n+|(?<=[.!?])\s+(?=[A-ZĐÀ-Ỹ0-9])/)
+    .map((s) => s.replace(/^[•\-*]\s*/, '').trim())
+    .filter((s) => s.length > 14 && !isGenericEcho(s) && !isRiskyUnverifiedBirthFeeSentence(s));
+
+  const informative = sentences.find((s) => s.length <= 205);
+  if (informative) {
+    return /[.!?]$/.test(informative) ? informative : `${informative}.`;
   }
-  return `Thủ tục ${procLabel}: bấm Xem chi tiết để xem các mục hồ sơ, lệ phí, thời hạn và nơi nộp.`;
+
+  // Synthesize a concise grounded overview from structured lines if no single short sentence fits
+  const lines = rawClean.split('\n').map((l) => l.replace(/^[•\-*]\s*/, '').trim());
+  const agencyLine = lines.find((l) => /^(?:Cơ quan tiếp nhận|Bộ phận Tiếp nhận|Nơi tiếp nhận)/i.test(l));
+  const timeLine = lines.find((l) => /^Thời hạn giải quyết/i.test(l) && !/Mức phí/i.test(l));
+  const snippetParts: string[] = [];
+  if (timeLine && timeLine.length <= 120) snippetParts.push(timeLine.replace(/[.]+$/, ''));
+  if (agencyLine && agencyLine.length <= 120) snippetParts.push(agencyLine.replace(/[.]+$/, ''));
+  const combined = snippetParts.join('; ');
+  if (combined && combined.length <= 205) {
+    return `${combined}.`;
+  }
+
+  return `Thủ tục ${procLabel}: mở Xem chi tiết để xem đủ hồ sơ, thời hạn, lệ phí và nơi nộp tại ${resolution.activeWardName || 'địa bàn'}.`;
+}
+
+// Summarize an existing scenario only after its conditions and safety checks have run.
+// Keep the complete explanation and the original legal references together in details.
+function scenarioLead(r: DirectAnswerResolution): string | undefined {
+  const facts = r.resolution.nextFrame.confirmedFacts;
+  switch (r.pendingQuestion) {
+    case 'LOST_PAPER_KIND':
+      return 'Mất giấy khai sinh chưa chắc phải đăng ký lại. Bạn mất bản chính, bản sao, giấy chứng sinh hay chưa từng đăng ký khai sinh?';
+    case 'CERTIFICATION_DOC_STATE':
+      if (facts.certificationDocState === 'PHOTOCOPY_OR_PHOTO_ONLY') {
+        return 'Chỉ có bản photo thì chưa đủ nếu cơ quan không có nguồn hợp lệ để đối chiếu. Bạn có bản chính hoặc giấy tờ đã tích hợp trên VNeID không?';
+      }
+      break;
+    case 'RESIDENCY_LOCATION_RELATION':
+      if (facts.residencyPurpose === 'REGISTER_TEMP_RESIDENCE_30D_PLUS') {
+        return 'Bạn cần đăng ký tạm trú khi ở chỗ ở hợp pháp từ 30 ngày trở lên ngoài xã/phường thường trú. Chỗ trọ có cùng xã/phường với nơi bạn thường trú không?';
+      }
+      break;
+    case 'EXTRACT_EVENT_OR_RECORD_STATUS':
+      if (!facts.extractEventKind) {
+        return 'Để cấp bản sao, cơ quan hộ tịch cần tra được thông tin trong sổ hoặc cơ sở dữ liệu. Bạn cần bản sao khai sinh, kết hôn hay khai tử?';
+      }
+      break;
+  }
+}
+
+function summarizeScenarioTextCompact(cleanText: string, resolution: DirectAnswerResolution): { summary: string; compacted: boolean } {
+  const lead = scenarioLead(resolution);
+  if (lead) return { summary: lead, compacted: true };
+  const paragraphs = cleanText
+    .split(/\n{2,}/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  const lastQuestionRaw =
+    [...paragraphs].reverse().find((p) => /\?\s*$/.test(p)) || '';
+  let questionSentence = '';
+  if (lastQuestionRaw) {
+    const qNorm = lastQuestionRaw.replace(/\s+/g, ' ').trim();
+    // Only consider full question sentences (uppercase start after true sentence break), never cut mid-word
+    const qSentences = qNorm.split(/(?<=[.!?])\s+(?=[A-ZĐÀ-Ỹ0-9])/);
+    const trailingQ = qSentences[qSentences.length - 1]?.trim() || qNorm;
+    const strippedLead = trailingQ
+      .replace(
+        /^(?:Cho mình hỏi(?: một thông tin)?|Để (?:mình )?hướng dẫn đúng(?: bước tiếp theo| hơn)?|Bạn cho mình biết(?: thêm)?|Vui lòng cho biết)\s*[:,-]?\s*/i,
+        ''
+      )
+      .trim();
+    const candidateQ = strippedLead
+      ? strippedLead.charAt(0).toUpperCase() + strippedLead.slice(1)
+      : trailingQ;
+    if (candidateQ && candidateQ.endsWith('?') && hasBalancedParens(candidateQ)) {
+      questionSentence = candidateQ;
+    } else if (hasBalancedParens(qNorm)) {
+      questionSentence = qNorm;
+    }
+  }
+
+  // Extract ONLY a whole complete lead sentence (zero character slicing, skip list headers ending in ':')
+  const bodyParagraphs = paragraphs.filter((p) => p !== lastQuestionRaw);
+  const firstParagraphLines = (bodyParagraphs[0] || '')
+    .split('\n')
+    .map((l) => l.replace(/^[•\-*]\s*/, '').trim())
+    .filter(Boolean);
+  const cleanedIntro = (firstParagraphLines[0] || '')
+    .replace(/\s*\([^)]*(?:TTHC-|DVCQG|\d+\.\d{5,})[^)]*\)/gi, '')
+    .replace(/\b[A-Z]{2,5}-(?:[A-Z0-9]+-)*\d+\b/g, '')
+    .replace(/`+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  let leadSentence = '';
+  if (cleanedIntro) {
+    const sentences = cleanedIntro.split(/(?<=[.!?])\s+(?=[A-ZĐÀ-Ỹ0-9])/);
+    const firstWhole = sentences[0]?.trim() || '';
+    if (
+      firstWhole.length >= 20 &&
+      hasBalancedParens(firstWhole) &&
+      /[.!?]$/.test(firstWhole) &&
+      !/^Để\s+/i.test(firstWhole)
+    ) {
+      leadSentence = firstWhole;
+    }
+  }
+
+  if (leadSentence && questionSentence && leadSentence.length + 1 + questionSentence.length <= 220) {
+    return { summary: `${leadSentence} ${questionSentence}`, compacted: true };
+  }
+  if (questionSentence && questionSentence.length <= 220) {
+    return { summary: questionSentence, compacted: true };
+  }
+  if (!questionSentence && leadSentence && leadSentence.length <= 220) {
+    return { summary: leadSentence, compacted: true };
+  }
+
+  // Safe fallback: preserve complete unabridged scenario text rather than risking a truncated fragment
+  return { summary: cleanText, compacted: false };
 }
 
 export function buildCompactChatAnswer(resolution: DirectAnswerResolution): CompactChatAnswer {
   const { flags, rawDecision, mode, blockedFields, resolvedFields } = resolution;
 
-  // Guard 1: Safety / Emergency / HITL / ABSTAIN / Scenarios
+  // Guard 1: Safety / Emergency / HITL / ABSTAIN (always full verbatim) & SCENARIO_GUIDANCE (compact complete question/lead + full details when compact flag is ON)
   if (
     mode === 'SAFETY_BLOCKED' ||
     mode === 'EMERGENCY_SUPPORT' ||
@@ -389,6 +568,14 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
     mode === 'SCENARIO_GUIDANCE'
   ) {
     const cleanText = cleanPlainCitizenText(resolution.legacyDisplayText || resolution.rawAnswerText);
+    const shouldCompactScenario =
+      mode === 'SCENARIO_GUIDANCE' && flags.compactDirectAnswerEnabled && cleanText.length > 220;
+    const scenarioCompact = shouldCompactScenario
+      ? summarizeScenarioTextCompact(cleanText, resolution)
+      : { summary: cleanText, compacted: false };
+    const summaryText = scenarioCompact.summary;
+    const detailsText = scenarioCompact.compacted ? cleanText : null;
+
     return {
       isCompactMode: flags.compactDirectAnswerEnabled,
       isPublicCatalogCard: false,
@@ -399,16 +586,16 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
       procedureKnown: resolution.procedureKnown,
       hideProcedureNameQuestion: resolution.hideProcedureNameQuestion,
       clarifyHeader: null,
-      summary: cleanText,
+      summary: summaryText,
       essentialConditions: [],
-      details: null,
-      detailsButtonLabel: null,
+      details: detailsText,
+      detailsButtonLabel: detailsText ? 'Xem đủ hướng dẫn' : null,
       documentsTruncatedInSummary: false,
       sourceRefs: [],
-      actions: [],
+      actions: detailsText ? [{ id: 'open-details', label: 'Xem đủ hướng dẫn' }] : [],
       pendingQuestion: resolution.pendingQuestion,
       suggestions: resolution.suggestions,
-      ttsShortText: cleanText,
+      ttsShortText: summaryText,
       ttsFullText: cleanText,
       copyText: cleanText,
       blockedFields,
@@ -715,14 +902,29 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
       ? sanitizeDetailsAgainstBlockedFields(rawBodyForDetails, blockedFields, resolvedFields)
       : null;
 
-  // Also include full value in details if summary was compact-split so user can always read complete prose
+  // Ensure any verified field that is not already shown verbatim in summary/details is always preserved inside details
+  const cleanSummaryText = cleanPlainCitizenText(summary);
+  const unembeddedVerifiedLines = resolvedFields
+    .filter((rf) => {
+      if (!rf.verified || !rf.value) return false;
+      const cleanVal = cleanPlainCitizenText(rf.value);
+      return (
+        !cleanSummaryText.includes(cleanVal) &&
+        (!sanitizedDetails || !sanitizedDetails.includes(cleanVal))
+      );
+    })
+    .map((rf) => `• ${FIELD_DISPLAY_LABELS[rf.field]}: ${cleanPlainCitizenText(rf.value!)}`);
   const fullVerifiedProse = resolvedFields
     .filter((rf) => rf.verified && rf.value)
     .map((rf) => `• ${FIELD_DISPLAY_LABELS[rf.field]}: ${cleanPlainCitizenText(rf.value!)}`)
     .join('\n');
-  const details =
-    sanitizedDetails ||
-    (essentialConditions.length > 0 && fullVerifiedProse ? fullVerifiedProse : null);
+  const details = sanitizedDetails
+    ? unembeddedVerifiedLines.length > 0
+      ? `${unembeddedVerifiedLines.join('\n')}\n\n${sanitizedDetails}`
+      : sanitizedDetails
+    : (essentialConditions.length > 0 || unembeddedVerifiedLines.length > 0) && fullVerifiedProse
+      ? fullVerifiedProse
+      : null;
 
   const detailsButtonLabel = truncatedDocs
     ? 'Xem đủ hồ sơ'
@@ -744,11 +946,8 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
     : 'RAG_VERIFIED';
 
   const dedupedConditions = Array.from(new Set(essentialConditions));
-  const ttsShortText = cleanPlainCitizenText(summary);
+  const ttsShortText = cleanPlainCitizenText([summary, ...dedupedConditions].join(' '));
   const ttsFullParts = [ttsShortText];
-  if (dedupedConditions.length > 0) {
-    ttsFullParts.push(dedupedConditions.join(' '));
-  }
   if (details) {
     ttsFullParts.push(cleanPlainCitizenText(details));
   }

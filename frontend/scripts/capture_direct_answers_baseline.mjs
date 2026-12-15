@@ -7,6 +7,7 @@ import {
   advanceContextOnUserInput,
   createEmptyChatContextFrame,
   formatChatAnswerWithFraming,
+  resolveSafeHistoryProcedureCode,
   updateContextAfterBotReply,
 } from '../../shared/chatContextFrame.ts';
 import { resolveDirectAnswer } from '../../shared/directAnswerResolver.ts';
@@ -205,12 +206,26 @@ async function runModeTurns({ apiBase, wardCode, wardName, wardAddress, flags, m
         : {}),
     });
 
+    const rawServerCode =
+      presentedResp.resolvedProcedureCode || presentedResp.citations?.[0]?.procedureCode || null;
+    const safeHistoryCode = resolveSafeHistoryProcedureCode(
+      frame.documentInFocus?.procedureCode ?? null,
+      rawServerCode,
+      directRes.procedureCode ?? null
+    );
+    const serverMismatch = Boolean(
+      frame.documentInFocus?.procedureCode &&
+        rawServerCode &&
+        rawServerCode.trim().toUpperCase() !== frame.documentInFocus.procedureCode.trim().toUpperCase()
+    );
     history.push({ role: 'citizen', content: outboundQ });
     history.push({
       role: 'assistant',
-      content: presentedResp.answer || rawWithParts.answer || '',
-      procedureCode:
-        presentedResp.resolvedProcedureCode || presentedResp.citations?.[0]?.procedureCode,
+      content:
+        serverMismatch || compact.blockedFields.length > 0
+          ? compact.summary
+          : presentedResp.answer || rawWithParts.answer || '',
+      procedureCode: safeHistoryCode,
     });
 
     const uiView = renderMobileTurnCardView(
