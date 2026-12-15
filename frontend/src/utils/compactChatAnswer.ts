@@ -73,6 +73,7 @@ export interface CompactChatAnswer {
   procedureKnown: boolean;
   suppressGuessedProcedure?: boolean;
   sourceReviewedFacts?: boolean;
+  unreviewedProcedureReference?: boolean;
   hideProcedureNameQuestion: boolean;
   clarifyHeader: string | null;
   summary: string;
@@ -826,11 +827,30 @@ function summarizeScenarioTextCompact(cleanText: string, resolution: DirectAnswe
   return { summary: cleanText, compacted: false };
 }
 
+export const UNVERIFIED_SYSTEM_REFERENCE_LABEL =
+  'Thông tin tham khảo trong hệ thống, chưa đối chiếu nguồn chính thức.';
+
+function appendUnreviewedReferenceLabel(text: string): string {
+  const trimmed = text.trim();
+  if (!trimmed) return `(${UNVERIFIED_SYSTEM_REFERENCE_LABEL})`;
+  if (trimmed.includes(UNVERIFIED_SYSTEM_REFERENCE_LABEL)) return trimmed;
+  return `${trimmed}\n\n(${UNVERIFIED_SYSTEM_REFERENCE_LABEL})`;
+}
+
+function isUnreviewedProcedureAnswer(resolution: DirectAnswerResolution): boolean {
+  return Boolean(
+    resolution.procedureCode &&
+      !isSourceInventoryProcedure(resolution.procedureCode) &&
+      resolution.rawDecision === 'ANSWER' &&
+      !resolution.sourceReviewedFacts
+  );
+}
+
 export function buildCompactChatAnswer(resolution: DirectAnswerResolution): CompactChatAnswer {
   const { flags, rawDecision, mode, blockedFields, resolvedFields } = resolution;
 
   if (resolution.sourceReviewedFacts) {
-    const PENDING_REF_LABEL = 'Thông tin tham khảo trong hệ thống, chưa đối chiếu nguồn chính thức.';
+    const PENDING_REF_LABEL = UNVERIFIED_SYSTEM_REFERENCE_LABEL;
     const extraRefDetails: string[] = [];
     const lines = resolvedFields.map((fact) => {
       const source = fact.officialSource;
@@ -1454,12 +1474,16 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
         resolution.previousBotAskedQuestion,
         false
       );
-      const safeFullText = [cleanLegacy, ...Array.from(new Set(essentialConditions))].filter(Boolean).join('\n\n');
+      const safeFullTextBase = [cleanLegacy, ...Array.from(new Set(essentialConditions))].filter(Boolean).join('\n\n');
+      const unreviewedRef = isUnreviewedProcedureAnswer(resolution);
+      const legacySummaryOut = unreviewedRef ? appendUnreviewedReferenceLabel(cleanLegacy) : cleanLegacy;
+      const safeFullText = unreviewedRef ? appendUnreviewedReferenceLabel(safeFullTextBase) : safeFullTextBase;
       return {
         isCompactMode: false,
         isPublicCatalogCard: false,
         rawDecision,
         mode,
+        unreviewedProcedureReference: unreviewedRef,
         procedureCode: resolution.procedureCode,
         procedureName: resolution.procedureName,
         procedureKnown: resolution.procedureKnown,
@@ -1470,7 +1494,7 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
             : resolution.hideProcedureNameQuestion
               ? null
               : 'Bạn đang cần làm thủ tục nào?',
-        summary: cleanLegacy,
+        summary: legacySummaryOut,
         essentialConditions: Array.from(new Set(essentialConditions)),
         details: null,
         detailsButtonLabel: null,
@@ -1479,7 +1503,7 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
         actions: [],
         pendingQuestion: resolution.pendingQuestion,
         suggestions: resolution.suggestions,
-        ttsShortText: cleanLegacy,
+        ttsShortText: legacySummaryOut,
         ttsFullText: safeFullText,
         copyText: safeFullText,
         blockedFields,
@@ -1615,22 +1639,27 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
         url: resolution.officialPointer.url,
       });
     }
-    const ttsFullText = details ? `${summary}\n\n${details}` : summary;
+    const unreviewedOverviewRef = isUnreviewedProcedureAnswer(resolution);
+    const overviewSummaryOut = unreviewedOverviewRef ? appendUnreviewedReferenceLabel(summary) : summary;
+    const ttsFullTextBase = details ? `${summary}\n\n${details}` : summary;
+    const ttsFullText = unreviewedOverviewRef ? appendUnreviewedReferenceLabel(ttsFullTextBase) : ttsFullTextBase;
     const copyBase = details ? `${summary}\n\n${details}` : summary;
+    const copyBaseLabeled = unreviewedOverviewRef ? appendUnreviewedReferenceLabel(copyBase) : copyBase;
     const copyText = resolution.officialPointer
-      ? `${copyBase}\n\nNguồn đối chiếu (${resolution.officialPointer.reviewedDate}): ${resolution.officialPointer.url}`
-      : copyBase;
+      ? `${copyBaseLabeled}\n\nNguồn đối chiếu (${resolution.officialPointer.reviewedDate}): ${resolution.officialPointer.url}`
+      : copyBaseLabeled;
     return {
       isCompactMode: flags.compactDirectAnswerEnabled || Boolean(resolution.parsedIntent.isHowToIntent),
       isPublicCatalogCard: false,
       rawDecision,
       mode,
+      unreviewedProcedureReference: unreviewedOverviewRef,
       procedureCode: resolution.procedureCode,
       procedureName: resolution.procedureName,
       procedureKnown: true,
       hideProcedureNameQuestion: true,
       clarifyHeader: null,
-      summary,
+      summary: overviewSummaryOut,
       essentialConditions: builtOverview.conditions,
       details,
       detailsButtonLabel: details ? 'Xem chi tiết' : null,
@@ -1639,7 +1668,7 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
       actions,
       pendingQuestion: null,
       suggestions: [],
-      ttsShortText: summary,
+      ttsShortText: overviewSummaryOut,
       ttsFullText,
       copyText,
       blockedFields,
@@ -1756,12 +1785,16 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
     : 'RAG_VERIFIED';
 
   const dedupedConditions = Array.from(new Set(essentialConditions));
-  const ttsShortText = cleanPlainCitizenText([summary, ...dedupedConditions].join(' '));
-  const ttsFullParts = [ttsShortText];
+  const unreviewedDirectRef = isUnreviewedProcedureAnswer(resolution);
+  const directSummaryOut = unreviewedDirectRef ? appendUnreviewedReferenceLabel(summary) : summary;
+  const ttsShortBase = cleanPlainCitizenText([summary, ...dedupedConditions].join(' '));
+  const ttsShortText = unreviewedDirectRef ? appendUnreviewedReferenceLabel(ttsShortBase) : ttsShortBase;
+  const ttsFullParts = [ttsShortBase];
   if (details) {
     ttsFullParts.push(cleanPlainCitizenText(details));
   }
-  const ttsFullText = ttsFullParts.filter(Boolean).join('\n\n');
+  const ttsFullBase = ttsFullParts.filter(Boolean).join('\n\n');
+  const ttsFullText = unreviewedDirectRef ? appendUnreviewedReferenceLabel(ttsFullBase) : ttsFullBase;
 
   const copyParts = [summary];
   if (dedupedConditions.length > 0) {
@@ -1773,19 +1806,21 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
   if (details) {
     copyParts.push(details);
   }
-  const copyText = cleanPlainCitizenText(copyParts.join('\n\n'));
+  const copyBase = cleanPlainCitizenText(copyParts.join('\n\n'));
+  const copyText = unreviewedDirectRef ? appendUnreviewedReferenceLabel(copyBase) : copyBase;
 
   return {
     isCompactMode: flags.compactDirectAnswerEnabled,
     isPublicCatalogCard: anyPublicCatalog,
     rawDecision,
     mode,
+    unreviewedProcedureReference: unreviewedDirectRef,
     procedureCode: resolution.procedureCode,
     procedureName: resolution.procedureName,
     procedureKnown: true,
     hideProcedureNameQuestion: true,
     clarifyHeader: null,
-    summary,
+    summary: directSummaryOut,
     essentialConditions: dedupedConditions,
     multiFieldLines,
     details,

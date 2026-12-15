@@ -211,4 +211,42 @@ const sourceKeys = [...csv.matchAll(/^(TTHC-[^,]+),.*?,(fee|deadline|documents|s
   .map(([, procedure, field]) => procedure + ':' + fieldNames[field]).sort();
 assert.deepEqual(rows.map(({ procedure, field }) => procedure + ':' + field).sort(), sourceKeys);
 assert.equal(rows.filter((row) => row.status === 'OFFICER_APPROVED').length, 0);
+
+// Part C Option 1: 29 unreviewed procedures show unified reference disclaimer across Web/Mobile & OFF/ON
+for (const [procQuery, procCode, fieldKey, chunkCode, valText, ansText] of [
+  ['chứng thực chữ ký mất phí bao nhiêu?', 'TTHC-CT-02', 'FEE', 'TTHC-CT-02:v52', 'Miễn phí / Không thu lệ phí', 'Lệ phí (TTHC-CT-02): Miễn phí / Không thu lệ phí.'],
+  ['cấp giấy xác nhận tình trạng hôn nhân mất bao lâu?', 'TTHC-HT-11', 'TIME', 'TTHC-HT-11_T1', '03 ngày làm việc', 'Thời hạn giải quyết: 03 ngày làm việc.'],
+  ['xác nhận thông tin về cư trú lệ phí bao nhiêu?', 'TTHC-CR-08', 'FEE', 'TTHC-CR-08_F1', 'Miễn phí / Không thu lệ phí', 'Lệ phí: Miễn phí / Không thu lệ phí.'],
+]) {
+  for (const enabled of [false, true]) {
+    const opts = { ...base, flags: { compactDirectAnswerEnabled: enabled, publicCatalogCardEnabled: enabled } };
+    const unrevReply = {
+      answer: ansText,
+      resolvedProcedureCode: procCode,
+      citations: [{ chunkCode, procedureCode: procCode, wardCode: 'AG_P_RACHGIA', content: ansText }],
+      display: {
+        rawDecision: 'ANSWER',
+        verifiedProcedureCode: procCode,
+        showCitations: true,
+        verifiedFacts: {
+          [fieldKey]: {
+            value: valText,
+            sourceCode: chunkCode,
+            verified: true,
+            procedureCode: procCode,
+            wardScope: 'AG_P_RACHGIA',
+          },
+        },
+      },
+    };
+    for (const [resolveFn, buildFn] of [[resolveWeb, buildWeb], [resolveMobile, buildMobile]]) {
+      const out = buildFn(resolveFn(procQuery, unrevReply, opts));
+      assert.equal(out.unreviewedProcedureReference, true, `Expected unreviewedProcedureReference for ${procCode}`);
+      for (const surface of [out.summary, out.ttsShortText, out.ttsFullText, out.copyText]) {
+        assert.match(surface, /Thông tin tham khảo trong hệ thống, chưa đối chiếu nguồn chính thức/);
+      }
+    }
+  }
+}
+
 console.log('Phase 3 source verification gates pass (Web + Mobile, online + offline, all default and compact paths).');

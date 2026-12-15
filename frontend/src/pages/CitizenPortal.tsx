@@ -7,6 +7,7 @@ import { normalizeTextForTts } from '../utils/ttsTextNormalizer';
 import { resolveChatDisplay } from '../utils/chatDisplayContract';
 import {
   buildCompactChatAnswer,
+  UNVERIFIED_SYSTEM_REFERENCE_LABEL,
   type CompactChatAnswer,
 } from '../utils/compactChatAnswer';
 import {
@@ -174,11 +175,19 @@ export function buildBotChatMessage(params: {
   const hasBlockedFields = compactAnswer.blockedFields.length > 0;
   const fallbackAnswer = `Dạ, đối với thủ tục này tại ${wardName}, bà con có thể chọn các gợi ý bên dưới hoặc liên hệ trực tiếp Bộ phận Một cửa qua số điện thoại ${phoneNumber} để được hướng dẫn chi tiết.`;
 
-  const canonicalText = useCompact
+  const rawCanonicalText = useCompact
     ? compactAnswer.summary
     : hasBlockedFields
       ? compactAnswer.summary
       : postDecisionPresentation?.displayTextOverride || resolvedDisplay.displayText || fallbackAnswer;
+  const canonicalText =
+    !useCompact &&
+    !hasBlockedFields &&
+    compactAnswer.unreviewedProcedureReference &&
+    rawCanonicalText &&
+    !rawCanonicalText.includes(UNVERIFIED_SYSTEM_REFERENCE_LABEL)
+      ? `${rawCanonicalText}\n\n(${UNVERIFIED_SYSTEM_REFERENCE_LABEL})`
+      : rawCanonicalText;
 
   const suggestions = useCompact
     ? compactAnswer.hideProcedureNameQuestion && !compactAnswer.suggestions.length
