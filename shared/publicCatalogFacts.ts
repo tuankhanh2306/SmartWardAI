@@ -21,6 +21,7 @@ export interface PublicCatalogFieldFact {
   reviewerStatus: AuditedReviewerStatus;
   humanApproved: boolean;
   expiresAt?: string | null;
+  officerEvidence?: { name: string; approvedOn: string };
 }
 
 export interface PublicCatalogProcedureFacts {

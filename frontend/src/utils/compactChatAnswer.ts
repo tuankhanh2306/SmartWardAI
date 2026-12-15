@@ -36,6 +36,7 @@ import {
   stripTrailingRelatedProceduresBlock,
 } from './answerFirstDisplay';
 import { PUBLIC_CATALOG_FACTS } from './publicCatalogFacts';
+import { isSourceInventoryProcedure } from './sourceVerifiedFacts';
 
 export interface CompactAnswerSourceRef {
   label: string;
@@ -71,6 +72,7 @@ export interface CompactChatAnswer {
   procedureName: string | null;
   procedureKnown: boolean;
   suppressGuessedProcedure?: boolean;
+  sourceReviewedFacts?: boolean;
   hideProcedureNameQuestion: boolean;
   clarifyHeader: string | null;
   summary: string;
@@ -827,6 +829,62 @@ function summarizeScenarioTextCompact(cleanText: string, resolution: DirectAnswe
 export function buildCompactChatAnswer(resolution: DirectAnswerResolution): CompactChatAnswer {
   const { flags, rawDecision, mode, blockedFields, resolvedFields } = resolution;
 
+  if (resolution.sourceReviewedFacts) {
+    const lines = resolvedFields.map((fact) => {
+      const source = fact.officialSource;
+      const text = source
+        ? `${fact.value}. ${source.condition} Theo ${source.reference}; chưa có cán bộ xác nhận, bạn nên hỏi lại bộ phận Một cửa.`
+        : fact.verified
+          ? `${fact.value}. Theo ${fact.sourceRef}.`
+          : buildUnverifiedHonestLine(fact.field, resolution, fact);
+      return {
+        field: fact.field, label: FIELD_DISPLAY_LABELS[fact.field], text,
+        verified: fact.verified, provenance: fact.provenance,
+      };
+    });
+    const isGuide = mode === 'OVERVIEW_COMPACT' || mode === 'PROXY_OR_REMOTE_GUIDANCE';
+    const legacyGuide = isGuide && !lines.some((line) => line.verified);
+    const summary = legacyGuide
+      ? `Bạn có thể xem hướng dẫn ${getShortProcedureLabel(resolution)} để kiểm tra giấy tờ cần chuẩn bị và cách nộp.`
+      : lines.map((line) => lines.length === 1 ? line.text : `${line.label}: ${line.text}`).join('\n');
+    const actions: CompactAnswerAction[] = [];
+    const sources = resolvedFields.flatMap((fact) => fact.officialSource ? [fact.officialSource] : []);
+    const urls = Array.from(new Set(sources.map((source) => source.url)));
+    for (const url of urls) {
+      actions.push({ id: 'check-official-source', label: 'Kiểm tra nguồn công bố', url });
+    }
+    if (urls.length === 0 && resolution.officialPointer) {
+      urls.push(resolution.officialPointer.url);
+      actions.push({ id: 'check-official-source', label: 'Kiểm tra nguồn công bố', url: resolution.officialPointer.url });
+    }
+    actions.push({ id: 'open-one-stop-office', label: 'Nơi tiếp nhận Một cửa' });
+    const safeSummary = isGuide && !legacyGuide
+      ? `Để làm ${getShortProcedureLabel(resolution)}, bạn có thể chuẩn bị hồ sơ theo hướng dẫn dưới đây.\n${summary}`
+      : summary;
+    const details = isGuide && sources.length > 0
+      ? sources.map((source) => `${source.reference}: ${source.excerpt} ${source.condition}`).join('\n')
+      : null;
+    const copySources = urls.map((url) => {
+      const date = sources.find((source) => source.url === url)?.accessedOn ?? resolution.officialPointer?.reviewedDate;
+      return date ? `Nguồn đối chiếu (${date}): ${url}` : url;
+    });
+    return {
+      isCompactMode: true, isPublicCatalogCard: resolvedFields.some((fact) => fact.provenance === 'PUBLIC_CATALOG'), rawDecision, mode,
+      sourceReviewedFacts: true,
+      procedureCode: resolution.procedureCode, procedureName: resolution.procedureName,
+      procedureKnown: true, hideProcedureNameQuestion: true, clarifyHeader: null,
+      summary: safeSummary, essentialConditions: [],
+      details, detailsButtonLabel: details ? 'Xem chi tiết' : null, documentsTruncatedInSummary: false,
+      sourceRefs: sources.map((source) => ({ label: source.reference, kind: 'SOURCE_VERIFIED' })),
+      actions, pendingQuestion: null, suggestions: [],
+      ttsShortText: safeSummary, ttsFullText: details ? safeSummary + '\n' + details : safeSummary,
+      copyText: [safeSummary, details, ...copySources].filter(Boolean).join('\n'),
+      blockedFields, isOfflineLocalCatalog: resolution.isOfflineLocalCatalog,
+      offlineCatalogDate: resolution.offlineCatalogDate,
+      provenance: sources.length > 0 ? 'SOURCE_VERIFIED' : 'UNVERIFIED_HONEST',
+    };
+  }
+
   // Guard 1: Safety / Emergency / HITL / ABSTAIN (always full verbatim) & SCENARIO_GUIDANCE (compact complete question/lead + full details when compact flag is ON)
   if (
     mode === 'SAFETY_BLOCKED' ||
@@ -835,10 +893,21 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
     mode === 'SCENARIO_GUIDANCE'
   ) {
     const rawClean = cleanPlainCitizenText(resolution.legacyDisplayText || resolution.rawAnswerText);
+    const scopedScenario = mode === 'SCENARIO_GUIDANCE' && (
+      isSourceInventoryProcedure(resolution.procedureCode) ||
+      resolution.resolution.nextFrame.activeScenario === 'LANDLORD_RESIDENCY_DOCS' ||
+      resolution.resolution.nextFrame.activeScenario === 'CERTIFICATION_DOC_SITUATION'
+    );
+    const scenarioText = scopedScenario ? rawClean
+      .replace(/(?:\d{1,3}(?:[.,]\d{3})+|\d+)[ \t]*(?:đồng|vnd|đ)(?![\p{L}\d])/giu, 'mức thu cần đối chiếu')
+      .replace(/\b2\.(?:000815|000843)\b/g, 'mã cần đối chiếu')
+      .replace(/(?:thời hạn giải quyết|giải quyết|xử lý hồ sơ|xác minh)[^\n.;]{0,38}\b\d+\s*(?:ngày|giờ)(?: làm việc)?/giu,
+        'Thời hạn xử lý cần đối chiếu theo hồ sơ')
+      : rawClean;
     const cleanText =
       mode === 'SCENARIO_GUIDANCE'
-        ? stripTrailingRelatedProceduresBlock(rawClean, false)
-        : rawClean;
+        ? stripTrailingRelatedProceduresBlock(scenarioText, false)
+        : scenarioText;
     const shouldCompactScenario =
       mode === 'SCENARIO_GUIDANCE' &&
       ((flags.compactDirectAnswerEnabled && cleanText.length > 220) ||
@@ -859,8 +928,9 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
     const detailsText = scenarioCompact.compacted ? cleanText : null;
 
     return {
-      isCompactMode: flags.compactDirectAnswerEnabled,
+      isCompactMode: flags.compactDirectAnswerEnabled || scopedScenario,
       isPublicCatalogCard: false,
+      sourceReviewedFacts: scopedScenario,
       rawDecision,
       mode,
       procedureCode: resolution.procedureCode,

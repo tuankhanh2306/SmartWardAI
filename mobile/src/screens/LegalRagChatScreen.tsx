@@ -431,7 +431,8 @@ export const LegalRagChatScreen: React.FC = () => {
         );
         contextFrameRef.current = updateContextAfterBotReply(contextFrameRef.current, {
           ...presentedResp,
-          scenarioMatched: Boolean(directRes.postPresentation.scenarioMatched),
+          scenarioMatched: compactAnswer.mode === 'SCENARIO_GUIDANCE' ||
+            (!compactAnswer.sourceReviewedFacts && Boolean(directRes.postPresentation.scenarioMatched)),
           suppressGuessedProcedure: Boolean(compactAnswer.suppressGuessedProcedure),
           askedQuestionInReply: /[?？]["'”’)\]]*\s*$/.test(compactAnswer.summary),
           ...(compactAnswer.pendingQuestion !== undefined
@@ -565,7 +566,7 @@ export const LegalRagChatScreen: React.FC = () => {
               rawServerCode.trim().toUpperCase() !== activeFocusCode.trim().toUpperCase()
           );
           const safeBotText =
-            guessed || serverMismatch || (prevTurn.compactAnswer?.blockedFields?.length ?? 0) > 0
+            guessed || serverMismatch || prevTurn.compactAnswer?.sourceReviewedFacts || (prevTurn.compactAnswer?.blockedFields?.length ?? 0) > 0
               ? prevTurn.compactAnswer?.summary || prevTurn.response!.answer
               : prevTurn.response!.answer;
           history.push({ sender: 'citizen', text: prevTurn.question });

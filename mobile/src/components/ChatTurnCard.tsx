@@ -552,7 +552,7 @@ export const ChatTurnCard: React.FC<ChatTurnCardProps> = React.memo(
             renderLegacyContent()
           )}
 
-          {!compact?.suppressGuessedProcedure &&
+          {!compact?.suppressGuessedProcedure && !compact?.sourceReviewedFacts &&
           (response?.agentActionCards?.length || response?.agentSteps?.length) ? (
             <AgentActionCardsMobile
               steps={response.agentSteps}

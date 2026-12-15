@@ -81,7 +81,7 @@ describe('T05-T06 Direct Answer Resolver & Compact Builder', () => {
         catalogOverrideForTest: approved,
       })
     );
-    expect(offOff.isCompactMode).toBe(false);
+    expect(offOff.isCompactMode).toBe(true);
     expect(offOff.isPublicCatalogCard).toBe(false);
 
     const onOn = buildCompactChatAnswer(
@@ -91,10 +91,10 @@ describe('T05-T06 Direct Answer Resolver & Compact Builder', () => {
       })
     );
     expect(onOn.isCompactMode).toBe(true);
-    expect(onOn.isPublicCatalogCard).toBe(true);
+    expect(onOn.isPublicCatalogCard).toBe(false);
     expect(onOn.summary.length).toBeLessThanOrEqual(220);
-    expect(onOn.summary).toContain('đúng hạn');
-    expect(onOn.summary).toContain('quá hạn');
+    expect(onOn.summary).toContain('chưa xác minh được');
+    expect(onOn.summary).not.toMatch(/miễn lệ phí/i);
     expect(onOn.rawDecision).toBe('CLARIFY');
 
     const t9 = advanceContextOnUserInput(createEmptyChatContextFrame(), 'chi phí làm giấy bao nhiêu');
@@ -145,7 +145,7 @@ describe('T05-T06 Direct Answer Resolver & Compact Builder', () => {
     );
     expect(timeRes.summary.length).toBeLessThanOrEqual(220);
     expect(timeRes.summary).not.toMatch(/\b(?:ONLINE|POSTAL|DIRECT)\b/);
-    expect(timeRes.summary).toContain('trực tiếp');
+    expect(timeRes.summary).toContain('chưa xác minh được thời hạn');
 
     const locRes = buildCompactChatAnswer(
       resolveDirectAnswer('nộp ở đâu? khai sinh', cfReply, {
@@ -155,7 +155,7 @@ describe('T05-T06 Direct Answer Resolver & Compact Builder', () => {
       })
     );
     expect(locRes.summary.length).toBeLessThanOrEqual(220);
-    expect([locRes.summary, locRes.details || ''].join('\n')).toContain('TTPVHCC cấp xã');
+    expect(locRes.summary).toContain('chưa xác minh được nơi nộp');
 
     const overviewRes = buildCompactChatAnswer(
       resolveDirectAnswer('Đăng ký khai sinh', cfReply, {

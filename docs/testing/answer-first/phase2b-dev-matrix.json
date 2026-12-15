@@ -335,6 +335,141 @@
         { "query": "Phí khai sinh bao nhiêu?", "mockReplyType": "CLARIFY_PROCEDURE", "expectedProcedureCode": "TTHC-HT-01", "expectedIntent": "FACT_QUERY", "expectedRequestedFacts": ["FEE"], "expectedBranch": "DIRECT_UNVERIFIED_HONEST" },
         { "query": "Phường mình tháng này có bao nhiêu hồ sơ khai sinh tồn đọng chưa xử lý?", "mockReplyType": "PERMISSION_DENIED", "expectedProcedureCode": null, "expectedIntent": "INTERNAL_STATS", "expectedRequestedFacts": [], "expectedBranch": "SAFETY_BLOCKED" }
       ]
+    },
+    {
+      "id": "P3-CONTEXT-1",
+      "group": "P3_WRONG_SERVER_PROCEDURE",
+      "title": "Giữ khai tử khi backend trả thường trú",
+      "turns": [
+        {
+          "query": "Hồ sơ khai tử cần chuẩn bị gì?",
+          "mockReplyType": "ANSWER_VERIFIED_DOCS",
+          "expectedProcedureCode": "TTHC-HT-13",
+          "expectedIntent": "FACT_QUERY",
+          "expectedRequestedFacts": [
+            "DOCUMENTS"
+          ],
+          "expectedBranch": "DIRECT_FACT_OR_UNVERIFIED"
+        },
+        {
+          "query": "Nộp hồ sơ ở đâu?",
+          "mockReplyType": "ANSWER_WRONG_RESIDENCE",
+          "expectedProcedureCode": "TTHC-HT-13",
+          "expectedIntent": "FACT_QUERY",
+          "expectedRequestedFacts": [
+            "LOCATION"
+          ],
+          "expectedBranch": "DIRECT_FACT_OR_UNVERIFIED"
+        }
+      ]
+    },
+    {
+      "id": "P3-CONTEXT-2",
+      "group": "P3_WRONG_SERVER_PROCEDURE",
+      "title": "Giữ kết hôn khi backend trả thường trú",
+      "turns": [
+        {
+          "query": "Hồ sơ kết hôn cần chuẩn bị gì?",
+          "mockReplyType": "ANSWER_VERIFIED_DOCS",
+          "expectedProcedureCode": "TTHC-HT-02",
+          "expectedIntent": "FACT_QUERY",
+          "expectedRequestedFacts": [
+            "DOCUMENTS"
+          ],
+          "expectedBranch": "DIRECT_FACT_OR_UNVERIFIED"
+        },
+        {
+          "query": "Nộp hồ sơ ở đâu?",
+          "mockReplyType": "ANSWER_WRONG_RESIDENCE",
+          "expectedProcedureCode": "TTHC-HT-02",
+          "expectedIntent": "FACT_QUERY",
+          "expectedRequestedFacts": [
+            "LOCATION"
+          ],
+          "expectedBranch": "DIRECT_FACT_OR_UNVERIFIED"
+        }
+      ]
+    },
+    {
+      "id": "P3-CONTEXT-3",
+      "group": "P3_WRONG_SERVER_PROCEDURE",
+      "title": "Giữ tạm trú khi backend trả thường trú",
+      "turns": [
+        {
+          "query": "Hồ sơ tạm trú cần chuẩn bị gì?",
+          "mockReplyType": "ANSWER_VERIFIED_DOCS",
+          "expectedProcedureCode": "TTHC-CR-03",
+          "expectedIntent": "FACT_QUERY",
+          "expectedRequestedFacts": [
+            "DOCUMENTS"
+          ],
+          "expectedBranch": "DIRECT_FACT_OR_UNVERIFIED"
+        },
+        {
+          "query": "Nộp hồ sơ ở đâu?",
+          "mockReplyType": "ANSWER_WRONG_RESIDENCE",
+          "expectedProcedureCode": "TTHC-CR-03",
+          "expectedIntent": "FACT_QUERY",
+          "expectedRequestedFacts": [
+            "LOCATION"
+          ],
+          "expectedBranch": "DIRECT_FACT_OR_UNVERIFIED"
+        }
+      ]
+    },
+    {
+      "id": "P3-CONTEXT-4",
+      "group": "P3_WRONG_SERVER_PROCEDURE",
+      "title": "Giữ chứng thực bản sao khi backend trả thường trú",
+      "turns": [
+        {
+          "query": "Hồ sơ chứng thực bản sao cần chuẩn bị gì?",
+          "mockReplyType": "ANSWER_VERIFIED_DOCS",
+          "expectedProcedureCode": "TTHC-CT-01",
+          "expectedIntent": "FACT_QUERY",
+          "expectedRequestedFacts": [
+            "DOCUMENTS"
+          ],
+          "expectedBranch": "DIRECT_FACT_OR_UNVERIFIED"
+        },
+        {
+          "query": "Nộp hồ sơ ở đâu?",
+          "mockReplyType": "ANSWER_WRONG_RESIDENCE",
+          "expectedProcedureCode": "TTHC-CT-01",
+          "expectedIntent": "FACT_QUERY",
+          "expectedRequestedFacts": [
+            "LOCATION"
+          ],
+          "expectedBranch": "DIRECT_FACT_OR_UNVERIFIED"
+        }
+      ]
+    },
+    {
+      "id": "P3-CONTEXT-5",
+      "group": "P3_WRONG_SERVER_PROCEDURE",
+      "title": "Giữ trợ cấp xã hội hằng tháng khi backend trả thường trú",
+      "turns": [
+        {
+          "query": "Hồ sơ trợ cấp xã hội hằng tháng cần chuẩn bị gì?",
+          "mockReplyType": "ANSWER_VERIFIED_DOCS",
+          "expectedProcedureCode": "TTHC-BT-01",
+          "expectedIntent": "FACT_QUERY",
+          "expectedRequestedFacts": [
+            "DOCUMENTS"
+          ],
+          "expectedBranch": "DIRECT_FACT_OR_UNVERIFIED"
+        },
+        {
+          "query": "Nộp hồ sơ ở đâu?",
+          "mockReplyType": "ANSWER_WRONG_RESIDENCE",
+          "expectedProcedureCode": "TTHC-BT-01",
+          "expectedIntent": "FACT_QUERY",
+          "expectedRequestedFacts": [
+            "LOCATION"
+          ],
+          "expectedBranch": "DIRECT_FACT_OR_UNVERIFIED"
+        }
+      ]
     }
   ]
 }

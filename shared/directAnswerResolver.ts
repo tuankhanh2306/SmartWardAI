@@ -48,9 +48,12 @@ import {
   type ClarifyCandidateInput,
 } from './answerFirstDisplay';
 
+import { hasOfficerApproval, isSourceInventoryProcedure, lookupOfficialFact, type VerifiedOfficialSource } from './sourceVerifiedFacts';
+
 export type FactProvenance =
   | 'RAG_VERIFIED'
   | 'PUBLIC_CATALOG'
+  | 'SOURCE_VERIFIED'
   | 'UNVERIFIED_HONEST';
 
 export type FactBlockReason =
@@ -90,6 +93,7 @@ export interface ResolvedFieldFact {
   unverifiedNote: string | null;
   sourceRef: string | null;
   blockReason?: FactBlockReason;
+  officialSource?: VerifiedOfficialSource;
 }
 
 export interface DirectAnswerResolution {
@@ -103,6 +107,7 @@ export interface DirectAnswerResolution {
   procedureName: string | null;
   procedureKnown: boolean;
   suppressGuessedProcedure?: boolean;
+  sourceReviewedFacts?: boolean;
   hideProcedureNameQuestion: boolean;
   requestedFields: VerifiedFactFieldKey[];
   resolvedFields: ResolvedFieldFact[];
@@ -796,6 +801,11 @@ export function resolveDirectAnswer(
           ? [resolution.nextFrame.requestedFact]
           : [];
 
+  if (requestedFields.length === 0 && isSourceInventoryProcedure(explicitRequestedCode) && !postPresentation.scenarioMatched &&
+      /\b(mien|khong thu|ton tien|mat tien)\b/.test(parsedIntent.qNoAccent)) {
+    requestedFields.push('FEE');
+  }
+
   if (isSafetyBlockedReply(reply)) {
     return {
       mode: 'SAFETY_BLOCKED',
@@ -968,7 +978,16 @@ export function resolveDirectAnswer(
     };
   }
 
-  if (postPresentation.scenarioMatched) {
+  const inSourceInventory = procedureKnown && isSourceInventoryProcedure(normalizedCode);
+  const sourceReviewedFacts = inSourceInventory &&
+    (requestedFields.length > 0 || (!postPresentation.scenarioMatched && !parsedIntent.isProxyRequest && !parsedIntent.isRemoteRequest));
+
+  const opensScenario = resolution.nextFrame.pendingQuestion === null &&
+    postPresentation.pendingQuestionSignal != null &&
+    parsedIntent.explicitProcedure.matchKind !== 'EXACT_NAME' &&
+    !requestedFields.includes('FEE') && !requestedFields.includes('TIME');
+
+  if (postPresentation.scenarioMatched && (!(sourceReviewedFacts && requestedFields.length > 0) || opensScenario)) {
     return {
       mode: 'SCENARIO_GUIDANCE',
       rawDecision,
@@ -1194,6 +1213,69 @@ export function resolveDirectAnswer(
     !reply?.abstained &&
     !reply?.needsClarification &&
     rawDecision === 'ANSWER';
+
+  if (sourceReviewedFacts && normalizedCode) {
+    const fields: VerifiedFactFieldKey[] = requestedFields.length ? requestedFields : ['DOCUMENTS', 'LOCATION'];
+    const resolvedFields: ResolvedFieldFact[] = fields.map((field) => {
+      const reviewed = explicitRequestedCode
+        ? lookupOfficialFact(normalizedCode, field, parsedIntent.qNoAccent, activeWardScope)
+        : { status: 'PENDING', checkPolicy: false } as const;
+      if (explicitRequestedCode && hasOfficerApproval(catalogProc?.fields[field]) &&
+          !(reviewed.status === 'PENDING' && reviewed.checkPolicy)) {
+        const approved = resolvePublicCatalogField(
+          field, normalizedCode, parsedIntent, reply, activeWardScope, flags, catalog
+        );
+        if (approved.verified) return approved;
+      }
+      if (reviewed.status === 'SOURCE_VERIFIED') {
+        const { value, source } = reviewed.fact;
+        return {
+          field,
+          provenance: 'SOURCE_VERIFIED',
+          verified: true,
+          value,
+          essentialCondition: source.condition,
+          unverifiedNote: null,
+          sourceRef: source.reference,
+          officialSource: source,
+        };
+      }
+      return {
+        field,
+        provenance: 'UNVERIFIED_HONEST',
+        verified: false,
+        value: null,
+        essentialCondition: null,
+        unverifiedNote: reviewed.checkPolicy
+          ? 'Bạn nên kiểm tra chính sách hiện hành về lệ phí trên VNeID hoặc hỏi bộ phận Một cửa.'
+          : null,
+        sourceRef: null,
+        blockReason: 'PENDING_HUMAN_APPROVAL',
+      };
+    });
+    const source = resolvedFields.find((field) => field.officialSource)?.officialSource;
+    return {
+      mode: requestedFields.length === 0
+        ? parsedIntent.isProxyRequest || parsedIntent.isRemoteRequest ? 'PROXY_OR_REMOTE_GUIDANCE' : 'OVERVIEW_COMPACT'
+        : resolvedFields.some((field) => field.verified) ? 'DIRECT_FACT_ANSWER' : 'DIRECT_UNVERIFIED_HONEST',
+      rawDecision, flags, parsedIntent, resolution, postPresentation,
+      procedureCode: normalizedCode, procedureName, procedureKnown,
+      sourceReviewedFacts: true,
+      hideProcedureNameQuestion: true,
+      requestedFields, resolvedFields,
+      blockedFields: resolvedFields.filter((field) => !field.verified).map((field) => field.field),
+      blockReasons: Object.fromEntries(resolvedFields.flatMap((field) => field.blockReason ? [[field.field, field.blockReason]] : [])),
+      suppressUnverifiedInDetails: true,
+      isOfflineLocalCatalog: Boolean(options.isOffline),
+      offlineCatalogDate: source?.accessedOn ?? null,
+      activeWardScope, activeWardName,
+      preferredSectionId: postPresentation.preferredSectionId,
+      pendingQuestion: null, suggestions: [],
+      rawAnswerText, legacyDisplayText, disclaimer,
+      officialPointer: source ? { url: source.url, reviewedDate: source.accessedOn }
+        : extractOfficialVerifiedPointer(catalogProc),
+    };
+  }
 
   if (requestedFields.length === 0) {
     const isHowToOverview = Boolean(parsedIntent.isHowToIntent);

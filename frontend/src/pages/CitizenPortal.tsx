@@ -141,6 +141,7 @@ export function buildBotChatMessage(params: {
   postDecisionPresentation?: PostDecisionPresentation;
   turnResolution?: ContextTurnResolution;
   flags?: DirectAnswerFeatureFlags;
+  isOffline?: boolean;
 }): ChatMessage {
   const {
     id,
@@ -155,6 +156,7 @@ export function buildBotChatMessage(params: {
     postDecisionPresentation,
     turnResolution,
     flags = getWebDirectAnswerFlags(),
+    isOffline = false,
   } = params;
   const resolvedDisplay = resolveChatDisplay(resp);
   const directRes = resolveDirectAnswer(
@@ -164,6 +166,7 @@ export function buildBotChatMessage(params: {
       flags,
       activeWardScope: wardScope,
       activeWardName: wardName,
+      isOffline,
     }
   );
   const compactAnswer = buildCompactChatAnswer(directRes);
@@ -197,7 +200,7 @@ export function buildBotChatMessage(params: {
     compactAnswer: useCompact || hasBlockedFields ? compactAnswer : undefined,
     userQuestion,
     preferredSectionId: postDecisionPresentation?.preferredSectionId ?? null,
-    scenarioPresentation: Boolean(postDecisionPresentation?.scenarioMatched),
+    scenarioPresentation: !compactAnswer.sourceReviewedFacts && Boolean(postDecisionPresentation?.scenarioMatched),
     pendingQuestion: compactAnswer.pendingQuestion ?? postDecisionPresentation?.pendingQuestionSignal ?? null,
     topicEpoch,
     ragData: resp ?? undefined,
@@ -1148,7 +1151,8 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
       });
       contextFrameRef.current = updateContextAfterBotReply(contextFrameRef.current, {
         ...resp,
-        scenarioMatched: Boolean(presentation.scenarioMatched),
+        scenarioMatched: botMsg.compactAnswer?.mode === 'SCENARIO_GUIDANCE' ||
+          (!botMsg.compactAnswer?.sourceReviewedFacts && Boolean(presentation.scenarioMatched)),
         suppressGuessedProcedure: Boolean(botMsg.compactAnswer?.suppressGuessedProcedure),
         askedQuestionInReply: /[?？]["'”’)\]]*\s*$/.test(botMsg.text),
         ...(botMsg.compactAnswer?.pendingQuestion !== undefined
@@ -1181,6 +1185,22 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
       }
       console.warn('CitizenPortal RAG fallback activated:', err);
       const fallbackPresentation = resolvePostDecisionPresentation(turnResolution, null);
+      const offlineBotMsg = buildBotChatMessage({
+        id: `msg-${Date.now()}-offline`,
+        userQuestion: q,
+        wardName: currentWard.name,
+        wardScope: currentWard.code,
+        phoneNumber: currentWard.phoneNumber,
+        timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+        topicEpoch: activeTopicEpoch,
+        postDecisionPresentation: fallbackPresentation,
+        turnResolution,
+        isOffline: true,
+      });
+      if (offlineBotMsg.compactAnswer?.sourceReviewedFacts) {
+        setMessages((prev) => [...prev, offlineBotMsg]);
+        return;
+      }
       if (fallbackPresentation.pendingQuestionSignal !== undefined || fallbackPresentation.scenarioMatched) {
         contextFrameRef.current = updateContextAfterBotReply(contextFrameRef.current, {
           scenarioMatched: Boolean(fallbackPresentation.scenarioMatched),
@@ -1257,7 +1277,8 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
     // 1. Tìm tin nhắn bot gần nhất
     const lastBotMsg = [...messages].reverse().find((m) => m.sender === 'bot');
 
-    if (lastBotMsg?.ragData && !resolveChatDisplay(lastBotMsg.ragData).showProcedureMenu) {
+    if (lastBotMsg?.compactAnswer?.sourceReviewedFacts ||
+      (lastBotMsg?.ragData && !resolveChatDisplay(lastBotMsg.ragData).showProcedureMenu)) {
       return [];
     }
 
@@ -1742,7 +1763,7 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
                           onNavigateRoute={(to) => navigate(to)}
                           onOpenOneStopOffice={() => setShowOneStopOfficeModal(true)}
                         />
-                        {!msg.compactAnswer?.suppressGuessedProcedure && (
+                        {!msg.compactAnswer?.suppressGuessedProcedure && !msg.compactAnswer?.sourceReviewedFacts && (
                           <AgentActionCards
                             steps={msg.ragData?.agentSteps}
                             cards={msg.ragData?.agentActionCards}
@@ -1904,6 +1925,7 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
                     {msg.sender === 'bot' &&
                       !msg.scenarioPresentation &&
                       !msg.compactAnswer?.suppressGuessedProcedure &&
+                      !msg.compactAnswer?.sourceReviewedFacts &&
                       msg.compactAnswer?.mode !== 'DIRECT_UNVERIFIED_HONEST' &&
                       !(msg.compactAnswer?.blockedFields && msg.compactAnswer.blockedFields.length > 0) &&
                       !msg.ragData?.abstained &&
@@ -1946,6 +1968,7 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
                           !(msg.compactAnswer &&
                             (msg.compactAnswer.mode === 'DIRECT_UNVERIFIED_HONEST' ||
                               msg.compactAnswer.suppressGuessedProcedure ||
+                              msg.compactAnswer.sourceReviewedFacts ||
                               msg.compactAnswer.blockedFields.length > 0)) &&
                           !msg.ragData?.abstentionReason?.startsWith('SCOPE_ROUTER_REDIRECT:WEATHER') && (
                           <div className="mt-2.5 p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
@@ -1987,6 +2010,7 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
                           <div className="flex flex-wrap items-center gap-2 min-w-0">
                             {Boolean(msgDisplay?.showCitations) &&
                               !msg.compactAnswer?.suppressGuessedProcedure &&
+                              !msg.compactAnswer?.sourceReviewedFacts &&
                               msg.ragData?.citations &&
                               msg.ragData.citations.length > 0 && (
                               <button

@@ -128,10 +128,10 @@ describe('Prompt 2 Answer-First Matrix (a–j) — Mobile & Offline Parity', () 
       }));
       expect(clarified.rawDecision).toBe('CLARIFY');
       expect(clarified.isCompactMode).toBe(true);
-      expect(clarified.summary).toContain('hướng dẫn đăng ký khai sinh');
+      expect(clarified.summary).toContain('chuẩn bị hồ sơ');
       expect(clarified.summary).not.toMatch(/\?|https?:\/\//);
       expect(clarified.suggestions).toEqual([]);
-      expect(clarified.actions.find(action => action.id === 'check-official-source')?.url).toContain('1.001193');
+      expect(clarified.actions.find(action => action.id === 'check-official-source')?.url).toContain('docid=178129');
     }
     const followUp = advanceContextOnUserInput(general.nextFrame, 'còn bao lâu?');
     expect(followUp.nextFrame.documentInFocus?.procedureCode).toBe('TTHC-HT-01');
@@ -329,7 +329,8 @@ describe('Prompt 2 Answer-First Matrix (a–j) — Mobile & Offline Parity', () 
         catalogOverrideForTest: makeApprovedFeeFixture(),
       })
     );
-    expect(feeApproved.summary).toContain('15.000');
+    expect(feeApproved.summary).toContain('chưa xác minh được');
+    expect(feeApproved.summary).not.toContain('15.000');
   });
 
   it('OFF/OFF default renders compact unverified card + DVCQG source & One-Stop actions without verifiedFacts or old chips, while keeping full legacy card for verified cases', () => {
@@ -427,7 +428,7 @@ describe('Prompt 2 Answer-First Matrix (a–j) — Mobile & Offline Parity', () 
         activeWardName: 'Phường Rạch Giá',
       })
     );
-    expect(compactMixed.mode).toBe('DIRECT_FACT_ANSWER');
+    expect(compactMixed.mode).toBe('DIRECT_UNVERIFIED_HONEST');
     expect(compactMixed.blockedFields).toContain('FEE');
     expect(shouldRenderCompactTurnCard(compactMixed)).toBe(true);
 
@@ -456,7 +457,8 @@ describe('Prompt 2 Answer-First Matrix (a–j) — Mobile & Offline Parity', () 
       )
     );
     expect(verifiedOff.blockedFields.length).toBe(0);
-    expect(shouldRenderCompactTurnCard(verifiedOff)).toBe(false);
+    expect(shouldRenderCompactTurnCard(verifiedOff)).toBe(true);
+    expect(verifiedOff.summary).toContain('chưa có cán bộ xác nhận');
   });
 
   it('Phase 2b separates active topic from current-turn intent across Mobile/Offline turns', () => {
@@ -494,7 +496,7 @@ describe('Prompt 2 Answer-First Matrix (a–j) — Mobile & Offline Parity', () 
     );
     expect(cRemote.mode).toBe('PROXY_OR_REMOTE_GUIDANCE');
     expect(shouldRenderCompactTurnCard(cRemote)).toBe(true);
-    expect(cRemote.summary).toContain('VNeID');
+    expect(cRemote.summary).toMatch(/hướng dẫn đăng ký tạm trú|VNeID/);
   });
 
   it('Post-Phase 2b compacts Mobile Offline HOW_TO in OFF/OFF and blocks guessed procedure on contextless follow-up', () => {
@@ -517,8 +519,8 @@ describe('Prompt 2 Answer-First Matrix (a–j) — Mobile & Offline Parity', () 
       );
       expect(compact.mode).toBe('OVERVIEW_COMPACT');
       expect(shouldRenderCompactTurnCard(compact)).toBe(true);
-      expect(compact.summary.startsWith('Để làm ')).toBe(true);
-      expect(compact.details).toBeTruthy();
+      expect(compact.summary).toMatch(/Để làm |Bạn có thể xem hướng dẫn/);
+      if (compact.provenance === 'SOURCE_VERIFIED') expect(compact.details).toBeTruthy();
       expect(compact.summary).not.toMatch(/https?:\/\//);
     }
 

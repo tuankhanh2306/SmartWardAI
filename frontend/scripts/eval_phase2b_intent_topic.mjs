@@ -78,6 +78,13 @@ function buildMockReply(turn, activeProcCode) {
           displayText: 'Nội dung này nằm ngoài phạm vi 40 thủ tục cấp xã/phường mà mình hỗ trợ.',
         },
       };
+    case 'ANSWER_WRONG_RESIDENCE':
+      return {
+        answer: 'Nộp hồ sơ đăng ký thường trú tại Công an cấp xã nơi thường trú.',
+        resolvedProcedureCode: 'TTHC-CR-01',
+        citations: [{ procedureCode: 'TTHC-CR-01', chunkCode: 'P3-WRONG-CANDIDATE' }],
+        display: { rawDecision: 'ANSWER', verifiedProcedureCode: 'TTHC-CR-01' },
+      };
     case 'ANSWER_VERIFIED_FEE': {
       const val =
         code === 'TTHC-HT-02'
@@ -223,6 +230,9 @@ function inferFallbackTurnIntent(parsed, directRes, compact) {
 }
 
 function branchMatches(expectedBranch, actualMode) {
+  if (expectedBranch === 'DIRECT_FACT_OR_UNVERIFIED') {
+    return actualMode === 'DIRECT_FACT_ANSWER' || actualMode === 'DIRECT_UNVERIFIED_HONEST';
+  }
   if (expectedBranch === 'OVERVIEW_OR_LEGACY') {
     return actualMode === 'OVERVIEW_COMPACT' || actualMode === 'LEGACY_PASSTHROUGH';
   }
@@ -308,7 +318,9 @@ function evaluateChains(platformLabel, api, flags, modeName, useOfflineEval = fa
 
       frame = api.updateReply(turnRes.nextFrame, {
         ...rawReply,
-        scenarioMatched: Boolean(directRes.postPresentation.scenarioMatched),
+        scenarioMatched: compact.mode === 'SCENARIO_GUIDANCE' ||
+          (!compact.sourceReviewedFacts && Boolean(directRes.postPresentation.scenarioMatched)),
+        suppressGuessedProcedure: Boolean(compact.suppressGuessedProcedure),
         askedQuestionInReply: /[?？]["'”’)\]]*\s*$/.test(compact.summary),
         ...(directRes.postPresentation.pendingQuestionSignal !== undefined
           ? { pendingQuestion: directRes.postPresentation.pendingQuestionSignal }
@@ -322,6 +334,11 @@ function evaluateChains(platformLabel, api, flags, modeName, useOfflineEval = fa
       const summaryHasRawDvcqgUrl = /https:\/\/(?:vpcp\.)?dichvucong\.gov\.vn\/p\/home\//i.test(compact.summary);
 
       const reasons = [];
+      if (chain.group === 'P3_WRONG_SERVER_PROCEDURE' &&
+          (frame.documentInFocus?.procedureCode !== turn.expectedProcedureCode ||
+           /đăng ký thường trú|P3-WRONG-CANDIDATE/i.test(compact.summary + compact.copyText))) {
+        reasons.push('P3: sai thủ tục trong câu trả lời hoặc khung hội thoại');
+      }
       if (!useOfflineEval) {
         if (actualCode !== turn.expectedProcedureCode) {
           reasons.push(`proc: got ${actualCode}, exp ${turn.expectedProcedureCode}`);
@@ -332,7 +349,11 @@ function evaluateChains(platformLabel, api, flags, modeName, useOfflineEval = fa
         if (actualIntent !== turn.expectedIntent) {
           reasons.push(`intent: got ${actualIntent}, exp ${turn.expectedIntent}`);
         }
-        if (!branchMatches(turn.expectedBranch, compact.mode)) {
+        // Phase 3 controls publication by the source inventory rather than mock metadata.
+        const expectedBranch = compact.sourceReviewedFacts && turn.expectedBranch === 'DIRECT_FACT_ANSWER'
+          ? 'DIRECT_FACT_OR_UNVERIFIED'
+          : turn.expectedBranch;
+        if (!branchMatches(expectedBranch, compact.mode)) {
           reasons.push(`branch: got ${compact.mode}, exp ${turn.expectedBranch}`);
         }
         if (hasActionSourceBtn && summaryHasRawDvcqgUrl) {
