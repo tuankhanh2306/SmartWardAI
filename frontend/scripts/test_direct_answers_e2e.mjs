@@ -143,7 +143,37 @@ async function run() {
             return;
           }
 
-          // Unverified birth fee (CLARIFY with 1 candidate — T7-01 in unapproved catalog mode)
+          // Unverified birth fee (ANSWER without display.verifiedFacts)
+          if (scenarioMode === 'OFF_UNVERIFIED_ANSWER' && q.includes('khai sinh') && q.includes('phí')) {
+            await route.fulfill({
+              status: 200,
+              contentType: 'application/json',
+              body: JSON.stringify({
+                answer: 'Thủ tục đăng ký khai sinh thực hiện tại UBND cấp xã.',
+                abstained: false,
+                needsClarification: false,
+                resolvedProcedureCode: 'TTHC-HT-01',
+                alternativeProcedures: ['Đăng ký lại khai sinh'],
+                citations: [
+                  {
+                    chunkCode: 'TTHC-HT-01_C1',
+                    procedureCode: 'TTHC-HT-01',
+                    procedureName: 'Thủ tục đăng ký khai sinh',
+                    wardCode: 'AG_P_RACHGIA',
+                    content: 'Đăng ký khai sinh thực hiện tại UBND cấp xã.',
+                  },
+                ],
+                display: {
+                  rawDecision: 'ANSWER',
+                  verifiedProcedureCode: 'TTHC-HT-01',
+                  showCitations: true,
+                },
+              }),
+            });
+            return;
+          }
+
+          // Unverified birth fee (CLARIFY with 1+ candidates — without display.verifiedFacts)
           if (scenarioMode === 'UNAPPROVED_CLARIFY' && q.includes('khai sinh') && q.includes('phí')) {
             await route.fulfill({
               status: 200,
@@ -152,7 +182,7 @@ async function run() {
                 answer: 'Hệ thống gợi ý các thủ tục gần nhất. Lệ phí: Miễn phí.',
                 abstained: true,
                 needsClarification: true,
-                suggestions: ['Thủ tục đăng ký khai sinh'],
+                suggestions: ['Thủ tục đăng ký khai sinh', 'Đăng ký lại khai sinh'],
                 display: {
                   rawDecision: 'CLARIFY',
                   showProcedureMenu: true,
@@ -313,7 +343,49 @@ async function run() {
       const wrongWardTxt = await getLatestBotBubbleText(page);
       assert(!wrongWardTxt.includes('999.000'), `OFF/OFF must block wrong-ward 999.000: ${wrongWardTxt}`);
       assert(/chưa xác minh được/i.test(wrongWardTxt), `OFF/OFF states honest unverified note: ${wrongWardTxt}`);
-      console.log('  ✓ [PASS] 1. OFF/OFF default blocks wrong-ward metadata leak cleanly');
+      assert(
+        await page.locator('a[href*="ma_thu_tuc=1.001193"]:has-text("Kiểm tra nguồn công bố")').last().isVisible(),
+        'OFF/OFF wrong-ward block must show clickable "Kiểm tra nguồn công bố" link'
+      );
+      assert(
+        await page.locator('button:has-text("Nơi tiếp nhận Một cửa")').last().isVisible(),
+        'OFF/OFF wrong-ward block must show "Nơi tiếp nhận Một cửa" button'
+      );
+
+      // Non-blocked case in OFF/OFF MUST preserve full structured answer layout
+      await submitAndWaitReply(page, 'Đăng ký khai sinh làm như thế nào?', 2);
+      const legacyCopyTxt = await getLatestBotBubbleText(page);
+      assert(legacyCopyTxt.includes('1. TÓM TẮT THỦ TỤC'), `OFF/OFF non-blocked case keeps full structured layout: ${legacyCopyTxt}`);
+      console.log('  ✓ [PASS] 1. OFF/OFF default blocks wrong-ward leak with source link & keeps full layout on non-blocked cases');
+      await page.close();
+    }
+
+    // PHASE 1b: Default Flags OFF/OFF — real ANSWER & CLARIFY without display.verifiedFacts on blocked birth fee
+    for (const offMode of ['OFF_UNVERIFIED_ANSWER', 'UNAPPROVED_CLARIFY']) {
+      const page = await context.newPage();
+      await installMockRoutes(page, offMode);
+      await page.addInitScript(() => {
+        localStorage.setItem('smartward_selected_ward_code', 'AG_P_RACHGIA');
+        localStorage.setItem('smartward_user_role', 'citizen');
+        localStorage.setItem('smartward_session_expires_at', String(Date.now() + 30 * 60 * 1000));
+        window.__SMARTWARD_DIRECT_ANSWER_FLAGS__ = { compactDirectAnswerEnabled: false, publicCatalogCardEnabled: false };
+      });
+      await page.goto(`${baseUrl}/citizen`, { waitUntil: 'networkidle' });
+
+      await submitAndWaitReply(page, 'Lệ phí đăng ký khai sinh là bao nhiêu?', 1);
+      const bubbleTxt = await getLatestBotBubbleText(page);
+      assert(/chưa xác minh được/i.test(bubbleTxt), `OFF/OFF ${offMode} must state honest unverified note: ${bubbleTxt}`);
+      assert(!bubbleTxt.includes('Chọn thủ tục cần hỏi'), `OFF/OFF ${offMode} must NOT repeat old suggestion chips`);
+      assert(!bubbleTxt.includes('Không đúng? Chọn thủ tục khác'), `OFF/OFF ${offMode} must NOT repeat alternative procedure chips`);
+
+      const sourceLink = page.locator('a[href="https://vpcp.dichvucong.gov.vn/p/home/dvc-chi-tiet-thu-tuc-dung-chung.html?ma_thu_tuc=1.001193"]:has-text("Kiểm tra nguồn công bố")').last();
+      assert(await sourceLink.isVisible(), `OFF/OFF ${offMode} must show clickable "Kiểm tra nguồn công bố" link`);
+
+      const oneStopBtn = page.locator('button:has-text("Nơi tiếp nhận Một cửa")').last();
+      assert(await oneStopBtn.isVisible(), `OFF/OFF ${offMode} must show "Nơi tiếp nhận Một cửa" button`);
+      await oneStopBtn.click();
+      await page.waitForSelector('text=/Bộ phận Một cửa/i', { timeout: 5000 });
+      console.log(`  ✓ [PASS] 1b (${offMode}). OFF/OFF renders unverified card + DVCQG link + One-Stop modal without old chips`);
       await page.close();
     }
 

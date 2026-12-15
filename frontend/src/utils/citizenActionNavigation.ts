@@ -3,7 +3,25 @@
  * Ensures navigation actions open real routes/modals/links and NEVER send button labels as chat queries.
  */
 
-import type { CompactAnswerAction } from './compactChatAnswer';
+import type { CompactAnswerAction, CompactChatAnswer } from './compactChatAnswer';
+
+/**
+ * Quyết định hiển thị thẻ gọn Answer-First / dữ kiện bị chặn trung thực
+ * ngay cả khi 2 cờ compact mặc định đang OFF/OFF.
+ */
+export function shouldRenderCompactAnswerCard(compact?: CompactChatAnswer | null): boolean {
+  if (!compact) return false;
+  return Boolean(
+    compact.isCompactMode ||
+      compact.isPublicCatalogCard ||
+      compact.mode === 'FRUSTRATION_WAIT_GUIDE' ||
+      compact.mode === 'NO_CONTEXT_GUIDE' ||
+      compact.mode === 'GREETING_GUIDE' ||
+      compact.mode === 'DIRECT_UNVERIFIED_HONEST' ||
+      compact.blockedFields.length > 0 ||
+      (compact.mode === 'NEED_PROCEDURE_CLARIFY' && compact.hideProcedureNameQuestion)
+  );
+}
 
 export type WebActionTarget =
   | { kind: 'route'; to: string }

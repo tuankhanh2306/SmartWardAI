@@ -27,7 +27,10 @@ import {
   ThumbsUp,
 } from 'lucide-react-native';
 import type { CompactChatAnswer } from '../core/compactChatAnswer';
-import { resolveMobileCompactActionTarget } from '../core/mobileActionNavigation';
+import {
+  resolveMobileCompactActionTarget,
+  shouldRenderCompactTurnCard,
+} from '../core/mobileActionNavigation';
 import { formatChatAnswerWithFraming, type ChatAnswerFraming } from '../core/chatContextFrame';
 import { resolveAbstentionHeaderTitle, resolveChatDisplay } from '../core/chatDisplayContract';
 import {
@@ -163,14 +166,7 @@ export const ChatTurnCard: React.FC<ChatTurnCardProps> = React.memo(
 
     const response = turn.response;
     const compact = turn.compactAnswer;
-    const isAnswerFirstMode = Boolean(
-      compact &&
-        (compact.mode === 'FRUSTRATION_WAIT_GUIDE' ||
-          compact.mode === 'NO_CONTEXT_GUIDE' ||
-          compact.mode === 'GREETING_GUIDE' ||
-          (compact.mode === 'NEED_PROCEDURE_CLARIFY' && compact.hideProcedureNameQuestion))
-    );
-    const useCompact = Boolean(compact && (compact.isCompactMode || compact.isPublicCatalogCard || isAnswerFirstMode));
+    const useCompact = shouldRenderCompactTurnCard(compact);
 
     const resolvedDisplay = resolveChatDisplay(response);
     const isWarningTone =

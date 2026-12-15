@@ -88,7 +88,7 @@ Nếu đã quá ngày hẹn trên phiếu tiếp nhận, bạn liên hệ trực
 
 ```text
 Mình chưa xác minh được mức lệ phí đăng ký khai sinh tại Phường Rạch Giá. Bạn có thể hỏi Bộ phận Một cửa để biết mức áp dụng nhé.
-Nguồn công bố chính thức để đối chiếu: https://dichvucong.gov.vn/p/home/dvc-chi-tiet-thu-tuc-hanh-chinh.html?ma_thu_tuc=1.001193 (đối chiếu 2026-12-15).
+Nguồn công bố chính thức để đối chiếu: https://vpcp.dichvucong.gov.vn/p/home/dvc-chi-tiet-thu-tuc-dung-chung.html?ma_thu_tuc=1.001193 (đối chiếu 2026-12-15).
 ```
 
 ### CASE-09: Hỏi phí thủ tục đã duyệt (giả lập ô đã duyệt)

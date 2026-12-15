@@ -13,7 +13,11 @@ import {
   stripStrayLeadingBullet,
   stripTrailingRelatedProceduresBlock,
 } from '../answerFirstDisplay';
-import { resolveWebCompactActionTarget } from '../citizenActionNavigation';
+import {
+  resolveWebCompactActionTarget,
+  shouldRenderCompactAnswerCard,
+} from '../citizenActionNavigation';
+import { resolveDirectAnswerFlags } from '../directAnswerFlags';
 import { PUBLIC_CATALOG_FACTS, type PublicCatalogProcedureFacts } from '../publicCatalogFacts';
 import { resolveDirectAnswer } from '../directAnswerResolver';
 import { buildCompactChatAnswer } from '../compactChatAnswer';
@@ -95,13 +99,13 @@ test('Matrix (c): unapproved fact cites clickable detail DVCQG URL + reviewedDat
     })
   );
   assert.ok(compact.summary.includes('chưa xác minh được'));
-  assert.ok(compact.summary.includes('https://dichvucong.gov.vn/p/home/dvc-chi-tiet-thu-tuc-hanh-chinh.html?ma_thu_tuc=1.001193'));
+  assert.ok(compact.summary.includes('https://vpcp.dichvucong.gov.vn/p/home/dvc-chi-tiet-thu-tuc-dung-chung.html?ma_thu_tuc=1.001193'));
   assert.ok(compact.summary.includes('2026-12-15'));
   assert.equal((compact.summary.match(/Bộ phận Một cửa/gi) || []).length, 1);
   assert.ok(!compact.summary.trim().endsWith('?'));
   assert.ok(!compact.summary.includes('Miễn phí'));
   const sourceAct = compact.actions.find((a) => a.id === 'check-official-source');
-  assert.ok(sourceAct?.url?.startsWith('https://dichvucong.gov.vn/'));
+  assert.ok(sourceAct?.url?.startsWith('https://vpcp.dichvucong.gov.vn/'));
   assert.equal(resolveWebCompactActionTarget(sourceAct!).kind, 'external-url');
 });
 
@@ -359,6 +363,140 @@ test('Matrix (i) & (j): strips trailing related-procedures & leading bullets; ke
     })
   );
   assert.ok(approvedFee.summary.includes('15.000'));
+});
+
+test('OFF/OFF default: ANSWER and CLARIFY without display.verifiedFacts when fact blocked show card + DVCQG source link + One-Stop button and zero old suggestion chips', () => {
+  assert.deepEqual(resolveDirectAnswerFlags(), {
+    compactDirectAnswerEnabled: false,
+    publicCatalogCardEnabled: false,
+  });
+  const offOff = { compactDirectAnswerEnabled: false, publicCatalogCardEnabled: false };
+
+  // 1) Real ANSWER without display.verifiedFacts where TTHC-HT-01 fee is blocked (no timely/60-day basis)
+  const answerNoVerifiedFacts: BotReplyContextSignal = {
+    answer: 'Thủ tục đăng ký khai sinh thực hiện tại UBND cấp xã. Lệ phí: Miễn lệ phí.',
+    abstained: false,
+    needsClarification: false,
+    resolvedProcedureCode: 'TTHC-HT-01',
+    citations: [
+      {
+        chunkCode: 'TTHC-HT-01_C1',
+        procedureCode: 'TTHC-HT-01',
+        wardCode: 'AG_P_RACHGIA',
+        content: 'Đăng ký khai sinh tại UBND cấp xã.',
+      },
+    ],
+    display: {
+      rawDecision: 'ANSWER',
+      verifiedProcedureCode: 'TTHC-HT-01',
+      showCitations: true,
+    },
+  };
+  const compactAns = buildCompactChatAnswer(
+    resolveDirectAnswer('Lệ phí đăng ký khai sinh là bao nhiêu?', answerNoVerifiedFacts, {
+      flags: offOff,
+      activeWardScope: 'AG_P_RACHGIA',
+      activeWardName: 'Phường Rạch Giá',
+    })
+  );
+  assert.equal(compactAns.mode, 'DIRECT_UNVERIFIED_HONEST');
+  assert.ok(compactAns.blockedFields.includes('FEE'));
+  assert.equal(shouldRenderCompactAnswerCard(compactAns), true);
+  assert.equal(compactAns.suggestions.length, 0);
+  const ansSrc = compactAns.actions.find((a) => a.id === 'check-official-source');
+  const ansOneStop = compactAns.actions.find((a) => a.id === 'open-one-stop-office');
+  assert.ok(ansSrc && ansOneStop);
+  assert.deepEqual(resolveWebCompactActionTarget(ansSrc!), {
+    kind: 'external-url',
+    href: 'https://vpcp.dichvucong.gov.vn/p/home/dvc-chi-tiet-thu-tuc-dung-chung.html?ma_thu_tuc=1.001193',
+  });
+  assert.deepEqual(resolveWebCompactActionTarget(ansOneStop!), { kind: 'one-stop-modal' });
+
+  // 2) Real CLARIFY without display.verifiedFacts (must suppress old suggestion chips and show next-step links)
+  const clarifyNoVerifiedFacts: BotReplyContextSignal = {
+    answer: 'Hệ thống chưa đủ căn cứ chắc chắn, bạn có thể chọn thủ tục phù hợp bên dưới.',
+    abstained: true,
+    needsClarification: true,
+    suggestions: ['Thủ tục đăng ký khai sinh', 'Đăng ký lại khai sinh'],
+    display: {
+      rawDecision: 'CLARIFY',
+      showProcedureMenu: true,
+    },
+  };
+  const compactClarify = buildCompactChatAnswer(
+    resolveDirectAnswer('Lệ phí đăng ký khai sinh là bao nhiêu?', clarifyNoVerifiedFacts, {
+      flags: offOff,
+      activeWardScope: 'AG_P_RACHGIA',
+      activeWardName: 'Phường Rạch Giá',
+    })
+  );
+  assert.equal(compactClarify.mode, 'DIRECT_UNVERIFIED_HONEST');
+  assert.ok(compactClarify.blockedFields.includes('FEE'));
+  assert.equal(shouldRenderCompactAnswerCard(compactClarify), true);
+  assert.equal(compactClarify.suggestions.length, 0);
+  const clarSrc = compactClarify.actions.find((a) => a.id === 'check-official-source');
+  assert.deepEqual(resolveWebCompactActionTarget(clarSrc!), {
+    kind: 'external-url',
+    href: 'https://vpcp.dichvucong.gov.vn/p/home/dvc-chi-tiet-thu-tuc-dung-chung.html?ma_thu_tuc=1.001193',
+  });
+
+  // 3) Mixed ANSWER (TIME verified, FEE blocked) without display.verifiedFacts in OFF/OFF
+  const mixedNoVerifiedFacts: BotReplyContextSignal = {
+    answer: 'Thời hạn giải quyết: 02 ngày làm việc kể từ khi nhận đủ hồ sơ.',
+    abstained: false,
+    needsClarification: false,
+    resolvedProcedureCode: 'TTHC-HT-01',
+    citations: [
+      {
+        chunkCode: 'TTHC-HT-01_C2',
+        procedureCode: 'TTHC-HT-01',
+        wardCode: 'AG_P_RACHGIA',
+        content: 'Thời hạn giải quyết: 02 ngày làm việc kể từ khi nhận đủ hồ sơ.',
+      },
+    ],
+    display: {
+      rawDecision: 'ANSWER',
+      verifiedProcedureCode: 'TTHC-HT-01',
+    },
+  };
+  const compactMixed = buildCompactChatAnswer(
+    resolveDirectAnswer('Phí và thời hạn đăng ký khai sinh là bao nhiêu?', mixedNoVerifiedFacts, {
+      flags: offOff,
+      activeWardScope: 'AG_P_RACHGIA',
+      activeWardName: 'Phường Rạch Giá',
+    })
+  );
+  assert.equal(compactMixed.mode, 'DIRECT_FACT_ANSWER');
+  assert.ok(compactMixed.blockedFields.includes('FEE'));
+  assert.equal(shouldRenderCompactAnswerCard(compactMixed), true);
+  assert.ok(compactMixed.actions.some((a) => a.id === 'check-official-source'));
+
+  // 4) Non-blocked verified ANSWER under OFF/OFF MUST keep full legacy rendering (shouldRenderCompactAnswerCard === false)
+  const verifiedNonBlocked: BotReplyContextSignal = {
+    answer: 'Thời hạn giải quyết: 03 ngày làm việc.',
+    resolvedProcedureCode: 'TTHC-CR-03',
+    citations: [
+      {
+        chunkCode: 'TTHC-CR-03_C1',
+        procedureCode: 'TTHC-CR-03',
+        wardCode: 'AG_P_RACHGIA',
+        content: 'Thời hạn giải quyết: 03 ngày làm việc.',
+      },
+    ],
+    display: {
+      rawDecision: 'ANSWER',
+      verifiedProcedureCode: 'TTHC-CR-03',
+    },
+  };
+  const compactVerifiedOff = buildCompactChatAnswer(
+    resolveDirectAnswer('Đăng ký tạm trú mất bao lâu?', verifiedNonBlocked, {
+      flags: offOff,
+      activeWardScope: 'AG_P_RACHGIA',
+      activeWardName: 'Phường Rạch Giá',
+    })
+  );
+  assert.equal(compactVerifiedOff.blockedFields.length, 0);
+  assert.equal(shouldRenderCompactAnswerCard(compactVerifiedOff), false);
 });
 
 console.log('\nanswerFirstMatrix.test.ts complete.');

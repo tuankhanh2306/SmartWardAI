@@ -584,7 +584,7 @@ export function extractOfficialVerifiedPointer(
     const rawUrl = urlMatch[0];
     if (/^https:\/\/dichvucong\.gov\.vn\/?$/i.test(rawUrl) && proc.officialPortalCode) {
       return {
-        url: `https://dichvucong.gov.vn/p/home/dvc-chi-tiet-thu-tuc-hanh-chinh.html?ma_thu_tuc=${encodeURIComponent(proc.officialPortalCode)}`,
+        url: `https://vpcp.dichvucong.gov.vn/p/home/dvc-chi-tiet-thu-tuc-dung-chung.html?ma_thu_tuc=${encodeURIComponent(proc.officialPortalCode)}`,
         reviewedDate: proc.reviewedDate,
       };
     }
@@ -592,7 +592,7 @@ export function extractOfficialVerifiedPointer(
   }
   if (proc.officialPortalCode) {
     return {
-      url: `https://dichvucong.gov.vn/p/home/dvc-chi-tiet-thu-tuc-hanh-chinh.html?ma_thu_tuc=${encodeURIComponent(proc.officialPortalCode)}`,
+      url: `https://vpcp.dichvucong.gov.vn/p/home/dvc-chi-tiet-thu-tuc-dung-chung.html?ma_thu_tuc=${encodeURIComponent(proc.officialPortalCode)}`,
       reviewedDate: proc.reviewedDate,
     };
   }

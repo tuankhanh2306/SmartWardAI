@@ -9,7 +9,10 @@ import {
   buildCompactChatAnswer,
   type CompactChatAnswer,
 } from '../utils/compactChatAnswer';
-import { resolveWebCompactActionTarget } from '../utils/citizenActionNavigation';
+import {
+  resolveWebCompactActionTarget,
+  shouldRenderCompactAnswerCard,
+} from '../utils/citizenActionNavigation';
 import {
   parseFlagBool,
   resolveDirectAnswerFlags,
@@ -164,16 +167,8 @@ export function buildBotChatMessage(params: {
     }
   );
   const compactAnswer = buildCompactChatAnswer(directRes);
-  const isAnswerFirstMode =
-    compactAnswer.mode === 'FRUSTRATION_WAIT_GUIDE' ||
-    compactAnswer.mode === 'NO_CONTEXT_GUIDE' ||
-    compactAnswer.mode === 'GREETING_GUIDE' ||
-    (compactAnswer.mode === 'NEED_PROCEDURE_CLARIFY' && compactAnswer.hideProcedureNameQuestion);
-  const useCompact = Boolean(compactAnswer.isCompactMode || compactAnswer.isPublicCatalogCard || isAnswerFirstMode);
-  const hasExplicitMetadataBlock = Boolean(
-    resp?.display?.verifiedFacts && compactAnswer.blockedFields.length > 0
-  );
-  const hasBlockedFields = useCompact ? compactAnswer.blockedFields.length > 0 : hasExplicitMetadataBlock;
+  const useCompact = shouldRenderCompactAnswerCard(compactAnswer);
+  const hasBlockedFields = compactAnswer.blockedFields.length > 0;
   const fallbackAnswer = `Dạ, đối với thủ tục này tại ${wardName}, bà con có thể chọn các gợi ý bên dưới hoặc liên hệ trực tiếp Bộ phận Một cửa qua số điện thoại ${phoneNumber} để được hướng dẫn chi tiết.`;
 
   const canonicalText = useCompact
@@ -258,15 +253,7 @@ const StructuredBotMessage: React.FC<StructuredBotMessageProps> = ({
   onOpenOneStopOffice,
 }) => {
   const compact = msg.compactAnswer;
-  const useCompactCard = Boolean(
-    compact &&
-      (compact.isCompactMode ||
-        compact.isPublicCatalogCard ||
-        compact.mode === 'FRUSTRATION_WAIT_GUIDE' ||
-        compact.mode === 'NO_CONTEXT_GUIDE' ||
-        compact.mode === 'GREETING_GUIDE' ||
-        (compact.mode === 'NEED_PROCEDURE_CLARIFY' && compact.hideProcedureNameQuestion))
-  );
+  const useCompactCard = shouldRenderCompactAnswerCard(compact);
   const requestedSectionId = useMemo(
     () => msg.preferredSectionId ?? detectRequestedSectionId(msg.userQuestion),
     [msg.preferredSectionId, msg.userQuestion]
@@ -1766,6 +1753,7 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
                         />
                         {!msg.scenarioPresentation &&
                           !msg.compactAnswer?.isCompactMode &&
+                          msg.compactAnswer?.mode !== 'DIRECT_UNVERIFIED_HONEST' &&
                           !(msg.compactAnswer?.blockedFields && msg.compactAnswer.blockedFields.length > 0) &&
                           !msg.ragData?.abstained &&
                           !msgDisplay?.permissionDenied &&
@@ -1910,6 +1898,8 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
                     {/* "Không đúng? Chọn thủ tục khác" buttons on every grounded ANSWER */}
                     {msg.sender === 'bot' &&
                       !msg.scenarioPresentation &&
+                      msg.compactAnswer?.mode !== 'DIRECT_UNVERIFIED_HONEST' &&
+                      !(msg.compactAnswer?.blockedFields && msg.compactAnswer.blockedFields.length > 0) &&
                       !msg.ragData?.abstained &&
                       !msg.ragData?.needsClarification &&
                       msg.ragData?.alternativeProcedures &&
@@ -1947,6 +1937,9 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
                           !msg.ragData?.needsClarification &&
                           !msgDisplay?.permissionDenied &&
                           !msgDisplay?.injectionBlocked &&
+                          !(msg.compactAnswer &&
+                            (msg.compactAnswer.mode === 'DIRECT_UNVERIFIED_HONEST' ||
+                              msg.compactAnswer.blockedFields.length > 0)) &&
                           !msg.ragData?.abstentionReason?.startsWith('SCOPE_ROUTER_REDIRECT:WEATHER') && (
                           <div className="mt-2.5 p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                             <div className="flex items-center gap-2">
@@ -2054,8 +2047,7 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
                               )}
                             </button>
 
-                            {msg.compactAnswer?.details &&
-                              (msg.compactAnswer.isCompactMode || msg.compactAnswer.isPublicCatalogCard) && (
+                            {msg.compactAnswer?.details && shouldRenderCompactAnswerCard(msg.compactAnswer) && (
                                 <button
                                   type="button"
                                   onClick={() => setTtsFullId((prev) => (prev === msg.id ? null : msg.id))}
