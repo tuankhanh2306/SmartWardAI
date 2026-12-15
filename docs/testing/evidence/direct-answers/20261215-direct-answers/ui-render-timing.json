@@ -1,0 +1,121 @@
+{
+  "timestamp": "2026-12-15T03:21:30.886Z",
+  "apiBase": "http://127.0.0.1:18094",
+  "isolationProof": {
+    "benchRun": "20261215032045-68b8a1",
+    "verifyContainer": "smartward-bench-api-20261215032045-68b8a1",
+    "apiBase": "http://127.0.0.1:18094",
+    "mappedPort": "18094",
+    "network": "smartward-bench-net-20261215032045-68b8a1",
+    "postgresContainer": "smartward-bench-pg-20261215032045-68b8a1",
+    "postgresDb": "smartward_bench_db",
+    "redisContainer": "smartward-bench-redis-20261215032045-68b8a1",
+    "sidecarContainer": "smartward-bench-sidecar-20261215032045-68b8a1",
+    "profile": "dev",
+    "llmAnswerEnabled": false,
+    "llmPlannerEnabled": false,
+    "embeddingProvider": "sidecar",
+    "jarSha256": "F549A557BAF9D157D92CC744AD0F40E4B4FB7A46A7AE2907A61F2FC0E70E3536",
+    "ragIndexStatus": "READY",
+    "ragIndexActiveModel": "bkai_pho_bert_ft_v1",
+    "ragIndexSyncComplete": true,
+    "readinessVerified": true
+  },
+  "mode": "Playwright browser click/Enter -> /api/v1/agent/chat -> assistant bubble DOM render (flag OFF)",
+  "sampleCount": 5,
+  "summary": {
+    "httpRoundTripMs": {
+      "count": 5,
+      "minMs": 61.5,
+      "p50Ms": 63.5,
+      "p95Ms": 112.8,
+      "maxMs": 112.8
+    },
+    "domCommitDeltaMs": {
+      "count": 5,
+      "minMs": 3.8,
+      "p50Ms": 4.8,
+      "p95Ms": 60.4,
+      "maxMs": 60.4
+    },
+    "uiRenderTotalMs": {
+      "count": 5,
+      "minMs": 66.3,
+      "p50Ms": 68.7,
+      "p95Ms": 173.1,
+      "maxMs": 173.1
+    }
+  },
+  "samples": [
+    {
+      "index": 1,
+      "query": "Thủ tục đăng ký khai sinh cần giấy tờ gì?",
+      "httpStatus": 200,
+      "cached": false,
+      "renderMode": "UNKNOWN",
+      "httpRoundTripMs": 112.8,
+      "domCommitDeltaMs": 60.4,
+      "uiRenderTotalMs": 173.1,
+      "backendTotalMs": null,
+      "plannerMs": null,
+      "ragMs": null,
+      "wordingMs": null
+    },
+    {
+      "index": 2,
+      "query": "Hôm nay thời tiết thế nào?",
+      "httpStatus": 200,
+      "cached": false,
+      "renderMode": "UNKNOWN",
+      "httpRoundTripMs": 61.5,
+      "domCommitDeltaMs": 4.8,
+      "uiRenderTotalMs": 66.3,
+      "backendTotalMs": null,
+      "plannerMs": null,
+      "ragMs": null,
+      "wordingMs": null
+    },
+    {
+      "index": 3,
+      "query": "Tôi bị mất bản chính giấy khai sinh thì có phải đăng ký lại không?",
+      "httpStatus": 200,
+      "cached": false,
+      "renderMode": "UNKNOWN",
+      "httpRoundTripMs": 63.4,
+      "domCommitDeltaMs": 5.3,
+      "uiRenderTotalMs": 68.7,
+      "backendTotalMs": null,
+      "plannerMs": null,
+      "ragMs": null,
+      "wordingMs": null
+    },
+    {
+      "index": 4,
+      "query": "Bà mình 76 tuổi không có lương hưu thì có được hưởng trợ cấp không?",
+      "httpStatus": 200,
+      "cached": false,
+      "renderMode": "UNKNOWN",
+      "httpRoundTripMs": 63.5,
+      "domCommitDeltaMs": 3.8,
+      "uiRenderTotalMs": 67.3,
+      "backendTotalMs": null,
+      "plannerMs": null,
+      "ragMs": null,
+      "wordingMs": null
+    },
+    {
+      "index": 5,
+      "query": "Đất chưa từng có sổ đỏ thì nộp hồ sơ cấp lần đầu ở đâu?",
+      "httpStatus": 200,
+      "cached": false,
+      "renderMode": "UNKNOWN",
+      "httpRoundTripMs": 65.6,
+      "domCommitDeltaMs": 4.1,
+      "uiRenderTotalMs": 69.6,
+      "backendTotalMs": null,
+      "plannerMs": null,
+      "ragMs": null,
+      "wordingMs": null
+    }
+  ]
+}

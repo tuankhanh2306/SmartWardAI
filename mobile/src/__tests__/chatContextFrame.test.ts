@@ -7,6 +7,7 @@ import {
   detectRequestedFact,
   resetChatContextFrame,
   resolvePostDecisionPresentation,
+  resolveSafeHistoryProcedureCode,
   updateContextAfterBotReply,
 } from '../core/chatContextFrame';
 
@@ -232,5 +233,34 @@ describe('M2-01 shared chatContextFrame (Mobile)', () => {
     const archCheck = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Xây nhà ở riêng lẻ nằm trong khu vực đã có quy chế quản lý kiến trúc đô thị thì xin GPXD ở đâu?');
     expect(archCheck.nextFrame.activeScenario).toBe('LAND_CONSTRUCTION_SITUATION');
     expect(resolvePostDecisionPresentation(archCheck, { abstained: true }).displayTextOverride).toContain('3.000761');
+  });
+
+  it('preserves explicit user procedure across server mismatch while allowing user switch and safety reset', () => {
+    const t1 = advanceContextOnUserInput(createEmptyChatContextFrame(), 'phí khai sinh như thế nào ?');
+    const afterMismatch = updateContextAfterBotReply(t1.nextFrame, {
+      resolvedProcedureCode: 'TTHC-HT-02',
+      abstained: false,
+      display: { rawDecision: 'ANSWER' },
+    });
+    expect(afterMismatch.documentInFocus?.procedureCode).toBe('TTHC-HT-01');
+    expect(advanceContextOnUserInput(afterMismatch, 'còn bao lâu?').nextFrame.documentInFocus?.procedureCode).toBe('TTHC-HT-01');
+
+    const afterCitMismatch = updateContextAfterBotReply(t1.nextFrame, {
+      abstained: false,
+      citations: [{ procedureCode: 'TTHC-HT-02', chunkCode: 'C_BAD' }],
+      display: { rawDecision: 'ANSWER' },
+    });
+    expect(afterCitMismatch.documentInFocus?.procedureCode).toBe('TTHC-HT-01');
+    expect(resolveSafeHistoryProcedureCode('TTHC-HT-01', 'TTHC-HT-02', null)).toBe('TTHC-HT-01');
+
+    const userSwitch = advanceContextOnUserInput(afterMismatch, 'thủ tục đăng ký kết hôn mất bao lâu?');
+    expect(userSwitch.nextFrame.documentInFocus?.procedureCode).toBe('TTHC-HT-02');
+
+    const safetyReset = updateContextAfterBotReply(t1.nextFrame, {
+      abstained: true,
+      display: { rawDecision: 'ABSTAIN', permissionDenied: true },
+    });
+    expect(safetyReset.documentInFocus).toBeNull();
+    expect(safetyReset.turnCount).toBe(0);
   });
 });

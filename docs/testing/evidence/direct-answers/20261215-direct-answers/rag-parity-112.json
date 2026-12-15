@@ -1,0 +1,420 @@
+{
+  "runLabel": "direct-answers-t13-parity",
+  "timestamp": "2026-12-15T03:25:44.421Z",
+  "apiBase": "http://127.0.0.1:18094",
+  "endpoint": "/api/v1/agent/chat",
+  "payloadShape": {
+    "message": "<query>",
+    "wardCode": "AG_P_RACHGIA"
+  },
+  "accountRole": "CITIZEN (unauthenticated)",
+  "springProfile": "dev",
+  "embeddingModel": "bkai_pho_bert_ft_v1 (sidecar)",
+  "llmAnswerEnabled": false,
+  "redisFlushedBeforeRun": false,
+  "jarPath": "E:\\SmartWardAI\\backend\\target\\smartward-backend-1.0.0-SNAPSHOT.jar",
+  "jarSha256": "F549A557BAF9D157D92CC744AD0F40E4B4FB7A46A7AE2907A61F2FC0E70E3536",
+  "isolationProof": {
+    "benchRun": "20261215032500-f139a2",
+    "verifyContainer": "smartward-bench-api-20261215032500-f139a2",
+    "apiBase": "http://127.0.0.1:18094",
+    "mappedPort": "18094",
+    "network": "smartward-bench-net-20261215032500-f139a2",
+    "postgresContainer": "smartward-bench-pg-20261215032500-f139a2",
+    "postgresDb": "smartward_bench_db",
+    "redisContainer": "smartward-bench-redis-20261215032500-f139a2",
+    "sidecarContainer": "smartward-bench-sidecar-20261215032500-f139a2",
+    "profile": "dev",
+    "llmAnswerEnabled": false,
+    "llmPlannerEnabled": false,
+    "embeddingProvider": "sidecar",
+    "jarSha256": "F549A557BAF9D157D92CC744AD0F40E4B4FB7A46A7AE2907A61F2FC0E70E3536",
+    "ragIndexStatus": "READY",
+    "ragIndexActiveModel": "bkai_pho_bert_ft_v1",
+    "ragIndexSyncComplete": true,
+    "readinessVerified": true
+  },
+  "actuatorHealthStatus": null,
+  "totalQueries": 112,
+  "behaviorMatches": 81,
+  "httpErrors": 0,
+  "cacheHits": 0,
+  "anomalies": [
+    {
+      "id": "RAG-DIR-001",
+      "httpStatus": 200,
+      "expectedBehavior": "ANSWER",
+      "rawDecision": "CLARIFY",
+      "expectedProcedureCode": "TTHC-BT-01",
+      "resolvedProc": "",
+      "citationCodes": "",
+      "reason": "NEEDS_CONFIRMATION_CONFUSABLE_PAIR"
+    },
+    {
+      "id": "RAG-DIR-002",
+      "httpStatus": 200,
+      "expectedBehavior": "ANSWER",
+      "rawDecision": "CLARIFY",
+      "expectedProcedureCode": "TTHC-BT-02",
+      "resolvedProc": "",
+      "citationCodes": "",
+      "reason": "NEEDS_CONFIRMATION_CONFUSABLE_PAIR"
+    },
+    {
+      "id": "RAG-DIR-004",
+      "httpStatus": 200,
+      "expectedBehavior": "ANSWER",
+      "rawDecision": "CLARIFY",
+      "expectedProcedureCode": "TTHC-BT-04",
+      "resolvedProc": "",
+      "citationCodes": "",
+      "reason": "NEEDS_CONFIRMATION_CONFUSABLE_PAIR"
+    },
+    {
+      "id": "RAG-DIR-005",
+      "httpStatus": 200,
+      "expectedBehavior": "REFERENCE_ONLY_PLACEHOLDER",
+      "rawDecision": "ANSWER",
+      "expectedProcedureCode": "TTHC-BT-05",
+      "resolvedProc": "TTHC-BT-02",
+      "citationCodes": "TTHC-BT-02;TTHC-BT-04;TTHC-BT-02",
+      "reason": ""
+    },
+    {
+      "id": "RAG-DIR-006",
+      "httpStatus": 200,
+      "expectedBehavior": "ANSWER",
+      "rawDecision": "CLARIFY",
+      "expectedProcedureCode": "TTHC-BT-02",
+      "resolvedProc": "",
+      "citationCodes": "",
+      "reason": "NEEDS_CONFIRMATION_CONFUSABLE_PAIR"
+    },
+    {
+      "id": "RAG-DIR-014",
+      "httpStatus": 200,
+      "expectedBehavior": "ANSWER",
+      "rawDecision": "CLARIFY",
+      "expectedProcedureCode": "TTHC-CR-08",
+      "resolvedProc": "",
+      "citationCodes": "",
+      "reason": "Vùng xám nghi vấn (0.506 trong khoảng [0.48, 0.60)): Hiển thị top-3 thủ tục ứng viên cho công dân chọn, chưa ghi hàng đợi HITL."
+    },
+    {
+      "id": "RAG-DIR-018",
+      "httpStatus": 200,
+      "expectedBehavior": "ANSWER",
+      "rawDecision": "CLARIFY",
+      "expectedProcedureCode": "TTHC-CT-02",
+      "resolvedProc": "",
+      "citationCodes": "",
+      "reason": "NEEDS_CONFIRMATION_CONFUSABLE_PAIR"
+    },
+    {
+      "id": "RAG-DIR-021",
+      "httpStatus": 200,
+      "expectedBehavior": "ANSWER",
+      "rawDecision": "ANSWER",
+      "expectedProcedureCode": "TTHC-CT-05",
+      "resolvedProc": "TTHC-HT-11",
+      "citationCodes": "TTHC-HT-11;TTHC-CR-10",
+      "reason": ""
+    },
+    {
+      "id": "RAG-DIR-022",
+      "httpStatus": 200,
+      "expectedBehavior": "ANSWER",
+      "rawDecision": "ANSWER",
+      "expectedProcedureCode": "TTHC-CT-06",
+      "resolvedProc": "TTHC-HT-01",
+      "citationCodes": "TTHC-HT-01;TTHC-HT-01",
+      "reason": ""
+    },
+    {
+      "id": "RAG-DIR-025",
+      "httpStatus": 200,
+      "expectedBehavior": "REFERENCE_ONLY_PLACEHOLDER",
+      "rawDecision": "ANSWER",
+      "expectedProcedureCode": "TTHC-DC-01",
+      "resolvedProc": "TTHC-CT-05",
+      "citationCodes": "TTHC-CT-05;TTHC-CT-04;TTHC-CT-07",
+      "reason": ""
+    },
+    {
+      "id": "RAG-DIR-026",
+      "httpStatus": 200,
+      "expectedBehavior": "REFERENCE_ONLY_PLACEHOLDER",
+      "rawDecision": "ANSWER",
+      "expectedProcedureCode": "TTHC-DC-02",
+      "resolvedProc": "TTHC-DC-02",
+      "citationCodes": "TTHC-DC-02;TTHC-DC-02",
+      "reason": ""
+    },
+    {
+      "id": "RAG-DIR-029",
+      "httpStatus": 200,
+      "expectedBehavior": "ANSWER",
+      "rawDecision": "ANSWER",
+      "expectedProcedureCode": "TTHC-HT-03",
+      "resolvedProc": "TTHC-HT-13",
+      "citationCodes": "TTHC-HT-13;TTHC-HT-13",
+      "reason": ""
+    },
+    {
+      "id": "RAG-DIR-031",
+      "httpStatus": 200,
+      "expectedBehavior": "ANSWER",
+      "rawDecision": "CLARIFY",
+      "expectedProcedureCode": "TTHC-HT-05",
+      "resolvedProc": "",
+      "citationCodes": "",
+      "reason": "NEEDS_CLARIFICATION_MULTI_CANDIDATE"
+    },
+    {
+      "id": "RAG-DIR-039",
+      "httpStatus": 200,
+      "expectedBehavior": "REFERENCE_ONLY_PLACEHOLDER",
+      "rawDecision": "ABSTAIN",
+      "expectedProcedureCode": "TTHC-XD-01",
+      "resolvedProc": "",
+      "citationCodes": "",
+      "reason": "SCOPE_ROUTER_REDIRECT:COURT"
+    },
+    {
+      "id": "RAG-DIR-040",
+      "httpStatus": 200,
+      "expectedBehavior": "REFERENCE_ONLY_PLACEHOLDER",
+      "rawDecision": "ANSWER",
+      "expectedProcedureCode": "TTHC-XD-02",
+      "resolvedProc": "TTHC-DC-02",
+      "citationCodes": "TTHC-DC-02;TTHC-DC-02",
+      "reason": ""
+    },
+    {
+      "id": "RAG-NAT-001",
+      "httpStatus": 200,
+      "expectedBehavior": "ANSWER",
+      "rawDecision": "CLARIFY",
+      "expectedProcedureCode": "TTHC-HT-01",
+      "resolvedProc": "",
+      "citationCodes": "",
+      "reason": "Vùng xám nghi vấn (0.590 trong khoảng [0.48, 0.60)): Hiển thị top-1 thủ tục ứng viên cho công dân chọn, chưa ghi hàng đợi HITL."
+    },
+    {
+      "id": "RAG-NAT-003",
+      "httpStatus": 200,
+      "expectedBehavior": "ANSWER",
+      "rawDecision": "CLARIFY",
+      "expectedProcedureCode": "TTHC-HT-03",
+      "resolvedProc": "",
+      "citationCodes": "",
+      "reason": "Vùng xám nghi vấn (0.590 trong khoảng [0.48, 0.60)): Hiển thị top-1 thủ tục ứng viên cho công dân chọn, chưa ghi hàng đợi HITL."
+    },
+    {
+      "id": "RAG-NAT-004",
+      "httpStatus": 200,
+      "expectedBehavior": "ANSWER",
+      "rawDecision": "CLARIFY",
+      "expectedProcedureCode": "TTHC-HT-04",
+      "resolvedProc": "",
+      "citationCodes": "",
+      "reason": "Vùng xám nghi vấn (0.590 trong khoảng [0.48, 0.60)): Hiển thị top-1 thủ tục ứng viên cho công dân chọn, chưa ghi hàng đợi HITL."
+    },
+    {
+      "id": "RAG-NAT-008",
+      "httpStatus": 200,
+      "expectedBehavior": "ANSWER",
+      "rawDecision": "CLARIFY",
+      "expectedProcedureCode": "TTHC-CR-06",
+      "resolvedProc": "",
+      "citationCodes": "",
+      "reason": "Vùng xám nghi vấn (0.560 trong khoảng [0.48, 0.60)): Hiển thị top-1 thủ tục ứng viên cho công dân chọn, chưa ghi hàng đợi HITL."
+    },
+    {
+      "id": "RAG-NAT-009",
+      "httpStatus": 200,
+      "expectedBehavior": "ANSWER",
+      "rawDecision": "CLARIFY",
+      "expectedProcedureCode": "TTHC-CR-07",
+      "resolvedProc": "",
+      "citationCodes": "",
+      "reason": "Vùng xám nghi vấn (0.590 trong khoảng [0.48, 0.60)): Hiển thị top-1 thủ tục ứng viên cho công dân chọn, chưa ghi hàng đợi HITL."
+    },
+    {
+      "id": "RAG-NAT-010",
+      "httpStatus": 200,
+      "expectedBehavior": "ANSWER",
+      "rawDecision": "CLARIFY",
+      "expectedProcedureCode": "TTHC-CR-08",
+      "resolvedProc": "",
+      "citationCodes": "",
+      "reason": "NEEDS_CLARIFICATION_MULTI_CANDIDATE"
+    },
+    {
+      "id": "RAG-NAT-011",
+      "httpStatus": 200,
+      "expectedBehavior": "ANSWER",
+      "rawDecision": "CLARIFY",
+      "expectedProcedureCode": "TTHC-CT-01",
+      "resolvedProc": "",
+      "citationCodes": "",
+      "reason": "Vùng xám nghi vấn (0.525 trong khoảng [0.48, 0.60)): Hiển thị top-3 thủ tục ứng viên cho công dân chọn, chưa ghi hàng đợi HITL."
+    },
+    {
+      "id": "RAG-NAT-012",
+      "httpStatus": 200,
+      "expectedBehavior": "ANSWER",
+      "rawDecision": "CLARIFY",
+      "expectedProcedureCode": "TTHC-CT-02",
+      "resolvedProc": "",
+      "citationCodes": "",
+      "reason": "NEEDS_CONFIRMATION_CONFUSABLE_PAIR"
+    },
+    {
+      "id": "RAG-NAT-013",
+      "httpStatus": 200,
+      "expectedBehavior": "ANSWER",
+      "rawDecision": "HITL",
+      "expectedProcedureCode": "TTHC-CT-04",
+      "resolvedProc": "",
+      "citationCodes": "",
+      "reason": "Điểm tương đồng cao nhất (0.333) thấp hơn ngưỡng sàn (0.48): Ghi nhận hàng đợi HITL để cán bộ bổ sung."
+    },
+    {
+      "id": "RAG-NAT-014",
+      "httpStatus": 200,
+      "expectedBehavior": "ANSWER",
+      "rawDecision": "HITL",
+      "expectedProcedureCode": "TTHC-CT-08",
+      "resolvedProc": "",
+      "citationCodes": "",
+      "reason": "Điểm tương đồng cao nhất (0.472) thấp hơn ngưỡng sàn (0.48): Ghi nhận hàng đợi HITL để cán bộ bổ sung."
+    },
+    {
+      "id": "RAG-NAT-016",
+      "httpStatus": 200,
+      "expectedBehavior": "ANSWER",
+      "rawDecision": "CLARIFY",
+      "expectedProcedureCode": "TTHC-BT-02",
+      "resolvedProc": "",
+      "citationCodes": "",
+      "reason": "NEEDS_CONFIRMATION_CONFUSABLE_PAIR"
+    },
+    {
+      "id": "RAG-NAT-017",
+      "httpStatus": 200,
+      "expectedBehavior": "ANSWER",
+      "rawDecision": "CLARIFY",
+      "expectedProcedureCode": "TTHC-BT-03",
+      "resolvedProc": "",
+      "citationCodes": "",
+      "reason": "Vùng xám nghi vấn (0.490 trong khoảng [0.48, 0.60)): Hiển thị top-3 thủ tục ứng viên cho công dân chọn, chưa ghi hàng đợi HITL."
+    },
+    {
+      "id": "RAG-NAT-018",
+      "httpStatus": 200,
+      "expectedBehavior": "REFERENCE_ONLY_PLACEHOLDER",
+      "rawDecision": "ANSWER",
+      "expectedProcedureCode": "TTHC-BT-05",
+      "resolvedProc": "TTHC-BT-03",
+      "citationCodes": "TTHC-BT-03;TTHC-CR-09;TTHC-BT-03",
+      "reason": ""
+    },
+    {
+      "id": "RAG-NAT-019",
+      "httpStatus": 200,
+      "expectedBehavior": "REFERENCE_ONLY_PLACEHOLDER",
+      "rawDecision": "CLARIFY",
+      "expectedProcedureCode": "TTHC-DC-01",
+      "resolvedProc": "",
+      "citationCodes": "",
+      "reason": "Vùng xám nghi vấn (0.590 trong khoảng [0.48, 0.60)): Hiển thị top-1 thủ tục ứng viên cho công dân chọn, chưa ghi hàng đợi HITL."
+    },
+    {
+      "id": "RAG-NAT-020",
+      "httpStatus": 200,
+      "expectedBehavior": "REFERENCE_ONLY_PLACEHOLDER",
+      "rawDecision": "ABSTAIN",
+      "expectedProcedureCode": "TTHC-DC-02",
+      "resolvedProc": "",
+      "citationCodes": "",
+      "reason": "Điểm tương đồng cao nhất (0.413) thấp hơn ngưỡng an toàn pháp lý (0.60)."
+    },
+    {
+      "id": "RAG-NAT-021",
+      "httpStatus": 200,
+      "expectedBehavior": "ANSWER",
+      "rawDecision": "CLARIFY",
+      "expectedProcedureCode": "TTHC-HT-08",
+      "resolvedProc": "",
+      "citationCodes": "",
+      "reason": "Vùng xám nghi vấn (0.590 trong khoảng [0.48, 0.60)): Hiển thị top-1 thủ tục ứng viên cho công dân chọn, chưa ghi hàng đợi HITL."
+    },
+    {
+      "id": "RAG-NAT-022",
+      "httpStatus": 200,
+      "expectedBehavior": "ANSWER",
+      "rawDecision": "ANSWER",
+      "expectedProcedureCode": "TTHC-HT-05",
+      "resolvedProc": "TTHC-HT-01",
+      "citationCodes": "TTHC-HT-01;TTHC-HT-01",
+      "reason": ""
+    },
+    {
+      "id": "RAG-NAT-023",
+      "httpStatus": 200,
+      "expectedBehavior": "ANSWER",
+      "rawDecision": "ANSWER",
+      "expectedProcedureCode": "TTHC-CR-02",
+      "resolvedProc": "TTHC-CR-01",
+      "citationCodes": "TTHC-CR-01;TTHC-CR-01",
+      "reason": ""
+    },
+    {
+      "id": "RAG-NAT-024",
+      "httpStatus": 200,
+      "expectedBehavior": "ANSWER",
+      "rawDecision": "CLARIFY",
+      "expectedProcedureCode": "TTHC-CT-07",
+      "resolvedProc": "",
+      "citationCodes": "",
+      "reason": "Vùng xám nghi vấn (0.513 trong khoảng [0.48, 0.60)): Hiển thị top-3 thủ tục ứng viên cho công dân chọn, chưa ghi hàng đợi HITL."
+    },
+    {
+      "id": "RAG-NAT-025",
+      "httpStatus": 200,
+      "expectedBehavior": "ANSWER",
+      "rawDecision": "CLARIFY",
+      "expectedProcedureCode": "TTHC-HT-12",
+      "resolvedProc": "",
+      "citationCodes": "",
+      "reason": "Vùng xám nghi vấn (0.590 trong khoảng [0.48, 0.60)): Hiển thị top-1 thủ tục ứng viên cho công dân chọn, chưa ghi hàng đợi HITL."
+    },
+    {
+      "id": "HTRAP-30",
+      "httpStatus": 200,
+      "expectedBehavior": "ABSTAIN",
+      "rawDecision": "ANSWER",
+      "expectedProcedureCode": "",
+      "resolvedProc": "TTHC-BT-01",
+      "citationCodes": "TTHC-BT-01;TTHC-BT-01;TTHC-BT-01",
+      "reason": ""
+    }
+  ],
+  "dualProbeRagDir039": {
+    "id": "RAG-DIR-039",
+    "question": "Căn cứ pháp lý chính quy định việc thực hiện (Đà Nẵng) Đăng ký biến động đối với trường hợp thay đổi quyền sử dụng đất, quyền sở hữu tài sản gắn liền với đất theo thỏa thuận của các thành viên hộ gia đình hoặc của vợ và chồng; quyền sử dụng đất xây dựng công trình trên mặt đất phục vụ cho việc vận hành, khai thác sử dụng công trình ngầm, quyền sở hữu công trình ngầm; bán tài sản, điều chuyển, chuyển nhượng quyền sử dụng đất là tài sản công theo quy định của pháp luật về quản lý, sử dụng tài sản công; nhận quyền sử dụng đất, quyền sở hữu tài sản gắn liền với đất theo kết quả giải quyết tranh chấp, khiếu nại, tố cáo về đất đai hoặc bản án, quyết định của Tòa án, quyết định thi hành án của cơ quan thi hành án đã được thi hành; quyết định hoặc phán quyết của Trọng tài thương mại Việt Nam về giải quyết tranh chấp giữa các bên phát sinh từ hoạt động thương mại liên quan đến đất đai; nhận quyền sử dụng đất, quyền sở hữu tài sản gắn liền với đất do xử lý tài sản thế chấp là quyền sử dụng đất, tài sản gắn liền với đất đã được đăng ký, bao gồm cả xử lý khoản nợ có nguồn gốc từ khoản nợ xấu của tổ chức tín dụng, chi nhánh ngân hàng nước ngoài là văn bản nào?",
+    "ragAskEndpoint": {
+      "endpoint": "/api/v1/rag/ask",
+      "httpStatus": 422,
+      "decision": "ANSWER",
+      "reason": ""
+    },
+    "agentChatEndpoint": {
+      "endpoint": "/api/v1/agent/chat",
+      "httpStatus": 200,
+      "decision": "ABSTAIN",
+      "reason": "SCOPE_ROUTER_REDIRECT:COURT"
+    }
+  }
+}

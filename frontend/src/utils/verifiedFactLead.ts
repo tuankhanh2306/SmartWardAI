@@ -22,9 +22,11 @@ import {
   type ContextTurnResolution,
   type PostDecisionPresentation,
   type PostDecisionSectionId,
-} from './chatContextFrame';
+  type StructuredVerifiedFieldFact,
+  type VerifiedFactFieldKey,
+} from './chatContextTypes';
 
-export type VerifiedFactFieldKey = 'FEE' | 'TIME' | 'DOCUMENTS' | 'LOCATION';
+export type { VerifiedFactFieldKey, StructuredVerifiedFieldFact };
 
 const FACT_LABELS: Record<VerifiedFactFieldKey, string> = {
   FEE: 'Lệ phí',
@@ -113,15 +115,7 @@ function splitVerifiedFramingBlocks(text: string): SplitVerifiedFramingBlocks {
   };
 }
 
-export interface StructuredVerifiedFieldFact {
-  value?: string | null;
-  sourceCode?: string | null;
-  sourceCodes?: string[] | null;
-  sourceTitle?: string | null;
-  verified?: boolean;
-  procedureCode?: string | null;
-  wardScope?: string | null;
-}
+// StructuredVerifiedFieldFact exported above from ./chatContextTypes
 
 export interface ExtendedCitationSignal {
   chunkCode?: string | null;

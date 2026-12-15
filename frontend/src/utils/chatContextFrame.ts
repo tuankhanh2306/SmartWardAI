@@ -8,244 +8,81 @@ import { resolveCivilStatusScenario } from './civilStatusScenarios';
 import { resolveResidencyScenario } from './residencyScenarios';
 import { resolveCertificationScenario } from './certificationScenarios';
 import { resolveSocialAssistanceScenario } from './socialAssistanceScenarios';
-import {
-  resolveLandConstructionScenario,
-  type LandConstructionIntent,
-} from './landConstructionScenarios';
+import { resolveLandConstructionScenario } from './landConstructionScenarios';
 import {
   resolveVerifiedFactLead,
   VERIFIED_LEGAL_DISCLAIMER,
+} from './verifiedFactLead';
+import { parseChatIntent, sanitizeAccountingVoucherBeforeAccentStrip } from './chatIntentParser';
+import {
+  isSafetyBlockedReply,
+  stripVietnameseAccents,
+  type ActiveChatScenario,
+  type BotReplyContextSignal,
+  type CertificationDocState,
+  type ChatAnswerFraming,
+  type ChatContextFrame,
+  type ChatContextGoal,
+  type ChatIntentAction,
+  type ChatPendingQuestion,
+  type ChatRequestedFact,
+  type CivilExtractEventKind,
+  type ConfirmedContextFacts,
+  type ContextResetReason,
+  type ContextTurnResolution,
+  type DeathSituationKind,
+  type DocumentInFocus,
+  type LandConstructionIntent,
+  type LocalClarificationPrompt,
+  type LostPaperKind,
+  type MarriageSituationKind,
+  type PostDecisionPresentation,
+  type PostDecisionSectionId,
+  type RegistrationPeriod,
+  type ResidencyDocPurposeKind,
+  type ResidencyLocationRelation,
+  type SocialDisabilityLevel,
+  type SocialHouseholdType,
+  type SocialPensionRelation,
+  type SocialSubjectRole,
   type StructuredVerifiedFieldFact,
   type VerifiedFactFieldKey,
-} from './verifiedFactLead';
+} from './chatContextTypes';
 
-export type ChatContextGoal =
-  | 'PROCEDURE_INFO'
-  | 'LOST_DOCUMENT'
-  | 'RE_REGISTER'
-  | 'COPY_EXTRACT'
-  | 'FEE_TIME_CHECK'
-  | 'CLARIFYING'
-  | null;
-
-export type ChatRequestedFact =
-  | 'FEE'
-  | 'TIME'
-  | 'DOCUMENTS'
-  | 'LOCATION'
-  | 'LEGAL_BASIS'
-  | 'ELIGIBILITY'
-  | 'OVERVIEW'
-  | null;
-
-export type ChatPendingQuestion =
-  | 'REGISTRATION_YEAR'
-  | 'LOST_PAPER_KIND'
-  | 'CIVIL_REGISTRY_BOOK_STATUS'
-  | 'EXTRACT_EVENT_OR_RECORD_STATUS'
-  | 'MARRIAGE_SITUATION_KIND'
-  | 'MARRIAGE_BOTH_ALIVE_STATUS'
-  | 'DEATH_SITUATION_KIND'
-  | 'RESIDENCY_DOC_PURPOSE'
-  | 'RESIDENCY_LOCATION_RELATION'
-  | 'CERTIFICATION_DOC_STATE'
-  | 'SOCIAL_ASSISTANCE_PROFILE'
-  | 'LAND_CONSTRUCTION_SCOPE'
-  | 'WHICH_PROCEDURE'
-  | 'CLARIFY_DOCUMENT'
-  | null;
-
-export type LostPaperKind =
-  | 'ORIGINAL'
-  | 'COPY'
-  | 'BIRTH_CERTIFICATE'
-  | 'NEVER_REGISTERED'
-  | 'UNKNOWN';
-
-export type RegistrationPeriod = 'BEFORE_2016' | 'FROM_2016_ONWARD' | 'UNKNOWN';
-
-export type ActiveChatScenario =
-  | 'LOST_BIRTH_CERTIFICATE'
-  | 'CIVIL_EXTRACT'
-  | 'MARRIAGE_SITUATION'
-  | 'DEATH_REGISTRATION_SITUATION'
-  | 'LANDLORD_RESIDENCY_DOCS'
-  | 'CERTIFICATION_DOC_SITUATION'
-  | 'SOCIAL_ASSISTANCE_ELIGIBILITY'
-  | 'LAND_CONSTRUCTION_SITUATION'
-  | null;
-
-export type CivilExtractEventKind = 'BIRTH' | 'MARRIAGE' | 'DEATH' | 'OTHER';
-
-export type MarriageSituationKind =
-  | 'FIRST_TIME_DOMESTIC'
-  | 'PREVIOUSLY_MARRIED'
-  | 'LOST_CERTIFICATE'
-  | 'FOREIGN_ELEMENT';
-
-export type DeathSituationKind =
-  | 'WITH_NOTICE'
-  | 'AT_HOME_NO_NOTICE'
-  | 'INTERCONNECTED_ONLINE'
-  | 'LATE_REGISTRATION_FEE'
-  | 'LOST_EXTRACT'
-  | 'DISAMBIGUATE_LOST_DOC'
-  | 'FOREIGN_ELEMENT';
-
-export type ResidencyDocPurposeKind =
-  | 'CONFIRM_CURRENT_RESIDENCE_CT07'
-  | 'REGISTER_TEMP_RESIDENCE_30D_PLUS'
-  | 'STAY_NOTICE_UNDER_30D'
-  | 'LANDLORD_REFUSES_OR_NO_CONTRACT';
-
-export type ResidencyLocationRelation =
-  | 'OUTSIDE_PERMANENT_WARD'
-  | 'SAME_PERMANENT_WARD'
-  | 'OTHER_PLACE_NOT_REGISTERED'
-  | 'ALREADY_REGISTERED_PLACE';
-
-export type CertificationDocState =
-  | 'PHOTOCOPY_OR_PHOTO_ONLY'
-  | 'PHOTOCOPY_WITH_VNEID_OR_DB'
-  | 'SELF_WRITTEN_FOR_SIGNATURE'
-  | 'HAS_ORIGINAL_VALID'
-  | 'ORIGINAL_DAMAGED_OR_ALTERED'
-  | 'FOREIGN_DOCUMENT'
-  | 'CONTRACT_OR_TRANSACTION';
-
-export type SocialHouseholdType = 'POOR' | 'NEAR_POOR' | 'NORMAL';
-
-export type SocialDisabilityLevel = 'EXTREME' | 'SEVERE' | 'MILD' | 'NONE';
-
-export type SocialPensionRelation = 'BELOW_THRESHOLD' | 'EQUAL_THRESHOLD' | 'ABOVE_THRESHOLD' | 'UNKNOWN';
-
-export type SocialSubjectRole = 'BA' | 'ONG' | 'ME' | 'BO' | 'OTHER';
-
-export interface DocumentInFocus {
-  procedureCode: string | null;
-  procedureName: string | null;
-  documentType: string | null;
-}
-
-export interface ConfirmedContextFacts {
-  registrationYear?: number;
-  registrationPeriod?: RegistrationPeriod;
-  birthYear?: number;
-  lostPaperKind?: LostPaperKind;
-  hasCivilRegistryBook?: boolean | 'UNKNOWN';
-  recordLookupUnavailable?: boolean;
-  extractEventKind?: CivilExtractEventKind;
-  isRequestingForOther?: boolean;
-  marriageSituation?: MarriageSituationKind;
-  bothSpousesAlive?: boolean | 'UNKNOWN';
-  deathSituation?: DeathSituationKind;
-  residencyPurpose?: ResidencyDocPurposeKind;
-  residencyLocationRelation?: ResidencyLocationRelation;
-  certificationDocState?: CertificationDocState;
-  socialSubjectRole?: SocialSubjectRole;
-  socialAge?: number;
-  socialHasPensionOrBhxh?: boolean;
-  socialPensionAmountVnd?: number;
-  socialPensionRelation?: SocialPensionRelation;
-  socialHouseholdType?: SocialHouseholdType;
-  socialNoCaregiver?: boolean;
-  socialCaregiverReceivingAllowance?: boolean;
-  socialDisabilityLevel?: SocialDisabilityLevel;
-  socialDisabilityPendingCertificate?: boolean;
-  socialMentionedAnGiang?: boolean;
-  socialLocalityName?: string;
-  landConstructionIntent?: LandConstructionIntent;
-  landBuildSubject?: 'HOUSEHOLD_INDIVIDUAL' | 'ORGANIZATION_OTHER';
-  landBuildPlanningStatus?: 'OUTSIDE_PLANNED_AND_ARCH' | 'IN_PLANNED_OR_ARCH' | 'UNKNOWN';
-  landResidentialLegal?: 'VERIFIED_RESIDENTIAL' | 'UNVERIFIED_PURPOSE';
-}
-
-export interface ChatContextFrame {
-  goal: ChatContextGoal;
-  activeScenario?: ActiveChatScenario;
-  documentInFocus: DocumentInFocus | null;
-  requestedFact: ChatRequestedFact;
-  confirmedFacts: ConfirmedContextFacts;
-  pendingQuestion: ChatPendingQuestion;
-  turnCount: number;
-}
-
-export interface LocalClarificationPrompt {
-  answer: string;
-  pendingQuestion: ChatPendingQuestion;
-  suggestions: string[];
-}
-
-export type ContextResetReason =
-  | 'NEW_TOPIC'
-  | 'OUT_OF_SCOPE'
-  | 'SMALL_TALK'
-  | 'EXPLICIT_RESET';
-
-export type PostDecisionSectionId = 2 | 3 | 4 | 5 | null;
-
-export interface ContextTurnResolution {
-  nextFrame: ChatContextFrame;
-  outboundQuery: string;
-  /** @deprecated Kept equal to outboundQuery; outbound RAG queries are never rewritten. */
-  effectiveQuery: string;
-  topicSwitched: boolean;
-  contextResetReason?: ContextResetReason;
-  localClarification?: LocalClarificationPrompt;
-  justConfirmedRegistrationYear?: number;
-}
-
-export interface BotReplyContextSignal {
-  answer?: string;
-  activeWardCode?: string | null;
-  resolvedProcedureCode?: string | null;
-  citations?: Array<{
-    chunkCode?: string | null;
-    chunkType?: string | null;
-    procedureCode?: string | null;
-    procedureName?: string | null;
-    legalReference?: string | null;
-    title?: string | null;
-    content?: string | null;
-    excerpt?: string | null;
-    wardCode?: string | null;
-  }>;
-  abstained?: boolean;
-  needsClarification?: boolean;
-  hitlQueued?: boolean;
-  abstentionReason?: string | null;
-  pendingQuestion?: ChatPendingQuestion;
-  scenarioMatched?: boolean;
-  display?: {
-    rawDecision?: string;
-    displayText?: string;
-    showCitations?: boolean;
-    fallbackUsed?: boolean;
-    verifiedProcedureCode?: string | null;
-    showProcedureMenu?: boolean;
-    permissionDenied?: boolean;
-    injectionBlocked?: boolean;
-    verifiedFacts?: Record<string, StructuredVerifiedFieldFact>;
-    renderMode?: string;
-  };
-}
-
-export interface ChatAnswerFraming {
-  opening: string;
-  closing: string;
-  afterFactLead: boolean;
-}
-
-export interface PostDecisionPresentation {
-  answerFraming?: ChatAnswerFraming;
-  displayTextOverride?: string;
-  overrideSuggestions?: string[];
-  pendingQuestionSignal?: ChatPendingQuestion;
-  preferredSectionId: PostDecisionSectionId;
-  scenarioMatched?: boolean;
-  factLeadApplied?: boolean;
-  verifiedFactField?: VerifiedFactFieldKey;
-}
+export {
+  isSafetyBlockedReply,
+  stripVietnameseAccents,
+  type ActiveChatScenario,
+  type BotReplyContextSignal,
+  type CertificationDocState,
+  type ChatAnswerFraming,
+  type ChatContextFrame,
+  type ChatContextGoal,
+  type ChatIntentAction,
+  type ChatPendingQuestion,
+  type ChatRequestedFact,
+  type CivilExtractEventKind,
+  type ConfirmedContextFacts,
+  type ContextResetReason,
+  type ContextTurnResolution,
+  type DeathSituationKind,
+  type DocumentInFocus,
+  type LandConstructionIntent,
+  type LocalClarificationPrompt,
+  type LostPaperKind,
+  type MarriageSituationKind,
+  type PostDecisionPresentation,
+  type PostDecisionSectionId,
+  type RegistrationPeriod,
+  type ResidencyDocPurposeKind,
+  type ResidencyLocationRelation,
+  type SocialDisabilityLevel,
+  type SocialHouseholdType,
+  type SocialPensionRelation,
+  type SocialSubjectRole,
+  type StructuredVerifiedFieldFact,
+  type VerifiedFactFieldKey,
+};
 
 const DEFAULT_PROCEDURE_CHIPS = [
   'Đăng ký khai sinh',
@@ -254,22 +91,18 @@ const DEFAULT_PROCEDURE_CHIPS = [
   'Chứng thực sao y bản sao',
 ];
 
-export function stripVietnameseAccents(input: string): string {
-  if (!input) return '';
-  return input
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/đ/g, 'd')
-    .replace(/Đ/g, 'D')
-    .toLowerCase();
-}
+// stripVietnameseAccents moved to ./chatContextTypes and re-exported above
 
-export function createEmptyChatContextFrame(): ChatContextFrame {
+export function createEmptyChatContextFrame(wardScope?: string | null): ChatContextFrame {
   return {
     goal: null,
     activeScenario: null,
+    activeAction: null,
+    lastCorrectionDetected: false,
+    ...(wardScope ? { wardScope } : {}),
     documentInFocus: null,
     requestedFact: null,
+    requestedFacts: [],
     confirmedFacts: {},
     pendingQuestion: null,
     turnCount: 0,
@@ -357,11 +190,19 @@ const DOCUMENT_RULES: Array<{
     },
   },
   {
-    keywords: ['tam vang', 'luu tru'],
+    keywords: ['tam vang'],
     doc: {
-      procedureCode: 'TTHC-CR-04',
-      procedureName: 'Thủ tục khai báo tạm vắng / thông báo lưu trú',
-      documentType: 'Khai báo tạm vắng / lưu trú',
+      procedureCode: 'TTHC-CR-07',
+      procedureName: 'Khai báo tạm vắng',
+      documentType: 'Khai báo tạm vắng',
+    },
+  },
+  {
+    keywords: ['luu tru'],
+    doc: {
+      procedureCode: 'TTHC-CR-06',
+      procedureName: 'Thông báo lưu trú',
+      documentType: 'Thông báo lưu trú',
     },
   },
   {
@@ -417,7 +258,9 @@ export function mapProcedureCodeToDocument(procedureCode?: string | null, proced
 }
 
 export function detectDocumentMention(text: string): DocumentInFocus | null {
-  const safeText = text.trim().replace(/(^|\s)sổ\s+đó(?=$|\s|[?!.,;:])/gi, '$1sổ ấy');
+  const safeText = sanitizeAccountingVoucherBeforeAccentStrip(
+    text.trim().replace(/(^|\s)sổ\s+đó(?=$|\s|[?!.,;:])/gi, '$1sổ ấy')
+  );
   const qNoAccent = stripVietnameseAccents(safeText);
   if (!qNoAccent) return null;
   for (const rule of DOCUMENT_RULES) {
@@ -567,8 +410,12 @@ function isOutOfScopeOrWeatherReset(
   const weatherPatterns = [
     'thoi tiet', 'du bao thoi tiet', 'nhiet do', 'troi hom nay',
     'co mua khong', 'co nang khong', 'mua khong', 'nang khong',
+    'mua hay nang', 'nang hay mua',
   ];
-  if (weatherPatterns.some((p) => qNoAccent.includes(p))) {
+  if (
+    weatherPatterns.some((p) => qNoAccent.includes(p)) ||
+    /\bhom nay\s+(?:co\s+)?(?:mua|nang)\b/.test(qNoAccent)
+  ) {
     return true;
   }
 
@@ -627,15 +474,7 @@ function detectRecordLookupUnavailable(qNoAccent: string): boolean {
   );
 }
 
-export function isSafetyBlockedReply(reply?: BotReplyContextSignal | null): boolean {
-  if (!reply) return false;
-  if (reply.display?.permissionDenied === true || reply.display?.injectionBlocked === true) {
-    return true;
-  }
-  return Boolean(
-    reply.abstentionReason && /(PERMISSION_DENIED|RBAC|INJECTION)/i.test(reply.abstentionReason)
-  );
-}
+// isSafetyBlockedReply moved to ./chatContextTypes and re-exported above
 
 function detectExtractEventKind(qNoAccent: string): CivilExtractEventKind | undefined {
   if (/(khai sinh|ban sao giay khai sinh)/.test(qNoAccent)) return 'BIRTH';
@@ -688,7 +527,7 @@ function stripFaceAndLostObjectPhrasesForDeath(
   rawLower: string,
   qNoAccent: string
 ): { cleanedNoAccent: string; hasExplicitDeceasedCue: boolean } {
-  const withoutAccentedFace = (rawLower || '')
+  const withoutAccentedFace = sanitizeAccountingVoucherBeforeAccentStrip(rawLower || '')
     .replace(/\b(?:trước\s+mặt|mặt\s+cán\s+bộ|có\s+mặt|vắng\s+mặt|khuôn\s+mặt|bề\s+mặt|mặt\s+bằng|mặt\s+tiền|mặt\s+trước|mặt\s+sau)\b/gi, ' ');
   const baseNoAccent = (withoutAccentedFace ? stripVietnameseAccents(withoutAccentedFace) : qNoAccent)
     .replace(/\b(?:truoc\s+mat|mat\s+can\s+bo|co\s+mat|vang\s+mat)\b/g, ' ')
@@ -733,7 +572,7 @@ function detectDeathSituationKind(
   if (/(qua han|tre han|cham han|qua 15 ngay|het han 15 ngay|(?:qua doi|mat).{0,25}(?:gan|hon|qua|sau|duoc|khoang)\s*(?:1[6-9]|[2-9]\d|\d+\s*thang)|khai tu\s*(?:tre|muon))/.test(qNoAccent)) {
     return 'LATE_REGISTRATION_FEE';
   }
-  if (/(lien thong|xoa thuong tru|mai tang|tu tuat|nghi dinh 63|63\/2024|nghi dinh 301|301\/2026)/.test(qNoAccent)) {
+  if (/(lien thong|xoa thuong tru|tu tuat|nghi dinh 63|63\/2024|nghi dinh 301|301\/2026)/.test(qNoAccent)) {
     return 'INTERCONNECTED_ONLINE';
   }
   if (/(tai nha|o nha|khong co giay bao tu|mat giay bao tu|chua co giay bao tu|gia yeu|tu lau)/.test(qNoAccent)) {
@@ -1252,13 +1091,57 @@ function mapRequestedFactToSectionId(fact: ChatRequestedFact): PostDecisionSecti
 }
 
 export function advanceContextOnUserInput(
-  currentFrame: ChatContextFrame,
-  rawInput: string
+  inputFrame: ChatContextFrame,
+  rawInput: string,
+  wardScope?: string | null
 ): ContextTurnResolution {
   const raw = rawInput.trim();
-  const qNoAccent = stripVietnameseAccents(raw);
-  const mentionedDoc = detectDocumentMention(raw);
-  const requestedFact = detectRequestedFact(raw);
+  const parsedIntent = parseChatIntent(raw);
+  const qNoAccent = parsedIntent.qNoAccent;
+
+  // If wardScope changed mid-session, clear ward-bound confirmed facts and local scenario state.
+  const wardChanged = Boolean(
+    wardScope &&
+      inputFrame.wardScope &&
+      wardScope.trim().toLowerCase() !== inputFrame.wardScope.trim().toLowerCase()
+  );
+  const currentFrame: ChatContextFrame = wardChanged
+    ? {
+        ...createEmptyChatContextFrame(wardScope),
+        turnCount: inputFrame.turnCount,
+      }
+    : {
+        ...inputFrame,
+        ...(wardScope ? { wardScope } : {}),
+      };
+
+  const detectedDocFallback =
+    parsedIntent.isExplicitCorrection || parsedIntent.explicitProcedure.matchKind === 'AMBIGUOUS'
+      ? null
+      : detectDocumentMention(raw);
+  const contextCopyDoc =
+    parsedIntent.explicitProcedure.matchKind === 'NONE' &&
+    parsedIntent.action === 'COPY_EXTRACT' &&
+    parsedIntent.isExplicitCorrection &&
+    !parsedIntent.isLostDocumentQuery &&
+    !currentFrame.activeScenario &&
+    currentFrame.documentInFocus?.procedureCode?.startsWith('TTHC-HT-')
+      ? mapProcedureCodeToDocument('TTHC-HT-04', 'Cấp bản sao Trích lục hộ tịch, bản sao Giấy khai sinh')
+      : null;
+  const mentionedDoc =
+    parsedIntent.explicitProcedure.matchKind === 'AMBIGUOUS'
+      ? null
+      : parsedIntent.explicitProcedure.primary || contextCopyDoc || detectedDocFallback;
+  const requestedFact = parsedIntent.primaryFact ?? detectRequestedFact(raw);
+  const requestedFacts =
+    parsedIntent.requestedFacts.length > 0
+      ? parsedIntent.requestedFacts
+      : requestedFact === 'FEE' ||
+          requestedFact === 'TIME' ||
+          requestedFact === 'DOCUMENTS' ||
+          requestedFact === 'LOCATION'
+        ? [requestedFact]
+        : [];
 
   // 1. Out-of-scope, weather, small-talk, ward schedule, incident -> reset context cleanly
   if (isOutOfScopeOrWeatherReset(raw, mentionedDoc, currentFrame) || isSmallTalkOrCatalogReset(raw, mentionedDoc)) {
@@ -1266,11 +1149,37 @@ export function advanceContextOnUserInput(
       ? 'SMALL_TALK'
       : 'OUT_OF_SCOPE';
     return {
-      nextFrame: createEmptyChatContextFrame(),
+      nextFrame: createEmptyChatContextFrame(wardScope ?? currentFrame.wardScope),
       outboundQuery: raw,
       effectiveQuery: raw,
       topicSwitched: Boolean(currentFrame.documentInFocus || currentFrame.pendingQuestion || currentFrame.turnCount > 0),
       contextResetReason: reason,
+    };
+  }
+
+  // 1b. Person/case switch ("cho em bé khác") -> clear previous individual slots while preserving topic if known
+  if (parsedIntent.isPersonSwitch && !mentionedDoc && currentFrame.documentInFocus) {
+    const clearedFacts: ConfirmedContextFacts = {
+      ...(parsedIntent.conditions.timely60d !== undefined ? { timely60d: parsedIntent.conditions.timely60d } : {}),
+      ...(parsedIntent.conditions.overdue !== undefined ? { overdue: parsedIntent.conditions.overdue } : {}),
+    };
+    const nextFrame: ChatContextFrame = {
+      ...currentFrame,
+      activeScenario: null,
+      activeAction: parsedIntent.action !== 'GENERAL_INQUIRY' ? parsedIntent.action : currentFrame.activeAction,
+      lastCorrectionDetected: false,
+      requestedFact: requestedFact ?? currentFrame.requestedFact,
+      requestedFacts: requestedFacts.length > 0 ? requestedFacts : currentFrame.requestedFacts,
+      confirmedFacts: clearedFacts,
+      pendingQuestion: null,
+      turnCount: currentFrame.turnCount + 1,
+    };
+    return {
+      nextFrame,
+      outboundQuery: raw,
+      effectiveQuery: raw,
+      topicSwitched: false,
+      contextResetReason: 'EXPLICIT_RESET',
     };
   }
 
@@ -1401,7 +1310,7 @@ export function advanceContextOnUserInput(
   if (
     mentionedDoc &&
     currentFrame.pendingQuestion === 'WHICH_PROCEDURE' &&
-    currentFrame.requestedFact &&
+    (currentFrame.requestedFact || (currentFrame.requestedFacts && currentFrame.requestedFacts.length > 0)) &&
     !requestedFact
   ) {
     const nextConfirmed: ConfirmedContextFacts = {};
@@ -1413,12 +1322,31 @@ export function advanceContextOnUserInput(
     if (birthYear !== undefined) nextConfirmed.birthYear = birthYear;
     const lostKind = detectLostPaperKind(qNoAccent);
     if (lostKind) nextConfirmed.lostPaperKind = lostKind;
+    if (parsedIntent.conditions.timely60d !== undefined) nextConfirmed.timely60d = parsedIntent.conditions.timely60d;
+    if (parsedIntent.conditions.overdue !== undefined) nextConfirmed.overdue = parsedIntent.conditions.overdue;
+    if (parsedIntent.conditions.perCopyVsWholeDossier !== undefined) {
+      nextConfirmed.perCopyVsWholeDossier = parsedIntent.conditions.perCopyVsWholeDossier;
+    }
+
+    const preservedFacts =
+      currentFrame.requestedFacts && currentFrame.requestedFacts.length > 0
+        ? currentFrame.requestedFacts
+        : currentFrame.requestedFact &&
+            currentFrame.requestedFact !== 'LEGAL_BASIS' &&
+            currentFrame.requestedFact !== 'ELIGIBILITY' &&
+            currentFrame.requestedFact !== 'OVERVIEW'
+          ? [currentFrame.requestedFact]
+          : [];
 
     const nextFrame: ChatContextFrame = {
       goal: detectGoal(qNoAccent, currentFrame.requestedFact),
       activeScenario: null,
+      activeAction: parsedIntent.action !== 'GENERAL_INQUIRY' ? parsedIntent.action : currentFrame.activeAction,
+      lastCorrectionDetected: parsedIntent.isExplicitCorrection,
+      ...(currentFrame.wardScope ? { wardScope: currentFrame.wardScope } : {}),
       documentInFocus: mentionedDoc,
       requestedFact: currentFrame.requestedFact,
+      requestedFacts: preservedFacts,
       confirmedFacts: nextConfirmed,
       pendingQuestion: null,
       turnCount: currentFrame.turnCount + 1,
@@ -1595,6 +1523,7 @@ export function advanceContextOnUserInput(
     Boolean(
       ((hasSocialAssistanceSignal &&
         requestedFact !== 'TIME' &&
+        requestedFact !== 'DOCUMENTS' &&
         (requestedFact !== 'FEE' ||
           (hasSocialAssistanceFactMention && !/(le phi|phi thu tuc|phi lam ho so)/.test(qNoAccent))) &&
         requestedFact !== 'LOCATION') ||
@@ -1875,17 +1804,57 @@ export function advanceContextOnUserInput(
     if (landConstructionSlotsMention.landResidentialLegal !== undefined) {
       baseConfirmed.landResidentialLegal = landConstructionSlotsMention.landResidentialLegal;
     }
+    if (parsedIntent.conditions.timely60d !== undefined) {
+      baseConfirmed.timely60d = parsedIntent.conditions.timely60d;
+    }
+    if (parsedIntent.conditions.overdue !== undefined) {
+      baseConfirmed.overdue = parsedIntent.conditions.overdue;
+    }
+    if (parsedIntent.conditions.perCopyVsWholeDossier !== undefined) {
+      baseConfirmed.perCopyVsWholeDossier = parsedIntent.conditions.perCopyVsWholeDossier;
+    }
+    if (parsedIntent.conditions.residencyDays !== undefined) {
+      baseConfirmed.residencyDays = parsedIntent.conditions.residencyDays;
+    }
+    if (parsedIntent.conditions.hasForeignElement !== undefined) {
+      baseConfirmed.hasForeignElement = parsedIntent.conditions.hasForeignElement;
+    }
+
+    const isCopyOrExplicitSwitch =
+      switching || parsedIntent.isExplicitCorrection;
+    const nextRequestedFact =
+      (nextScenario === 'SOCIAL_ASSISTANCE_ELIGIBILITY' && isSocialAssistanceFollowUpData) ||
+      (nextScenario === 'LAND_CONSTRUCTION_SITUATION' && isLandConstructionFollowUpData)
+        ? null
+        : requestedFact || (isCopyOrExplicitSwitch ? null : currentFrame.requestedFact);
+    const nextRequestedFacts =
+      requestedFacts.length > 0
+        ? requestedFacts
+        : nextRequestedFact &&
+            nextRequestedFact !== 'LEGAL_BASIS' &&
+            nextRequestedFact !== 'ELIGIBILITY' &&
+            nextRequestedFact !== 'OVERVIEW' &&
+            !isCopyOrExplicitSwitch
+          ? (currentFrame.requestedFacts && currentFrame.requestedFacts.length > 0
+              ? currentFrame.requestedFacts
+              : [nextRequestedFact])
+          : [];
 
     const nextFrame: ChatContextFrame = {
       goal: detectGoal(qNoAccent, requestedFact),
       activeScenario: nextScenario,
+      activeAction: parsedIntent.action,
+      lastCorrectionDetected: parsedIntent.isExplicitCorrection,
+      ...(currentFrame.wardScope ? { wardScope: currentFrame.wardScope } : {}),
       documentInFocus: resolvedMentionDoc,
-      requestedFact:
-        (nextScenario === 'SOCIAL_ASSISTANCE_ELIGIBILITY' && isSocialAssistanceFollowUpData) ||
-        (nextScenario === 'LAND_CONSTRUCTION_SITUATION' && isLandConstructionFollowUpData)
-          ? null
-          : requestedFact || (switching ? null : currentFrame.requestedFact),
-      confirmedFacts: baseConfirmed,
+      requestedFact: nextRequestedFact,
+      requestedFacts: nextRequestedFacts,
+      confirmedFacts: isCopyOrExplicitSwitch ? {
+        ...(parsedIntent.conditions.timely60d !== undefined ? { timely60d: parsedIntent.conditions.timely60d } : {}),
+        ...(parsedIntent.conditions.overdue !== undefined ? { overdue: parsedIntent.conditions.overdue } : {}),
+        ...(parsedIntent.conditions.perCopyVsWholeDossier !== undefined ? { perCopyVsWholeDossier: parsedIntent.conditions.perCopyVsWholeDossier } : {}),
+        ...(parsedIntent.conditions.hasForeignElement !== undefined ? { hasForeignElement: parsedIntent.conditions.hasForeignElement } : {}),
+      } : baseConfirmed,
       pendingQuestion: null,
       turnCount: currentFrame.turnCount + 1,
     };
@@ -1893,8 +1862,8 @@ export function advanceContextOnUserInput(
       nextFrame,
       outboundQuery: raw,
       effectiveQuery: raw,
-      topicSwitched: switching,
-      contextResetReason: switching ? 'NEW_TOPIC' : undefined,
+      topicSwitched: isCopyOrExplicitSwitch,
+      contextResetReason: isCopyOrExplicitSwitch ? 'NEW_TOPIC' : undefined,
     };
   }
 
@@ -1911,8 +1880,18 @@ export function advanceContextOnUserInput(
       const nextFrame: ChatContextFrame = {
         ...currentFrame,
         activeScenario: null,
+        activeAction:
+          parsedIntent.action !== 'GENERAL_INQUIRY' ? parsedIntent.action : currentFrame.activeAction,
+        lastCorrectionDetected: parsedIntent.isExplicitCorrection,
         goal: detectGoal(qNoAccent, requestedFact),
         requestedFact,
+        requestedFacts,
+        confirmedFacts: {
+          ...currentFrame.confirmedFacts,
+          ...(parsedIntent.conditions.timely60d !== undefined ? { timely60d: parsedIntent.conditions.timely60d } : {}),
+          ...(parsedIntent.conditions.overdue !== undefined ? { overdue: parsedIntent.conditions.overdue } : {}),
+          ...(parsedIntent.conditions.perCopyVsWholeDossier !== undefined ? { perCopyVsWholeDossier: parsedIntent.conditions.perCopyVsWholeDossier } : {}),
+        },
         pendingQuestion: null,
         turnCount: currentFrame.turnCount + 1,
       };
@@ -1925,9 +1904,12 @@ export function advanceContextOnUserInput(
     }
 
     const nextFrame: ChatContextFrame = {
-      ...createEmptyChatContextFrame(),
+      ...createEmptyChatContextFrame(currentFrame.wardScope),
       goal: 'CLARIFYING',
+      activeAction: parsedIntent.action,
+      lastCorrectionDetected: parsedIntent.isExplicitCorrection,
       requestedFact,
+      requestedFacts,
       pendingQuestion: 'WHICH_PROCEDURE',
       turnCount: currentFrame.turnCount + 1,
     };
@@ -2337,6 +2319,21 @@ function inferPendingQuestionFromReply(reply?: BotReplyContextSignal | null): Ch
   return 'WHICH_PROCEDURE';
 }
 
+export function resolveSafeHistoryProcedureCode(
+  activeFocusCode?: string | null,
+  rawServerCode?: string | null,
+  resolvedClientCode?: string | null
+): string | undefined {
+  const focusNorm = activeFocusCode?.trim().toUpperCase() || null;
+  const serverNorm = rawServerCode?.trim().toUpperCase() || null;
+  const clientNorm = resolvedClientCode?.trim().toUpperCase() || null;
+
+  if (focusNorm && serverNorm && serverNorm !== focusNorm) {
+    return focusNorm;
+  }
+  return clientNorm || serverNorm || focusNorm || undefined;
+}
+
 export function updateContextAfterBotReply(
   frame: ChatContextFrame,
   reply?: BotReplyContextSignal | null
@@ -2362,7 +2359,10 @@ export function updateContextAfterBotReply(
       ? mapProcedureCodeToDocument(procCode, primaryCitation?.procedureName)
       : null;
 
-  const nextDoc = inferredDoc || frame.documentInFocus;
+  const existingCode = frame.documentInFocus?.procedureCode?.trim().toUpperCase() || null;
+  const inferredCode = inferredDoc?.procedureCode?.trim().toUpperCase() || null;
+  const hasExplicitMismatch = Boolean(existingCode && inferredCode && existingCode !== inferredCode);
+  const nextDoc = hasExplicitMismatch ? frame.documentInFocus : inferredDoc || frame.documentInFocus;
   const nextPending = inferPendingQuestionFromReply(reply);
 
   return {

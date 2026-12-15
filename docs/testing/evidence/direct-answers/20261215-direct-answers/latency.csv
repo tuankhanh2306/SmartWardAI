@@ -1,0 +1,181 @@
+phase,round,id,field,query,httpStatus,httpOk,rawDecision,resolvedProcedureCode,cached,llmCalls,clientHttpMs,serverTotalMs,ragRetrievalMs,clientRenderMs,summaryChars
+COLD,1,LAT-D01,FEE,phí khai sinh như thế nào ?,200,true,CLARIFY,TTHC-HT-01,false,0,242.49,185,0,25.186,91
+COLD,1,LAT-D02,FEE,Đăng ký khai sinh hết bao nhiêu tiền?,200,true,CLARIFY,TTHC-HT-01,false,0,46.22,33,0,6.702,91
+COLD,1,LAT-D03,FEE,Lệ phí đăng ký kết hôn là bao nhiêu?,200,true,ANSWER,TTHC-HT-02,false,0,51.48,31,0,6.178,52
+COLD,1,LAT-D04,FEE,Cấp bản sao trích lục hộ tịch mất bao nhiêu tiền?,200,true,CLARIFY,TTHC-HT-04,false,0,45.08,28,0,6.24,114
+COLD,1,LAT-D05,FEE,Lệ phí chứng thực bản sao từ bản chính?,200,true,ANSWER,TTHC-CT-01,false,0,44.18,30,0,3.687,52
+COLD,1,LAT-D06,FEE,Chứng thực chữ ký hết bao nhiêu tiền?,200,true,CLARIFY,TTHC-CT-02,false,0,33.83,23,0,2.051,129
+COLD,1,LAT-D07,FEE,Đăng ký tạm trú mất phí không?,200,true,ANSWER,TTHC-CR-03,false,0,39.15,25,0,5.029,52
+COLD,1,LAT-D08,FEE,Xác nhận thông tin về cư trú CT07 có mất phí không?,200,true,HITL,,false,0,63.16,36,0,2.308,332
+COLD,1,LAT-D09,TIME,Làm giấy khai sinh mất bao lâu?,200,true,CLARIFY,TTHC-HT-01,false,0,41.44,27,0,1.887,104
+COLD,1,LAT-D10,TIME,Đăng ký kết hôn mấy ngày có kết quả?,200,true,CLARIFY,TTHC-HT-02,false,0,57.3,39,0,2.112,102
+COLD,1,LAT-D11,TIME,Đăng ký khai tử giải quyết trong bao lâu?,200,true,ANSWER,TTHC-HT-13,false,0,48.35,37,0,3.85,65
+COLD,1,LAT-D12,TIME,Cấp bản sao trích lục khai sinh mất bao lâu?,200,true,CLARIFY,TTHC-HT-04,false,0,57.86,36,0,2.145,116
+COLD,1,LAT-D13,TIME,Chứng thực bản sao mất bao lâu?,200,true,ANSWER,TTHC-CT-01,false,0,56.1,35,0,4.463,65
+COLD,1,LAT-D14,TIME,Đăng ký thường trú CT01 giải quyết trong mấy ngày?,200,true,ANSWER,TTHC-CR-01,false,0,51.39,34,0,2.213,65
+COLD,1,LAT-D15,TIME,Xác nhận thông tin về cư trú CT07 mất bao nhiêu ngày?,200,true,HITL,,false,0,49.98,38,0,1.4,332
+COLD,1,LAT-D16,TIME,Trợ cấp xã hội hằng tháng giải quyết trong bao lâu?,200,true,ANSWER,TTHC-BT-01,false,0,52.27,36,0,4.416,59
+COLD,1,LAT-D17,DOCUMENTS,Thủ tục đăng ký khai sinh cần giấy tờ gì?,200,true,ANSWER,TTHC-HT-01,false,0,63.96,46,0,7.113,62
+COLD,1,LAT-D18,DOCUMENTS,Đăng ký kết hôn cần chuẩn bị hồ sơ gì?,200,true,ANSWER,TTHC-HT-02,false,0,54.39,41,0,3.404,62
+COLD,1,LAT-D19,DOCUMENTS,Đăng ký khai tử gồm những giấy tờ gì?,200,true,ANSWER,TTHC-HT-13,false,0,56.57,38,0,1.995,567
+COLD,1,LAT-D20,DOCUMENTS,Xin bản sao trích lục hộ tịch cần mang theo gì?,200,true,CLARIFY,TTHC-HT-04,false,0,50.52,39,0,2.936,881
+COLD,1,LAT-D21,DOCUMENTS,Chứng thực bản sao từ bản chính cần giấy tờ gì?,200,true,ANSWER,TTHC-CT-01,false,0,55.26,34,0,3.91,210
+COLD,1,LAT-D22,DOCUMENTS,Đăng ký tạm trú cần chuẩn bị gì?,200,true,ANSWER,TTHC-CR-03,false,0,48.62,35,0,6.218,201
+COLD,1,LAT-D23,DOCUMENTS,Hồ sơ đề nghị hưởng trợ cấp xã hội hằng tháng gồm gì?,200,true,ANSWER,TTHC-BT-01,false,0,55.31,34,0,2.253,1405
+COLD,1,LAT-D24,LOCATION,Đăng ký khai sinh nộp ở đâu?,200,true,ANSWER,TTHC-HT-01,false,0,61.67,39,0,6.865,146
+COLD,1,LAT-D25,LOCATION,Đăng ký kết hôn làm ở đâu?,200,true,ANSWER,TTHC-HT-02,false,0,49.29,37,0,4.625,146
+COLD,1,LAT-D26,LOCATION,Đăng ký khai tử nộp hồ sơ ở đâu?,200,true,ANSWER,TTHC-HT-13,false,0,60.3,35,0,1.745,567
+COLD,1,LAT-D27,LOCATION,Đăng ký thường trú nộp ở cơ quan nào?,200,true,ANSWER,TTHC-CR-01,false,0,47.81,34,0,2.68,59
+COLD,1,LAT-D28,LOCATION,Xin giấy xác nhận tình trạng hôn nhân nộp ở đâu?,200,true,CLARIFY,TTHC-HT-11,false,0,57.29,37,0,2.328,1115
+COLD,1,LAT-D29,LOCATION,Chứng thực chữ ký làm ở đâu?,200,true,CLARIFY,TTHC-CT-02,false,0,44.48,30,0,1.773,130
+COLD,1,LAT-D30,LOCATION,Đăng ký môi trường cấp xã nộp hồ sơ ở đâu?,200,true,CLARIFY,TTHC-MT-01,false,0,42.44,32,0,3.307,259
+COLD,2,LAT-D01,FEE,phí khai sinh như thế nào ?,200,true,CLARIFY,TTHC-HT-01,false,0,47.08,37,0,1.767,91
+COLD,2,LAT-D02,FEE,Đăng ký khai sinh hết bao nhiêu tiền?,200,true,CLARIFY,TTHC-HT-01,false,0,47.66,38,0,1.594,91
+COLD,2,LAT-D03,FEE,Lệ phí đăng ký kết hôn là bao nhiêu?,200,true,ANSWER,TTHC-HT-02,false,0,53.92,33,0,2.096,52
+COLD,2,LAT-D04,FEE,Cấp bản sao trích lục hộ tịch mất bao nhiêu tiền?,200,true,CLARIFY,TTHC-HT-04,false,0,50.81,38,0,2.194,114
+COLD,2,LAT-D05,FEE,Lệ phí chứng thực bản sao từ bản chính?,200,true,ANSWER,TTHC-CT-01,false,0,54.77,40,0,2.146,52
+COLD,2,LAT-D06,FEE,Chứng thực chữ ký hết bao nhiêu tiền?,200,true,CLARIFY,TTHC-CT-02,false,0,52.74,33,0,1.784,129
+COLD,2,LAT-D07,FEE,Đăng ký tạm trú mất phí không?,200,true,ANSWER,TTHC-CR-03,false,0,52.51,33,0,3.727,52
+COLD,2,LAT-D08,FEE,Xác nhận thông tin về cư trú CT07 có mất phí không?,200,true,HITL,,false,0,44.55,34,0,1.748,332
+COLD,2,LAT-D09,TIME,Làm giấy khai sinh mất bao lâu?,200,true,CLARIFY,TTHC-HT-01,false,0,55.42,37,0,2.062,104
+COLD,2,LAT-D10,TIME,Đăng ký kết hôn mấy ngày có kết quả?,200,true,CLARIFY,TTHC-HT-02,false,0,41.6,33,0,1.623,102
+COLD,2,LAT-D11,TIME,Đăng ký khai tử giải quyết trong bao lâu?,200,true,ANSWER,TTHC-HT-13,false,0,44.98,34,0,1.815,65
+COLD,2,LAT-D12,TIME,Cấp bản sao trích lục khai sinh mất bao lâu?,200,true,CLARIFY,TTHC-HT-04,false,0,54.76,40,0,1.857,116
+COLD,2,LAT-D13,TIME,Chứng thực bản sao mất bao lâu?,200,true,ANSWER,TTHC-CT-01,false,0,48.03,33,0,2.05,65
+COLD,2,LAT-D14,TIME,Đăng ký thường trú CT01 giải quyết trong mấy ngày?,200,true,ANSWER,TTHC-CR-01,false,0,41.24,33,0,2.428,65
+COLD,2,LAT-D15,TIME,Xác nhận thông tin về cư trú CT07 mất bao nhiêu ngày?,200,true,HITL,,false,0,50.38,31,0,1.064,332
+COLD,2,LAT-D16,TIME,Trợ cấp xã hội hằng tháng giải quyết trong bao lâu?,200,true,ANSWER,TTHC-BT-01,false,0,45.97,33,0,2.499,59
+COLD,2,LAT-D17,DOCUMENTS,Thủ tục đăng ký khai sinh cần giấy tờ gì?,200,true,ANSWER,TTHC-HT-01,false,0,60.47,40,0,3.389,62
+COLD,2,LAT-D18,DOCUMENTS,Đăng ký kết hôn cần chuẩn bị hồ sơ gì?,200,true,ANSWER,TTHC-HT-02,false,0,48.01,35,0,4.433,62
+COLD,2,LAT-D19,DOCUMENTS,Đăng ký khai tử gồm những giấy tờ gì?,200,true,ANSWER,TTHC-HT-13,false,0,54.09,36,0,2.721,567
+COLD,2,LAT-D20,DOCUMENTS,Xin bản sao trích lục hộ tịch cần mang theo gì?,200,true,CLARIFY,TTHC-HT-04,false,0,45.15,37,0,2.421,881
+COLD,2,LAT-D21,DOCUMENTS,Chứng thực bản sao từ bản chính cần giấy tờ gì?,200,true,ANSWER,TTHC-CT-01,false,0,39.67,30,0,2.674,210
+COLD,2,LAT-D22,DOCUMENTS,Đăng ký tạm trú cần chuẩn bị gì?,200,true,ANSWER,TTHC-CR-03,false,0,44.25,31,0,3.381,201
+COLD,2,LAT-D23,DOCUMENTS,Hồ sơ đề nghị hưởng trợ cấp xã hội hằng tháng gồm gì?,200,true,ANSWER,TTHC-BT-01,false,0,55.71,30,0,1.11,1405
+COLD,2,LAT-D24,LOCATION,Đăng ký khai sinh nộp ở đâu?,200,true,ANSWER,TTHC-HT-01,false,0,48.96,35,0,3.008,146
+COLD,2,LAT-D25,LOCATION,Đăng ký kết hôn làm ở đâu?,200,true,ANSWER,TTHC-HT-02,false,0,45.09,37,0,3.748,146
+COLD,2,LAT-D26,LOCATION,Đăng ký khai tử nộp hồ sơ ở đâu?,200,true,ANSWER,TTHC-HT-13,false,0,46.96,39,0,1.536,567
+COLD,2,LAT-D27,LOCATION,Đăng ký thường trú nộp ở cơ quan nào?,200,true,ANSWER,TTHC-CR-01,false,0,61.98,34,0,2.64,59
+COLD,2,LAT-D28,LOCATION,Xin giấy xác nhận tình trạng hôn nhân nộp ở đâu?,200,true,CLARIFY,TTHC-HT-11,false,0,59.16,39,0,1.835,1115
+COLD,2,LAT-D29,LOCATION,Chứng thực chữ ký làm ở đâu?,200,true,CLARIFY,TTHC-CT-02,false,0,55.42,35,0,1.905,130
+COLD,2,LAT-D30,LOCATION,Đăng ký môi trường cấp xã nộp hồ sơ ở đâu?,200,true,CLARIFY,TTHC-MT-01,false,0,53.57,36,0,2.264,259
+COLD,3,LAT-D01,FEE,phí khai sinh như thế nào ?,200,true,CLARIFY,TTHC-HT-01,false,0,56.58,34,0,1.846,91
+COLD,3,LAT-D02,FEE,Đăng ký khai sinh hết bao nhiêu tiền?,200,true,CLARIFY,TTHC-HT-01,false,0,42.6,35,0,1.159,91
+COLD,3,LAT-D03,FEE,Lệ phí đăng ký kết hôn là bao nhiêu?,200,true,ANSWER,TTHC-HT-02,false,0,43,31,0,1.916,52
+COLD,3,LAT-D04,FEE,Cấp bản sao trích lục hộ tịch mất bao nhiêu tiền?,200,true,CLARIFY,TTHC-HT-04,false,0,59.31,35,0,1.503,114
+COLD,3,LAT-D05,FEE,Lệ phí chứng thực bản sao từ bản chính?,200,true,ANSWER,TTHC-CT-01,false,0,56.82,35,0,2.905,52
+COLD,3,LAT-D06,FEE,Chứng thực chữ ký hết bao nhiêu tiền?,200,true,CLARIFY,TTHC-CT-02,false,0,50.55,31,0,2.322,129
+COLD,3,LAT-D07,FEE,Đăng ký tạm trú mất phí không?,200,true,ANSWER,TTHC-CR-03,false,0,52.45,32,0,3.418,52
+COLD,3,LAT-D08,FEE,Xác nhận thông tin về cư trú CT07 có mất phí không?,200,true,HITL,,false,0,39.43,31,0,1.75,332
+COLD,3,LAT-D09,TIME,Làm giấy khai sinh mất bao lâu?,200,true,CLARIFY,TTHC-HT-01,false,0,56.92,33,0,1.113,104
+COLD,3,LAT-D10,TIME,Đăng ký kết hôn mấy ngày có kết quả?,200,true,CLARIFY,TTHC-HT-02,false,0,57.45,36,0,1.647,102
+COLD,3,LAT-D11,TIME,Đăng ký khai tử giải quyết trong bao lâu?,200,true,ANSWER,TTHC-HT-13,false,0,46.54,38,0,1.574,65
+COLD,3,LAT-D12,TIME,Cấp bản sao trích lục khai sinh mất bao lâu?,200,true,CLARIFY,TTHC-HT-04,false,0,58.8,37,0,1.78,116
+COLD,3,LAT-D13,TIME,Chứng thực bản sao mất bao lâu?,200,true,ANSWER,TTHC-CT-01,false,0,41.08,29,0,2.973,65
+COLD,3,LAT-D14,TIME,Đăng ký thường trú CT01 giải quyết trong mấy ngày?,200,true,ANSWER,TTHC-CR-01,false,0,46.11,33,0,2.299,65
+COLD,3,LAT-D15,TIME,Xác nhận thông tin về cư trú CT07 mất bao nhiêu ngày?,200,true,HITL,,false,0,49.26,32,0,1.763,332
+COLD,3,LAT-D16,TIME,Trợ cấp xã hội hằng tháng giải quyết trong bao lâu?,200,true,ANSWER,TTHC-BT-01,false,0,48.19,33,0,3.166,59
+COLD,3,LAT-D17,DOCUMENTS,Thủ tục đăng ký khai sinh cần giấy tờ gì?,200,true,ANSWER,TTHC-HT-01,false,0,52.55,35,0,3.434,62
+COLD,3,LAT-D18,DOCUMENTS,Đăng ký kết hôn cần chuẩn bị hồ sơ gì?,200,true,ANSWER,TTHC-HT-02,false,0,52.26,34,0,3.585,62
+COLD,3,LAT-D19,DOCUMENTS,Đăng ký khai tử gồm những giấy tờ gì?,200,true,ANSWER,TTHC-HT-13,false,0,44.27,33,0,1.713,567
+COLD,3,LAT-D20,DOCUMENTS,Xin bản sao trích lục hộ tịch cần mang theo gì?,200,true,CLARIFY,TTHC-HT-04,false,0,49.62,35,0,1.487,881
+COLD,3,LAT-D21,DOCUMENTS,Chứng thực bản sao từ bản chính cần giấy tờ gì?,200,true,ANSWER,TTHC-CT-01,false,0,39.54,29,0,2.251,210
+COLD,3,LAT-D22,DOCUMENTS,Đăng ký tạm trú cần chuẩn bị gì?,200,true,ANSWER,TTHC-CR-03,false,0,41.95,30,0,4.131,201
+COLD,3,LAT-D23,DOCUMENTS,Hồ sơ đề nghị hưởng trợ cấp xã hội hằng tháng gồm gì?,200,true,ANSWER,TTHC-BT-01,false,0,42.95,30,0,1.337,1405
+COLD,3,LAT-D24,LOCATION,Đăng ký khai sinh nộp ở đâu?,200,true,ANSWER,TTHC-HT-01,false,0,48.25,39,0,3.267,146
+COLD,3,LAT-D25,LOCATION,Đăng ký kết hôn làm ở đâu?,200,true,ANSWER,TTHC-HT-02,false,0,50.72,35,0,3.207,146
+COLD,3,LAT-D26,LOCATION,Đăng ký khai tử nộp hồ sơ ở đâu?,200,true,ANSWER,TTHC-HT-13,false,0,50.34,32,0,1.048,567
+COLD,3,LAT-D27,LOCATION,Đăng ký thường trú nộp ở cơ quan nào?,200,true,ANSWER,TTHC-CR-01,false,0,49.42,29,0,2.32,59
+COLD,3,LAT-D28,LOCATION,Xin giấy xác nhận tình trạng hôn nhân nộp ở đâu?,200,true,CLARIFY,TTHC-HT-11,false,0,54.34,32,0,1.488,1115
+COLD,3,LAT-D29,LOCATION,Chứng thực chữ ký làm ở đâu?,200,true,CLARIFY,TTHC-CT-02,false,0,37.06,27,0,1.257,130
+COLD,3,LAT-D30,LOCATION,Đăng ký môi trường cấp xã nộp hồ sơ ở đâu?,200,true,CLARIFY,TTHC-MT-01,false,0,41.88,29,0,1.606,259
+WARM,1,LAT-D01,FEE,phí khai sinh như thế nào ?,200,true,CLARIFY,TTHC-HT-01,false,0,16.95,6,0,1.06,91
+WARM,1,LAT-D02,FEE,Đăng ký khai sinh hết bao nhiêu tiền?,200,true,CLARIFY,TTHC-HT-01,false,0,16.38,3,0,1.501,91
+WARM,1,LAT-D03,FEE,Lệ phí đăng ký kết hôn là bao nhiêu?,200,true,ANSWER,TTHC-HT-02,false,0,11.27,4,0,1.968,52
+WARM,1,LAT-D04,FEE,Cấp bản sao trích lục hộ tịch mất bao nhiêu tiền?,200,true,CLARIFY,TTHC-HT-04,false,0,9.87,4,0,1.611,114
+WARM,1,LAT-D05,FEE,Lệ phí chứng thực bản sao từ bản chính?,200,true,ANSWER,TTHC-CT-01,false,0,18.11,3,0,1.769,52
+WARM,1,LAT-D06,FEE,Chứng thực chữ ký hết bao nhiêu tiền?,200,true,CLARIFY,TTHC-CT-02,false,0,22.63,3,0,1.497,129
+WARM,1,LAT-D07,FEE,Đăng ký tạm trú mất phí không?,200,true,ANSWER,TTHC-CR-03,false,0,18.81,4,0,3.485,52
+WARM,1,LAT-D08,FEE,Xác nhận thông tin về cư trú CT07 có mất phí không?,200,true,HITL,,false,0,11.24,3,0,1.481,332
+WARM,1,LAT-D09,TIME,Làm giấy khai sinh mất bao lâu?,200,true,CLARIFY,TTHC-HT-01,false,0,11.44,2,0,1.506,104
+WARM,1,LAT-D10,TIME,Đăng ký kết hôn mấy ngày có kết quả?,200,true,CLARIFY,TTHC-HT-02,false,0,13.43,3,0,1.652,102
+WARM,1,LAT-D11,TIME,Đăng ký khai tử giải quyết trong bao lâu?,200,true,ANSWER,TTHC-HT-13,false,0,14.53,3,0,2.062,65
+WARM,1,LAT-D12,TIME,Cấp bản sao trích lục khai sinh mất bao lâu?,200,true,CLARIFY,TTHC-HT-04,false,0,17.68,3,0,1.646,116
+WARM,1,LAT-D13,TIME,Chứng thực bản sao mất bao lâu?,200,true,ANSWER,TTHC-CT-01,false,0,14.01,3,0,1.467,65
+WARM,1,LAT-D14,TIME,Đăng ký thường trú CT01 giải quyết trong mấy ngày?,200,true,ANSWER,TTHC-CR-01,false,0,13.44,2,0,1.678,65
+WARM,1,LAT-D15,TIME,Xác nhận thông tin về cư trú CT07 mất bao nhiêu ngày?,200,true,HITL,,false,0,13.76,3,0,1.541,332
+WARM,1,LAT-D16,TIME,Trợ cấp xã hội hằng tháng giải quyết trong bao lâu?,200,true,ANSWER,TTHC-BT-01,false,0,21.57,3,0,1.359,59
+WARM,1,LAT-D17,DOCUMENTS,Thủ tục đăng ký khai sinh cần giấy tờ gì?,200,true,ANSWER,TTHC-HT-01,false,0,18.45,3,0,2.949,62
+WARM,1,LAT-D18,DOCUMENTS,Đăng ký kết hôn cần chuẩn bị hồ sơ gì?,200,true,ANSWER,TTHC-HT-02,false,0,10.95,3,0,3.522,62
+WARM,1,LAT-D19,DOCUMENTS,Đăng ký khai tử gồm những giấy tờ gì?,200,true,ANSWER,TTHC-HT-13,false,0,23.16,3,0,1.05,567
+WARM,1,LAT-D20,DOCUMENTS,Xin bản sao trích lục hộ tịch cần mang theo gì?,200,true,CLARIFY,TTHC-HT-04,false,0,22.54,3,0,1.544,881
+WARM,1,LAT-D21,DOCUMENTS,Chứng thực bản sao từ bản chính cần giấy tờ gì?,200,true,ANSWER,TTHC-CT-01,false,0,18.09,2,0,3.507,210
+WARM,1,LAT-D22,DOCUMENTS,Đăng ký tạm trú cần chuẩn bị gì?,200,true,ANSWER,TTHC-CR-03,false,0,15.78,3,0,4.689,201
+WARM,1,LAT-D23,DOCUMENTS,Hồ sơ đề nghị hưởng trợ cấp xã hội hằng tháng gồm gì?,200,true,ANSWER,TTHC-BT-01,false,0,10.89,3,0,2.017,1405
+WARM,1,LAT-D24,LOCATION,Đăng ký khai sinh nộp ở đâu?,200,true,ANSWER,TTHC-HT-01,false,0,11.3,3,0,5.347,146
+WARM,1,LAT-D25,LOCATION,Đăng ký kết hôn làm ở đâu?,200,true,ANSWER,TTHC-HT-02,false,0,21.88,3,0,3.413,146
+WARM,1,LAT-D26,LOCATION,Đăng ký khai tử nộp hồ sơ ở đâu?,200,true,ANSWER,TTHC-HT-13,false,0,16.46,2,0,1.108,567
+WARM,1,LAT-D27,LOCATION,Đăng ký thường trú nộp ở cơ quan nào?,200,true,ANSWER,TTHC-CR-01,false,0,26.78,3,0,2.45,59
+WARM,1,LAT-D28,LOCATION,Xin giấy xác nhận tình trạng hôn nhân nộp ở đâu?,200,true,CLARIFY,TTHC-HT-11,false,0,21.14,3,0,1.168,1115
+WARM,1,LAT-D29,LOCATION,Chứng thực chữ ký làm ở đâu?,200,true,CLARIFY,TTHC-CT-02,false,0,9.31,3,0,1.075,130
+WARM,1,LAT-D30,LOCATION,Đăng ký môi trường cấp xã nộp hồ sơ ở đâu?,200,true,CLARIFY,TTHC-MT-01,false,0,14.23,3,0,1.557,259
+WARM,2,LAT-D01,FEE,phí khai sinh như thế nào ?,200,true,CLARIFY,TTHC-HT-01,false,0,13.4,2,0,1.084,91
+WARM,2,LAT-D02,FEE,Đăng ký khai sinh hết bao nhiêu tiền?,200,true,CLARIFY,TTHC-HT-01,false,0,19.08,3,0,1.079,91
+WARM,2,LAT-D03,FEE,Lệ phí đăng ký kết hôn là bao nhiêu?,200,true,ANSWER,TTHC-HT-02,false,0,26.7,2,0,3.206,52
+WARM,2,LAT-D04,FEE,Cấp bản sao trích lục hộ tịch mất bao nhiêu tiền?,200,true,CLARIFY,TTHC-HT-04,false,0,17.31,3,0,1.714,114
+WARM,2,LAT-D05,FEE,Lệ phí chứng thực bản sao từ bản chính?,200,true,ANSWER,TTHC-CT-01,false,0,10.84,2,0,1.894,52
+WARM,2,LAT-D06,FEE,Chứng thực chữ ký hết bao nhiêu tiền?,200,true,CLARIFY,TTHC-CT-02,false,0,12.32,2,0,1.078,129
+WARM,2,LAT-D07,FEE,Đăng ký tạm trú mất phí không?,200,true,ANSWER,TTHC-CR-03,false,0,22.65,3,0,2.751,52
+WARM,2,LAT-D08,FEE,Xác nhận thông tin về cư trú CT07 có mất phí không?,200,true,HITL,,false,0,16.26,3,0,1.48,332
+WARM,2,LAT-D09,TIME,Làm giấy khai sinh mất bao lâu?,200,true,CLARIFY,TTHC-HT-01,false,0,26.32,3,0,2.367,104
+WARM,2,LAT-D10,TIME,Đăng ký kết hôn mấy ngày có kết quả?,200,true,CLARIFY,TTHC-HT-02,false,0,18.84,3,0,1.052,102
+WARM,2,LAT-D11,TIME,Đăng ký khai tử giải quyết trong bao lâu?,200,true,ANSWER,TTHC-HT-13,false,0,10.36,2,0,1.171,65
+WARM,2,LAT-D12,TIME,Cấp bản sao trích lục khai sinh mất bao lâu?,200,true,CLARIFY,TTHC-HT-04,false,0,14.33,2,0,1.06,116
+WARM,2,LAT-D13,TIME,Chứng thực bản sao mất bao lâu?,200,true,ANSWER,TTHC-CT-01,false,0,23.02,2,0,1.795,65
+WARM,2,LAT-D14,TIME,Đăng ký thường trú CT01 giải quyết trong mấy ngày?,200,true,ANSWER,TTHC-CR-01,false,0,9.52,2,0,2.944,65
+WARM,2,LAT-D15,TIME,Xác nhận thông tin về cư trú CT07 mất bao nhiêu ngày?,200,true,HITL,,false,0,17.66,3,0,1.052,332
+WARM,2,LAT-D16,TIME,Trợ cấp xã hội hằng tháng giải quyết trong bao lâu?,200,true,ANSWER,TTHC-BT-01,false,0,13.32,2,0,3.415,59
+WARM,2,LAT-D17,DOCUMENTS,Thủ tục đăng ký khai sinh cần giấy tờ gì?,200,true,ANSWER,TTHC-HT-01,false,0,15.49,3,0,3.103,62
+WARM,2,LAT-D18,DOCUMENTS,Đăng ký kết hôn cần chuẩn bị hồ sơ gì?,200,true,ANSWER,TTHC-HT-02,false,0,17.95,2,0,3.721,62
+WARM,2,LAT-D19,DOCUMENTS,Đăng ký khai tử gồm những giấy tờ gì?,200,true,ANSWER,TTHC-HT-13,false,0,21.33,2,0,1.686,567
+WARM,2,LAT-D20,DOCUMENTS,Xin bản sao trích lục hộ tịch cần mang theo gì?,200,true,CLARIFY,TTHC-HT-04,false,0,9.31,2,0,1.029,881
+WARM,2,LAT-D21,DOCUMENTS,Chứng thực bản sao từ bản chính cần giấy tờ gì?,200,true,ANSWER,TTHC-CT-01,false,0,10.42,3,0,1.488,210
+WARM,2,LAT-D22,DOCUMENTS,Đăng ký tạm trú cần chuẩn bị gì?,200,true,ANSWER,TTHC-CR-03,false,0,14.83,2,0,4.081,201
+WARM,2,LAT-D23,DOCUMENTS,Hồ sơ đề nghị hưởng trợ cấp xã hội hằng tháng gồm gì?,200,true,ANSWER,TTHC-BT-01,false,0,11.33,3,0,1.771,1405
+WARM,2,LAT-D24,LOCATION,Đăng ký khai sinh nộp ở đâu?,200,true,ANSWER,TTHC-HT-01,false,0,16.31,3,0,2.783,146
+WARM,2,LAT-D25,LOCATION,Đăng ký kết hôn làm ở đâu?,200,true,ANSWER,TTHC-HT-02,false,0,18.56,3,0,2.217,146
+WARM,2,LAT-D26,LOCATION,Đăng ký khai tử nộp hồ sơ ở đâu?,200,true,ANSWER,TTHC-HT-13,false,0,10.27,2,0,1.038,567
+WARM,2,LAT-D27,LOCATION,Đăng ký thường trú nộp ở cơ quan nào?,200,true,ANSWER,TTHC-CR-01,false,0,14.32,3,0,1.575,59
+WARM,2,LAT-D28,LOCATION,Xin giấy xác nhận tình trạng hôn nhân nộp ở đâu?,200,true,CLARIFY,TTHC-HT-11,false,0,9.91,3,0,1.055,1115
+WARM,2,LAT-D29,LOCATION,Chứng thực chữ ký làm ở đâu?,200,true,CLARIFY,TTHC-CT-02,false,0,14.48,3,0,1.058,130
+WARM,2,LAT-D30,LOCATION,Đăng ký môi trường cấp xã nộp hồ sơ ở đâu?,200,true,CLARIFY,TTHC-MT-01,false,0,13.27,3,0,1.044,259
+WARM,3,LAT-D01,FEE,phí khai sinh như thế nào ?,200,true,CLARIFY,TTHC-HT-01,false,0,11.41,3,0,1.485,91
+WARM,3,LAT-D02,FEE,Đăng ký khai sinh hết bao nhiêu tiền?,200,true,CLARIFY,TTHC-HT-01,false,0,14.54,3,0,1.77,91
+WARM,3,LAT-D03,FEE,Lệ phí đăng ký kết hôn là bao nhiêu?,200,true,ANSWER,TTHC-HT-02,false,0,10.71,2,0,1.302,52
+WARM,3,LAT-D04,FEE,Cấp bản sao trích lục hộ tịch mất bao nhiêu tiền?,200,true,CLARIFY,TTHC-HT-04,false,0,20.36,3,0,1.094,114
+WARM,3,LAT-D05,FEE,Lệ phí chứng thực bản sao từ bản chính?,200,true,ANSWER,TTHC-CT-01,false,0,13.01,2,0,2.145,52
+WARM,3,LAT-D06,FEE,Chứng thực chữ ký hết bao nhiêu tiền?,200,true,CLARIFY,TTHC-CT-02,false,0,12.48,3,0,1.617,129
+WARM,3,LAT-D07,FEE,Đăng ký tạm trú mất phí không?,200,true,ANSWER,TTHC-CR-03,false,0,13.52,3,0,2.314,52
+WARM,3,LAT-D08,FEE,Xác nhận thông tin về cư trú CT07 có mất phí không?,200,true,HITL,,false,0,14.97,3,0,1.516,332
+WARM,3,LAT-D09,TIME,Làm giấy khai sinh mất bao lâu?,200,true,CLARIFY,TTHC-HT-01,false,0,11.54,3,0,1.103,104
+WARM,3,LAT-D10,TIME,Đăng ký kết hôn mấy ngày có kết quả?,200,true,CLARIFY,TTHC-HT-02,false,0,22.49,2,0,2.39,102
+WARM,3,LAT-D11,TIME,Đăng ký khai tử giải quyết trong bao lâu?,200,true,ANSWER,TTHC-HT-13,false,0,16.34,2,0,1.794,65
+WARM,3,LAT-D12,TIME,Cấp bản sao trích lục khai sinh mất bao lâu?,200,true,CLARIFY,TTHC-HT-04,false,0,13.04,3,0,1.067,116
+WARM,3,LAT-D13,TIME,Chứng thực bản sao mất bao lâu?,200,true,ANSWER,TTHC-CT-01,false,0,18.09,2,0,1.712,65
+WARM,3,LAT-D14,TIME,Đăng ký thường trú CT01 giải quyết trong mấy ngày?,200,true,ANSWER,TTHC-CR-01,false,0,24.25,11,0,1.469,65
+WARM,3,LAT-D15,TIME,Xác nhận thông tin về cư trú CT07 mất bao nhiêu ngày?,200,true,HITL,,false,0,25.48,3,0,2.529,332
+WARM,3,LAT-D16,TIME,Trợ cấp xã hội hằng tháng giải quyết trong bao lâu?,200,true,ANSWER,TTHC-BT-01,false,0,16.87,3,0,1.365,59
+WARM,3,LAT-D17,DOCUMENTS,Thủ tục đăng ký khai sinh cần giấy tờ gì?,200,true,ANSWER,TTHC-HT-01,false,0,17.03,3,0,2.207,62
+WARM,3,LAT-D18,DOCUMENTS,Đăng ký kết hôn cần chuẩn bị hồ sơ gì?,200,true,ANSWER,TTHC-HT-02,false,0,12.71,2,0,3.077,62
+WARM,3,LAT-D19,DOCUMENTS,Đăng ký khai tử gồm những giấy tờ gì?,200,true,ANSWER,TTHC-HT-13,false,0,19.16,3,0,1.096,567
+WARM,3,LAT-D20,DOCUMENTS,Xin bản sao trích lục hộ tịch cần mang theo gì?,200,true,CLARIFY,TTHC-HT-04,false,0,21.31,3,0,2.202,881
+WARM,3,LAT-D21,DOCUMENTS,Chứng thực bản sao từ bản chính cần giấy tờ gì?,200,true,ANSWER,TTHC-CT-01,false,0,13.01,3,0,2.645,210
+WARM,3,LAT-D22,DOCUMENTS,Đăng ký tạm trú cần chuẩn bị gì?,200,true,ANSWER,TTHC-CR-03,false,0,14.91,4,0,4.477,201
+WARM,3,LAT-D23,DOCUMENTS,Hồ sơ đề nghị hưởng trợ cấp xã hội hằng tháng gồm gì?,200,true,ANSWER,TTHC-BT-01,false,0,11.87,4,0,2.073,1405
+WARM,3,LAT-D24,LOCATION,Đăng ký khai sinh nộp ở đâu?,200,true,ANSWER,TTHC-HT-01,false,0,17.24,3,0,3.437,146
+WARM,3,LAT-D25,LOCATION,Đăng ký kết hôn làm ở đâu?,200,true,ANSWER,TTHC-HT-02,false,0,21.86,3,0,2.256,146
+WARM,3,LAT-D26,LOCATION,Đăng ký khai tử nộp hồ sơ ở đâu?,200,true,ANSWER,TTHC-HT-13,false,0,10.55,3,0,1.316,567
+WARM,3,LAT-D27,LOCATION,Đăng ký thường trú nộp ở cơ quan nào?,200,true,ANSWER,TTHC-CR-01,false,0,11.6,3,0,2.283,59
+WARM,3,LAT-D28,LOCATION,Xin giấy xác nhận tình trạng hôn nhân nộp ở đâu?,200,true,CLARIFY,TTHC-HT-11,false,0,26.42,4,0,1.712,1115
+WARM,3,LAT-D29,LOCATION,Chứng thực chữ ký làm ở đâu?,200,true,CLARIFY,TTHC-CT-02,false,0,12.79,3,0,1.589,130
+WARM,3,LAT-D30,LOCATION,Đăng ký môi trường cấp xã nộp hồ sơ ở đâu?,200,true,CLARIFY,TTHC-MT-01,false,0,13.19,2,0,1.791,259

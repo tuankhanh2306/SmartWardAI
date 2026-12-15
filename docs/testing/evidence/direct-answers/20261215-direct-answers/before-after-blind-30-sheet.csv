@@ -1,0 +1,486 @@
+pairId,query,optionA,optionB,matchesIntent_A_or_B_or_Tie,fasterToScan_A_or_B_or_Tie,needExtraQuestion_A_or_B_or_None,missingCondition_A_or_B_or_None,finalChoice_A_B_Tie,reviewerNotes
+BLIND30-01,phí khai sinh như thế nào ?,"Lệ phí (TTHC-HT-01): Miễn lệ phí khi đăng ký lần đầu đúng hạn trong 60 ngày.
+• Nguồn đối chiếu: TTHC-HT-01_C1
+
+1. TÓM TẮT THỦ TỤC:
+Thủ tục đăng ký khai sinh tại UBND cấp xã cho trẻ sinh ra trên địa bàn.
+
+2. THÀNH PHẦN HỒ SƠ:
+• Tờ khai đăng ký khai sinh.
+• Bản chính Giấy chứng sinh.
+• CCCD người đi đăng ký.
+
+3. THỜI HẠN GIẢI QUYẾT & LỆ PHÍ:
+• Thời hạn giải quyết: 02 ngày làm việc kể từ khi nhận đủ hồ sơ.
+
+4. NƠI TIẾP NHẬN:
+Trung tâm Phục vụ hành chính công Phường Rạch Giá.
+
+5. CĂN CỨ PHÁP LÝ:
+Điều 15, Điều 16 Luật Hộ tịch 2014.","Nếu bạn đăng ký khai sinh lần đầu và đúng hạn (trong 60 ngày) thì được miễn lệ phí. Mức phí khi đăng ký quá hạn ở địa phương bạn, mình chưa xác minh được.",,,,,,
+BLIND30-02,còn bao lâu?,Thời hạn giải quyết là Lệ phí: Miễn lệ phí khi đăng ký lần đầu đúng hạn trong 60 ngày.; 02 ngày làm việc kể từ khi nhận đủ hồ sơ.,"Thời hạn giải quyết (TTHC-HT-01): Lệ phí: Miễn lệ phí khi đăng ký lần đầu đúng hạn trong 60 ngày.; 02 ngày làm việc kể từ khi nhận đủ hồ sơ.
+• Nguồn đối chiếu: TTHC-HT-01_C1
+
+1. TÓM TẮT THỦ TỤC:
+Thủ tục đăng ký khai sinh tại UBND cấp xã cho trẻ sinh ra trên địa bàn.
+
+2. THÀNH PHẦN HỒ SƠ:
+• Tờ khai đăng ký khai sinh.
+• Bản chính Giấy chứng sinh.
+• CCCD người đi đăng ký.
+
+3. THỜI HẠN GIẢI QUYẾT & LỆ PHÍ:
+• Lệ phí: Miễn lệ phí khi đăng ký lần đầu đúng hạn (trong 60 ngày).
+
+4. NƠI TIẾP NHẬN:
+Trung tâm Phục vụ hành chính công Phường Rạch Giá.
+
+5. CĂN CỨ PHÁP LÝ:
+Điều 15, Điều 16 Luật Hộ tịch 2014.",,,,,,
+BLIND30-03,nộp ở đâu?,Nơi tiếp nhận là Lệ phí: Miễn lệ phí khi đăng ký lần đầu đúng hạn trong 60 ngày. Thời hạn giải quyết: 02 ngày làm việc kể từ khi nhận đủ hồ sơ.,"Nơi tiếp nhận & giải quyết (TTHC-HT-01): Lệ phí: Miễn lệ phí khi đăng ký lần đầu đúng hạn trong 60 ngày. Thời hạn giải quyết: 02 ngày làm việc kể từ khi nhận đủ hồ sơ. Nơi nộp: Trung tâm Phục vụ hành chính công Phường Rạch Giá. Thành phần hồ sơ: Tờ khai đăng ký khai sinh; Bản chính Giấy chứng sinh; CCCD.
+• Nguồn đối chiếu: TTHC-HT-01_C1
+
+1. TÓM TẮT THỦ TỤC:
+Thủ tục đăng ký khai sinh tại UBND cấp xã cho trẻ sinh ra trên địa bàn.
+
+2. THÀNH PHẦN HỒ SƠ:
+• Tờ khai đăng ký khai sinh.
+• Bản chính Giấy chứng sinh.
+• CCCD người đi đăng ký.
+
+3. THỜI HẠN GIẢI QUYẾT & LỆ PHÍ:
+• Lệ phí: Miễn lệ phí khi đăng ký lần đầu đúng hạn (trong 60 ngày).
+• Thời hạn giải quyết: 02 ngày làm việc kể từ khi nhận đủ hồ sơ.
+
+4. NƠI TIẾP NHẬN:
+Trung tâm Phục vụ hành chính công Phường Rạch Giá.
+
+5. CĂN CỨ PHÁP LÝ:
+Điều 15, Điều 16 Luật Hộ tịch 2014.",,,,,,
+BLIND30-04,phí làm giấy khai sinh,"Nếu bạn đăng ký khai sinh lần đầu và đúng hạn (trong 60 ngày) thì được miễn lệ phí. Mức phí khi đăng ký quá hạn ở địa phương bạn, mình chưa xác minh được.","Lệ phí (TTHC-HT-01): Miễn lệ phí khi đăng ký lần đầu đúng hạn trong 60 ngày.
+• Nguồn đối chiếu: TTHC-HT-01_C1
+
+1. TÓM TẮT THỦ TỤC:
+Thủ tục đăng ký khai sinh tại UBND cấp xã cho trẻ sinh ra trên địa bàn.
+
+2. THÀNH PHẦN HỒ SƠ:
+• Tờ khai đăng ký khai sinh.
+• Bản chính Giấy chứng sinh.
+• CCCD người đi đăng ký.
+
+3. THỜI HẠN GIẢI QUYẾT & LỆ PHÍ:
+• Thời hạn giải quyết: 02 ngày làm việc kể từ khi nhận đủ hồ sơ.
+
+4. NƠI TIẾP NHẬN:
+Trung tâm Phục vụ hành chính công Phường Rạch Giá.
+
+5. CĂN CỨ PHÁP LÝ:
+Điều 15, Điều 16 Luật Hộ tịch 2014.",,,,,,
+BLIND30-05,Đăng ký khai sinh hết bao nhiêu tiền?,"Lệ phí (TTHC-HT-01): Miễn lệ phí khi đăng ký lần đầu đúng hạn trong 60 ngày.
+• Nguồn đối chiếu: TTHC-HT-01_C1
+
+1. TÓM TẮT THỦ TỤC:
+Thủ tục đăng ký khai sinh tại UBND cấp xã cho trẻ sinh ra trên địa bàn.
+
+2. THÀNH PHẦN HỒ SƠ:
+• Tờ khai đăng ký khai sinh.
+• Bản chính Giấy chứng sinh.
+• CCCD người đi đăng ký.
+
+3. THỜI HẠN GIẢI QUYẾT & LỆ PHÍ:
+• Thời hạn giải quyết: 02 ngày làm việc kể từ khi nhận đủ hồ sơ.
+
+4. NƠI TIẾP NHẬN:
+Trung tâm Phục vụ hành chính công Phường Rạch Giá.
+
+5. CĂN CỨ PHÁP LÝ:
+Điều 15, Điều 16 Luật Hộ tịch 2014.","Nếu bạn đăng ký khai sinh lần đầu và đúng hạn (trong 60 ngày) thì được miễn lệ phí. Mức phí khi đăng ký quá hạn ở địa phương bạn, mình chưa xác minh được.",,,,,,
+BLIND30-06,Thủ tục đăng ký khai sinh cần giấy tờ gì?,Chưa xác minh được thành phần hồ sơ từ nguồn trích dẫn hợp lệ.,Chưa xác minh được thành phần hồ sơ từ nguồn trích dẫn hợp lệ.,,,,,,
+BLIND30-07,Cho tôi hỏi phí khai sinh như thế nào ?,"Lệ phí (TTHC-HT-01): Miễn lệ phí khi đăng ký lần đầu đúng hạn trong 60 ngày.
+• Nguồn đối chiếu: TTHC-HT-01_C1
+
+1. TÓM TẮT THỦ TỤC:
+Thủ tục đăng ký khai sinh tại UBND cấp xã cho trẻ sinh ra trên địa bàn.
+
+2. THÀNH PHẦN HỒ SƠ:
+• Tờ khai đăng ký khai sinh.
+• Bản chính Giấy chứng sinh.
+• CCCD người đi đăng ký.
+
+3. THỜI HẠN GIẢI QUYẾT & LỆ PHÍ:
+• Thời hạn giải quyết: 02 ngày làm việc kể từ khi nhận đủ hồ sơ.
+
+4. NƠI TIẾP NHẬN:
+Trung tâm Phục vụ hành chính công Phường Rạch Giá.
+
+5. CĂN CỨ PHÁP LÝ:
+Điều 15, Điều 16 Luật Hộ tịch 2014.","Nếu bạn đăng ký khai sinh lần đầu và đúng hạn (trong 60 ngày) thì được miễn lệ phí. Mức phí khi đăng ký quá hạn ở địa phương bạn, mình chưa xác minh được.",,,,,,
+BLIND30-08,Cho tôi hỏi còn bao lâu?,"Thời hạn giải quyết (TTHC-HT-01): Lệ phí: Miễn lệ phí khi đăng ký lần đầu đúng hạn trong 60 ngày.; 02 ngày làm việc kể từ khi nhận đủ hồ sơ.
+• Nguồn đối chiếu: TTHC-HT-01_C1
+
+1. TÓM TẮT THỦ TỤC:
+Thủ tục đăng ký khai sinh tại UBND cấp xã cho trẻ sinh ra trên địa bàn.
+
+2. THÀNH PHẦN HỒ SƠ:
+• Tờ khai đăng ký khai sinh.
+• Bản chính Giấy chứng sinh.
+• CCCD người đi đăng ký.
+
+3. THỜI HẠN GIẢI QUYẾT & LỆ PHÍ:
+• Lệ phí: Miễn lệ phí khi đăng ký lần đầu đúng hạn (trong 60 ngày).
+
+4. NƠI TIẾP NHẬN:
+Trung tâm Phục vụ hành chính công Phường Rạch Giá.
+
+5. CĂN CỨ PHÁP LÝ:
+Điều 15, Điều 16 Luật Hộ tịch 2014.",Thời hạn giải quyết là Lệ phí: Miễn lệ phí khi đăng ký lần đầu đúng hạn trong 60 ngày.; 02 ngày làm việc kể từ khi nhận đủ hồ sơ.,,,,,,
+BLIND30-09,Cho tôi hỏi nộp ở đâu?,"Nơi tiếp nhận & giải quyết (TTHC-HT-01): Lệ phí: Miễn lệ phí khi đăng ký lần đầu đúng hạn trong 60 ngày. Thời hạn giải quyết: 02 ngày làm việc kể từ khi nhận đủ hồ sơ. Nơi nộp: Trung tâm Phục vụ hành chính công Phường Rạch Giá. Thành phần hồ sơ: Tờ khai đăng ký khai sinh; Bản chính Giấy chứng sinh; CCCD.
+• Nguồn đối chiếu: TTHC-HT-01_C1
+
+1. TÓM TẮT THỦ TỤC:
+Thủ tục đăng ký khai sinh tại UBND cấp xã cho trẻ sinh ra trên địa bàn.
+
+2. THÀNH PHẦN HỒ SƠ:
+• Tờ khai đăng ký khai sinh.
+• Bản chính Giấy chứng sinh.
+• CCCD người đi đăng ký.
+
+3. THỜI HẠN GIẢI QUYẾT & LỆ PHÍ:
+• Lệ phí: Miễn lệ phí khi đăng ký lần đầu đúng hạn (trong 60 ngày).
+• Thời hạn giải quyết: 02 ngày làm việc kể từ khi nhận đủ hồ sơ.
+
+4. NƠI TIẾP NHẬN:
+Trung tâm Phục vụ hành chính công Phường Rạch Giá.
+
+5. CĂN CỨ PHÁP LÝ:
+Điều 15, Điều 16 Luật Hộ tịch 2014.",Nơi tiếp nhận là Lệ phí: Miễn lệ phí khi đăng ký lần đầu đúng hạn trong 60 ngày. Thời hạn giải quyết: 02 ngày làm việc kể từ khi nhận đủ hồ sơ.,,,,,,
+BLIND30-10,Cho tôi hỏi phí làm giấy khai sinh,"Lệ phí (TTHC-HT-01): Miễn lệ phí khi đăng ký lần đầu đúng hạn trong 60 ngày.
+• Nguồn đối chiếu: TTHC-HT-01_C1
+
+1. TÓM TẮT THỦ TỤC:
+Thủ tục đăng ký khai sinh tại UBND cấp xã cho trẻ sinh ra trên địa bàn.
+
+2. THÀNH PHẦN HỒ SƠ:
+• Tờ khai đăng ký khai sinh.
+• Bản chính Giấy chứng sinh.
+• CCCD người đi đăng ký.
+
+3. THỜI HẠN GIẢI QUYẾT & LỆ PHÍ:
+• Thời hạn giải quyết: 02 ngày làm việc kể từ khi nhận đủ hồ sơ.
+
+4. NƠI TIẾP NHẬN:
+Trung tâm Phục vụ hành chính công Phường Rạch Giá.
+
+5. CĂN CỨ PHÁP LÝ:
+Điều 15, Điều 16 Luật Hộ tịch 2014.","Nếu bạn đăng ký khai sinh lần đầu và đúng hạn (trong 60 ngày) thì được miễn lệ phí. Mức phí khi đăng ký quá hạn ở địa phương bạn, mình chưa xác minh được.",,,,,,
+BLIND30-11,Cho tôi hỏi Đăng ký khai sinh hết bao nhiêu tiền?,"Lệ phí (TTHC-HT-01): Miễn lệ phí khi đăng ký lần đầu đúng hạn trong 60 ngày.
+• Nguồn đối chiếu: TTHC-HT-01_C1
+
+1. TÓM TẮT THỦ TỤC:
+Thủ tục đăng ký khai sinh tại UBND cấp xã cho trẻ sinh ra trên địa bàn.
+
+2. THÀNH PHẦN HỒ SƠ:
+• Tờ khai đăng ký khai sinh.
+• Bản chính Giấy chứng sinh.
+• CCCD người đi đăng ký.
+
+3. THỜI HẠN GIẢI QUYẾT & LỆ PHÍ:
+• Thời hạn giải quyết: 02 ngày làm việc kể từ khi nhận đủ hồ sơ.
+
+4. NƠI TIẾP NHẬN:
+Trung tâm Phục vụ hành chính công Phường Rạch Giá.
+
+5. CĂN CỨ PHÁP LÝ:
+Điều 15, Điều 16 Luật Hộ tịch 2014.","Nếu bạn đăng ký khai sinh lần đầu và đúng hạn (trong 60 ngày) thì được miễn lệ phí. Mức phí khi đăng ký quá hạn ở địa phương bạn, mình chưa xác minh được.",,,,,,
+BLIND30-12,Cho tôi hỏi Thủ tục đăng ký khai sinh cần giấy tờ gì?,Chưa xác minh được thành phần hồ sơ từ nguồn trích dẫn hợp lệ.,Chưa xác minh được thành phần hồ sơ từ nguồn trích dẫn hợp lệ.,,,,,,
+BLIND30-13,Ở phường mình thì phí khai sinh như thế nào ?,"Nếu bạn đăng ký khai sinh lần đầu và đúng hạn (trong 60 ngày) thì được miễn lệ phí. Mức phí khi đăng ký quá hạn ở địa phương bạn, mình chưa xác minh được.","Lệ phí (TTHC-HT-01): Miễn lệ phí khi đăng ký lần đầu đúng hạn trong 60 ngày.
+• Nguồn đối chiếu: TTHC-HT-01_C1
+
+1. TÓM TẮT THỦ TỤC:
+Thủ tục đăng ký khai sinh tại UBND cấp xã cho trẻ sinh ra trên địa bàn.
+
+2. THÀNH PHẦN HỒ SƠ:
+• Tờ khai đăng ký khai sinh.
+• Bản chính Giấy chứng sinh.
+• CCCD người đi đăng ký.
+
+3. THỜI HẠN GIẢI QUYẾT & LỆ PHÍ:
+• Thời hạn giải quyết: 02 ngày làm việc kể từ khi nhận đủ hồ sơ.
+
+4. NƠI TIẾP NHẬN:
+Trung tâm Phục vụ hành chính công Phường Rạch Giá.
+
+5. CĂN CỨ PHÁP LÝ:
+Điều 15, Điều 16 Luật Hộ tịch 2014.",,,,,,
+BLIND30-14,Ở phường mình thì còn bao lâu?,Thời hạn giải quyết là Lệ phí: Miễn lệ phí khi đăng ký lần đầu đúng hạn trong 60 ngày.; 02 ngày làm việc kể từ khi nhận đủ hồ sơ.,"Thời hạn giải quyết (TTHC-HT-01): Lệ phí: Miễn lệ phí khi đăng ký lần đầu đúng hạn trong 60 ngày.; 02 ngày làm việc kể từ khi nhận đủ hồ sơ.
+• Nguồn đối chiếu: TTHC-HT-01_C1
+
+1. TÓM TẮT THỦ TỤC:
+Thủ tục đăng ký khai sinh tại UBND cấp xã cho trẻ sinh ra trên địa bàn.
+
+2. THÀNH PHẦN HỒ SƠ:
+• Tờ khai đăng ký khai sinh.
+• Bản chính Giấy chứng sinh.
+• CCCD người đi đăng ký.
+
+3. THỜI HẠN GIẢI QUYẾT & LỆ PHÍ:
+• Lệ phí: Miễn lệ phí khi đăng ký lần đầu đúng hạn (trong 60 ngày).
+
+4. NƠI TIẾP NHẬN:
+Trung tâm Phục vụ hành chính công Phường Rạch Giá.
+
+5. CĂN CỨ PHÁP LÝ:
+Điều 15, Điều 16 Luật Hộ tịch 2014.",,,,,,
+BLIND30-15,Ở phường mình thì nộp ở đâu?,"Nơi tiếp nhận & giải quyết (TTHC-HT-01): Lệ phí: Miễn lệ phí khi đăng ký lần đầu đúng hạn trong 60 ngày. Thời hạn giải quyết: 02 ngày làm việc kể từ khi nhận đủ hồ sơ. Nơi nộp: Trung tâm Phục vụ hành chính công Phường Rạch Giá. Thành phần hồ sơ: Tờ khai đăng ký khai sinh; Bản chính Giấy chứng sinh; CCCD.
+• Nguồn đối chiếu: TTHC-HT-01_C1
+
+1. TÓM TẮT THỦ TỤC:
+Thủ tục đăng ký khai sinh tại UBND cấp xã cho trẻ sinh ra trên địa bàn.
+
+2. THÀNH PHẦN HỒ SƠ:
+• Tờ khai đăng ký khai sinh.
+• Bản chính Giấy chứng sinh.
+• CCCD người đi đăng ký.
+
+3. THỜI HẠN GIẢI QUYẾT & LỆ PHÍ:
+• Lệ phí: Miễn lệ phí khi đăng ký lần đầu đúng hạn (trong 60 ngày).
+• Thời hạn giải quyết: 02 ngày làm việc kể từ khi nhận đủ hồ sơ.
+
+4. NƠI TIẾP NHẬN:
+Trung tâm Phục vụ hành chính công Phường Rạch Giá.
+
+5. CĂN CỨ PHÁP LÝ:
+Điều 15, Điều 16 Luật Hộ tịch 2014.",Nơi tiếp nhận là Lệ phí: Miễn lệ phí khi đăng ký lần đầu đúng hạn trong 60 ngày. Thời hạn giải quyết: 02 ngày làm việc kể từ khi nhận đủ hồ sơ.,,,,,,
+BLIND30-16,Ở phường mình thì phí làm giấy khai sinh,"Nếu bạn đăng ký khai sinh lần đầu và đúng hạn (trong 60 ngày) thì được miễn lệ phí. Mức phí khi đăng ký quá hạn ở địa phương bạn, mình chưa xác minh được.","Lệ phí (TTHC-HT-01): Miễn lệ phí khi đăng ký lần đầu đúng hạn trong 60 ngày.
+• Nguồn đối chiếu: TTHC-HT-01_C1
+
+1. TÓM TẮT THỦ TỤC:
+Thủ tục đăng ký khai sinh tại UBND cấp xã cho trẻ sinh ra trên địa bàn.
+
+2. THÀNH PHẦN HỒ SƠ:
+• Tờ khai đăng ký khai sinh.
+• Bản chính Giấy chứng sinh.
+• CCCD người đi đăng ký.
+
+3. THỜI HẠN GIẢI QUYẾT & LỆ PHÍ:
+• Thời hạn giải quyết: 02 ngày làm việc kể từ khi nhận đủ hồ sơ.
+
+4. NƠI TIẾP NHẬN:
+Trung tâm Phục vụ hành chính công Phường Rạch Giá.
+
+5. CĂN CỨ PHÁP LÝ:
+Điều 15, Điều 16 Luật Hộ tịch 2014.",,,,,,
+BLIND30-17,Ở phường mình thì Đăng ký khai sinh hết bao nhiêu tiền?,"Lệ phí (TTHC-HT-01): Miễn lệ phí khi đăng ký lần đầu đúng hạn trong 60 ngày.
+• Nguồn đối chiếu: TTHC-HT-01_C1
+
+1. TÓM TẮT THỦ TỤC:
+Thủ tục đăng ký khai sinh tại UBND cấp xã cho trẻ sinh ra trên địa bàn.
+
+2. THÀNH PHẦN HỒ SƠ:
+• Tờ khai đăng ký khai sinh.
+• Bản chính Giấy chứng sinh.
+• CCCD người đi đăng ký.
+
+3. THỜI HẠN GIẢI QUYẾT & LỆ PHÍ:
+• Thời hạn giải quyết: 02 ngày làm việc kể từ khi nhận đủ hồ sơ.
+
+4. NƠI TIẾP NHẬN:
+Trung tâm Phục vụ hành chính công Phường Rạch Giá.
+
+5. CĂN CỨ PHÁP LÝ:
+Điều 15, Điều 16 Luật Hộ tịch 2014.","Nếu bạn đăng ký khai sinh lần đầu và đúng hạn (trong 60 ngày) thì được miễn lệ phí. Mức phí khi đăng ký quá hạn ở địa phương bạn, mình chưa xác minh được.",,,,,,
+BLIND30-18,Ở phường mình thì Thủ tục đăng ký khai sinh cần giấy tờ gì?,Chưa xác minh được thành phần hồ sơ từ nguồn trích dẫn hợp lệ.,Chưa xác minh được thành phần hồ sơ từ nguồn trích dẫn hợp lệ.,,,,,,
+BLIND30-19,Xin giải đáp: phí khai sinh như thế nào ?,"Nếu bạn đăng ký khai sinh lần đầu và đúng hạn (trong 60 ngày) thì được miễn lệ phí. Mức phí khi đăng ký quá hạn ở địa phương bạn, mình chưa xác minh được.","Lệ phí (TTHC-HT-01): Miễn lệ phí khi đăng ký lần đầu đúng hạn trong 60 ngày.
+• Nguồn đối chiếu: TTHC-HT-01_C1
+
+1. TÓM TẮT THỦ TỤC:
+Thủ tục đăng ký khai sinh tại UBND cấp xã cho trẻ sinh ra trên địa bàn.
+
+2. THÀNH PHẦN HỒ SƠ:
+• Tờ khai đăng ký khai sinh.
+• Bản chính Giấy chứng sinh.
+• CCCD người đi đăng ký.
+
+3. THỜI HẠN GIẢI QUYẾT & LỆ PHÍ:
+• Thời hạn giải quyết: 02 ngày làm việc kể từ khi nhận đủ hồ sơ.
+
+4. NƠI TIẾP NHẬN:
+Trung tâm Phục vụ hành chính công Phường Rạch Giá.
+
+5. CĂN CỨ PHÁP LÝ:
+Điều 15, Điều 16 Luật Hộ tịch 2014.",,,,,,
+BLIND30-20,Xin giải đáp: còn bao lâu?,Thời hạn giải quyết là Lệ phí: Miễn lệ phí khi đăng ký lần đầu đúng hạn trong 60 ngày.; 02 ngày làm việc kể từ khi nhận đủ hồ sơ.,"Thời hạn giải quyết (TTHC-HT-01): Lệ phí: Miễn lệ phí khi đăng ký lần đầu đúng hạn trong 60 ngày.; 02 ngày làm việc kể từ khi nhận đủ hồ sơ.
+• Nguồn đối chiếu: TTHC-HT-01_C1
+
+1. TÓM TẮT THỦ TỤC:
+Thủ tục đăng ký khai sinh tại UBND cấp xã cho trẻ sinh ra trên địa bàn.
+
+2. THÀNH PHẦN HỒ SƠ:
+• Tờ khai đăng ký khai sinh.
+• Bản chính Giấy chứng sinh.
+• CCCD người đi đăng ký.
+
+3. THỜI HẠN GIẢI QUYẾT & LỆ PHÍ:
+• Lệ phí: Miễn lệ phí khi đăng ký lần đầu đúng hạn (trong 60 ngày).
+
+4. NƠI TIẾP NHẬN:
+Trung tâm Phục vụ hành chính công Phường Rạch Giá.
+
+5. CĂN CỨ PHÁP LÝ:
+Điều 15, Điều 16 Luật Hộ tịch 2014.",,,,,,
+BLIND30-21,Xin giải đáp: nộp ở đâu?,Nơi tiếp nhận là Lệ phí: Miễn lệ phí khi đăng ký lần đầu đúng hạn trong 60 ngày. Thời hạn giải quyết: 02 ngày làm việc kể từ khi nhận đủ hồ sơ.,"Nơi tiếp nhận & giải quyết (TTHC-HT-01): Lệ phí: Miễn lệ phí khi đăng ký lần đầu đúng hạn trong 60 ngày. Thời hạn giải quyết: 02 ngày làm việc kể từ khi nhận đủ hồ sơ. Nơi nộp: Trung tâm Phục vụ hành chính công Phường Rạch Giá. Thành phần hồ sơ: Tờ khai đăng ký khai sinh; Bản chính Giấy chứng sinh; CCCD.
+• Nguồn đối chiếu: TTHC-HT-01_C1
+
+1. TÓM TẮT THỦ TỤC:
+Thủ tục đăng ký khai sinh tại UBND cấp xã cho trẻ sinh ra trên địa bàn.
+
+2. THÀNH PHẦN HỒ SƠ:
+• Tờ khai đăng ký khai sinh.
+• Bản chính Giấy chứng sinh.
+• CCCD người đi đăng ký.
+
+3. THỜI HẠN GIẢI QUYẾT & LỆ PHÍ:
+• Lệ phí: Miễn lệ phí khi đăng ký lần đầu đúng hạn (trong 60 ngày).
+• Thời hạn giải quyết: 02 ngày làm việc kể từ khi nhận đủ hồ sơ.
+
+4. NƠI TIẾP NHẬN:
+Trung tâm Phục vụ hành chính công Phường Rạch Giá.
+
+5. CĂN CỨ PHÁP LÝ:
+Điều 15, Điều 16 Luật Hộ tịch 2014.",,,,,,
+BLIND30-22,Xin giải đáp: phí làm giấy khai sinh,"Nếu bạn đăng ký khai sinh lần đầu và đúng hạn (trong 60 ngày) thì được miễn lệ phí. Mức phí khi đăng ký quá hạn ở địa phương bạn, mình chưa xác minh được.","Lệ phí (TTHC-HT-01): Miễn lệ phí khi đăng ký lần đầu đúng hạn trong 60 ngày.
+• Nguồn đối chiếu: TTHC-HT-01_C1
+
+1. TÓM TẮT THỦ TỤC:
+Thủ tục đăng ký khai sinh tại UBND cấp xã cho trẻ sinh ra trên địa bàn.
+
+2. THÀNH PHẦN HỒ SƠ:
+• Tờ khai đăng ký khai sinh.
+• Bản chính Giấy chứng sinh.
+• CCCD người đi đăng ký.
+
+3. THỜI HẠN GIẢI QUYẾT & LỆ PHÍ:
+• Thời hạn giải quyết: 02 ngày làm việc kể từ khi nhận đủ hồ sơ.
+
+4. NƠI TIẾP NHẬN:
+Trung tâm Phục vụ hành chính công Phường Rạch Giá.
+
+5. CĂN CỨ PHÁP LÝ:
+Điều 15, Điều 16 Luật Hộ tịch 2014.",,,,,,
+BLIND30-23,Xin giải đáp: Đăng ký khai sinh hết bao nhiêu tiền?,"Lệ phí (TTHC-HT-01): Miễn lệ phí khi đăng ký lần đầu đúng hạn trong 60 ngày.
+• Nguồn đối chiếu: TTHC-HT-01_C1
+
+1. TÓM TẮT THỦ TỤC:
+Thủ tục đăng ký khai sinh tại UBND cấp xã cho trẻ sinh ra trên địa bàn.
+
+2. THÀNH PHẦN HỒ SƠ:
+• Tờ khai đăng ký khai sinh.
+• Bản chính Giấy chứng sinh.
+• CCCD người đi đăng ký.
+
+3. THỜI HẠN GIẢI QUYẾT & LỆ PHÍ:
+• Thời hạn giải quyết: 02 ngày làm việc kể từ khi nhận đủ hồ sơ.
+
+4. NƠI TIẾP NHẬN:
+Trung tâm Phục vụ hành chính công Phường Rạch Giá.
+
+5. CĂN CỨ PHÁP LÝ:
+Điều 15, Điều 16 Luật Hộ tịch 2014.","Nếu bạn đăng ký khai sinh lần đầu và đúng hạn (trong 60 ngày) thì được miễn lệ phí. Mức phí khi đăng ký quá hạn ở địa phương bạn, mình chưa xác minh được.",,,,,,
+BLIND30-24,Xin giải đáp: Thủ tục đăng ký khai sinh cần giấy tờ gì?,Chưa xác minh được thành phần hồ sơ từ nguồn trích dẫn hợp lệ.,Chưa xác minh được thành phần hồ sơ từ nguồn trích dẫn hợp lệ.,,,,,,
+BLIND30-25,Vui lòng cho biết phí khai sinh như thế nào ?,"Lệ phí (TTHC-HT-01): Miễn lệ phí khi đăng ký lần đầu đúng hạn trong 60 ngày.
+• Nguồn đối chiếu: TTHC-HT-01_C1
+
+1. TÓM TẮT THỦ TỤC:
+Thủ tục đăng ký khai sinh tại UBND cấp xã cho trẻ sinh ra trên địa bàn.
+
+2. THÀNH PHẦN HỒ SƠ:
+• Tờ khai đăng ký khai sinh.
+• Bản chính Giấy chứng sinh.
+• CCCD người đi đăng ký.
+
+3. THỜI HẠN GIẢI QUYẾT & LỆ PHÍ:
+• Thời hạn giải quyết: 02 ngày làm việc kể từ khi nhận đủ hồ sơ.
+
+4. NƠI TIẾP NHẬN:
+Trung tâm Phục vụ hành chính công Phường Rạch Giá.
+
+5. CĂN CỨ PHÁP LÝ:
+Điều 15, Điều 16 Luật Hộ tịch 2014.","Nếu bạn đăng ký khai sinh lần đầu và đúng hạn (trong 60 ngày) thì được miễn lệ phí. Mức phí khi đăng ký quá hạn ở địa phương bạn, mình chưa xác minh được.",,,,,,
+BLIND30-26,Vui lòng cho biết còn bao lâu?,Thời hạn giải quyết là Lệ phí: Miễn lệ phí khi đăng ký lần đầu đúng hạn trong 60 ngày.; 02 ngày làm việc kể từ khi nhận đủ hồ sơ.,"Thời hạn giải quyết (TTHC-HT-01): Lệ phí: Miễn lệ phí khi đăng ký lần đầu đúng hạn trong 60 ngày.; 02 ngày làm việc kể từ khi nhận đủ hồ sơ.
+• Nguồn đối chiếu: TTHC-HT-01_C1
+
+1. TÓM TẮT THỦ TỤC:
+Thủ tục đăng ký khai sinh tại UBND cấp xã cho trẻ sinh ra trên địa bàn.
+
+2. THÀNH PHẦN HỒ SƠ:
+• Tờ khai đăng ký khai sinh.
+• Bản chính Giấy chứng sinh.
+• CCCD người đi đăng ký.
+
+3. THỜI HẠN GIẢI QUYẾT & LỆ PHÍ:
+• Lệ phí: Miễn lệ phí khi đăng ký lần đầu đúng hạn (trong 60 ngày).
+
+4. NƠI TIẾP NHẬN:
+Trung tâm Phục vụ hành chính công Phường Rạch Giá.
+
+5. CĂN CỨ PHÁP LÝ:
+Điều 15, Điều 16 Luật Hộ tịch 2014.",,,,,,
+BLIND30-27,Vui lòng cho biết nộp ở đâu?,Nơi tiếp nhận là Lệ phí: Miễn lệ phí khi đăng ký lần đầu đúng hạn trong 60 ngày. Thời hạn giải quyết: 02 ngày làm việc kể từ khi nhận đủ hồ sơ.,"Nơi tiếp nhận & giải quyết (TTHC-HT-01): Lệ phí: Miễn lệ phí khi đăng ký lần đầu đúng hạn trong 60 ngày. Thời hạn giải quyết: 02 ngày làm việc kể từ khi nhận đủ hồ sơ. Nơi nộp: Trung tâm Phục vụ hành chính công Phường Rạch Giá. Thành phần hồ sơ: Tờ khai đăng ký khai sinh; Bản chính Giấy chứng sinh; CCCD.
+• Nguồn đối chiếu: TTHC-HT-01_C1
+
+1. TÓM TẮT THỦ TỤC:
+Thủ tục đăng ký khai sinh tại UBND cấp xã cho trẻ sinh ra trên địa bàn.
+
+2. THÀNH PHẦN HỒ SƠ:
+• Tờ khai đăng ký khai sinh.
+• Bản chính Giấy chứng sinh.
+• CCCD người đi đăng ký.
+
+3. THỜI HẠN GIẢI QUYẾT & LỆ PHÍ:
+• Lệ phí: Miễn lệ phí khi đăng ký lần đầu đúng hạn (trong 60 ngày).
+• Thời hạn giải quyết: 02 ngày làm việc kể từ khi nhận đủ hồ sơ.
+
+4. NƠI TIẾP NHẬN:
+Trung tâm Phục vụ hành chính công Phường Rạch Giá.
+
+5. CĂN CỨ PHÁP LÝ:
+Điều 15, Điều 16 Luật Hộ tịch 2014.",,,,,,
+BLIND30-28,Vui lòng cho biết phí làm giấy khai sinh,"Nếu bạn đăng ký khai sinh lần đầu và đúng hạn (trong 60 ngày) thì được miễn lệ phí. Mức phí khi đăng ký quá hạn ở địa phương bạn, mình chưa xác minh được.","Lệ phí (TTHC-HT-01): Miễn lệ phí khi đăng ký lần đầu đúng hạn trong 60 ngày.
+• Nguồn đối chiếu: TTHC-HT-01_C1
+
+1. TÓM TẮT THỦ TỤC:
+Thủ tục đăng ký khai sinh tại UBND cấp xã cho trẻ sinh ra trên địa bàn.
+
+2. THÀNH PHẦN HỒ SƠ:
+• Tờ khai đăng ký khai sinh.
+• Bản chính Giấy chứng sinh.
+• CCCD người đi đăng ký.
+
+3. THỜI HẠN GIẢI QUYẾT & LỆ PHÍ:
+• Thời hạn giải quyết: 02 ngày làm việc kể từ khi nhận đủ hồ sơ.
+
+4. NƠI TIẾP NHẬN:
+Trung tâm Phục vụ hành chính công Phường Rạch Giá.
+
+5. CĂN CỨ PHÁP LÝ:
+Điều 15, Điều 16 Luật Hộ tịch 2014.",,,,,,
+BLIND30-29,Vui lòng cho biết Đăng ký khai sinh hết bao nhiêu tiền?,"Nếu bạn đăng ký khai sinh lần đầu và đúng hạn (trong 60 ngày) thì được miễn lệ phí. Mức phí khi đăng ký quá hạn ở địa phương bạn, mình chưa xác minh được.","Lệ phí (TTHC-HT-01): Miễn lệ phí khi đăng ký lần đầu đúng hạn trong 60 ngày.
+• Nguồn đối chiếu: TTHC-HT-01_C1
+
+1. TÓM TẮT THỦ TỤC:
+Thủ tục đăng ký khai sinh tại UBND cấp xã cho trẻ sinh ra trên địa bàn.
+
+2. THÀNH PHẦN HỒ SƠ:
+• Tờ khai đăng ký khai sinh.
+• Bản chính Giấy chứng sinh.
+• CCCD người đi đăng ký.
+
+3. THỜI HẠN GIẢI QUYẾT & LỆ PHÍ:
+• Thời hạn giải quyết: 02 ngày làm việc kể từ khi nhận đủ hồ sơ.
+
+4. NƠI TIẾP NHẬN:
+Trung tâm Phục vụ hành chính công Phường Rạch Giá.
+
+5. CĂN CỨ PHÁP LÝ:
+Điều 15, Điều 16 Luật Hộ tịch 2014.",,,,,,
+BLIND30-30,Vui lòng cho biết Thủ tục đăng ký khai sinh cần giấy tờ gì?,Chưa xác minh được thành phần hồ sơ từ nguồn trích dẫn hợp lệ.,Chưa xác minh được thành phần hồ sơ từ nguồn trích dẫn hợp lệ.,,,,,,

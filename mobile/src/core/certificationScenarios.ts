@@ -15,7 +15,7 @@ import {
   type BotReplyContextSignal,
   type ContextTurnResolution,
   type PostDecisionPresentation,
-} from './chatContextFrame';
+} from './chatContextTypes';
 
 export const CERTIFICATION_SOURCE_VERIFIED_DATE = '2026-12-14';
 

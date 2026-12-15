@@ -7,6 +7,7 @@
   "scripts": {
     "start": "expo start",
     "start:fresh": "expo start -c",
+    "start:compact": "node scripts/start-compact-dev.mjs",
     "start:check": "expo install --check && expo start -c",
     "android": "expo start --android",
     "ios": "expo start --ios",

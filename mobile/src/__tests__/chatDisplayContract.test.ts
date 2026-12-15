@@ -530,17 +530,22 @@ describe('chatDisplayContract — M1-03 Mobile Display Contract v1.1', () => {
     expect(postSpy).toHaveBeenCalledTimes(2);
   });
 
-  it('wires LegalRagChatScreen to resolveChatDisplay, canonical TTS text, gated menu, and gated citations', () => {
+  it('wires LegalRagChatScreen + ChatTurnCard to resolveChatDisplay, canonical TTS text, gated menu, and gated citations', () => {
     const screenSrc = readFileSync(
       resolve(__dirname, '../screens/LegalRagChatScreen.tsx'),
       'utf8'
     );
-    expect(screenSrc).toContain('resolveChatDisplay(response)');
-    expect(screenSrc).toContain('sanitizeCitizenAnswerText(');
-    expect(screenSrc).toContain('formatChatAnswerWithFraming(resolvedDisplay.displayText, turn.answerFraming)');
-    expect(screenSrc).toContain('resolveAbstentionHeaderTitle(');
-    expect(screenSrc).toContain('resolvedDisplay.showProcedureMenu');
-    expect(screenSrc).toContain('resolvedDisplay.showCitations');
-    expect(screenSrc).not.toContain('sanitizeCitizenAnswerText(response.answer)');
+    const cardSrc = readFileSync(
+      resolve(__dirname, '../components/ChatTurnCard.tsx'),
+      'utf8'
+    );
+    const combinedSrc = `${screenSrc}\n${cardSrc}`;
+    expect(combinedSrc).toContain('resolveChatDisplay(response)');
+    expect(combinedSrc).toContain('sanitizeCitizenAnswerText(');
+    expect(combinedSrc).toContain('formatChatAnswerWithFraming(');
+    expect(combinedSrc).toContain('resolveAbstentionHeaderTitle(');
+    expect(combinedSrc).toContain('resolvedDisplay.showProcedureMenu');
+    expect(combinedSrc).toContain('resolvedDisplay.showCitations');
+    expect(combinedSrc).not.toContain('sanitizeCitizenAnswerText(response.answer)');
   });
 });

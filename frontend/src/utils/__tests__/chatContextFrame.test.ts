@@ -6,6 +6,7 @@ import {
   detectRequestedFact,
   resetChatContextFrame,
   resolvePostDecisionPresentation,
+  resolveSafeHistoryProcedureCode,
   updateContextAfterBotReply,
   type ChatContextFrame,
 } from '../chatContextFrame';
@@ -341,6 +342,36 @@ test('v3-uncovered general fixes: LOCATION before DOCUMENTS, bao nhiêu ngày TI
   const archCheck = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Xây nhà ở riêng lẻ nằm trong khu vực đã có quy chế quản lý kiến trúc đô thị thì xin GPXD ở đâu?');
   assertEqual(archCheck.nextFrame.activeScenario, 'LAND_CONSTRUCTION_SITUATION', 'architecture regulation area enters LAND_CONSTRUCTION_SITUATION');
   assert(Boolean(resolvePostDecisionPresentation(archCheck, { abstained: true }).displayTextOverride?.includes('3.000761')), 'cites 3.000761 GPXD');
+});
+
+test('explicit user procedure is preserved across mismatched server reply, user switch still works, safety resets', () => {
+  const t1 = advanceContextOnUserInput(createEmptyChatContextFrame(), 'phí khai sinh như thế nào ?');
+  const afterMismatch = updateContextAfterBotReply(t1.nextFrame, {
+    resolvedProcedureCode: 'TTHC-HT-02',
+    abstained: false,
+    display: { rawDecision: 'ANSWER' },
+  });
+  assertEqual(afterMismatch.documentInFocus?.procedureCode, 'TTHC-HT-01', 'resolvedProcedureCode mismatch must NOT overwrite TTHC-HT-01');
+  const followUp = advanceContextOnUserInput(afterMismatch, 'còn bao lâu?');
+  assertEqual(followUp.nextFrame.documentInFocus?.procedureCode, 'TTHC-HT-01', 'follow-up còn bao lâu stays on TTHC-HT-01');
+
+  const afterCitMismatch = updateContextAfterBotReply(t1.nextFrame, {
+    abstained: false,
+    citations: [{ procedureCode: 'TTHC-HT-02', chunkCode: 'C_BAD' }],
+    display: { rawDecision: 'ANSWER' },
+  });
+  assertEqual(afterCitMismatch.documentInFocus?.procedureCode, 'TTHC-HT-01', 'citation mismatch must NOT overwrite TTHC-HT-01');
+  assertEqual(resolveSafeHistoryProcedureCode('TTHC-HT-01', 'TTHC-HT-02', null), 'TTHC-HT-01', 'outbound history drops wrong server procedureCode');
+
+  const userSwitch = advanceContextOnUserInput(afterMismatch, 'thủ tục đăng ký kết hôn mất bao lâu?');
+  assertEqual(userSwitch.nextFrame.documentInFocus?.procedureCode, 'TTHC-HT-02', 'user-initiated procedure switch succeeds');
+
+  const safetyReset = updateContextAfterBotReply(t1.nextFrame, {
+    abstained: true,
+    display: { rawDecision: 'ABSTAIN', permissionDenied: true },
+  });
+  assertEqual(safetyReset.documentInFocus, null, 'permissionDenied resets documentInFocus');
+  assertEqual(safetyReset.turnCount, 0, 'permissionDenied resets turnCount');
 });
 
 async function main(): Promise<void> {
