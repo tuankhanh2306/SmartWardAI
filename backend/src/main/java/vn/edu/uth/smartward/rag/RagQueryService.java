@@ -705,6 +705,15 @@ public class RagQueryService {
         List<String> suggestions = RagConversationalResponseBuilder.POPULAR_PROCEDURE_SUGGESTIONS;
 
         if (!hasExternalAuth) {
+            Optional<RagAskResponse> approvedFallbackOpt =
+                    hitlQueueManager.findApprovedHitlResponse(hitlRepository, rawQuery, threshold, startTime);
+            if (approvedFallbackOpt.isPresent()) {
+                RagAskResponse approvedResp = approvedFallbackOpt.get();
+                queryCacheService.putResponse(cacheKey, approvedResp, 86400);
+                log.info("[HITL_DB_FALLBACK] Rehydrated APPROVED HITL answer from PostgreSQL and warmed Redis 24h for query ({}).",
+                        RagPromptAndCitationHelper.summarizeQueryForTimingLog(rawQuery));
+                return approvedResp;
+            }
             LegalChunkMatch topCandidate = candidateChunks.isEmpty() ? null : candidateChunks.get(0);
             log.warn("[HITL_QUEUE] Below-floor query queued ({}) (S_max={} < theta_lower={}).",
                     RagPromptAndCitationHelper.summarizeQueryForTimingLog(rawQuery),

@@ -475,4 +475,83 @@ class CitizenDossierServiceTest {
         assertThat(cache).isNotNull();
         assertThat(cache.size()).isLessThanOrEqualTo(1000);
     }
+
+    @Test
+    @DisplayName("Daily limit: rejects 6th submission on the same day across wards with RATE_LIMIT_EXCEEDED")
+    void submitDossier_exceedsDailyLimitPerCitizenAcrossWards_throwsRateLimit() {
+        when(dossierRepository.countByCitizenCccdAndCreatedAtGreaterThanEqualAndCreatedAtLessThan(
+                eq("089095012345"), any(Instant.class), any(Instant.class)))
+                .thenReturn(5L);
+
+        SubmitDossierRequest req = SubmitDossierRequest.builder()
+                .procedureCode("TTHC-CT-01")
+                .wardCode("AG_P_BINHAN")
+                .citizenCccd("089095012345")
+                .formData(Map.of("fullName", "NGUYEN VAN A"))
+                .build();
+
+        assertThatThrownBy(() -> dossierService.submitDossier(req))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException be = (BusinessException) ex;
+                    assertThat(be.getErrorCode()).isEqualTo(ErrorCode.RATE_LIMIT_EXCEEDED);
+                    assertThat(be.getMessage()).contains("5 lượt gửi hồ sơ trong ngày");
+                });
+
+        verify(dossierRepository, never()).save(any(CitizenDossier.class));
+        verify(dossierRepository, never()).saveAndFlush(any(CitizenDossier.class));
+    }
+
+    @Test
+    @DisplayName("Daily limit: allows 5th submission when citizen has submitted 4 dossiers today")
+    void submitDossier_underDailyLimit_allowsSubmission() {
+        when(dossierRepository.countByCitizenCccdAndCreatedAtGreaterThanEqualAndCreatedAtLessThan(
+                eq("089095012345"), any(Instant.class), any(Instant.class)))
+                .thenReturn(4L);
+        when(dossierRepository.existsByDossierCode(any())).thenReturn(false);
+        when(dossierRepository.save(any(CitizenDossier.class))).thenAnswer(inv -> {
+            CitizenDossier arg = inv.getArgument(0);
+            arg.setId(202L);
+            arg.setCreatedAt(Instant.now());
+            return arg;
+        });
+
+        DossierSubmissionResponse res = dossierService.submitDossier(SubmitDossierRequest.builder()
+                .procedureCode("TTHC-CT-01")
+                .wardCode("AG_P_LONGXUYEN")
+                .citizenCccd("089095012345")
+                .formData(Map.of("fullName", "NGUYEN VAN A"))
+                .build());
+
+        assertThat(res.status()).isEqualTo("PENDING");
+        verify(dossierRepository, times(1)).save(any(CitizenDossier.class));
+    }
+
+    @Test
+    @DisplayName("Daily limit: network retry with existing idempotencyKey still returns persisted dossier even at daily cap")
+    void submitDossier_idempotentRetryAtDailyLimit_returnsExistingDossier() {
+        CitizenDossier existing = CitizenDossier.builder()
+                .id(303L)
+                .dossierCode("HS-20261215-AGPLONGXUYEN-0005")
+                .procedureCode("TTHC-CT-01")
+                .wardCode("AG_P_LONGXUYEN")
+                .citizenCccd("089095012345")
+                .status("PENDING")
+                .idempotencyKey("IDEM-RETRY-5")
+                .createdAt(Instant.now())
+                .build();
+        when(dossierRepository.findByIdempotencyKey("IDEM-RETRY-5")).thenReturn(Optional.of(existing));
+
+        DossierSubmissionResponse res = dossierService.submitDossier(SubmitDossierRequest.builder()
+                .procedureCode("TTHC-CT-01")
+                .wardCode("AG_P_LONGXUYEN")
+                .citizenCccd("089095012345")
+                .idempotencyKey("IDEM-RETRY-5")
+                .formData(Map.of("fullName", "NGUYEN VAN A"))
+                .build());
+
+        assertThat(res.dossierCode()).isEqualTo("HS-20261215-AGPLONGXUYEN-0005");
+        verify(dossierRepository, never()).countByCitizenCccdAndCreatedAtGreaterThanEqualAndCreatedAtLessThan(
+                any(), any(), any());
+    }
 }

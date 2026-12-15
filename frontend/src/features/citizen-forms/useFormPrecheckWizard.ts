@@ -376,8 +376,8 @@ export function useFormPrecheckWizard(params: {
     }
   };
 
-  // Reuse the same idempotency key when retrying a precheck submission.
-  const handleSubmitDossier = async () => {
+  // Reuse the same idempotency key when retrying a precheck submission for the same ward.
+  const submitDossierForWard = async (targetWard: WardItem) => {
     if (submitLoading || submittedDossier) return;
     const cleanProc = canonicalProcedureCode.trim().toUpperCase();
     if (
@@ -413,20 +413,30 @@ export function useFormPrecheckWizard(params: {
       return;
     }
 
+    const isWardSwitched = targetWard.code !== currentWard.code;
+    const nextAttemptUuid = isWardSwitched ? generateSubmissionAttemptUuid() : submissionAttemptUuid;
+    if (isWardSwitched) {
+      setSubmissionAttemptUuid(nextAttemptUuid);
+    }
+
     setSubmitError(null);
     setSubmitLoading(true);
     try {
       let submitRes: DossierSubmissionResponse;
       try {
-        submitRes = await submitDossier({
+        const baseSubmitPayload = {
           procedureCode: canonicalProcedureCode,
-          wardCode: currentWard.code,
+          wardCode: targetWard.code,
           citizenCccd: cleanCccd,
-          idempotencyKey: submissionAttemptUuid,
           formData: {...currentFormDataPayload, ...(currentFormDataPayload.householdMembers ? {householdMembers: JSON.parse(currentFormDataPayload.householdMembers)} : {})},
           precheckReport: precheckResult,
           vaultDocIds: ocr.vaultDocInfo?.docId ? [ocr.vaultDocInfo.docId] : [],
-        });
+        };
+        submitRes = await submitDossier(
+          isWardSwitched
+            ? { ...baseSubmitPayload, idempotencyKey: nextAttemptUuid }
+            : { ...baseSubmitPayload, idempotencyKey: submissionAttemptUuid }
+        );
       } catch (submitErr: any) {
         console.error('[DossierSubmissionFailed]', submitErr?.message);
         const serverMsg = submitErr?.response?.data?.message;
@@ -459,14 +469,14 @@ export function useFormPrecheckWizard(params: {
         contactPhone: cleanPhone,
         appointmentCode: undefined,
         errorCount: issues.length,
-        wardName: currentWard.name,
-        wardCode: currentWard.code,
+        wardName: targetWard.name,
+        wardCode: targetWard.code,
         vaultToken: ocr.vaultDocInfo?.oneTimeToken,
         vaultDocId: ocr.vaultDocInfo?.docId,
         details: {
           dob: dob || 'Chưa cung cấp',
           gender: gender || 'Chưa xác định',
-          address: address || currentWard.name,
+          address: address || targetWard.name,
           confidence: 99.0,
           sharpnessScore: ocr.visionGateResult?.sharpnessScore ?? undefined,
           templateMatched: ocr.visionGateResult?.templateMatched ?? undefined,
@@ -480,6 +490,10 @@ export function useFormPrecheckWizard(params: {
     } finally {
       setSubmitLoading(false);
     }
+  };
+
+  const handleSubmitDossier = async () => {
+    await submitDossierForWard(currentWard);
   };
 
   const handleWizardStepClick = (targetStep: 1 | 2 | 3) => {
@@ -552,7 +566,7 @@ export function useFormPrecheckWizard(params: {
     dossierAddressInputRef, dossierEmailInputRef, dossierPhoneInputRef,
     ocr,
     handleCccdQrSuccess, handleSelectFormType, handleWizardStepClick,
-    handlePrecheck, handleSubmitDossier, handleDownloadQrPassPdf,
+    handlePrecheck, handleSubmitDossier, handleSubmitDossierToWard: submitDossierForWard, handleDownloadQrPassPdf,
     clearAllFormInputs, restoreDraftState,
   };
 }
