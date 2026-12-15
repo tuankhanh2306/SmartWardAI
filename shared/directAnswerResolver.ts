@@ -3,9 +3,9 @@
  * Enforces Section 4.1–4.2 rules strictly:
  *  - Preserves rawDecision, citations, safety, HITL, ABSTAIN, and scenarios.
  *  - Never treats automated T02 audit (humanApproved=false) as human-signed-off.
- *  - Blocks missing, conflicting, wrong-ward, expired, or unapproved data across
- *    summary, details ("Xem chi tiết"), AND TTS/Copy.
- *  - Never re-asks the procedure name when the user already stated it (e.g. TTHC-HT-01 fee).
+ *  - Rejects wrong procedure vs explicit request, missing verified=true / sourceCode /
+ *    procedureCode, wrong ward, negated timely phrases ("không đúng hạn"), and numbers ending in 0.
+ *  - Blocks unverified/conflicting/wrong-ward/unapproved data across ALL surfaces & ALL 4 flag modes.
  */
 
 import {
@@ -122,6 +122,37 @@ const FIELD_NAMES_VI: Record<VerifiedFactFieldKey, string> = {
   LOCATION: 'nơi nộp hồ sơ',
 };
 
+export interface FeeSafetyAnalysis {
+  hasPositiveAmount: boolean;
+  isExplicitFree: boolean;
+  hasNegatedTimely: boolean;
+  hasPositiveTimely: boolean;
+}
+
+export function analyzeFeeValueSafety(text: string): FeeSafetyAnalysis {
+  const valNoAcc = stripVietnameseAccents(text || '');
+  // Any non-zero monetary amount (e.g. "123.000 đồng", "8,000 VNĐ", "50 nghin")
+  const hasPositiveAmount =
+    /\b[1-9]\d*(?:[.,]\d{3})*(?:\s*(?:dong|vnd|nghin|ngan|trieu|\bd\b))/.test(valNoAcc) ||
+    /\b[1-9]\d{1,2}[.,]\d{3}\b/.test(valNoAcc);
+  const isExplicitZero = /(?:^|[^0-9.,])0\s*(?:dong|vnd|d)(?:$|[^a-z0-9])/.test(valNoAcc);
+  const isExplicitFreeWord = /\b(?:mien\s*(?:le\s*)?phi|khong\s*(?:thu|mat)\s*(?:le\s*)?phi)\b/.test(valNoAcc);
+  const isExplicitFree = !hasPositiveAmount && (isExplicitZero || isExplicitFreeWord);
+
+  const hasNegatedTimely = /\b(?:khong\s+dung\s+han|chua\s+dung\s+han|qua\s+han|tre\s+han|cham\s+han)\b/.test(
+    valNoAcc
+  );
+  const hasPositiveTimely =
+    !hasNegatedTimely && /\b(?:dung\s+han|trong\s*(?:thoi\s*han\s*)?60\s*ngay)\b/.test(valNoAcc);
+
+  return {
+    hasPositiveAmount,
+    isExplicitFree,
+    hasNegatedTimely,
+    hasPositiveTimely,
+  };
+}
+
 function normalizeRawDecision(reply?: BotReplyContextSignal | null): string {
   if (!reply) return 'UNKNOWN';
   if (reply.display?.rawDecision) return reply.display.rawDecision.trim().toUpperCase();
@@ -141,8 +172,8 @@ function isWardCompatible(
   if (candidateWardCode) {
     const candNorm = stripVietnameseAccents(candidateWardCode).toUpperCase();
     if (candNorm === 'PROVINCIAL' || candNorm === 'OUT_OF_WARD_SCOPE') return false;
-    const strippedCand = candNorm.replace(/^(?:PHUONG|XA|THITRAN|THI_TRAN)_+/, '');
-    const strippedScope = scopeNorm.replace(/^(?:PHUONG|XA|THITRAN|THI_TRAN)_+/, '');
+    const strippedCand = candNorm.replace(/^(?:AG_P_|AG_X_|PHUONG_|XA_|THITRAN_|THI_TRAN_)+/, '');
+    const strippedScope = scopeNorm.replace(/^(?:AG_P_|AG_X_|PHUONG_|XA_|THITRAN_|THI_TRAN_)+/, '');
     if (
       candNorm !== 'AN_GIANG_WARD' &&
       scopeNorm !== 'AN_GIANG_WARD' &&
@@ -174,13 +205,97 @@ function isWardCompatible(
 function resolveRagVerifiedField(
   field: VerifiedFactFieldKey,
   targetCode: string,
+  explicitRequestedCode: string | null,
   resolution: ContextTurnResolution,
   reply: BotReplyContextSignal,
   activeWardScope: string,
   activeWardName: string,
   parsedIntent: ParsedChatIntent
 ): ResolvedFieldFact {
-  const structured = reply.display?.verifiedFacts?.[field];
+  // Block immediately if reply target procedure contradicts user's explicit request
+  const replyProcCode =
+    (reply.display?.verifiedProcedureCode || reply.resolvedProcedureCode || '').trim().toUpperCase() || null;
+  if (explicitRequestedCode && replyProcCode && explicitRequestedCode !== replyProcCode) {
+    return {
+      field,
+      provenance: 'UNVERIFIED_HONEST',
+      verified: false,
+      value: null,
+      essentialCondition: null,
+      unverifiedNote: `Phản hồi trả về thuộc thủ tục khác (${replyProcCode}), không khớp thủ tục bạn hỏi (${explicitRequestedCode}).`,
+      sourceRef: null,
+      blockReason: 'SOURCE_CONFLICT',
+    };
+  }
+
+  const hasStructuredMap = Boolean(
+    reply.display?.verifiedFacts &&
+      Object.prototype.hasOwnProperty.call(reply.display.verifiedFacts, field)
+  );
+  const structured = hasStructuredMap ? reply.display?.verifiedFacts?.[field] : undefined;
+
+  // Strict structured fact validation: if structured metadata is provided for the field,
+  // EVERY required provenance attribute MUST pass (no silent scrape fallback when metadata is invalid!)
+  if (hasStructuredMap) {
+    if (!structured || structured.verified !== true) {
+      return {
+        field,
+        provenance: 'UNVERIFIED_HONEST',
+        verified: false,
+        value: null,
+        essentialCondition: null,
+        unverifiedNote: `Dữ kiện ${FIELD_NAMES_VI[field]} chưa có xác nhận hợp lệ (verified=true).`,
+        sourceRef: null,
+        blockReason: 'MISSING_SOURCE',
+      };
+    }
+
+    const structuredSource =
+      structured.sourceCodes?.filter((s) => Boolean(s && s.trim())).join(', ') ||
+      structured.sourceCode?.trim() ||
+      structured.sourceTitle?.trim() ||
+      '';
+    if (!structuredSource) {
+      return {
+        field,
+        provenance: 'UNVERIFIED_HONEST',
+        verified: false,
+        value: null,
+        essentialCondition: null,
+        unverifiedNote: `Dữ kiện ${FIELD_NAMES_VI[field]} thiếu mã nguồn đối chiếu.`,
+        sourceRef: null,
+        blockReason: 'MISSING_SOURCE',
+      };
+    }
+
+    const structuredProc = structured.procedureCode?.trim().toUpperCase() || '';
+    if (!structuredProc || structuredProc !== targetCode || (explicitRequestedCode && structuredProc !== explicitRequestedCode)) {
+      return {
+        field,
+        provenance: 'UNVERIFIED_HONEST',
+        verified: false,
+        value: null,
+        essentialCondition: null,
+        unverifiedNote: `Dữ kiện ${FIELD_NAMES_VI[field]} thiếu mã thủ tục hoặc không khớp thủ tục đang hỏi.`,
+        sourceRef: null,
+        blockReason: 'SOURCE_CONFLICT',
+      };
+    }
+
+    if (!isWardCompatible(activeWardScope, structured.wardScope, activeWardName, structured.value)) {
+      return {
+        field,
+        provenance: 'UNVERIFIED_HONEST',
+        verified: false,
+        value: null,
+        essentialCondition: null,
+        unverifiedNote: `Chưa xác minh được ${FIELD_NAMES_VI[field]} cho đúng địa bàn ${activeWardName}.`,
+        sourceRef: null,
+        blockReason: 'WARD_MISMATCH',
+      };
+    }
+  }
+
   const citations = (reply.citations || []).filter(
     (c) =>
       c.chunkCode?.trim() &&
@@ -200,34 +315,6 @@ function resolveRagVerifiedField(
     };
   }
 
-  // Ward compatibility check across citations & structured fact
-  if (structured) {
-    if (structured.procedureCode && structured.procedureCode.trim().toUpperCase() !== targetCode) {
-      return {
-        field,
-        provenance: 'UNVERIFIED_HONEST',
-        verified: false,
-        value: null,
-        essentialCondition: null,
-        unverifiedNote: `Dữ kiện ${FIELD_NAMES_VI[field]} thuộc thủ tục khác.`,
-        sourceRef: null,
-        blockReason: 'SOURCE_CONFLICT',
-      };
-    }
-    if (!isWardCompatible(activeWardScope, structured.wardScope, activeWardName, structured.value)) {
-      return {
-        field,
-        provenance: 'UNVERIFIED_HONEST',
-        verified: false,
-        value: null,
-        essentialCondition: null,
-        unverifiedNote: `Chưa xác minh được ${FIELD_NAMES_VI[field]} cho đúng địa bàn ${activeWardName}.`,
-        sourceRef: null,
-        blockReason: 'WARD_MISMATCH',
-      };
-    }
-  }
-
   for (const c of citations) {
     const citText = c.content || c.excerpt || '';
     if (!isWardCompatible(activeWardScope, c.wardCode, activeWardName, citText)) {
@@ -244,46 +331,47 @@ function resolveRagVerifiedField(
     }
   }
 
-  // Run verifiedFactLead ground-truth check for this single field
-  const singleFieldResolution: ContextTurnResolution = {
-    ...resolution,
-    nextFrame: {
-      ...resolution.nextFrame,
-      documentInFocus: resolution.nextFrame.documentInFocus || {
-        procedureCode: targetCode,
-        procedureName: targetCode,
-        documentType: null,
-      },
-      requestedFact: field,
-      requestedFacts: [field],
-    },
-  };
-  const factLead = resolveVerifiedFactLead(singleFieldResolution, reply);
-
-  const structuredVal = structured?.verified !== false ? structured?.value?.trim() || null : null;
   let value: string | null = null;
   let sourceRef: string | null = null;
   let essentialCondition: string | null = null;
   let unverifiedNote: string | null = null;
 
-  if (factLead?.factVerified && factLead.displayTextOverride) {
-    const firstLine = factLead.displayTextOverride.split('\n')[0] || '';
-    const extracted = firstLine.replace(/^\*\*[^:]+:\*\*\s*/, '').trim();
-    if (extracted && extracted !== 'chưa xác minh') {
-      value = extracted;
+  if (structured && structured.verified === true) {
+    const structuredVal = structured.value?.trim() || '';
+    if (structuredVal && structuredVal !== 'chưa xác minh') {
+      value = structuredVal;
+      sourceRef =
+        structured.sourceCodes?.filter(Boolean).join(', ') ||
+        structured.sourceCode?.trim() ||
+        structured.sourceTitle?.trim() ||
+        null;
     }
-    const srcLine = factLead.displayTextOverride
-      .split('\n')
-      .find((l) => l.includes('Nguồn đối chiếu:'));
-    sourceRef = srcLine ? srcLine.replace(/^.*Nguồn đối chiếu:\*\*\s*/, '').trim() : null;
-  } else if (structuredVal && structuredVal !== 'chưa xác minh') {
-    value = structuredVal;
-    sourceRef =
-      structured?.sourceCodes?.filter(Boolean).join(', ') ||
-      structured?.sourceCode ||
-      structured?.sourceTitle ||
-      citations.map((c) => c.chunkCode).filter(Boolean).join(', ') ||
-      null;
+  } else {
+    const singleFieldResolution: ContextTurnResolution = {
+      ...resolution,
+      nextFrame: {
+        ...resolution.nextFrame,
+        documentInFocus: resolution.nextFrame.documentInFocus || {
+          procedureCode: targetCode,
+          procedureName: targetCode,
+          documentType: null,
+        },
+        requestedFact: field,
+        requestedFacts: [field],
+      },
+    };
+    const factLead = resolveVerifiedFactLead(singleFieldResolution, reply);
+    if (factLead?.factVerified && factLead.displayTextOverride) {
+      const firstLine = factLead.displayTextOverride.split('\n')[0] || '';
+      const extracted = firstLine.replace(/^\*\*[^:]+:\*\*\s*/, '').trim();
+      if (extracted && extracted !== 'chưa xác minh') {
+        value = extracted;
+      }
+      const srcLine = factLead.displayTextOverride
+        .split('\n')
+        .find((l) => l.includes('Nguồn đối chiếu:'));
+      sourceRef = srcLine ? srcLine.replace(/^.*Nguồn đối chiếu:\*\*\s*/, '').trim() : null;
+    }
   }
 
   if (!value || !sourceRef || sourceRef === 'chưa xác minh') {
@@ -299,28 +387,14 @@ function resolveRagVerifiedField(
     };
   }
 
-  // Check TTHC-HT-01 fee condition integrity (Section 2 & 7.1):
-  // Never assert unconditional free when missing "đúng hạn / 60 ngày" while query asks overdue or citation omits it.
+  // Birth registration fee integrity: never treat positive amounts ending in 0 or "lần đầu" as free;
+  // never treat "không đúng hạn" as timely exemption; block free claims lacking "đúng hạn" / "60 ngày".
   if (targetCode === 'TTHC-HT-01' && field === 'FEE') {
-    const valNoAcc = stripVietnameseAccents(value);
-    const citAllNoAcc = stripVietnameseAccents(citations.map((c) => c.content || c.excerpt || '').join(' '));
-    const looksFree = /(mien phi|mien le phi|0\s*d|khong thu le phi)/.test(valNoAcc);
-    const mentionsTimely = /(dung han|60 ngay|lan dau)/.test(valNoAcc) || /(dung han|60 ngay)/.test(citAllNoAcc);
+    const citTextAll = citations.map((c) => c.content || c.excerpt || '').join(' ');
+    const feeCheck = analyzeFeeValueSafety(value);
+    const citCheck = analyzeFeeValueSafety(citTextAll);
 
-    if (parsedIntent.conditions.overdue) {
-      // User explicitly asked overdue fee -> RAG local tier is unverified
-      return {
-        field,
-        provenance: 'UNVERIFIED_HONEST',
-        verified: false,
-        value: null,
-        essentialCondition: null,
-        unverifiedNote: 'Mức lệ phí khi đăng ký khai sinh quá hạn tại địa phương bạn hiện chưa xác minh được từ nguồn đã duyệt.',
-        sourceRef: null,
-        blockReason: 'SOURCE_CONFLICT',
-      };
-    }
-    if (looksFree && !mentionsTimely) {
+    if (parsedIntent.conditions.overdue && feeCheck.isExplicitFree) {
       return {
         field,
         provenance: 'UNVERIFIED_HONEST',
@@ -328,19 +402,34 @@ function resolveRagVerifiedField(
         value: null,
         essentialCondition: null,
         unverifiedNote:
-          'Nguồn hiện tại thiếu điều kiện áp dụng (đúng hạn 60 ngày) nên chưa xác minh đủ toàn bộ mức lệ phí khai sinh.',
+          'Mức lệ phí khi đăng ký khai sinh quá hạn tại địa phương bạn hiện chưa xác minh được từ nguồn đã duyệt.',
         sourceRef: null,
         blockReason: 'SOURCE_CONFLICT',
       };
     }
-    if (looksFree && mentionsTimely) {
+
+    if (feeCheck.isExplicitFree) {
+      const timelyConfirmed = feeCheck.hasPositiveTimely || (!feeCheck.hasNegatedTimely && citCheck.hasPositiveTimely);
+      if (!timelyConfirmed) {
+        return {
+          field,
+          provenance: 'UNVERIFIED_HONEST',
+          verified: false,
+          value: null,
+          essentialCondition: null,
+          unverifiedNote:
+            'Nguồn hiện tại thiếu điều kiện áp dụng (đúng hạn 60 ngày) nên chưa xác minh đủ mức lệ phí miễn.',
+          sourceRef: null,
+          blockReason: 'SOURCE_CONFLICT',
+        };
+      }
       value = 'Miễn lệ phí khi đăng ký khai sinh lần đầu đúng hạn';
       essentialCondition = 'Áp dụng khi đăng ký đúng hạn trong thời hạn 60 ngày kể từ ngày sinh.';
       unverifiedNote = 'Mức phí khi đăng ký quá hạn ở địa phương bạn, mình chưa xác minh được.';
     }
   }
 
-  // Check TTHC-HT-04 per-copy vs whole dossier ambiguity if asked specifically
+  // TTHC-HT-04 per-copy vs whole dossier ambiguity
   if (targetCode === 'TTHC-HT-04' && field === 'FEE' && parsedIntent.conditions.perCopyVsWholeDossier) {
     const valNoAcc = stripVietnameseAccents(value);
     if (!/(ban sao|moi ban|trang)/.test(valNoAcc)) {
@@ -381,7 +470,6 @@ function resolvePublicCatalogField(
     };
   }
 
-  // Section 4.2 exclusions: lost doc, re-register, copy extract, foreign element, multi-proc, negation/conflict
   if (
     parsedIntent.isLostDocumentQuery ||
     parsedIntent.action === 'RE_REGISTER' ||
@@ -416,7 +504,6 @@ function resolvePublicCatalogField(
     };
   }
 
-  // Server CLARIFY candidate check: never guess from multiple candidates or substring button matching
   const serverSuggestions = (reply?.suggestions || []).map((s) => stripVietnameseAccents(s)).filter(Boolean);
   if (serverSuggestions.length > 1) {
     return {
@@ -513,7 +600,6 @@ function resolvePublicCatalogField(
     };
   }
 
-  // Strict T02 sign-off gate: automated T02 audit MUST NOT be treated as human-approved!
   if (!cell.humanApproved || cell.reviewerStatus !== 'HUMAN_APPROVED') {
     return {
       field,
@@ -616,14 +702,19 @@ export function resolveDirectAnswer(
     legacyDisplayText.includes(VERIFIED_LEGAL_DISCLAIMER);
   const disclaimer = hasDisclaimer ? VERIFIED_LEGAL_DISCLAIMER : null;
 
-  const candidateProcCode =
-    reply?.display?.verifiedProcedureCode ||
-    reply?.resolvedProcedureCode ||
-    reply?.citations?.find((c) => c.procedureCode)?.procedureCode ||
-    resolution.nextFrame.documentInFocus?.procedureCode ||
-    parsedIntent.explicitProcedure.primary?.procedureCode ||
+  const explicitRequestedCode =
+    parsedIntent.explicitProcedure.primary?.procedureCode?.trim().toUpperCase() ||
+    resolution.nextFrame.documentInFocus?.procedureCode?.trim().toUpperCase() ||
     null;
-  const normalizedCode = candidateProcCode ? candidateProcCode.trim().toUpperCase() : null;
+
+  const replyProcCode =
+    reply?.display?.verifiedProcedureCode?.trim().toUpperCase() ||
+    reply?.resolvedProcedureCode?.trim().toUpperCase() ||
+    reply?.citations?.find((c) => c.procedureCode)?.procedureCode?.trim().toUpperCase() ||
+    null;
+
+  // Always prefer user's explicit procedure if present so mismatches are detected & blocked cleanly
+  const normalizedCode = explicitRequestedCode || replyProcCode || null;
   const catalogProc = normalizedCode ? catalog[normalizedCode] || null : null;
   const procedureName =
     resolution.nextFrame.documentInFocus?.procedureName ||
@@ -631,14 +722,12 @@ export function resolveDirectAnswer(
     catalogProc?.procedureName ||
     null;
 
-  // Determine if the user ALREADY made the procedure clear (even if backend returned CLARIFY)
   const procedureKnown = Boolean(
     normalizedCode &&
       !parsedIntent.isMultiProcedureQuery &&
       parsedIntent.explicitProcedure.matchKind !== 'AMBIGUOUS'
   );
 
-  // Requested fields in order
   const requestedFields: VerifiedFactFieldKey[] =
     parsedIntent.requestedFacts.length > 0
       ? parsedIntent.requestedFacts
@@ -651,7 +740,6 @@ export function resolveDirectAnswer(
           ? [resolution.nextFrame.requestedFact]
           : [];
 
-  // 1. Safety & RBAC/Injection precedence (NEVER override)
   if (isSafetyBlockedReply(reply)) {
     return {
       mode: 'SAFETY_BLOCKED',
@@ -682,7 +770,6 @@ export function resolveDirectAnswer(
     };
   }
 
-  // 2. Emergency 113/114/115 precedence
   if (postPresentation.displayTextOverride && /(HỖ TRỢ KHẨN CẤP|113|114|115)/.test(postPresentation.displayTextOverride)) {
     return {
       mode: 'EMERGENCY_SUPPORT',
@@ -713,7 +800,6 @@ export function resolveDirectAnswer(
     };
   }
 
-  // 3. Weather / out-of-scope redirect
   const isWeatherQuery =
     /(thoi tiet|du bao thoi tiet|nhiet do|troi hom nay|mua hay nang|nang hay mua|mua khong|nang khong)/.test(
       parsedIntent.qNoAccent
@@ -752,7 +838,6 @@ export function resolveDirectAnswer(
     };
   }
 
-  // 4. Dedicated multi-turn scenarios (lost birth cert, marriage, death, residency, certification, social, land/build)
   if (postPresentation.scenarioMatched) {
     return {
       mode: 'SCENARIO_GUIDANCE',
@@ -783,7 +868,6 @@ export function resolveDirectAnswer(
     };
   }
 
-  // 5. HITL or ABSTAIN (preserve server message/record status honestly)
   if (rawDecision === 'HITL' || reply?.hitlQueued || (rawDecision === 'ABSTAIN' && !procedureKnown)) {
     return {
       mode: 'HITL_OR_ABSTAIN',
@@ -814,7 +898,6 @@ export function resolveDirectAnswer(
     };
   }
 
-  // 6. Need procedure clarify (unknown procedure or ambiguous multi-procedure query)
   if (!procedureKnown || parsedIntent.explicitProcedure.matchKind === 'AMBIGUOUS') {
     return {
       mode: 'NEED_PROCEDURE_CLARIFY',
@@ -845,7 +928,6 @@ export function resolveDirectAnswer(
     };
   }
 
-  // 7. Procedure IS known (`normalizedCode`). Resolve requested fields cleanly or overview.
   const isServerAnswer =
     Boolean(reply) &&
     !reply?.abstained &&
@@ -853,7 +935,6 @@ export function resolveDirectAnswer(
     rawDecision === 'ANSWER';
 
   if (requestedFields.length === 0) {
-    // Overview query (e.g. "Đăng ký khai sinh", "không, mình xin bản sao")
     return {
       mode: flags.compactDirectAnswerEnabled ? 'OVERVIEW_COMPACT' : 'LEGACY_PASSTHROUGH',
       rawDecision,
@@ -893,14 +974,14 @@ export function resolveDirectAnswer(
       fieldRes = resolveRagVerifiedField(
         field,
         normalizedCode!,
+        explicitRequestedCode,
         resolution,
         reply,
         activeWardScope,
         activeWardName,
         parsedIntent
       );
-      // Fallback to verified, human-approved Public Catalog ONLY if server ANSWER lacked that specific field AND flag enabled
-      if (!fieldRes.verified && flags.publicCatalogCardEnabled) {
+      if (!fieldRes.verified && flags.publicCatalogCardEnabled && fieldRes.blockReason !== 'WARD_MISMATCH' && fieldRes.blockReason !== 'SOURCE_CONFLICT') {
         const catTry = resolvePublicCatalogField(
           field,
           normalizedCode!,
@@ -971,7 +1052,7 @@ export function resolveDirectAnswer(
     activeWardName,
     preferredSectionId: postPresentation.preferredSectionId,
     pendingQuestion: null,
-    suggestions: anyVerified ? [] : (reply?.suggestions?.length === 1 ? [] : []),
+    suggestions: [],
     rawAnswerText,
     legacyDisplayText,
     disclaimer,

@@ -1,7 +1,8 @@
 /**
  * Shared Feature Flags for Direct Answers (T05 / Mục 8 Rollback Controls).
  * Both flags default to `false` in shared production builds so rollback is immediate.
- * Tests, isolated benchmarks, and opt-in previews can enable either or both independently.
+ * Uses direct static `process.env.EXPO_PUBLIC_*` member expressions so Metro / Expo
+ * inline env replacement works cleanly without dynamic `env[key]` lookups or `import.meta`.
  * Zero local dependencies.
  */
 
@@ -15,11 +16,11 @@ export const DEFAULT_DIRECT_ANSWER_FLAGS: Readonly<DirectAnswerFeatureFlags> = O
   publicCatalogCardEnabled: false,
 });
 
-export const DIRECT_ANSWER_DISPLAY_VERSION = '2026-12-15.da-v1';
+export const DIRECT_ANSWER_DISPLAY_VERSION = '2026-12-15.da-v2';
 
 let runtimeFlagsOverride: Partial<DirectAnswerFeatureFlags> | null = null;
 
-function parseEnvBool(raw: unknown): boolean | undefined {
+export function parseFlagBool(raw: unknown): boolean | undefined {
   if (typeof raw === 'boolean') return raw;
   if (typeof raw !== 'string') return undefined;
   const v = raw.trim().toLowerCase();
@@ -28,49 +29,39 @@ function parseEnvBool(raw: unknown): boolean | undefined {
   return undefined;
 }
 
-function readEnvFlag(keys: string[]): boolean | undefined {
-  const envObj =
-    typeof process !== 'undefined' && process && process.env
-      ? (process.env as Record<string, string | undefined>)
-      : undefined;
-  if (envObj) {
-    for (const key of keys) {
-      const parsed = parseEnvBool(envObj[key]);
-      if (parsed !== undefined) return parsed;
-    }
-  }
-
-  try {
-    // Vite import.meta.env lookup when bundled in Web
-    const metaEnv = (import.meta as unknown as { env?: Record<string, unknown> })?.env;
-    if (metaEnv) {
-      for (const key of keys) {
-        const parsed = parseEnvBool(metaEnv[key]);
-        if (parsed !== undefined) return parsed;
-      }
-    }
-  } catch {
-    // Ignore when not in ESM module context
-  }
-  return undefined;
-}
-
 export function resolveDirectAnswerFlags(
   override?: Partial<DirectAnswerFeatureFlags> | null
 ): DirectAnswerFeatureFlags {
-  const envCompact = readEnvFlag(['EXPO_PUBLIC_COMPACT_DIRECT_ANSWER', 'VITE_COMPACT_DIRECT_ANSWER']);
-  const envCatalog = readEnvFlag(['EXPO_PUBLIC_PUBLIC_CATALOG_CARD', 'VITE_PUBLIC_CATALOG_CARD']);
+  // Static member access required by Expo / Metro inline babel plugin for EXPO_PUBLIC_*
+  const envExpoCompact =
+    typeof process !== 'undefined' && process.env
+      ? parseFlagBool(process.env.EXPO_PUBLIC_COMPACT_DIRECT_ANSWER)
+      : undefined;
+  const envExpoCatalog =
+    typeof process !== 'undefined' && process.env
+      ? parseFlagBool(process.env.EXPO_PUBLIC_PUBLIC_CATALOG_CARD)
+      : undefined;
+  const envViteCompact =
+    typeof process !== 'undefined' && process.env
+      ? parseFlagBool(process.env.VITE_COMPACT_DIRECT_ANSWER)
+      : undefined;
+  const envViteCatalog =
+    typeof process !== 'undefined' && process.env
+      ? parseFlagBool(process.env.VITE_PUBLIC_CATALOG_CARD)
+      : undefined;
 
   return {
     compactDirectAnswerEnabled:
       override?.compactDirectAnswerEnabled ??
       runtimeFlagsOverride?.compactDirectAnswerEnabled ??
-      envCompact ??
+      envExpoCompact ??
+      envViteCompact ??
       DEFAULT_DIRECT_ANSWER_FLAGS.compactDirectAnswerEnabled,
     publicCatalogCardEnabled:
       override?.publicCatalogCardEnabled ??
       runtimeFlagsOverride?.publicCatalogCardEnabled ??
-      envCatalog ??
+      envExpoCatalog ??
+      envViteCatalog ??
       DEFAULT_DIRECT_ANSWER_FLAGS.publicCatalogCardEnabled,
   };
 }

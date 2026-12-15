@@ -5,7 +5,9 @@
  * Guarantees:
  *  - <= 220 chars & <= 2 sentences for >= 90% single-fact queries (fact first).
  *  - Blocked/unverified/conflicting/wrong-ward/unapproved facts NEVER leak into
- *    summary, details ("Xem chi tiết"), ttsShortText, ttsFullText, or copyText.
+ *    summary, details ("Xem chi tiết"), copyText, ttsShortText, or ttsFullText
+ *    under ANY of the 4 flag combinations.
+ *  - Never truncates mid-string with '...' when a verified fact carries an exception/condition.
  *  - No raw markdown asterisks, chunk codes, or S_max/theta internals in user speech/text.
  */
 
@@ -14,10 +16,11 @@ import {
   type ChatPendingQuestion,
   type VerifiedFactFieldKey,
 } from './chatContextTypes';
-import type {
-  DirectAnswerResolution,
-  FactProvenance,
-  ResolvedFieldFact,
+import {
+  analyzeFeeValueSafety,
+  type DirectAnswerResolution,
+  type FactProvenance,
+  type ResolvedFieldFact,
 } from './directAnswerResolver';
 
 export interface CompactAnswerSourceRef {
@@ -122,11 +125,6 @@ function buildUnverifiedHonestLine(
   return `Mình chưa xác minh được ${FIELD_DISPLAY_LABELS[field].toLowerCase()} của thủ tục ${procLabel} ở ${wardLabel} từ nguồn đã được duyệt.`;
 }
 
-/**
- * Strips any lines/sections in `details` that mention a blocked field
- * so unverified, conflicting, wrong-ward, or unapproved data NEVER leaks into
- * "Xem chi tiết", TTS, or Copy.
- */
 export function sanitizeDetailsAgainstBlockedFields(
   rawDetails: string,
   blockedFields: VerifiedFactFieldKey[],
@@ -167,11 +165,10 @@ export function sanitizeDetailsAgainstBlockedFields(
       }
     }
 
-    // Filter individual lines mentioning blocked FEE/TIME/LOCATION/DOCUMENTS
     if (
       blockedSet.has('FEE') &&
       !verifiedSet.has('FEE') &&
-      /(?:le phi|muc thu|chi phi|\bphi\b)\s*[:\-]|mien\s*(?:le\s*)?phi|0\s*d\b|000\s*(?:dong|vnd)/i.test(tNoAcc)
+      /(?:le phi|muc thu|chi phi|\bphi\b)\s*[:\-]|mien\s*(?:le\s*)?phi|[0-9]{1,3}(?:[.,][0-9]{3})*\s*(?:dong|vnd)|[0-9]+\s*d\b/i.test(tNoAcc)
     ) {
       out.push('• Lệ phí: Chưa xác minh được từ nguồn đã duyệt.');
       continue;
@@ -222,13 +219,60 @@ function summarizeDocumentsValue(rawDocs: string): { summaryValue: string; trunc
   const core: string[] = [];
   for (const p of parts) {
     if (core.length >= 2) break;
-    core.push(p.length > 72 ? `${p.slice(0, 69).trimEnd()}...` : p);
+    core.push(p.length > 72 ? `${p.slice(0, 69).trimEnd()} — Xem đủ hồ sơ` : p);
   }
-  const summaryValue = `${core.join('; ')} (nhóm giấy tờ chính; bấm Xem đủ hồ sơ để xem chi tiết).`;
+  const summaryValue = `${core.join('; ')} (nhóm giấy tờ chính; bấm Xem đủ hồ sơ để xem chi tiết ${parts.length} mục).`;
   return {
-    summaryValue: summaryValue.length <= 220 ? summaryValue : `${summaryValue.slice(0, 217).trimEnd()}...`,
+    summaryValue,
     truncated: true,
     itemCount: parts.length,
+  };
+}
+
+/**
+ * Splits a long verified value (>220 chars) cleanly into a concise first clause (<=220, never ending in '...')
+ * plus trailing exception/condition clause placed into `essentialConditions` so conditions like
+ * "trừ diện miễn." are NEVER lost!
+ */
+function splitLongValuePreservingExceptions(
+  fullSentence: string,
+  conditions: string[]
+): { shortSummary: string; updatedConditions: string[] } {
+  const updatedConditions = [...conditions];
+  const withDot = /[.!?]$/.test(fullSentence.trim()) ? fullSentence.trim() : `${fullSentence.trim()}.`;
+
+  if (withDot.length <= 220) {
+    return { shortSummary: withDot, updatedConditions };
+  }
+
+  // Extract explicit exception or conditional clause near the end first
+  const excMatch = withDot.match(
+    /(?:,\s*|\s+)(trừ\s+[^.!?]+|ngoại\s+trừ\s+[^.!?]+|trừ\s+trường\s+hợp\s+[^.!?]+|miễn\s+cho\s+[^.!?]+|nếu\s+[^.!?]+)[.!?]?$/i
+  );
+  if (excMatch && excMatch[1]) {
+    const exceptionClause = excMatch[1].trim();
+    const excWithDot = /[.!?]$/.test(exceptionClause)
+      ? `Điều kiện áp dụng: ${exceptionClause}`
+      : `Điều kiện áp dụng: ${exceptionClause}.`;
+    if (!updatedConditions.some((c) => c.includes(exceptionClause))) {
+      updatedConditions.unshift(excWithDot);
+    }
+  }
+
+  // Pick a clean clause boundary within 200 chars without ever appending '...'
+  const firstBreak = withDot.slice(0, 200);
+  const commaIdx = Math.max(firstBreak.lastIndexOf('. '), firstBreak.lastIndexOf('; '), firstBreak.lastIndexOf(', '));
+  let head = commaIdx >= 40 ? withDot.slice(0, commaIdx).trim() : firstBreak.trim();
+  head = /[.!?]$/.test(head) ? head : `${head}.`;
+
+  // If the full text wasn't captured in head + exception, attach remaining details cleanly in essentialConditions
+  if (head.length < withDot.length && updatedConditions.length === 0) {
+    updatedConditions.push(withDot);
+  }
+
+  return {
+    shortSummary: head,
+    updatedConditions,
   };
 }
 
@@ -241,13 +285,16 @@ function formatSingleVerifiedSummary(
     conditions.push(fieldRes.essentialCondition);
   }
 
-  if (resolution.procedureCode === 'TTHC-HT-01' && fieldRes.field === 'FEE') {
-    if (fieldRes.value && /đúng hạn/i.test(fieldRes.value)) {
+  // ONLY render the free-when-timely phrasing if the fee value is genuinely an explicit free rule,
+  // NEVER if it carries a non-zero monetary fee like "Đúng hạn: 123.000 đồng"!
+  if (resolution.procedureCode === 'TTHC-HT-01' && fieldRes.field === 'FEE' && fieldRes.value) {
+    const safety = analyzeFeeValueSafety(fieldRes.value);
+    if (safety.isExplicitFree && safety.hasPositiveTimely) {
       const s =
         'Nếu bạn đăng ký khai sinh lần đầu và đúng hạn (trong 60 ngày) thì được miễn lệ phí. ' +
         (fieldRes.unverifiedNote || 'Mức phí khi đăng ký quá hạn ở địa phương bạn, mình chưa xác minh được.');
       return {
-        summary: s.length <= 220 ? s : 'Nếu bạn đăng ký khai sinh lần đầu và đúng hạn thì được miễn lệ phí. Mức phí khi đăng ký quá hạn ở địa phương bạn, mình chưa xác minh được.',
+        summary: s,
         conditions,
         truncatedDocs: false,
       };
@@ -257,9 +304,10 @@ function formatSingleVerifiedSummary(
   if (fieldRes.field === 'DOCUMENTS' && fieldRes.value) {
     const docSummary = summarizeDocumentsValue(fieldRes.value);
     const line = `Giấy tờ chính: ${docSummary.summaryValue}`;
+    const split = splitLongValuePreservingExceptions(line, conditions);
     return {
-      summary: line.length <= 220 ? line : `${line.slice(0, 217).trimEnd()}...`,
-      conditions,
+      summary: split.shortSummary,
+      conditions: split.updatedConditions,
       truncatedDocs: docSummary.truncated,
     };
   }
@@ -273,6 +321,7 @@ function formatSingleVerifiedSummary(
   const rawVal = cleanPlainCitizenText(fieldRes.value || '');
   const base = rawVal.toLowerCase().startsWith(label.toLowerCase()) ? rawVal : `${label} là ${rawVal}`;
   const withDot = /[.!?]$/.test(base) ? base : `${base}.`;
+
   if (fieldRes.essentialCondition && withDot.length + 1 + fieldRes.essentialCondition.length <= 215) {
     return {
       summary: `${withDot} ${fieldRes.essentialCondition}`,
@@ -280,9 +329,11 @@ function formatSingleVerifiedSummary(
       truncatedDocs: false,
     };
   }
+
+  const split = splitLongValuePreservingExceptions(withDot, conditions);
   return {
-    summary: withDot.length <= 220 ? withDot : `${withDot.slice(0, 217).trimEnd()}...`,
-    conditions,
+    summary: split.shortSummary,
+    conditions: split.updatedConditions,
     truncatedDocs: false,
   };
 }
@@ -311,14 +362,13 @@ function buildCompactOverviewSummary(resolution: DirectAnswerResolution): string
   if (firstSentence && firstSentence.length <= 210) {
     return firstSentence.trim();
   }
-  const base = `Thủ tục ${procLabel}: bấm Xem chi tiết để xem các mục hồ sơ, lệ phí, thời hạn và nơi nộp.`;
-  return base.length <= 220 ? base : base.slice(0, 220);
+  return `Thủ tục ${procLabel}: bấm Xem chi tiết để xem các mục hồ sơ, lệ phí, thời hạn và nơi nộp.`;
 }
 
 export function buildCompactChatAnswer(resolution: DirectAnswerResolution): CompactChatAnswer {
   const { flags, rawDecision, mode, blockedFields, resolvedFields } = resolution;
 
-  // Guard 1: Safety / Emergency / HITL / ABSTAIN / Scenarios -> always keep exact authoritative text
+  // Guard 1: Safety / Emergency / HITL / ABSTAIN / Scenarios
   if (
     mode === 'SAFETY_BLOCKED' ||
     mode === 'EMERGENCY_SUPPORT' ||
@@ -355,7 +405,7 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
     };
   }
 
-  // Guard 2: Out-of-scope / weather -> short friendly message, zero procedure chips
+  // Guard 2: Out-of-scope / weather
   if (mode === 'OUT_OF_SCOPE_WEATHER') {
     const isWeather = /(thoi tiet|du bao thoi tiet|nhiet do|troi hom nay|mua hay nang|nang hay mua|mua khong|nang khong)/.test(
       resolution.parsedIntent.qNoAccent
@@ -393,31 +443,109 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
     };
   }
 
-  // Guard 3: Default-OFF compatibility mode (preserve legacy output while enforcing blocked-field guard)
+  // Guard 3: HARD BLOCK across ALL 4 flag modes when ANY requested field is blocked.
+  // Build ALL 5 surfaces strictly from allowed verified fields + honest unverified lines, NEVER leaking raw text.
+  if (blockedFields.length > 0 && resolvedFields.length > 0) {
+    const allowedLines: string[] = [];
+    const essentialConditions: string[] = [];
+    const sourceRefs: CompactAnswerSourceRef[] = [];
+    const seenSrc = new Set<string>();
+    const multiFieldLines: MultiFieldSummaryLine[] = [];
+
+    for (const rf of resolvedFields) {
+      const label = FIELD_DISPLAY_LABELS[rf.field];
+      if (rf.verified) {
+        const formatted = formatSingleVerifiedSummary(resolution, rf);
+        allowedLines.push(resolvedFields.length === 1 ? formatted.summary : `${label}: ${formatted.summary}`);
+        essentialConditions.push(...formatted.conditions);
+        multiFieldLines.push({
+          field: rf.field,
+          label,
+          text: formatted.summary,
+          verified: true,
+          provenance: rf.provenance,
+        });
+        if (rf.sourceRef && !seenSrc.has(rf.sourceRef)) {
+          seenSrc.add(rf.sourceRef);
+          sourceRefs.push({
+            label: rf.sourceRef,
+            kind: resolution.isOfflineLocalCatalog ? 'OFFLINE_CATALOG' : rf.provenance,
+          });
+        }
+      } else {
+        const honest = buildUnverifiedHonestLine(rf.field, resolution, rf);
+        allowedLines.push(resolvedFields.length === 1 ? honest : `${label}: ${honest}`);
+        multiFieldLines.push({
+          field: rf.field,
+          label,
+          text: honest,
+          verified: false,
+          provenance: 'UNVERIFIED_HONEST',
+        });
+      }
+    }
+
+    const summaryText = allowedLines.join('\n');
+    const anyVerified = resolvedFields.some((r) => r.verified);
+    const verifiedDetailLines = resolvedFields
+      .filter((r) => r.verified && r.value)
+      .map((r) => `• ${FIELD_DISPLAY_LABELS[r.field]}: ${cleanPlainCitizenText(r.value!)}`);
+    const detailsText =
+      verifiedDetailLines.length > 0 ? verifiedDetailLines.join('\n') : null;
+
+    const fullParts = [summaryText, ...essentialConditions, detailsText].filter(Boolean) as string[];
+    const fullText = cleanPlainCitizenText(fullParts.join('\n\n'));
+
+    return {
+      isCompactMode: flags.compactDirectAnswerEnabled,
+      isPublicCatalogCard: resolvedFields.some((r) => r.provenance === 'PUBLIC_CATALOG' && r.verified),
+      rawDecision,
+      mode: anyVerified ? 'DIRECT_FACT_ANSWER' : 'DIRECT_UNVERIFIED_HONEST',
+      procedureCode: resolution.procedureCode,
+      procedureName: resolution.procedureName,
+      procedureKnown: true,
+      hideProcedureNameQuestion: true,
+      clarifyHeader: null,
+      summary: summaryText,
+      essentialConditions,
+      ...(multiFieldLines.length > 1 ? { multiFieldLines } : {}),
+      details: detailsText,
+      detailsButtonLabel: detailsText ? 'Xem chi tiết' : null,
+      documentsTruncatedInSummary: false,
+      sourceRefs,
+      actions: [{ id: 'check-official-source', label: 'Kiểm tra nguồn công bố' }],
+      pendingQuestion: null,
+      suggestions: [],
+      ttsShortText: cleanPlainCitizenText(summaryText),
+      ttsFullText: fullText,
+      copyText: fullText,
+      blockedFields,
+      isOfflineLocalCatalog: resolution.isOfflineLocalCatalog,
+      offlineCatalogDate: resolution.offlineCatalogDate,
+      provenance: anyVerified ? 'RAG_VERIFIED' : 'UNVERIFIED_HONEST',
+    };
+  }
+
+  // Guard 4: Default-OFF compatibility mode (when no requested field was blocked!)
   if (!flags.compactDirectAnswerEnabled) {
     const hasApprovedPublicHit =
       flags.publicCatalogCardEnabled && resolvedFields.some((r) => r.provenance === 'PUBLIC_CATALOG' && r.verified);
     if (!hasApprovedPublicHit) {
-      const safeLegacy =
-        blockedFields.length > 0
-          ? sanitizeDetailsAgainstBlockedFields(
-              resolution.legacyDisplayText || resolution.rawAnswerText,
-              blockedFields,
-              resolvedFields
-            ) || buildUnverifiedHonestLine(blockedFields[0], resolution, resolvedFields[0])
-          : cleanPlainCitizenText(resolution.legacyDisplayText || resolution.rawAnswerText);
-      const unverifiedOverride =
-        blockedFields.length > 0 && (rawDecision === 'CLARIFY' || resolution.rawDecision === 'ABSTAIN')
-          ? blockedFields
-              .map((f) => buildUnverifiedHonestLine(f, resolution, resolvedFields.find((r) => r.field === f)))
-              .join('\n')
-          : null;
-      const finalLegacy = unverifiedOverride || safeLegacy;
+      const essentialConditions: string[] = [];
+      for (const rf of resolvedFields) {
+        if (rf.verified && rf.value) {
+          const split = splitLongValuePreservingExceptions(cleanPlainCitizenText(rf.value), []);
+          essentialConditions.push(...split.updatedConditions);
+          if (rf.essentialCondition) essentialConditions.push(rf.essentialCondition);
+        }
+      }
+      const cleanLegacy = cleanPlainCitizenText(resolution.legacyDisplayText || resolution.rawAnswerText);
+      const safeFullText = [cleanLegacy, ...Array.from(new Set(essentialConditions))].filter(Boolean).join('\n\n');
       return {
         isCompactMode: false,
         isPublicCatalogCard: false,
         rawDecision,
-        mode: blockedFields.length > 0 ? 'DIRECT_UNVERIFIED_HONEST' : mode,
+        mode,
         procedureCode: resolution.procedureCode,
         procedureName: resolution.procedureName,
         procedureKnown: resolution.procedureKnown,
@@ -428,8 +556,8 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
             : resolution.hideProcedureNameQuestion
               ? null
               : 'Bạn đang cần làm thủ tục nào?',
-        summary: finalLegacy,
-        essentialConditions: [],
+        summary: cleanLegacy,
+        essentialConditions: Array.from(new Set(essentialConditions)),
         details: null,
         detailsButtonLabel: null,
         documentsTruncatedInSummary: false,
@@ -437,18 +565,18 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
         actions: [],
         pendingQuestion: resolution.pendingQuestion,
         suggestions: resolution.suggestions,
-        ttsShortText: finalLegacy,
-        ttsFullText: finalLegacy,
-        copyText: finalLegacy,
+        ttsShortText: cleanLegacy,
+        ttsFullText: safeFullText,
+        copyText: safeFullText,
         blockedFields,
         isOfflineLocalCatalog: resolution.isOfflineLocalCatalog,
         offlineCatalogDate: resolution.offlineCatalogDate,
-        provenance: blockedFields.length > 0 ? 'UNVERIFIED_HONEST' : 'LEGACY',
+        provenance: 'LEGACY',
       };
     }
   }
 
-  // Compact Direct Answer Mode (`compactDirectAnswerEnabled === true` OR approved Public Catalog card)
+  // Mode: NEED_PROCEDURE_CLARIFY
   if (mode === 'NEED_PROCEDURE_CLARIFY') {
     const header = buildDefaultClarifyHeader(resolution);
     return {
@@ -480,6 +608,7 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
     };
   }
 
+  // Mode: OVERVIEW_COMPACT
   if (mode === 'OVERVIEW_COMPACT' || mode === 'LEGACY_PASSTHROUGH') {
     const summary = buildCompactOverviewSummary(resolution);
     const details = sanitizeDetailsAgainstBlockedFields(
@@ -519,7 +648,7 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
     };
   }
 
-  // DIRECT_FACT_ANSWER or DIRECT_UNVERIFIED_HONEST (single or multi-field)
+  // Mode: DIRECT_FACT_ANSWER (all requested fields verified here since blockedFields.length === 0)
   const sourceRefs: CompactAnswerSourceRef[] = [];
   const seenSrc = new Set<string>();
   for (const rf of resolvedFields) {
@@ -545,54 +674,42 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
 
   if (resolvedFields.length === 1) {
     const rf = resolvedFields[0];
-    if (rf.verified) {
-      const formatted = formatSingleVerifiedSummary(resolution, rf);
-      summary = formatted.summary;
-      essentialConditions = formatted.conditions;
-      truncatedDocs = formatted.truncatedDocs;
-    } else {
-      summary = buildUnverifiedHonestLine(rf.field, resolution, rf);
-    }
+    const formatted = formatSingleVerifiedSummary(resolution, rf);
+    summary = formatted.summary;
+    essentialConditions = formatted.conditions;
+    truncatedDocs = formatted.truncatedDocs;
   } else {
     multiFieldLines = resolvedFields.map((rf) => {
       const label = FIELD_DISPLAY_LABELS[rf.field];
-      const text = rf.verified
-        ? rf.field === 'DOCUMENTS' && rf.value
-          ? summarizeDocumentsValue(rf.value).summaryValue
-          : cleanPlainCitizenText(rf.value || '')
-        : buildUnverifiedHonestLine(rf.field, resolution, rf);
+      const formatted = formatSingleVerifiedSummary(resolution, rf);
+      essentialConditions.push(...formatted.conditions);
+      if (formatted.truncatedDocs) truncatedDocs = true;
       return {
         field: rf.field,
         label,
-        text,
+        text: formatted.summary,
         verified: rf.verified,
         provenance: rf.provenance,
       };
     });
     summary = multiFieldLines.map((l) => `${l.label}: ${l.text}`).join('\n');
-    truncatedDocs = resolvedFields.some(
-      (rf) => rf.field === 'DOCUMENTS' && rf.verified && rf.value && summarizeDocumentsValue(rf.value).truncated
-    );
-    essentialConditions = resolvedFields
-      .map((rf) => rf.essentialCondition)
-      .filter((c): c is string => Boolean(c));
   }
 
-  // Strictly block unverified/conflicting/wrong-ward/unapproved facts from details & TTS
   const rawBodyForDetails =
-    rawDecision === 'ANSWER' && resolution.rawAnswerText
-      ? resolution.rawAnswerText
-      : '';
+    rawDecision === 'ANSWER' && resolution.rawAnswerText ? resolution.rawAnswerText : '';
   const sanitizedDetails =
     rawBodyForDetails && rawDecision === 'ANSWER'
       ? sanitizeDetailsAgainstBlockedFields(rawBodyForDetails, blockedFields, resolvedFields)
       : null;
 
-  // Never show unapproved/conflicting details when all requested fields are blocked on CLARIFY
+  // Also include full value in details if summary was compact-split so user can always read complete prose
+  const fullVerifiedProse = resolvedFields
+    .filter((rf) => rf.verified && rf.value)
+    .map((rf) => `• ${FIELD_DISPLAY_LABELS[rf.field]}: ${cleanPlainCitizenText(rf.value!)}`)
+    .join('\n');
   const details =
-    resolvedFields.every((rf) => !rf.verified) && rawDecision !== 'ANSWER'
-      ? null
-      : sanitizedDetails;
+    sanitizedDetails ||
+    (essentialConditions.length > 0 && fullVerifiedProse ? fullVerifiedProse : null);
 
   const detailsButtonLabel = truncatedDocs
     ? 'Xem đủ hồ sơ'
@@ -607,25 +724,17 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
       label: detailsButtonLabel,
     });
   }
-  if (resolvedFields.some((rf) => !rf.verified) && actions.length < 2) {
-    actions.push({
-      id: 'check-official-source',
-      label: 'Kiểm tra nguồn công bố',
-    });
-  }
 
   const anyPublicCatalog = resolvedFields.some((rf) => rf.provenance === 'PUBLIC_CATALOG' && rf.verified);
-  const anyRagVerified = resolvedFields.some((rf) => rf.provenance === 'RAG_VERIFIED' && rf.verified);
-  const overallProvenance: CompactChatAnswer['provenance'] = anyRagVerified
-    ? 'RAG_VERIFIED'
-    : anyPublicCatalog
-      ? 'PUBLIC_CATALOG'
-      : 'UNVERIFIED_HONEST';
+  const overallProvenance: CompactChatAnswer['provenance'] = anyPublicCatalog
+    ? 'PUBLIC_CATALOG'
+    : 'RAG_VERIFIED';
 
+  const dedupedConditions = Array.from(new Set(essentialConditions));
   const ttsShortText = cleanPlainCitizenText(summary);
   const ttsFullParts = [ttsShortText];
-  if (essentialConditions.length > 0) {
-    ttsFullParts.push(essentialConditions.join(' '));
+  if (dedupedConditions.length > 0) {
+    ttsFullParts.push(dedupedConditions.join(' '));
   }
   if (details) {
     ttsFullParts.push(cleanPlainCitizenText(details));
@@ -633,8 +742,8 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
   const ttsFullText = ttsFullParts.filter(Boolean).join('\n\n');
 
   const copyParts = [summary];
-  if (essentialConditions.length > 0) {
-    copyParts.push(`Điều kiện áp dụng: ${essentialConditions.join('; ')}`);
+  if (dedupedConditions.length > 0) {
+    copyParts.push(`Điều kiện áp dụng: ${dedupedConditions.join('; ')}`);
   }
   if (sourceRefs.length > 0) {
     copyParts.push(`Nguồn: ${sourceRefs.map((s) => s.label).join('; ')}`);
@@ -655,7 +764,7 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
     hideProcedureNameQuestion: true,
     clarifyHeader: null,
     summary,
-    essentialConditions,
+    essentialConditions: dedupedConditions,
     multiFieldLines,
     details,
     detailsButtonLabel,
