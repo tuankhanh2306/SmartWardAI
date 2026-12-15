@@ -8,7 +8,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -22,10 +21,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import {
-  AlertTriangle,
   ArrowRight,
   Bot,
-  FileCheck2,
   FileText,
   HeartHandshake,
   Home,
@@ -44,29 +41,40 @@ import {
   resetRagBackendCircuit,
   warmUpRagBackend,
 } from '../api/client';
-import { AgentActionCardsMobile } from '../components/AgentActionCardsMobile';
-import { TemplateDownloadBar } from '../components/TemplateDownloadBar';
-import { VoiceReaderToggle } from '../components/VoiceReaderToggle';
+import {
+  ChatTurnCard,
+  type AnonymousTurnFeedback,
+  type MobileChatTurnItem,
+} from '../components/ChatTurnCard';
 import { useAccessibility } from '../context/AccessibilityContext';
 import { useWard } from '../context/WardContext';
 import {
-  resolveAbstentionHeaderTitle,
-  resolveChatDisplay,
-} from '../core/chatDisplayContract';
+  createChatScrollState,
+  beginSendRequest,
+  onAsyncReplySettled,
+  registerTurnTopOffset,
+  resetChatScrollSession,
+  updateScrollMetrics,
+  type ChatScrollState,
+} from '../core/chatScrollController';
+import { buildCompactChatAnswer } from '../core/compactChatAnswer';
+import {
+  getDirectAnswerFlagsKey,
+  resolveDirectAnswerFlags,
+} from '../core/directAnswerFlags';
+import { resolveDirectAnswer } from '../core/directAnswerResolver';
+import { PUBLIC_CATALOG_VERSION } from '../core/publicCatalogFacts';
 import { splitSearchMatch } from '../core/searchMatch';
 import { normalizeVietnameseText } from '../core/angiangWards';
 import {
   AN_GIANG_40_PROCEDURES,
   buildFivePartAnswer,
   evaluateOfflineLegalRag,
-  evaluateRagGuardrailState,
-  formatCitizenCitationLabel,
   isGreetingOrSmallTalk,
   isShortOrVagueQuery,
   matchesProcedureFilter,
   PROCEDURE_FILTER_CHIPS,
   resolveCoreFormTypeForProcedure,
-  sanitizeCitizenAnswerText,
   buildNoSuitableProcedureGuidance,
   type FivePartLegalAnswer,
   type ProcedureFilterKey,
@@ -74,7 +82,6 @@ import {
 import {
   advanceContextOnUserInput,
   createEmptyChatContextFrame,
-  formatChatAnswerWithFraming,
   resetChatContextFrame,
   resolvePostDecisionPresentation,
   updateContextAfterBotReply,
@@ -107,26 +114,12 @@ const RAG_ONLINE_CACHE_TTL_MS = 5 * 60 * 1000;
 const RAG_OFFLINE_CACHE_TTL_MS = 60 * 1000;
 const RAG_SESSION_CACHE_MAX_ENTRIES = 40;
 
-interface RagTurn {
-  id: string;
-  idempotencyKey?: string;
-  topicEpoch?: number;
-  scenarioMatched?: boolean;
+interface RagTurn extends MobileChatTurnItem {
   answerFraming?: ChatAnswerFraming;
-  pendingQuestion?: ChatPendingQuestion;
-  question: string;
-  pending?: boolean;
-  upgradingOnline?: boolean;
-  response?: RagAskResponse;
-  fiveParts?: FivePartLegalAnswer;
-  responseSource?: 'online' | 'offline' | 'cache';
-  fallbackReason?: 'timeout' | 'offline';
-  latencyMs?: number;
-  createdAt: string;
 }
 
 interface RagSessionCacheEntry {
-  response: RagAskResponse;
+  rawResponse: RagAskResponse;
   fiveParts?: FivePartLegalAnswer;
   source: 'online' | 'offline';
   expiresAt: number;
@@ -195,9 +188,14 @@ export const LegalRagChatScreen: React.FC = () => {
 
   const chatScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const ragCacheRef = useRef<Map<string, RagSessionCacheEntry>>(new Map());
-  const contextFrameRef = useRef<ChatContextFrame>(createEmptyChatContextFrame());
+  const feedbackLogRef = useRef<AnonymousTurnFeedback[]>([]);
+  const scrollStateRef = useRef<ChatScrollState>(createChatScrollState(0));
+  const contextFrameRef = useRef<ChatContextFrame>(createEmptyChatContextFrame(currentWard.code));
   const conversationEpochRef = useRef<number>(0);
   const topicEpochRef = useRef<number>(0);
+
+  const directFlags = useMemo(() => resolveDirectAnswerFlags(), []);
+  const directFlagsKey = useMemo(() => getDirectAnswerFlagsKey(directFlags), [directFlags]);
 
   const [subTab, setSubTab] = useState<'chat' | 'catalog'>('chat');
   const [procedures, setProcedures] = useState<ProcedureItem[]>(AN_GIANG_40_PROCEDURES);
@@ -205,19 +203,17 @@ export const LegalRagChatScreen: React.FC = () => {
   const [catalogKeyword, setCatalogKeyword] = useState('');
   const [questionInput, setQuestionInput] = useState('');
   const [isAsking, setIsAsking] = useState(false);
-  const [waitingLong, setWaitingLong] = useState(false);
   const [turns, setTurns] = useState<RagTurn[]>([]);
 
+  // Invalidate cache & scroll state cleanly whenever active ward scope changes
   useEffect(() => {
-    if (!isAsking) {
-      setWaitingLong(false);
-      return;
-    }
-    const timer = setTimeout(() => {
-      setWaitingLong(true);
-    }, 2800);
-    return () => clearTimeout(timer);
-  }, [isAsking]);
+    conversationEpochRef.current += 1;
+    topicEpochRef.current += 1;
+    ragCacheRef.current.clear();
+    scrollStateRef.current = resetChatScrollSession(scrollStateRef.current);
+    contextFrameRef.current = createEmptyChatContextFrame(currentWard.code);
+    setIsAsking(false);
+  }, [currentWard.code]);
 
   // Stop TTS immediately when leaving Tab 1 or unmounting
   useEffect(() => {
@@ -229,16 +225,6 @@ export const LegalRagChatScreen: React.FC = () => {
       stopSpeaking();
     };
   }, [navigation, stopSpeaking]);
-
-  // Keep latest messages visible above the soft keyboard when typing
-  useEffect(() => {
-    const sub = Keyboard.addListener('keyboardDidShow', () => {
-      setTimeout(() => {
-        chatScrollRef.current?.scrollToEnd({ animated: true });
-      }, 60);
-    });
-    return () => sub.remove();
-  }, []);
 
   // Sync 40 TTHC silently in background + warm up TLS/Railway container before first question
   useEffect(() => {
@@ -360,7 +346,24 @@ export const LegalRagChatScreen: React.FC = () => {
 
       const startedAt = Date.now();
       const requestEpoch = conversationEpochRef.current;
-      const turnResolution = advanceContextOnUserInput(contextFrameRef.current, cleanQ);
+      const turnId = `rag-${startedAt}-${Math.random().toString(36).slice(2, 6)}`;
+      const sendCtrl = beginSendRequest(
+        scrollStateRef.current,
+        turnId,
+        normalizeVietnameseText(cleanQ),
+        startedAt
+      );
+      if (!sendCtrl.accepted) {
+        return;
+      }
+      scrollStateRef.current = sendCtrl.nextState;
+      const requestId = sendCtrl.requestId;
+
+      const turnResolution = advanceContextOnUserInput(
+        contextFrameRef.current,
+        cleanQ,
+        currentWard.code
+      );
       contextFrameRef.current = turnResolution.nextFrame;
       if (turnResolution.topicSwitched || turnResolution.contextResetReason) {
         topicEpochRef.current += 1;
@@ -369,11 +372,9 @@ export const LegalRagChatScreen: React.FC = () => {
       const isOosOrSmallTalk =
         turnResolution.contextResetReason === 'OUT_OF_SCOPE' ||
         turnResolution.contextResetReason === 'SMALL_TALK';
-      // Never rewrite the outbound query sent to backend or offline RAG.
       const outboundQ = turnResolution.outboundQuery;
 
       const idempotencyKey = options?.idempotencyKey || createRagIdempotencyKey(outboundQ);
-      const turnId = `rag-${startedAt}-${Math.random().toString(36).slice(2, 6)}`;
       const createdAt = new Date().toLocaleTimeString('vi-VN', {
         hour: '2-digit',
         minute: '2-digit',
@@ -382,13 +383,69 @@ export const LegalRagChatScreen: React.FC = () => {
         !turnResolution.topicSwitched && turnResolution.nextFrame.documentInFocus?.procedureCode
           ? turnResolution.nextFrame.documentInFocus.procedureCode
           : 'NONE';
-      const cacheKey = `${currentWard.code}::${procScope}::${normalizeVietnameseText(outboundQ)}`;
+      const actionScope = turnResolution.nextFrame.activeAction || 'GENERAL';
+      const factsScope = (turnResolution.nextFrame.requestedFacts || []).join(',');
+      const cacheKey = [
+        requestEpoch,
+        'citizen',
+        currentWard.code,
+        procScope,
+        actionScope,
+        factsScope,
+        directFlagsKey,
+        PUBLIC_CATALOG_VERSION,
+        normalizeVietnameseText(outboundQ),
+      ].join('::');
 
       stopSpeaking();
       setSubTab('chat');
       setQuestionInput('');
 
-      // Fast Path A: Instant local response for greetings, small-talk, or standalone vague queries without active context
+      const finalizeTurnReply = (
+        rawResp: RagAskResponse & { fiveParts?: FivePartLegalAnswer },
+        source: 'online' | 'offline' | 'cache',
+        fallbackReason?: 'timeout' | 'offline',
+        latencyMsOverride?: number
+      ) => {
+        const directRes = resolveDirectAnswer(
+          turnResolution,
+          { ...rawResp, activeWardCode: currentWard.code },
+          {
+            flags: directFlags,
+            activeWardScope: currentWard.code,
+            activeWardName: currentWard.name,
+            isOffline: source === 'offline',
+          }
+        );
+        const compactAnswer = buildCompactChatAnswer(directRes);
+        const presentedResp = applyPostDecisionPresentationToMobile(
+          rawResp,
+          directRes.postPresentation
+        );
+        contextFrameRef.current = updateContextAfterBotReply(contextFrameRef.current, {
+          ...presentedResp,
+          scenarioMatched: Boolean(directRes.postPresentation.scenarioMatched),
+          ...(directRes.postPresentation.pendingQuestionSignal !== undefined
+            ? { pendingQuestion: directRes.postPresentation.pendingQuestionSignal }
+            : {}),
+        });
+        if (
+          isOosOrSmallTalk ||
+          (contextFrameRef.current.turnCount === 0 && !contextFrameRef.current.documentInFocus)
+        ) {
+          topicEpochRef.current += 1;
+        }
+        return {
+          presentedResp,
+          compactAnswer,
+          presentation: directRes.postPresentation,
+          latencyMs: latencyMsOverride ?? Math.max(1, Date.now() - startedAt),
+          source,
+          fallbackReason,
+        };
+      };
+
+      // Fast Path A: Greeting, small-talk, or standalone vague queries without active context
       const allowVagueFastPath =
         !turnResolution.nextFrame.documentInFocus && !turnResolution.justConfirmedRegistrationYear;
       if (
@@ -400,90 +457,73 @@ export const LegalRagChatScreen: React.FC = () => {
           currentWard.name,
           currentWard.officeAddress
         );
-        const presentation = resolvePostDecisionPresentation(turnResolution, offlineResp);
-        const presentedResp = applyPostDecisionPresentationToMobile(offlineResp, presentation);
-        contextFrameRef.current = updateContextAfterBotReply(contextFrameRef.current, {
-          ...presentedResp,
-          scenarioMatched: Boolean(presentation.scenarioMatched),
-          ...(presentation.pendingQuestionSignal !== undefined
-            ? { pendingQuestion: presentation.pendingQuestionSignal }
-            : {}),
-        });
-        if (
-          isOosOrSmallTalk ||
-          (contextFrameRef.current.turnCount === 0 && !contextFrameRef.current.documentInFocus)
-        ) {
-          topicEpochRef.current += 1;
-        }
+        const finalized = finalizeTurnReply(
+          offlineResp,
+          'offline',
+          undefined,
+          offlineResp.responseTimeMs ?? Math.max(1, Date.now() - startedAt)
+        );
+        scrollStateRef.current = onAsyncReplySettled(
+          scrollStateRef.current,
+          requestEpoch,
+          requestId
+        ).nextState;
         setTurns((prev) => [
           ...prev,
           {
             id: turnId,
             topicEpoch: activeTopicEpoch,
-            scenarioMatched: Boolean(presentation.scenarioMatched),
-            pendingQuestion: presentation.pendingQuestionSignal ?? null,
+            scenarioMatched: Boolean(finalized.presentation.scenarioMatched),
+            pendingQuestion: finalized.presentation.pendingQuestionSignal ?? null,
             question: cleanQ,
             pending: false,
-            response: presentedResp,
-            fiveParts: presentedResp.fiveParts,
+            response: finalized.presentedResp,
+            fiveParts: finalized.presentedResp.fiveParts,
+            compactAnswer: finalized.compactAnswer,
             responseSource: 'offline',
-            latencyMs: offlineResp.responseTimeMs ?? Math.max(1, Date.now() - startedAt),
+            latencyMs: finalized.latencyMs,
             createdAt,
           },
         ]);
-        setTimeout(() => {
-          chatScrollRef.current?.scrollToEnd({ animated: true });
-        }, 40);
         return;
       }
 
-      // Fast Path B: Instant hit from in-session memory cache
+      // Fast Path B: Instant hit from isolated session cache storing RAW response (no double framing)
       if (!options?.forceOnline) {
         const cached = ragCacheRef.current.get(cacheKey);
         if (cached && Date.now() <= cached.expiresAt) {
-          const presentation = resolvePostDecisionPresentation(turnResolution, cached.response);
-          const presentedResp = applyPostDecisionPresentationToMobile(
-            { ...cached.response, fiveParts: cached.fiveParts },
-            presentation
+          const finalized = finalizeTurnReply(
+            { ...cached.rawResponse, fiveParts: cached.fiveParts },
+            'cache'
           );
-          contextFrameRef.current = updateContextAfterBotReply(contextFrameRef.current, {
-            ...presentedResp,
-            scenarioMatched: Boolean(presentation.scenarioMatched),
-            ...(presentation.pendingQuestionSignal !== undefined
-              ? { pendingQuestion: presentation.pendingQuestionSignal }
-              : {}),
-          });
-          if (
-            isOosOrSmallTalk ||
-            (contextFrameRef.current.turnCount === 0 && !contextFrameRef.current.documentInFocus)
-          ) {
-            topicEpochRef.current += 1;
-          }
+          scrollStateRef.current = onAsyncReplySettled(
+            scrollStateRef.current,
+            requestEpoch,
+            requestId
+          ).nextState;
           setTurns((prev) => [
             ...prev,
             {
               id: turnId,
               topicEpoch: activeTopicEpoch,
-              scenarioMatched: Boolean(presentation.scenarioMatched),
-              pendingQuestion: presentation.pendingQuestionSignal ?? null,
+              scenarioMatched: Boolean(finalized.presentation.scenarioMatched),
+              pendingQuestion: finalized.presentation.pendingQuestionSignal ?? null,
               question: cleanQ,
               pending: false,
-              response: presentedResp,
-              fiveParts: presentedResp.fiveParts,
-              answerFraming: presentation.answerFraming,
+              response: finalized.presentedResp,
+              fiveParts: finalized.presentedResp.fiveParts,
+              compactAnswer: finalized.compactAnswer,
+              answerFraming: finalized.presentation.answerFraming,
               responseSource: 'cache',
-              latencyMs: Math.max(1, Date.now() - startedAt),
+              latencyMs: finalized.latencyMs,
               createdAt,
             },
           ]);
-          setTimeout(() => {
-            chatScrollRef.current?.scrollToEnd({ animated: true });
-          }, 40);
           return;
         }
       }
 
-      // Optimistic UI: Show citizen message & loading bubble immediately
+      // Optimistic UI: Show citizen message & compact pending state inside same card (zero offline flash!)
       const history: NonNullable<RagAskRequest['history']> = [];
       if (!turnResolution.topicSwitched && !isOosOrSmallTalk) {
         for (const prevTurn of turns
@@ -499,48 +539,18 @@ export const LegalRagChatScreen: React.FC = () => {
         }
       }
 
-      // Fast Path C (Stale-While-Revalidate): For confident local 40-TTHC matches, show instant
-      // structured guidance (< 20ms) immediately and seamlessly upgrade with online AI answer.
-      const instantPreview = !options?.forceOnline
-        ? evaluateOfflineLegalRag(outboundQ, currentWard.name, currentWard.officeAddress)
-        : null;
-      const hasConfidentLocalPreview = Boolean(
-        !turnResolution.nextFrame.activeScenario &&
-          instantPreview &&
-          !instantPreview.abstained &&
-          !instantPreview.needsClarification &&
-          instantPreview.fiveParts
-      );
-
-      setIsAsking(!hasConfidentLocalPreview);
+      setIsAsking(true);
       setTurns((prev) => [
         ...prev,
-        hasConfidentLocalPreview && instantPreview
-          ? {
-              id: turnId,
-              idempotencyKey,
-              topicEpoch: activeTopicEpoch,
-              question: cleanQ,
-              pending: false,
-              upgradingOnline: true,
-              response: instantPreview,
-              fiveParts: instantPreview.fiveParts,
-              responseSource: 'offline',
-              latencyMs: Math.max(1, Date.now() - startedAt),
-              createdAt,
-            }
-          : {
-              id: turnId,
-              idempotencyKey,
-              topicEpoch: activeTopicEpoch,
-              question: cleanQ,
-              pending: true,
-              createdAt,
-            },
+        {
+          id: turnId,
+          idempotencyKey,
+          topicEpoch: activeTopicEpoch,
+          question: cleanQ,
+          pending: true,
+          createdAt,
+        },
       ]);
-      setTimeout(() => {
-        chatScrollRef.current?.scrollToEnd({ animated: true });
-      }, 40);
 
       try {
         if (options?.forceOnline) {
@@ -557,151 +567,75 @@ export const LegalRagChatScreen: React.FC = () => {
           },
           { bypassCircuit: options?.forceOnline }
         );
-        if (conversationEpochRef.current !== requestEpoch) {
+
+        const settle = onAsyncReplySettled(scrollStateRef.current, requestEpoch, requestId);
+        if (!settle.acceptReply || conversationEpochRef.current !== requestEpoch) {
           return;
         }
+        scrollStateRef.current = settle.nextState;
 
         const matchedCode = onlineResp.citations?.[0]?.procedureCode;
         const matchedOfflineEntry = matchedCode
           ? AN_GIANG_40_PROCEDURES.find((p) => p.procedureCode === matchedCode)
           : undefined;
         const fiveParts = matchedOfflineEntry
-          ? buildFivePartAnswer(
-              matchedOfflineEntry,
-              currentWard.name,
-              currentWard.officeAddress
-            )
+          ? buildFivePartAnswer(matchedOfflineEntry, currentWard.name, currentWard.officeAddress)
           : undefined;
+        const rawOnlineWithParts = { ...onlineResp, fiveParts };
 
-        const presentation = resolvePostDecisionPresentation(turnResolution, {
-          ...onlineResp,
-          activeWardCode: currentWard.code,
-        });
-        const presentedResp = applyPostDecisionPresentationToMobile(
-          { ...onlineResp, fiveParts },
-          presentation
-        );
-        contextFrameRef.current = updateContextAfterBotReply(contextFrameRef.current, {
-          ...presentedResp,
-          scenarioMatched: Boolean(presentation.scenarioMatched),
-          ...(presentation.pendingQuestionSignal !== undefined
-            ? { pendingQuestion: presentation.pendingQuestionSignal }
-            : {}),
-        });
-        if (
-          isOosOrSmallTalk ||
-          (contextFrameRef.current.turnCount === 0 && !contextFrameRef.current.documentInFocus)
-        ) {
-          topicEpochRef.current += 1;
-        }
-
+        // Store RAW backend payload in session cache (never post-formatted framing)
         storeRagSessionCache(
           cacheKey,
-          { response: presentedResp, fiveParts: presentedResp.fiveParts, source: 'online' },
+          { rawResponse: onlineResp, fiveParts, source: 'online' },
           RAG_ONLINE_CACHE_TTL_MS
         );
 
-        const latencyMs = Math.max(1, Date.now() - startedAt);
+        const finalized = finalizeTurnReply(rawOnlineWithParts, 'online');
         setTurns((prev) =>
           prev.map((t) =>
             t.id === turnId
               ? {
                   ...t,
                   pending: false,
-                  upgradingOnline: false,
-                  scenarioMatched: Boolean(presentation.scenarioMatched),
-                  pendingQuestion: presentation.pendingQuestionSignal ?? null,
-                  response: presentedResp,
-                  fiveParts: presentedResp.fiveParts,
-                  answerFraming: presentation.answerFraming,
+                  scenarioMatched: Boolean(finalized.presentation.scenarioMatched),
+                  pendingQuestion: finalized.presentation.pendingQuestionSignal ?? null,
+                  response: finalized.presentedResp,
+                  fiveParts: finalized.presentedResp.fiveParts,
+                  compactAnswer: finalized.compactAnswer,
+                  answerFraming: finalized.presentation.answerFraming,
                   responseSource: 'online',
-                  latencyMs,
+                  latencyMs: finalized.latencyMs,
                 }
               : t
           )
         );
       } catch (err) {
-        if (conversationEpochRef.current !== requestEpoch) {
+        const settle = onAsyncReplySettled(scrollStateRef.current, requestEpoch, requestId);
+        if (!settle.acceptReply || conversationEpochRef.current !== requestEpoch) {
           return;
         }
-        if (hasConfidentLocalPreview && instantPreview) {
-          const presentation = resolvePostDecisionPresentation(turnResolution, {
-            ...instantPreview,
-            activeWardCode: currentWard.code,
-          });
-          const presentedPreview = applyPostDecisionPresentationToMobile(instantPreview, presentation);
-          contextFrameRef.current = updateContextAfterBotReply(contextFrameRef.current, {
-            ...presentedPreview,
-            scenarioMatched: Boolean(presentation.scenarioMatched),
-            ...(presentation.pendingQuestionSignal !== undefined
-              ? { pendingQuestion: presentation.pendingQuestionSignal }
-              : {}),
-          });
-          storeRagSessionCache(
-            cacheKey,
-            { response: presentedPreview, fiveParts: presentedPreview.fiveParts, source: 'offline' },
-            RAG_OFFLINE_CACHE_TTL_MS
-          );
-          setTurns((prev) =>
-            prev.map((t) =>
-              t.id === turnId
-                ? {
-                    ...t,
-                    upgradingOnline: false,
-                    scenarioMatched: Boolean(presentation.scenarioMatched),
-                    pendingQuestion: presentation.pendingQuestionSignal ?? null,
-                    response: presentedPreview,
-                    fiveParts: presentedPreview.fiveParts,
-                    fallbackReason: isTimeoutError(err) ? 'timeout' : 'offline',
-                  }
-                : t
-            )
-          );
-          return;
-        }
+        scrollStateRef.current = settle.nextState;
+
         const localStarted = Date.now();
         const offlineResp = evaluateOfflineLegalRag(
           outboundQ,
           currentWard.name,
           currentWard.officeAddress
         );
-        const presentation = resolvePostDecisionPresentation(turnResolution, offlineResp);
-        const presentedOffline = applyPostDecisionPresentationToMobile(offlineResp, presentation);
-        contextFrameRef.current = updateContextAfterBotReply(contextFrameRef.current, {
-          ...presentedOffline,
-          scenarioMatched: Boolean(presentation.scenarioMatched),
-          ...(presentation.pendingQuestionSignal !== undefined
-            ? { pendingQuestion: presentation.pendingQuestionSignal }
-            : {}),
-        });
-        if (
-          isOosOrSmallTalk ||
-          (contextFrameRef.current.turnCount === 0 && !contextFrameRef.current.documentInFocus)
-        ) {
-          topicEpochRef.current += 1;
-        }
+        const timedOut = isTimeoutError(err);
+        const fallbackReason: 'timeout' | 'offline' = timedOut ? 'timeout' : 'offline';
         storeRagSessionCache(
           cacheKey,
-          { response: presentedOffline, fiveParts: presentedOffline.fiveParts, source: 'offline' },
+          { rawResponse: offlineResp, fiveParts: offlineResp.fiveParts, source: 'offline' },
           RAG_OFFLINE_CACHE_TTL_MS
         );
 
-        const localLatencyMs = offlineResp.responseTimeMs ?? Math.max(1, Date.now() - localStarted);
-        const timedOut = isTimeoutError(err);
-        const fallbackReason: 'timeout' | 'offline' = timedOut ? 'timeout' : 'offline';
-        const honestOfflineResponse: RagAskResponse & { fiveParts?: FivePartLegalAnswer } =
-          timedOut && presentedOffline.abstained && !presentedOffline.needsClarification && !presentation.displayTextOverride
-            ? {
-                ...presentedOffline,
-                answer:
-                  'Máy chủ phản hồi chậm (hết thời gian chờ) nên ứng dụng tạm tra cứu ngoại tuyến trên thiết bị; ' +
-                  'chưa chắc máy chủ đã ghi nhận câu hỏi này. ' +
-                  presentedOffline.answer.replace(
-                    /^Hiện đang tra cứu ngoại tuyến trên thiết bị nên chưa đủ thông tin để trả lời chắc chắn và chưa thể gửi câu hỏi về hệ thống UBND [^.]+\./,
-                    'Chưa có phản hồi xác nhận từ máy chủ.'
-                  ),
-              }
-            : presentedOffline;
+        const finalized = finalizeTurnReply(
+          offlineResp,
+          'offline',
+          fallbackReason,
+          offlineResp.responseTimeMs ?? Math.max(1, Date.now() - localStarted)
+        );
         setTurns((prev) =>
           prev.map((t) =>
             t.id === turnId
@@ -709,13 +643,14 @@ export const LegalRagChatScreen: React.FC = () => {
                   ...t,
                   idempotencyKey,
                   pending: false,
-                  scenarioMatched: Boolean(presentation.scenarioMatched),
-                  pendingQuestion: presentation.pendingQuestionSignal ?? null,
-                  response: honestOfflineResponse,
-                  fiveParts: honestOfflineResponse.fiveParts,
+                  scenarioMatched: Boolean(finalized.presentation.scenarioMatched),
+                  pendingQuestion: finalized.presentation.pendingQuestionSignal ?? null,
+                  response: finalized.presentedResp,
+                  fiveParts: finalized.presentedResp.fiveParts,
+                  compactAnswer: finalized.compactAnswer,
                   responseSource: 'offline',
                   fallbackReason,
-                  latencyMs: localLatencyMs,
+                  latencyMs: finalized.latencyMs,
                 }
               : t
           )
@@ -723,9 +658,6 @@ export const LegalRagChatScreen: React.FC = () => {
       } finally {
         if (conversationEpochRef.current === requestEpoch) {
           setIsAsking(false);
-          setTimeout(() => {
-            chatScrollRef.current?.scrollToEnd({ animated: true });
-          }, 80);
         }
       }
     },
@@ -733,6 +665,8 @@ export const LegalRagChatScreen: React.FC = () => {
       currentWard.code,
       currentWard.name,
       currentWard.officeAddress,
+      directFlags,
+      directFlagsKey,
       isAsking,
       stopSpeaking,
       storeRagSessionCache,
@@ -740,17 +674,18 @@ export const LegalRagChatScreen: React.FC = () => {
     ]
   );
 
-  const handleResetChat = () => {
+  const handleResetChat = useCallback(() => {
     conversationEpochRef.current += 1;
     topicEpochRef.current += 1;
+    ragCacheRef.current.clear();
+    scrollStateRef.current = resetChatScrollSession(scrollStateRef.current);
     setIsAsking(false);
-    setWaitingLong(false);
     stopSpeaking();
     contextFrameRef.current = resetChatContextFrame();
     setTurns([]);
-  };
+  }, [stopSpeaking]);
 
-  const handleNoSuitableProcedure = () => {
+  const handleNoSuitableProcedure = useCallback(() => {
     stopSpeaking();
     const guidance = buildNoSuitableProcedureGuidance(currentWard.name, currentWard.officeAddress);
     const localResp: RagAskResponse = {
@@ -766,20 +701,62 @@ export const LegalRagChatScreen: React.FC = () => {
       disclaimer: 'Vui lòng liên hệ Bộ phận Một cửa UBND cấp xã/phường để được hỗ trợ trực tiếp.',
       suggestions: [],
     };
+    const directRes = resolveDirectAnswer('Không có thủ tục nào phù hợp', localResp, {
+      flags: directFlags,
+      activeWardScope: currentWard.code,
+      activeWardName: currentWard.name,
+      isOffline: true,
+    });
     const newTurn: RagTurn = {
       id: `rag-none-${Date.now()}`,
       question: 'Không có thủ tục nào phù hợp',
       response: localResp,
+      compactAnswer: buildCompactChatAnswer(directRes),
       responseSource: 'offline',
       createdAt: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
     };
     setTurns((prev) => [...prev, newTurn]);
-  };
+  }, [currentWard.code, currentWard.name, currentWard.officeAddress, directFlags, stopSpeaking]);
 
-  const handleNavigateToPrecheck = (formType: CoreFormType) => {
-    stopSpeaking();
-    navigation.navigate('SmartFormTab', { initialFormType: formType });
-  };
+  const handleNavigateToPrecheck = useCallback(
+    (formType: CoreFormType, initialDraft?: Record<string, unknown>) => {
+      stopSpeaking();
+      navigation.navigate('SmartFormTab', {
+        initialFormType: formType,
+        ...(initialDraft ? { initialDraft } : {}),
+      } as never);
+    },
+    [navigation, stopSpeaking]
+  );
+
+  const handleLayoutTurn = useCallback((turnId: string, y: number) => {
+    const reg = registerTurnTopOffset(scrollStateRef.current, turnId, y);
+    scrollStateRef.current = reg.nextState;
+    if (reg.targetScrollY !== null) {
+      chatScrollRef.current?.scrollTo({ y: reg.targetScrollY, animated: true });
+    }
+  }, []);
+
+  const handleAskSuggestion = useCallback(
+    (prompt: string) => {
+      void handleAskQuestion(prompt);
+    },
+    [handleAskQuestion]
+  );
+
+  const handleRetryOnline = useCallback(
+    (question: string, idempotencyKey?: string) => {
+      void handleAskQuestion(question, { forceOnline: true, idempotencyKey });
+    },
+    [handleAskQuestion]
+  );
+
+  const handleAnonymousFeedback = useCallback((feedback: AnonymousTurnFeedback) => {
+    // Strictly client-side anonymized category telemetry; NEVER send query/history/IP/deviceId to /rag/feedback
+    const ring = feedbackLogRef.current;
+    if (ring.length >= 100) ring.shift();
+    ring.push(feedback);
+  }, []);
 
   return (
     <KeyboardAvoidingView
@@ -867,6 +844,14 @@ export const LegalRagChatScreen: React.FC = () => {
             ]}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="interactive"
+            scrollEventThrottle={100}
+            onScroll={(e) => {
+              scrollStateRef.current = updateScrollMetrics(scrollStateRef.current, {
+                offsetY: e.nativeEvent.contentOffset.y,
+                contentHeight: e.nativeEvent.contentSize.height,
+                layoutHeight: e.nativeEvent.layoutMeasurement.height,
+              });
+            }}
           >
             {turns.length === 0 ? (
               <View style={styles.emptyWelcome}>
@@ -927,451 +912,43 @@ export const LegalRagChatScreen: React.FC = () => {
             ) : (
               turns.map((turn) => {
                 const response = turn.response;
-                if (turn.pending || !response) {
-                  return (
-                    <View key={turn.id} style={styles.turnBlock}>
-                      {/* Citizen Bubble rendered immediately (Optimistic UI) */}
-                      <View style={styles.citizenRow}>
-                        <View style={styles.citizenBubble}>
-                          <Text style={[styles.citizenBubbleText, typography.bodyMd]}>
-                            {turn.question}
-                          </Text>
-                        </View>
-                      </View>
-
-                      <View style={[styles.botCard, { padding: responsive.cardPadding }]}>
-                        <View style={styles.pendingWrap}>
-                          <ActivityIndicator size="small" color={COLORS.citizenCrimson} />
-                          <Text style={[styles.pendingText, typography.bodyMd]}>
-                            {waitingLong
-                              ? 'Đang tìm trên máy chủ, vui lòng chờ giây lát...'
-                              : 'Đang tìm thủ tục phù hợp...'}
-                          </Text>
-                        </View>
-                      </View>
-                    </View>
-                  );
-                }
-
-                const guardrail = evaluateRagGuardrailState(response);
-                const resolvedDisplay = resolveChatDisplay(response);
-                const displayAnswer = sanitizeCitizenAnswerText(
-                  formatChatAnswerWithFraming(resolvedDisplay.displayText, turn.answerFraming)
-                );
-                const isClarifying = resolvedDisplay.rawDecision === 'CLARIFY';
-                const isAbstained =
-                  resolvedDisplay.rawDecision === 'ABSTAIN' ||
-                  resolvedDisplay.rawDecision === 'HITL' ||
-                  resolvedDisplay.permissionDenied ||
-                  resolvedDisplay.injectionBlocked;
-                const isGreeting =
-                  !isAbstained &&
-                  !isClarifying &&
-                  !resolvedDisplay.showCitations &&
-                  !resolvedDisplay.verifiedProcedureCode &&
-                  (!response.citations || response.citations.length === 0) &&
-                  !turn.fiveParts;
-                const visibleCitations = resolvedDisplay.showCitations ? response.citations : [];
-                const primaryCitation = visibleCitations?.[0];
+                const primaryCitation = response?.citations?.[0];
                 const procedureCode =
-                  resolvedDisplay.verifiedProcedureCode ||
+                  response?.display?.verifiedProcedureCode ||
+                  response?.resolvedProcedureCode ||
                   primaryCitation?.procedureCode ||
                   turn.fiveParts?.procedureCode ||
                   'TTHC-AG';
                 const procedureName =
-                  primaryCitation?.procedureName || turn.fiveParts?.procedureName || turn.question;
+                  turn.compactAnswer?.procedureName ||
+                  primaryCitation?.procedureName ||
+                  turn.fiveParts?.procedureName ||
+                  turn.question;
                 const matchedFormType = resolveCoreFormTypeForProcedure(procedureCode);
                 const legalBasis =
-                  primaryCitation?.legalReference || turn.fiveParts?.legalBasis;
-                const readableCitationLabel =
-                  resolvedDisplay.showCitations && primaryCitation
-                    ? formatCitizenCitationLabel(primaryCitation)
-                    : undefined;
-
-                const abstentionHeaderTitle = resolveAbstentionHeaderTitle(
-                  resolvedDisplay,
-                  turn.responseSource
-                );
-                const isWarningTone =
-                  resolvedDisplay.rawDecision === 'HITL' ||
-                  (guardrail.isHitlGrayZone &&
-                    !resolvedDisplay.permissionDenied &&
-                    !resolvedDisplay.injectionBlocked &&
-                    !resolvedDisplay.fallbackUsed);
+                  primaryCitation?.legalReference || turn.fiveParts?.legalBasis || '';
 
                 return (
-                  <View key={turn.id} style={styles.turnBlock}>
-                    {/* Citizen Bubble */}
-                    <View style={styles.citizenRow}>
-                      <View style={styles.citizenBubble}>
-                        <Text style={[styles.citizenBubbleText, typography.bodyMd]}>
-                          {turn.question}
-                        </Text>
-                      </View>
-                    </View>
-
-                    {/* Clean Single-Surface Bot Card */}
-                    <View style={[styles.botCard, { padding: responsive.cardPadding }]}>
-                      {turn.scenarioMatched ? (
-                        <View style={styles.answerWrap}>
-                          <View style={styles.answerHeader}>
-                            <Text style={[styles.answerTitle, typography.headingMd]} numberOfLines={2}>
-                              Hướng dẫn tình huống hộ tịch
-                            </Text>
-                            <VoiceReaderToggle itemId={turn.id} textToRead={displayAnswer} />
-                          </View>
-                          <View style={styles.hairline} />
-                          <Text style={[styles.partText, typography.bodyMd]}>{displayAnswer}</Text>
-                          {response.suggestions && response.suggestions.length > 0 ? (
-                            <View style={styles.greetingSuggestionsContainer}>
-                              <Text style={[styles.greetingSuggestionsTitle, typography.captionSm]}>
-                                {turn.pendingQuestion ? 'Chọn tình huống phù hợp:' : 'Bước tiếp theo:'}
-                              </Text>
-                              <View style={styles.greetingSuggestionsRow}>
-                                {response.suggestions.slice(0, 6).map((suggestion, sIdx) => (
-                                  <Pressable
-                                    key={`scenario-sug-${sIdx}`}
-                                    accessibilityRole="button"
-                                    onPress={() => {
-                                      const cleanPrompt = suggestion.replace(/^[^\p{L}\p{N}]+\s*/u, '');
-                                      void handleAskQuestion(cleanPrompt);
-                                    }}
-                                    style={({ pressed }) => [
-                                      styles.greetingSuggestionChip,
-                                      pressed && styles.pressed,
-                                    ]}
-                                  >
-                                    <Text
-                                      style={[styles.greetingSuggestionText, typography.captionSm]}
-                                      numberOfLines={1}
-                                    >
-                                      {suggestion}
-                                    </Text>
-                                  </Pressable>
-                                ))}
-                              </View>
-                            </View>
-                          ) : null}
-                        </View>
-                      ) : isClarifying ? (
-                        <View style={styles.answerWrap}>
-                          <View style={styles.answerHeader}>
-                            <Text style={[styles.answerTitle, typography.headingMd]} numberOfLines={2}>
-                              Bạn đang cần làm thủ tục nào?
-                            </Text>
-                            <VoiceReaderToggle itemId={turn.id} textToRead={displayAnswer} />
-                          </View>
-                          <View style={styles.hairline} />
-                          <Text style={[styles.partText, typography.bodyMd]}>{displayAnswer}</Text>
-                          {resolvedDisplay.showProcedureMenu &&
-                          response.suggestions &&
-                          response.suggestions.length > 0 ? (
-                            <View style={styles.greetingSuggestionsContainer}>
-                              <Text style={[styles.greetingSuggestionsTitle, typography.captionSm]}>
-                                Chọn nhanh thủ tục phổ biến:
-                              </Text>
-                              <View style={styles.greetingSuggestionsRow}>
-                                {response.suggestions.slice(0, 6).map((suggestion, sIdx) => (
-                                  <Pressable
-                                    key={`clarify-sug-${sIdx}`}
-                                    accessibilityRole="button"
-                                    onPress={() => {
-                                      const cleanPrompt = suggestion.replace(/^[^\p{L}\p{N}]+\s*/u, '');
-                                      void handleAskQuestion(cleanPrompt);
-                                    }}
-                                    style={({ pressed }) => [
-                                      styles.greetingSuggestionChip,
-                                      pressed && styles.pressed,
-                                    ]}
-                                  >
-                                    <Text
-                                      style={[styles.greetingSuggestionText, typography.captionSm]}
-                                      numberOfLines={1}
-                                    >
-                                      {suggestion}
-                                    </Text>
-                                  </Pressable>
-                                ))}
-                                <Pressable
-                                  key="no-suitable-procedure"
-                                  accessibilityRole="button"
-                                  onPress={handleNoSuitableProcedure}
-                                  style={({ pressed }) => [
-                                    styles.greetingSuggestionChip,
-                                    pressed && styles.pressed,
-                                  ]}
-                                >
-                                  <Text
-                                    style={[styles.greetingSuggestionText, typography.captionSm]}
-                                    numberOfLines={1}
-                                  >
-                                    Không có thủ tục nào phù hợp
-                                  </Text>
-                                </Pressable>
-                              </View>
-                            </View>
-                          ) : null}
-                        </View>
-                      ) : isAbstained ? (
-                        <View style={styles.abstentionWrap}>
-                          <View style={styles.abstentionHeader}>
-                            <AlertTriangle
-                              size={16}
-                              color={
-                                isWarningTone
-                                  ? COLORS.warningAccent
-                                  : COLORS.errorAccent
-                              }
-                            />
-                            <Text
-                              style={[
-                                typography.bodyBold,
-                                isWarningTone
-                                  ? styles.warnTitle
-                                  : styles.errTitle,
-                              ]}
-                            >
-                              {abstentionHeaderTitle}
-                            </Text>
-                          </View>
-                          <Text style={[styles.partText, typography.bodyMd]}>
-                            {displayAnswer}
-                          </Text>
-                          {resolvedDisplay.showProcedureMenu &&
-                          response.suggestions &&
-                          response.suggestions.length > 0 ? (
-                            <View style={styles.greetingSuggestionsContainer}>
-                              <Text style={[styles.greetingSuggestionsTitle, typography.captionSm]}>
-                                Thủ tục gợi ý:
-                              </Text>
-                              <View style={styles.greetingSuggestionsRow}>
-                                {response.suggestions.slice(0, 6).map((suggestion, sIdx) => (
-                                  <Pressable
-                                    key={`abs-sug-${sIdx}`}
-                                    accessibilityRole="button"
-                                    onPress={() => {
-                                      const cleanPrompt = suggestion.replace(/^[^\p{L}\p{N}]+\s*/u, '');
-                                      void handleAskQuestion(cleanPrompt);
-                                    }}
-                                    style={({ pressed }) => [
-                                      styles.greetingSuggestionChip,
-                                      pressed && styles.pressed,
-                                    ]}
-                                  >
-                                    <Text
-                                      style={[styles.greetingSuggestionText, typography.captionSm]}
-                                      numberOfLines={1}
-                                    >
-                                      {suggestion}
-                                    </Text>
-                                  </Pressable>
-                                ))}
-                                <Pressable
-                                  key="no-suitable-procedure"
-                                  accessibilityRole="button"
-                                  onPress={handleNoSuitableProcedure}
-                                  style={({ pressed }) => [
-                                    styles.greetingSuggestionChip,
-                                    pressed && styles.pressed,
-                                  ]}
-                                >
-                                  <Text
-                                    style={[styles.greetingSuggestionText, typography.captionSm]}
-                                    numberOfLines={1}
-                                  >
-                                    Không có thủ tục nào phù hợp
-                                  </Text>
-                                </Pressable>
-                              </View>
-                            </View>
-                          ) : null}
-                          <VoiceReaderToggle
-                            itemId={turn.id}
-                            textToRead={displayAnswer}
-                          />
-                        </View>
-                      ) : (
-                        <View style={styles.answerWrap}>
-                          <View style={styles.answerHeader}>
-                            <Text
-                              style={[styles.answerTitle, typography.headingMd]}
-                              numberOfLines={2}
-                            >
-                              {isGreeting
-                                ? `Trợ lý Một Cửa • ${currentWard.name}`
-                                : procedureName}
-                            </Text>
-                            <VoiceReaderToggle
-                              itemId={turn.id}
-                              textToRead={
-                                isGreeting
-                                  ? displayAnswer
-                                  : `${procedureName}. ${displayAnswer}`
-                              }
-                            />
-                          </View>
-
-                          <View style={styles.hairline} />
-
-                          {turn.fiveParts ? (
-                            <View style={styles.sectionsList}>
-                              {turn.answerFraming && (
-                                <Text style={[styles.partText, typography.bodyMd]}>{turn.answerFraming.opening}</Text>
-                              )}
-                              <View style={styles.sectionItem}>
-                                <Text style={[styles.sectionLabel, typography.bodyBold]}>
-                                  1. Hồ sơ cần chuẩn bị
-                                </Text>
-                                <Text style={[styles.partText, typography.bodyMd]}>
-                                  {turn.fiveParts.requiredDocs}
-                                </Text>
-                              </View>
-
-                              <View style={styles.hairline} />
-
-                              <View style={styles.sectionItem}>
-                                <Text style={[styles.sectionLabel, typography.bodyBold]}>
-                                  2. Thời hạn &amp; Lệ phí
-                                </Text>
-                                <Text style={[styles.partText, typography.bodyMd]}>
-                                  • Thời hạn: {turn.fiveParts.processingTime}
-                                  {'\n'}• Lệ phí: {turn.fiveParts.feeAndExemption}
-                                </Text>
-                              </View>
-
-                              <View style={styles.hairline} />
-
-                              <View style={styles.sectionItem}>
-                                <Text style={[styles.sectionLabel, typography.bodyBold]}>
-                                  3. Nơi nộp &amp; Căn cứ pháp lý
-                                </Text>
-                                <Text style={[styles.partText, typography.bodyMd]}>
-                                  • {turn.fiveParts.receivingOffice}
-                                  {'\n'}• {turn.fiveParts.legalBasis}
-                                </Text>
-                              </View>
-                              {turn.answerFraming && (
-                                <Text style={[styles.partText, typography.bodyMd]}>{turn.answerFraming.closing}</Text>
-                              )}
-                            </View>
-                          ) : (
-                            <>
-                              <Text style={[styles.partText, typography.bodyMd]}>
-                                {displayAnswer}
-                              </Text>
-                              {readableCitationLabel ? (
-                                <Text style={[styles.latencyMetaText, typography.captionSm]}>
-                                  Căn cứ: {readableCitationLabel}
-                                </Text>
-                              ) : null}
-                            </>
-                          )}
-
-                          <AgentActionCardsMobile
-                            steps={response.agentSteps}
-                            cards={response.agentActionCards}
-                            onOpenPrefilledForm={(targetFormType, initialDraft) => {
-                              stopSpeaking();
-                              navigation.navigate('SmartFormTab', {
-                                initialFormType: targetFormType,
-                                initialDraft,
-                              });
-                            }}
-                          />
-
-                          {isGreeting ? (
-                            resolvedDisplay.showProcedureMenu &&
-                            response.suggestions &&
-                            response.suggestions.length > 0 ? (
-                              <View style={styles.greetingSuggestionsContainer}>
-                                <Text style={[styles.greetingSuggestionsTitle, typography.captionSm]}>
-                                  Gợi ý câu hỏi phổ biến:
-                                </Text>
-                                <View style={styles.greetingSuggestionsRow}>
-                                  {response.suggestions.map((suggestion, sIdx) => (
-                                    <Pressable
-                                      key={`sug-${sIdx}`}
-                                      accessibilityRole="button"
-                                      onPress={() => {
-                                        const cleanPrompt = suggestion.replace(/^[^\w\s]+\s*/, '');
-                                        void handleAskQuestion(cleanPrompt);
-                                      }}
-                                      style={({ pressed }) => [
-                                        styles.greetingSuggestionChip,
-                                        pressed && styles.pressed,
-                                      ]}
-                                    >
-                                      <Text
-                                        style={[styles.greetingSuggestionText, typography.captionSm]}
-                                        numberOfLines={1}
-                                      >
-                                        {suggestion}
-                                      </Text>
-                                    </Pressable>
-                                  ))}
-                                </View>
-                              </View>
-                            ) : null
-                          ) : (
-                            <>
-                              <View style={styles.hairline} />
-
-                              <TemplateDownloadBar
-                                procedureCode={procedureCode}
-                                procedureName={procedureName}
-                                wardName={currentWard.name}
-                                formType={matchedFormType}
-                                legalBasis={legalBasis}
-                              />
-
-                              {matchedFormType ? (
-                                <Pressable
-                                  accessibilityRole="button"
-                                  onPress={() => handleNavigateToPrecheck(matchedFormType)}
-                                  style={({ pressed }) => [
-                                    styles.handoffBtn,
-                                    pressed && styles.pressed,
-                                  ]}
-                                >
-                                  <FileCheck2 size={16} color={COLORS.citizenCrimson} />
-                                  <Text style={styles.handoffBtnText} numberOfLines={1}>
-                                    Kiểm tra tờ khai ({matchedFormType})
-                                  </Text>
-                                  <ArrowRight size={15} color={COLORS.citizenCrimson} />
-                                </Pressable>
-                              ) : null}
-                            </>
-                          )}
-                        </View>
-                      )}
-
-                      <View style={styles.cardFooterMeta}>
-                        <Text style={[styles.latencyMetaText, typography.captionSm]}>
-                          {formatLatencyBadge(turn.responseSource, turn.latencyMs, turn.fallbackReason, turn.upgradingOnline)}
-                        </Text>
-                        {turn.responseSource === 'offline' && !isGreeting && !isClarifying ? (
-                          <Pressable
-                            accessibilityRole="button"
-                            accessibilityLabel="Thử máy chủ"
-                            disabled={isAsking}
-                            onPress={() => {
-                              void handleAskQuestion(turn.question, {
-                                forceOnline: true,
-                                idempotencyKey: turn.idempotencyKey,
-                              });
-                            }}
-                            style={({ pressed }) => [
-                              styles.retryServerBtn,
-                              pressed && styles.pressed,
-                            ]}
-                          >
-                            <RotateCcw size={12} color={COLORS.citizenCrimson} />
-                            <Text style={styles.retryServerText}>Thử máy chủ</Text>
-                          </Pressable>
-                        ) : null}
-                      </View>
-                    </View>
-                  </View>
+                  <ChatTurnCard
+                    key={turn.id}
+                    turn={turn}
+                    currentWardName={currentWard.name}
+                    isAsking={isAsking}
+                    headingStyle={typography.headingMd}
+                    bodyStyle={typography.bodyMd}
+                    bodyBoldStyle={typography.bodyBold}
+                    captionStyle={typography.captionSm}
+                    onLayoutTurn={handleLayoutTurn}
+                    onAskSuggestion={handleAskSuggestion}
+                    onNoSuitableProcedure={handleNoSuitableProcedure}
+                    onRetryOnline={handleRetryOnline}
+                    onNavigateToPrecheck={handleNavigateToPrecheck}
+                    onAnonymousFeedback={handleAnonymousFeedback}
+                    matchedFormType={matchedFormType}
+                    legalBasis={legalBasis}
+                    procedureName={procedureName}
+                    procedureCode={procedureCode}
+                  />
                 );
               })
             )}
@@ -1391,11 +968,6 @@ export const LegalRagChatScreen: React.FC = () => {
               placeholderTextColor={COLORS.textMuted}
               style={[styles.composerInput, typography.bodyMd]}
               returnKeyType="send"
-              onFocus={() => {
-                setTimeout(() => {
-                  chatScrollRef.current?.scrollToEnd({ animated: true });
-                }, 120);
-              }}
               onSubmitEditing={() => {
                 void handleAskQuestion(questionInput);
               }}

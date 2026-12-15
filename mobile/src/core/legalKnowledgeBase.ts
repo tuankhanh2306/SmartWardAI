@@ -1079,6 +1079,7 @@ export function isShortOrVagueQuery(question: string): boolean {
 export function sanitizeCitizenAnswerText(text: string): string {
   if (!text) return '';
   return text
+    .replace(/\r\n?/g, '\n')
     .replace(/\[[A-Za-z0-9_\-]+\]/g, '')
     .replace(/\b[A-Z]{2,5}-(?:[A-Z0-9]+-)*\d+(?:_V\d+_[A-Z_]+|_LEGAL_BASIS|_OVERVIEW|_CONDITIONS|_PROCESS_STEP|_TIME_FEE|_CHUNK_\d+)\b/gi, '')
     .replace(/_V\d+_[A-Z_]+\b/g, '')
@@ -1088,8 +1089,11 @@ export function sanitizeCitizenAnswerText(text: string): string {
     .replace(/\bHITL(?:\s+Queue)?\b/gi, 'cán bộ chuyên môn')
     .replace(/\bvùng xám(?:\s+độ tin cậy(?:\s+pháp lý)?)?\b/gi, 'chưa đủ căn cứ')
     .replace(/\bS_max\b/gi, 'độ phù hợp')
-    .replace(/\s{2,}/g, ' ')
-    .replace(/ +([.,;:])/g, '$1')
+    .replace(/\*\*(.*?)\*\*/g, '$1')
+    .replace(/(^|\s)\*([^*\n]+)\*/g, '$1$2')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/[ \t]+([.,;:])/g, '$1')
+    .replace(/^[ \t]+|[ \t]+$/gm, '')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
