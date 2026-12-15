@@ -9,6 +9,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
+  Linking,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -201,6 +203,7 @@ export const LegalRagChatScreen: React.FC = () => {
   const directFlagsKey = useMemo(() => getDirectAnswerFlagsKey(directFlags), [directFlags]);
 
   const [subTab, setSubTab] = useState<'chat' | 'catalog'>('chat');
+  const [showOneStopModal, setShowOneStopModal] = useState(false);
   const [procedures, setProcedures] = useState<ProcedureItem[]>(AN_GIANG_40_PROCEDURES);
   const [activeFilter, setActiveFilter] = useState<ProcedureFilterKey>('ALL');
   const [catalogKeyword, setCatalogKeyword] = useState('');
@@ -966,6 +969,18 @@ export const LegalRagChatScreen: React.FC = () => {
                     onNoSuitableProcedure={handleNoSuitableProcedure}
                     onRetryOnline={handleRetryOnline}
                     onNavigateToPrecheck={handleNavigateToPrecheck}
+                    onOpenMyDossiers={() => {
+                      stopSpeaking();
+                      navigation.navigate('MyDossiersTab' as never);
+                    }}
+                    onOpenOneStopOffice={() => setShowOneStopModal(true)}
+                    onOpenOfficialSource={(url) => {
+                      if (url && /^https:\/\//i.test(url)) {
+                        void Linking.openURL(url);
+                      } else {
+                        setSubTab('catalog');
+                      }
+                    }}
                     onAnonymousFeedback={handleAnonymousFeedback}
                     matchedFormType={matchedFormType}
                     legalBasis={legalBasis}
@@ -1104,6 +1119,62 @@ export const LegalRagChatScreen: React.FC = () => {
           </View>
         </ScrollView>
       )}
+
+      <Modal
+        visible={showOneStopModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowOneStopModal(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <Text style={[styles.modalTitle, typography.headingMd]}>
+                Bộ phận Một cửa • {currentWard.name}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Đóng thông tin Bộ phận Một cửa"
+                onPress={() => setShowOneStopModal(false)}
+                hitSlop={8}
+              >
+                <X size={20} color={COLORS.textSecondary} />
+              </Pressable>
+            </View>
+            <View style={styles.modalBody}>
+              <Text style={[styles.modalLabel, typography.captionSm]}>Địa chỉ tiếp nhận</Text>
+              <Text style={[styles.modalValue, typography.bodyMd]}>{currentWard.officeAddress}</Text>
+              <Text style={[styles.modalLabel, typography.captionSm]}>Giờ làm việc</Text>
+              <Text style={[styles.modalValue, typography.bodyMd]}>{currentWard.workingHours}</Text>
+              <Text style={[styles.modalLabel, typography.captionSm]}>Điện thoại hỗ trợ</Text>
+              <Text style={[styles.modalValue, typography.bodyBold]}>{currentWard.phoneNumber}</Text>
+            </View>
+            <View style={styles.modalActions}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  setShowOneStopModal(false);
+                  void Linking.openURL(`tel:${currentWard.phoneNumber.replace(/\s+/g, '')}`);
+                }}
+                style={({ pressed }) => [styles.modalSecondaryBtn, pressed && styles.pressed]}
+              >
+                <Text style={styles.modalSecondaryText}>Gọi đường dây nóng</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  setShowOneStopModal(false);
+                  stopSpeaking();
+                  navigation.navigate('MyDossiersTab' as never);
+                }}
+                style={({ pressed }) => [styles.modalPrimaryBtn, pressed && styles.pressed]}
+              >
+                <Text style={styles.modalPrimaryText}>Hồ sơ của tôi</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </KeyboardAvoidingView>
   );
 };
@@ -1493,5 +1564,77 @@ const styles = StyleSheet.create({
   },
   pressed: {
     opacity: 0.82,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: SPACING.md,
+  },
+  modalCard: {
+    width: '100%',
+    maxWidth: 420,
+    backgroundColor: COLORS.card,
+    borderRadius: RADIUS.lg,
+    padding: SPACING.md,
+    gap: SPACING.sm,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingBottom: SPACING.xs,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: COLORS.borderSubtle,
+  },
+  modalTitle: {
+    color: COLORS.textPrimary,
+    flex: 1,
+  },
+  modalBody: {
+    gap: 4,
+    paddingVertical: SPACING.xs,
+  },
+  modalLabel: {
+    color: COLORS.textMuted,
+    marginTop: 4,
+  },
+  modalValue: {
+    color: COLORS.textPrimary,
+  },
+  modalActions: {
+    flexDirection: 'row',
+    gap: SPACING.sm,
+    marginTop: SPACING.xs,
+  },
+  modalSecondaryBtn: {
+    flex: 1,
+    minHeight: MIN_TOUCH_TARGET,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: COLORS.borderDefault,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: SPACING.sm,
+  },
+  modalSecondaryText: {
+    color: COLORS.textPrimary,
+    fontWeight: '700',
+    fontSize: 13,
+  },
+  modalPrimaryBtn: {
+    flex: 1,
+    minHeight: MIN_TOUCH_TARGET,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.citizenCrimson,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: SPACING.sm,
+  },
+  modalPrimaryText: {
+    color: COLORS.onPrimary,
+    fontWeight: '700',
+    fontSize: 13,
   },
 });

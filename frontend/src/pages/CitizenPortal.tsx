@@ -9,6 +9,7 @@ import {
   buildCompactChatAnswer,
   type CompactChatAnswer,
 } from '../utils/compactChatAnswer';
+import { resolveWebCompactActionTarget } from '../utils/citizenActionNavigation';
 import {
   parseFlagBool,
   resolveDirectAnswerFlags,
@@ -215,6 +216,8 @@ interface StructuredBotMessageProps {
   msg: ChatMessage;
   isSimpleMode: boolean;
   onOpenCitation: (citation: LegalCitation) => void;
+  onNavigateRoute?: (to: string) => void;
+  onOpenOneStopOffice?: () => void;
 }
 
 interface ParsedSection {
@@ -251,6 +254,8 @@ const StructuredBotMessage: React.FC<StructuredBotMessageProps> = ({
   msg,
   isSimpleMode,
   onOpenCitation,
+  onNavigateRoute,
+  onOpenOneStopOffice,
 }) => {
   const compact = msg.compactAnswer;
   const useCompactCard = Boolean(
@@ -501,6 +506,49 @@ const StructuredBotMessage: React.FC<StructuredBotMessageProps> = ({
             )}
           </div>
         )}
+
+        {compact.actions.some(
+          (a) => a.id !== 'open-details' && a.id !== 'open-full-docs'
+        ) && (
+          <div className="flex flex-wrap gap-2 pt-1">
+            {compact.actions
+              .filter((a) => a.id !== 'open-details' && a.id !== 'open-full-docs')
+              .map((act, aIdx) => {
+                const target = resolveWebCompactActionTarget(act);
+                if (target.kind === 'external-url') {
+                  return (
+                    <a
+                      key={`${act.id}-${aIdx}`}
+                      href={target.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-teal-50 hover:bg-teal-100 text-[#00695C] border border-teal-200 text-xs font-semibold transition gov-focus-ring"
+                    >
+                      <span>{act.label}</span>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  );
+                }
+                return (
+                  <button
+                    key={`${act.id}-${aIdx}`}
+                    type="button"
+                    onClick={() => {
+                      if (target.kind === 'route') {
+                        onNavigateRoute?.(target.to);
+                      } else if (target.kind === 'one-stop-modal') {
+                        onOpenOneStopOffice?.();
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-50 hover:bg-[#FEF2F2] text-[#9F0C1E] border border-slate-200 hover:border-[#FECACA] text-xs font-semibold transition cursor-pointer gov-focus-ring"
+                  >
+                    <span>{act.label}</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                );
+              })}
+          </div>
+        )}
       </div>
     );
   }
@@ -746,6 +794,7 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   const [ttsFullId, setTtsFullId] = useState<string | null>(null);
   const [activeCitation, setActiveCitation] = useState<LegalCitation | null>(null);
+  const [showOneStopOfficeModal, setShowOneStopOfficeModal] = useState(false);
 
   useEffect(() => {
     conversationEpochRef.current += 1;
@@ -1698,6 +1747,8 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
                           msg={msg}
                           isSimpleMode={isSimpleMode}
                           onOpenCitation={setActiveCitation}
+                          onNavigateRoute={(to) => navigate(to)}
+                          onOpenOneStopOffice={() => setShowOneStopOfficeModal(true)}
                         />
                         <AgentActionCards
                           steps={msg.ragData?.agentSteps}
@@ -1808,6 +1859,13 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
                     {/* Clarifying / scenario suggestion buttons */}
                     {msg.sender === 'bot' &&
                       (Boolean(msg.scenarioPresentation) ||
+                        Boolean(
+                          msg.compactAnswer &&
+                            (msg.compactAnswer.mode === 'NO_CONTEXT_GUIDE' ||
+                              msg.compactAnswer.mode === 'GREETING_GUIDE' ||
+                              (msg.compactAnswer.mode === 'NEED_PROCEDURE_CLARIFY' &&
+                                msg.compactAnswer.hideProcedureNameQuestion))
+                        ) ||
                         ((msg.ragData?.abstained || msg.ragData?.needsClarification) &&
                           Boolean(msgDisplay?.showProcedureMenu))) &&
                       msg.suggestions &&
@@ -2308,6 +2366,78 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
             >
               Đóng Căn Cứ Pháp Lý
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Bộ phận Một cửa / Trung tâm PVHCC địa bàn modal */}
+      {showOneStopOfficeModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 animate-fadeIn"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowOneStopOfficeModal(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="one-stop-dialog-title"
+            className="bg-white max-w-md w-full rounded-xl p-6 shadow-xl border border-[#CBD5E1] flex flex-col gap-3.5 animate-scaleUp"
+          >
+            <div className="flex items-center justify-between pb-2.5 border-b border-[#E2E8F0]">
+              <div className="flex items-center gap-2">
+                <Building2 className="w-5 h-5 text-[#B90E23]" />
+                <h3 id="one-stop-dialog-title" className="font-semibold text-sm sm:text-base text-[#0F172A]">
+                  Bộ phận Một cửa • {currentWard.name}
+                </h3>
+              </div>
+              <button
+                type="button"
+                aria-label="Đóng hộp thoại Bộ phận Một cửa"
+                onClick={() => setShowOneStopOfficeModal(false)}
+                className="p-1.5 rounded-md text-slate-600 hover:text-[#0F172A] hover:bg-[#F1F5F9] cursor-pointer gov-focus-ring"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="flex flex-col gap-2 text-xs sm:text-sm text-[#1E293B]">
+              <div>
+                <span className="text-slate-500 block text-xs">Địa chỉ tiếp nhận:</span>
+                <span className="font-medium">{currentWard.officeAddress}</span>
+              </div>
+              <div>
+                <span className="text-slate-500 block text-xs">Giờ làm việc:</span>
+                <span className="font-medium">{currentWard.workingHours}</span>
+              </div>
+              <div>
+                <span className="text-slate-500 block text-xs">Điện thoại hỗ trợ:</span>
+                <a
+                  href={`tel:${currentWard.phoneNumber.replace(/\s+/g, '')}`}
+                  className="font-semibold text-[#B90E23] hover:underline"
+                >
+                  {currentWard.phoneNumber}
+                </a>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowOneStopOfficeModal(false);
+                  navigate('/citizen/form#tracking');
+                }}
+                className="flex-1 py-2 px-3 bg-teal-50 hover:bg-teal-100 text-[#00695C] border border-teal-200 text-xs font-semibold rounded-md transition cursor-pointer gov-focus-ring"
+              >
+                Mở Hồ sơ của tôi
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowOneStopOfficeModal(false)}
+                className="py-2 px-4 bg-[#B90E23] hover:bg-[#8F0A1B] text-white text-xs font-semibold rounded-md transition cursor-pointer gov-focus-ring"
+              >
+                Đóng
+              </button>
+            </div>
           </div>
         </div>
       )}

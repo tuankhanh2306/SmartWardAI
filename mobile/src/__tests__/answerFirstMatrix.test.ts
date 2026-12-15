@@ -6,10 +6,14 @@ import {
 } from '../core/chatContextFrame';
 import type { BotReplyContextSignal } from '../core/chatContextTypes';
 import {
+  buildClarifyAnswerFirst,
+  CONFUSABLE_PROCEDURE_PAIRS,
   detectFrustrationOrWaitingQuery,
+  enforceSingleQuestionGuard,
   stripStrayLeadingBullet,
   stripTrailingRelatedProceduresBlock,
 } from '../core/answerFirstDisplay';
+import { resolveMobileCompactActionTarget } from '../core/mobileActionNavigation';
 import { evaluateOfflineLegalRag } from '../core/legalKnowledgeBase';
 import { PUBLIC_CATALOG_FACTS, type PublicCatalogProcedureFacts } from '../core/publicCatalogFacts';
 import { resolveDirectAnswer } from '../core/directAnswerResolver';
@@ -67,7 +71,7 @@ describe('Prompt 2 Answer-First Matrix (a–j) — Mobile & Offline Parity', () 
     expect(compact.summary).not.toContain('Thủ tục liên quan');
   });
 
-  it('(c) unapproved fact never invents values, shows official URL + reviewedDate + One-Stop guide', () => {
+  it('(c) unapproved fact cites clickable detail DVCQG URL + reviewedDate without duplicate Một cửa', () => {
     const compact = buildCompactChatAnswer(
       resolveDirectAnswer('Lệ phí đăng ký khai sinh là bao nhiêu?', { abstained: true, needsClarification: true }, {
         flags: { compactDirectAnswerEnabled: true, publicCatalogCardEnabled: true },
@@ -76,10 +80,15 @@ describe('Prompt 2 Answer-First Matrix (a–j) — Mobile & Offline Parity', () 
       })
     );
     expect(compact.summary).toContain('chưa xác minh được');
-    expect(compact.summary).toContain('https://dichvucong.gov.vn');
+    expect(compact.summary).toContain(
+      'https://dichvucong.gov.vn/p/home/dvc-chi-tiet-thu-tuc-hanh-chinh.html?ma_thu_tuc=1.001193'
+    );
     expect(compact.summary).toContain('2026-12-15');
-    expect(compact.summary).toContain('Bộ phận Một cửa');
+    expect((compact.summary.match(/Bộ phận Một cửa/gi) || []).length).toBe(1);
     expect(compact.summary).not.toContain('Miễn phí');
+    const sourceAct = compact.actions.find((a) => a.id === 'check-official-source');
+    expect(sourceAct?.url?.startsWith('https://dichvucong.gov.vn/')).toBe(true);
+    expect(resolveMobileCompactActionTarget(sourceAct!).kind).toBe('external-url');
   });
 
   it('(d) & (f) handle contextless queries and missing-context follow-ups via offline evaluator + answer-first', () => {
@@ -99,7 +108,7 @@ describe('Prompt 2 Answer-First Matrix (a–j) — Mobile & Offline Parity', () 
     }
   });
 
-  it('(e) detects waiting frustration with strict word boundaries and points to My Dossiers', () => {
+  it('(e) & Mobile nav: frustration detects word boundaries, routes to MyDossiersTab & One-Stop modal without sending button names as chat', () => {
     expect(detectFrustrationOrWaitingQuery('cho hoai chang ai tra loi')).toBe(true);
     expect(detectFrustrationOrWaitingQuery('hom nay thoi tiet the nao')).toBe(false);
     expect(detectFrustrationOrWaitingQuery('khai sinh cho be')).toBe(false);
@@ -115,14 +124,31 @@ describe('Prompt 2 Answer-First Matrix (a–j) — Mobile & Offline Parity', () 
     expect(compact.summary).toContain('Hồ sơ của tôi');
     expect(compact.summary).not.toContain('vướng ở bước nào');
     expect(compact.summary).not.toContain('?');
+    expect(compact.suggestions.length).toBe(0);
+
+    const dossierAct = compact.actions.find((a) => a.id === 'open-my-dossiers');
+    const oneStopAct = compact.actions.find((a) => a.id === 'open-one-stop-office');
+    expect(dossierAct).toBeDefined();
+    expect(oneStopAct).toBeDefined();
+    expect(resolveMobileCompactActionTarget(dossierAct!)).toEqual({ kind: 'tab', tab: 'MyDossiersTab' });
+    expect(resolveMobileCompactActionTarget(oneStopAct!)).toEqual({ kind: 'one-stop-modal' });
   });
 
-  it('(g) enforces <= 1 question per turn and blocks consecutive questions across turns', () => {
+  it('(g) suppresses interrogative sentence cleanly on consecutive turns without just swapping ? to .', () => {
     const f0 = createEmptyChatContextFrame('AG_P_RACHGIA');
     const t1 = advanceContextOnUserInput(f0, 'Mình mất giấy khai sinh thì làm lại hay xin bản sao?', 'AG_P_RACHGIA');
     const c1 = buildCompactChatAnswer(resolveDirectAnswer(t1, { abstained: true, needsClarification: true }, { flags: compactFlags }));
     expect(c1.summary).toContain('Mất giấy khai sinh');
     expect((c1.summary.match(/\?/g) || []).length).toBeLessThanOrEqual(1);
+
+    const suppressed = enforceSingleQuestionGuard(
+      'Mất giấy khai sinh chưa chắc phải đăng ký lại. Bạn mất bản chính, bản sao, giấy chứng sinh hay chưa từng đăng ký khai sinh?',
+      true,
+      false
+    );
+    expect(suppressed).not.toContain('?');
+    expect(suppressed).not.toContain('Bạn mất bản chính');
+    expect(suppressed).toContain('Mất giấy khai sinh chưa chắc phải đăng ký lại.');
 
     const f1 = updateContextAfterBotReply(t1.nextFrame, {
       scenarioMatched: true,
@@ -134,53 +160,103 @@ describe('Prompt 2 Answer-First Matrix (a–j) — Mobile & Offline Parity', () 
     expect(c2.summary.trim().endsWith('?')).toBe(false);
   });
 
-  it('(h) keeps CLARIFY rawDecision while presenting confusable comparison without asking back', () => {
-    const confusableReply: BotReplyContextSignal = {
-      answer: 'Mình chưa chắc.',
-      abstained: true,
-      needsClarification: true,
-      abstentionReason: 'NEEDS_CONFIRMATION_CONFUSABLE_PAIR',
-      display: { rawDecision: 'CLARIFY' },
-      citations: [
-        { procedureCode: 'TTHC-CT-01', procedureName: 'Chứng thực bản sao từ bản chính' },
-        { procedureCode: 'TTHC-HT-04', procedureName: 'Cấp bản sao Trích lục hộ tịch' },
-      ],
-    };
-    const compact = buildCompactChatAnswer(
-      resolveDirectAnswer('bên tuyển dụng bảo chứng thực giấy tờ', confusableReply, {
-        flags: compactFlags,
-        activeWardScope: 'AG_P_RACHGIA',
-        activeWardName: 'Phường Rạch Giá',
-      })
-    );
-    expect(compact.rawDecision).toBe('CLARIFY');
-    expect(compact.summary).toContain('Nếu bạn');
-    expect(compact.summary).not.toContain('?');
-    expect(compact.suggestions.length).toBeGreaterThanOrEqual(2);
+  it('(h) matches all 11 pairs against real catalog (CR-06=Thông báo lưu trú, HT-05/07 & BT-04) and enforces 7 catalog gates on CLARIFY cards', () => {
+    expect(CONFUSABLE_PROCEDURE_PAIRS.length).toBe(11);
 
-    const threeCandsReply: BotReplyContextSignal = {
-      answer: 'Mình chưa chắc.',
-      abstained: true,
-      needsClarification: true,
-      display: { rawDecision: 'CLARIFY' },
-      citations: [
+    const cr03cr06 = buildClarifyAnswerFirst(
+      [
         { procedureCode: 'TTHC-CR-03', procedureName: 'Đăng ký tạm trú' },
-        { procedureCode: 'TTHC-HT-01', procedureName: 'Thủ tục đăng ký khai sinh' },
+        { procedureCode: 'TTHC-CR-06', procedureName: 'Thông báo lưu trú' },
+      ],
+      PUBLIC_CATALOG_FACTS,
+      'Phường Rạch Giá'
+    );
+    expect(cr03cr06.summary).toContain('Thông báo lưu trú');
+    expect(cr03cr06.summary).not.toContain('CT07');
+    expect(cr03cr06.summary).not.toContain('Xác nhận thông tin về cư trú');
+
+    const cr01cr06 = buildClarifyAnswerFirst(
+      [
+        { procedureCode: 'TTHC-CR-01', procedureName: 'Đăng ký thường trú' },
+        { procedureCode: 'TTHC-CR-06', procedureName: 'Thông báo lưu trú' },
+      ],
+      PUBLIC_CATALOG_FACTS,
+      'Phường Rạch Giá'
+    );
+    expect(cr01cr06.summary).toContain('Thông báo lưu trú');
+    expect(cr01cr06.summary).not.toContain('CT07');
+
+    const cr03cr08 = buildClarifyAnswerFirst(
+      [
+        { procedureCode: 'TTHC-CR-03', procedureName: 'Đăng ký tạm trú' },
+        { procedureCode: 'TTHC-CR-08', procedureName: 'Xác nhận thông tin về cư trú' },
+      ],
+      PUBLIC_CATALOG_FACTS,
+      'Phường Rạch Giá'
+    );
+    expect(cr03cr08.summary).toContain('CT07');
+    expect(cr03cr08.summary).toContain('CT01');
+
+    const ht05ht07 = buildClarifyAnswerFirst(
+      [
+        { procedureCode: 'TTHC-HT-05', procedureName: 'Thủ tục đăng ký nhận cha, mẹ, con có yếu tố nước ngoài' },
+        { procedureCode: 'TTHC-HT-07', procedureName: 'Thủ tục đăng ký chấm dứt giám hộ có yếu tố nước ngoài' },
+      ],
+      PUBLIC_CATALOG_FACTS,
+      'Phường Rạch Giá'
+    );
+    expect(ht05ht07.summary).toContain('cha, mẹ, con');
+    expect(ht05ht07.summary).toContain('giám hộ');
+    expect(ht05ht07.summary).not.toContain('14 tuổi');
+
+    const customCatalog: Record<string, PublicCatalogProcedureFacts> = JSON.parse(JSON.stringify(PUBLIC_CATALOG_FACTS));
+    customCatalog['TTHC-CR-03'].fields.FEE = {
+      status: 'VERIFIED',
+      value: '15.000 đồng (Long Xuyên)',
+      essentialCondition: null,
+      unverifiedNote: null,
+      sourceRef: 'NQ-TEST',
+      scope: 'AG_P_LONGXUYEN',
+      reviewerStatus: 'HUMAN_APPROVED',
+      humanApproved: true,
+    };
+    customCatalog['TTHC-CR-03'].fields.TIME = {
+      status: 'VERIFIED',
+      value: '99 ngày làm việc',
+      essentialCondition: null,
+      unverifiedNote: null,
+      sourceRef: 'OLD-DOC',
+      scope: 'AN_GIANG_WARD',
+      reviewerStatus: 'HUMAN_APPROVED',
+      humanApproved: true,
+      expiresAt: '2024-01-01',
+    };
+    customCatalog['TTHC-HT-02'].fields.FEE = {
+      status: 'VERIFIED',
+      value: 'Miễn lệ phí đăng ký kết hôn trong nước',
+      essentialCondition: 'Áp dụng cho công dân Việt Nam cư trú trong nước',
+      unverifiedNote: null,
+      sourceRef: 'TT-85-2019-TT-BTC',
+      scope: 'AG_P_RACHGIA',
+      reviewerStatus: 'HUMAN_APPROVED',
+      humanApproved: true,
+      expiresAt: '2028-01-01',
+    };
+
+    const gated = buildClarifyAnswerFirst(
+      [
+        { procedureCode: 'TTHC-CR-03', procedureName: 'Đăng ký tạm trú' },
         { procedureCode: 'TTHC-HT-02', procedureName: 'Thủ tục đăng ký kết hôn' },
       ],
-    };
-    const cardsCompact = buildCompactChatAnswer(
-      resolveDirectAnswer('làm giấy tờ ở phường', threeCandsReply, {
-        flags: compactFlags,
-        activeWardScope: 'AG_P_RACHGIA',
-        activeWardName: 'Phường Rạch Giá',
-        catalogOverrideForTest: makeApprovedFeeFixture(),
-      })
+      customCatalog,
+      'Phường Rạch Giá',
+      [],
+      { activeWardScope: 'AG_P_RACHGIA' }
     );
-    expect(cardsCompact.rawDecision).toBe('CLARIFY');
-    expect(cardsCompact.summary).toContain('15.000');
-    expect(cardsCompact.suggestions.length).toBe(3);
-    expect(cardsCompact.summary).not.toContain('?');
+    expect(gated.summary).not.toContain('15.000');
+    expect(gated.summary).not.toContain('99 ngày');
+    expect(gated.summary).toContain('Miễn lệ phí đăng ký kết hôn trong nước');
+    expect(gated.summary).toContain('Áp dụng cho công dân Việt Nam');
   });
 
   it('(i) & (j) cleans stray leading bullets / related blocks and preserves safety, emergency, greeting, approved fee', () => {

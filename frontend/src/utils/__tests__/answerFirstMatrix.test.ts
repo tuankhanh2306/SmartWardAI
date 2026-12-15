@@ -6,10 +6,14 @@ import {
 } from '../chatContextFrame';
 import type { BotReplyContextSignal } from '../chatContextTypes';
 import {
+  buildClarifyAnswerFirst,
+  CONFUSABLE_PROCEDURE_PAIRS,
   detectFrustrationOrWaitingQuery,
+  enforceSingleQuestionGuard,
   stripStrayLeadingBullet,
   stripTrailingRelatedProceduresBlock,
 } from '../answerFirstDisplay';
+import { resolveWebCompactActionTarget } from '../citizenActionNavigation';
 import { PUBLIC_CATALOG_FACTS, type PublicCatalogProcedureFacts } from '../publicCatalogFacts';
 import { resolveDirectAnswer } from '../directAnswerResolver';
 import { buildCompactChatAnswer } from '../compactChatAnswer';
@@ -77,7 +81,7 @@ test('Matrix (a): approved clear answer caps core summary <= 5 lines, removes ?,
   assert.ok(compact.actions.length > 0);
 });
 
-test('Matrix (c): unapproved fact never leaks value, cites official URL + reviewedDate, guides One-Stop Shop, no bare refusal', () => {
+test('Matrix (c): unapproved fact cites clickable detail DVCQG URL + reviewedDate without repeating Một cửa', () => {
   const compact = buildCompactChatAnswer(
     resolveDirectAnswer('Lệ phí đăng ký khai sinh là bao nhiêu?', {
       answer: 'Mức phí tham khảo.',
@@ -91,11 +95,14 @@ test('Matrix (c): unapproved fact never leaks value, cites official URL + review
     })
   );
   assert.ok(compact.summary.includes('chưa xác minh được'));
-  assert.ok(compact.summary.includes('https://dichvucong.gov.vn'));
+  assert.ok(compact.summary.includes('https://dichvucong.gov.vn/p/home/dvc-chi-tiet-thu-tuc-hanh-chinh.html?ma_thu_tuc=1.001193'));
   assert.ok(compact.summary.includes('2026-12-15'));
-  assert.ok(compact.summary.includes('Bộ phận Một cửa'));
+  assert.equal((compact.summary.match(/Bộ phận Một cửa/gi) || []).length, 1);
   assert.ok(!compact.summary.trim().endsWith('?'));
   assert.ok(!compact.summary.includes('Miễn phí'));
+  const sourceAct = compact.actions.find((a) => a.id === 'check-official-source');
+  assert.ok(sourceAct?.url?.startsWith('https://dichvucong.gov.vn/'));
+  assert.equal(resolveWebCompactActionTarget(sourceAct!).kind, 'external-url');
 });
 
 test('Matrix (d) & (f): no-context and contextless follow-up return 1-line intro + popular chips without asking ?', () => {
@@ -113,7 +120,7 @@ test('Matrix (d) & (f): no-context and contextless follow-up return 1-line intro
   }
 });
 
-test('Matrix (e): frustration / long-wait uses strict word boundaries and guides to My Dossiers without ?', () => {
+test('Matrix (e) & Web action nav: frustration uses word boundaries, routes to My Dossiers & One-Stop modal without sending button labels as chat', () => {
   assert.equal(detectFrustrationOrWaitingQuery('cho hoai chang ai tra loi'), true);
   assert.equal(detectFrustrationOrWaitingQuery('hom nay thoi tiet the nao'), false);
   assert.equal(detectFrustrationOrWaitingQuery('khai sinh cho be'), false);
@@ -127,30 +134,111 @@ test('Matrix (e): frustration / long-wait uses strict word boundaries and guides
   );
   assert.equal(compact.mode, 'FRUSTRATION_WAIT_GUIDE');
   assert.ok(compact.summary.includes('Hồ sơ của tôi'));
-  assert.ok(compact.summary.includes('Bộ phận Một cửa'));
   assert.ok(!compact.summary.includes('vướng ở bước nào'));
   assert.ok(!compact.summary.includes('?'));
+  assert.equal(compact.suggestions.length, 0, 'Nav actions must NOT sit in chat suggestions');
+
+  const dossierAct = compact.actions.find((a) => a.id === 'open-my-dossiers');
+  const oneStopAct = compact.actions.find((a) => a.id === 'open-one-stop-office');
+  assert.ok(dossierAct && oneStopAct);
+  assert.deepEqual(resolveWebCompactActionTarget(dossierAct!), { kind: 'route', to: '/citizen/form#tracking' });
+  assert.deepEqual(resolveWebCompactActionTarget(oneStopAct!), { kind: 'one-stop-modal' });
 });
 
-test('Matrix (g): forbids two consecutive questions and limits each turn to <= 1 question mark', () => {
+test('Matrix (g): removes interrogative wording on consecutive turns instead of merely replacing ? with .', () => {
   const f0 = createEmptyChatContextFrame('AG_P_RACHGIA');
   const t1 = advanceContextOnUserInput(f0, 'Mình mất giấy khai sinh thì làm lại hay xin bản sao?', 'AG_P_RACHGIA');
   const c1 = buildCompactChatAnswer(resolveDirectAnswer(t1, { abstained: true, needsClarification: true }, { flags: compactFlags }));
   assert.ok(c1.summary.includes('Mất giấy khai sinh'));
   assert.ok((c1.summary.match(/\?/g) || []).length <= 1);
 
+  const suppressed = enforceSingleQuestionGuard(
+    'Mất giấy khai sinh chưa chắc phải đăng ký lại. Bạn mất bản chính, bản sao, giấy chứng sinh hay chưa từng đăng ký khai sinh?',
+    true,
+    false
+  );
+  assert.ok(!suppressed.includes('?'));
+  assert.ok(!suppressed.includes('Bạn mất bản chính'), 'Must remove interrogative clause, not just swap ? to .');
+  assert.ok(suppressed.includes('Mất giấy khai sinh chưa chắc phải đăng ký lại.'));
+  assert.ok(suppressed.includes('bên dưới') || suppressed.includes('Xem chi tiết'));
+
   const f1 = updateContextAfterBotReply(t1.nextFrame, {
     scenarioMatched: true,
     pendingQuestion: c1.pendingQuestion,
     askedQuestionInReply: c1.summary.trim().endsWith('?'),
   });
-  // Simulated turn 2 that would normally ask a question — must suppress '?' on consecutive turns
   const t2 = advanceContextOnUserInput(f1, 'vậy phí làm giấy bao nhiêu?', 'AG_P_RACHGIA');
   const c2 = buildCompactChatAnswer(resolveDirectAnswer(t2, { abstained: true, needsClarification: true }, { flags: compactFlags }));
   assert.ok(!c2.summary.trim().endsWith('?'), `Expected no consecutive '?' in: ${c2.summary}`);
 });
 
-test('Matrix (h): CLARIFY confusable pair renders A/B comparison without ?, multi-candidate renders 2-3 cards', () => {
+test('Matrix (h): all 11 confusable pairs match real catalog (CR-06=Thông báo lưu trú, HT-05/07 & BT-04 accurate)', () => {
+  assert.equal(CONFUSABLE_PROCEDURE_PAIRS.length, 11);
+
+  // TTHC-CR-03 vs TTHC-CR-06 (Thông báo lưu trú, NEVER CT07)
+  const cr03cr06 = buildClarifyAnswerFirst(
+    [
+      { procedureCode: 'TTHC-CR-03', procedureName: 'Đăng ký tạm trú' },
+      { procedureCode: 'TTHC-CR-06', procedureName: 'Thông báo lưu trú' },
+    ],
+    PUBLIC_CATALOG_FACTS,
+    'Phường Rạch Giá'
+  );
+  assert.ok(cr03cr06.summary.includes('Đăng ký tạm trú'));
+  assert.ok(cr03cr06.summary.includes('Thông báo lưu trú'));
+  assert.ok(!cr03cr06.summary.includes('CT07'));
+  assert.ok(!cr03cr06.summary.includes('Xác nhận thông tin về cư trú'));
+
+  // TTHC-CR-01 vs TTHC-CR-06 (Thông báo lưu trú, NEVER CT07)
+  const cr01cr06 = buildClarifyAnswerFirst(
+    [
+      { procedureCode: 'TTHC-CR-01', procedureName: 'Đăng ký thường trú' },
+      { procedureCode: 'TTHC-CR-06', procedureName: 'Thông báo lưu trú' },
+    ],
+    PUBLIC_CATALOG_FACTS,
+    'Phường Rạch Giá'
+  );
+  assert.ok(cr01cr06.summary.includes('Đăng ký thường trú'));
+  assert.ok(cr01cr06.summary.includes('Thông báo lưu trú'));
+  assert.ok(!cr01cr06.summary.includes('CT07'));
+
+  // TTHC-CR-03 vs TTHC-CR-08 (CT01 vs CT07 supplementary comparison)
+  const cr03cr08 = buildClarifyAnswerFirst(
+    [
+      { procedureCode: 'TTHC-CR-03', procedureName: 'Đăng ký tạm trú' },
+      { procedureCode: 'TTHC-CR-08', procedureName: 'Xác nhận thông tin về cư trú' },
+    ],
+    PUBLIC_CATALOG_FACTS,
+    'Phường Rạch Giá'
+  );
+  assert.ok(cr03cr08.summary.includes('CT07'));
+  assert.ok(cr03cr08.summary.includes('CT01'));
+
+  // TTHC-HT-05 vs TTHC-HT-07 (nhận cha, mẹ, con có yếu tố nước ngoài vs chấm dứt giám hộ có yếu tố nước ngoài)
+  const ht05ht07 = buildClarifyAnswerFirst(
+    [
+      { procedureCode: 'TTHC-HT-05', procedureName: 'Thủ tục đăng ký nhận cha, mẹ, con có yếu tố nước ngoài' },
+      { procedureCode: 'TTHC-HT-07', procedureName: 'Thủ tục đăng ký chấm dứt giám hộ có yếu tố nước ngoài' },
+    ],
+    PUBLIC_CATALOG_FACTS,
+    'Phường Rạch Giá'
+  );
+  assert.ok(ht05ht07.summary.includes('cha, mẹ, con'));
+  assert.ok(ht05ht07.summary.includes('giám hộ'));
+  assert.ok(!ht05ht07.summary.includes('14 tuổi'));
+
+  // TTHC-BT-02 vs TTHC-BT-04 (trợ cấp hưu trí xã hội)
+  const bt02bt04 = buildClarifyAnswerFirst(
+    [
+      { procedureCode: 'TTHC-BT-02', procedureName: 'Hỗ trợ chi phí mai táng cho đối tượng bảo trợ xã hội' },
+      { procedureCode: 'TTHC-BT-04', procedureName: 'Hỗ trợ chi phí mai táng đối với đối tượng hưởng trợ cấp hưu trí xã hội' },
+    ],
+    PUBLIC_CATALOG_FACTS,
+    'Phường Rạch Giá'
+  );
+  assert.ok(bt02bt04.summary.includes('hưu trí xã hội'));
+
+  // TTHC-CT-01 vs TTHC-HT-04
   const confusableReply: BotReplyContextSignal = {
     answer: 'Mình chưa chắc.',
     abstained: true,
@@ -173,31 +261,73 @@ test('Matrix (h): CLARIFY confusable pair renders A/B comparison without ?, mult
   assert.ok(compact.summary.includes('Nếu bạn'));
   assert.ok(!compact.summary.includes('?'));
   assert.ok(compact.suggestions.length >= 2);
+});
 
-  // Matrix (b) & (h): 2-3 candidate cards outside 11 confusable pairs, plus approved fixture info without inventing numbers
-  const threeCandsReply: BotReplyContextSignal = {
-    answer: 'Mình chưa chắc.',
-    abstained: true,
-    needsClarification: true,
-    display: { rawDecision: 'CLARIFY' },
-    citations: [
+test('Matrix (h) 7-condition gate: CLARIFY cards block wrong ward, expired, missing sourceRef, and unapproved facts', () => {
+  const customCatalog: Record<string, PublicCatalogProcedureFacts> = JSON.parse(JSON.stringify(PUBLIC_CATALOG_FACTS));
+  // Wrong ward fee -> MUST be blocked
+  customCatalog['TTHC-CR-03'].fields.FEE = {
+    status: 'VERIFIED',
+    value: '15.000 đồng (Long Xuyên)',
+    essentialCondition: null,
+    unverifiedNote: null,
+    sourceRef: 'NQ-TEST',
+    scope: 'AG_P_LONGXUYEN',
+    reviewerStatus: 'HUMAN_APPROVED',
+    humanApproved: true,
+  };
+  // Expired time -> MUST be blocked
+  customCatalog['TTHC-CR-03'].fields.TIME = {
+    status: 'VERIFIED',
+    value: '99 ngày làm việc',
+    essentialCondition: null,
+    unverifiedNote: null,
+    sourceRef: 'OLD-DOC',
+    scope: 'AN_GIANG_WARD',
+    reviewerStatus: 'HUMAN_APPROVED',
+    humanApproved: true,
+    expiresAt: '2024-01-01',
+  };
+  // Missing sourceRef -> MUST be blocked
+  customCatalog['TTHC-HT-01'].fields.FEE = {
+    status: 'VERIFIED',
+    value: '88.888 đồng',
+    essentialCondition: null,
+    unverifiedNote: null,
+    sourceRef: '',
+    scope: 'AN_GIANG_WARD',
+    reviewerStatus: 'HUMAN_APPROVED',
+    humanApproved: true,
+  };
+  // Truly valid + approved + condition preserved -> MUST appear
+  customCatalog['TTHC-HT-02'].fields.FEE = {
+    status: 'VERIFIED',
+    value: 'Miễn lệ phí đăng ký kết hôn trong nước',
+    essentialCondition: 'Áp dụng cho công dân Việt Nam cư trú trong nước',
+    unverifiedNote: null,
+    sourceRef: 'TT-85-2019-TT-BTC',
+    scope: 'AG_P_RACHGIA',
+    reviewerStatus: 'HUMAN_APPROVED',
+    humanApproved: true,
+    expiresAt: '2028-01-01',
+  };
+
+  const out = buildClarifyAnswerFirst(
+    [
       { procedureCode: 'TTHC-CR-03', procedureName: 'Đăng ký tạm trú' },
       { procedureCode: 'TTHC-HT-01', procedureName: 'Thủ tục đăng ký khai sinh' },
       { procedureCode: 'TTHC-HT-02', procedureName: 'Thủ tục đăng ký kết hôn' },
     ],
-  };
-  const cardsCompact = buildCompactChatAnswer(
-    resolveDirectAnswer('làm giấy tờ ở phường', threeCandsReply, {
-      flags: compactFlags,
-      activeWardScope: 'AG_P_RACHGIA',
-      activeWardName: 'Phường Rạch Giá',
-      catalogOverrideForTest: approvedFixture(),
-    })
+    customCatalog,
+    'Phường Rạch Giá',
+    [],
+    { activeWardScope: 'AG_P_RACHGIA' }
   );
-  assert.equal(cardsCompact.rawDecision, 'CLARIFY');
-  assert.ok(cardsCompact.summary.includes('15.000'));
-  assert.ok(cardsCompact.suggestions.length === 3);
-  assert.ok(!cardsCompact.summary.includes('?'));
+  assert.ok(!out.summary.includes('15.000'), 'Must block wrong-ward fact in CLARIFY');
+  assert.ok(!out.summary.includes('99 ngày'), 'Must block expired fact in CLARIFY');
+  assert.ok(!out.summary.includes('88.888'), 'Must block fact with empty sourceRef in CLARIFY');
+  assert.ok(out.summary.includes('Miễn lệ phí đăng ký kết hôn trong nước'));
+  assert.ok(out.summary.includes('Áp dụng cho công dân Việt Nam'));
 });
 
 test('Matrix (i) & (j): strips trailing related-procedures & leading bullets; keeps emergency, weather, greeting, approved fee', () => {

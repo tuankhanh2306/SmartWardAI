@@ -39,9 +39,12 @@ import {
   VERIFIED_LEGAL_DISCLAIMER,
 } from './verifiedFactLead';
 import {
+  analyzeFeeSafetyForDisplay,
   detectFrustrationOrWaitingQuery,
   extractOfficialVerifiedPointer,
   isNoContextOrDeicticQuery,
+  isWardScopeCompatible,
+  validateCatalogFieldForDisplay,
   type ClarifyCandidateInput,
 } from './answerFirstDisplay';
 
@@ -218,27 +221,7 @@ export interface FeeSafetyAnalysis {
 }
 
 export function analyzeFeeValueSafety(text: string): FeeSafetyAnalysis {
-  const valNoAcc = stripVietnameseAccents(text || '');
-  // Any non-zero monetary amount (e.g. "123.000 đồng", "8,000 VNĐ", "50 nghin")
-  const hasPositiveAmount =
-    /\b[1-9]\d*(?:[.,]\d{3})*(?:\s*(?:dong|vnd|nghin|ngan|trieu|\bd\b))/.test(valNoAcc) ||
-    /\b[1-9]\d{1,2}[.,]\d{3}\b/.test(valNoAcc);
-  const isExplicitZero = /(?:^|[^0-9.,])0\s*(?:dong|vnd|d)(?:$|[^a-z0-9])/.test(valNoAcc);
-  const isExplicitFreeWord = /\b(?:mien\s*(?:le\s*)?phi|khong\s*(?:thu|mat)\s*(?:le\s*)?phi)\b/.test(valNoAcc);
-  const isExplicitFree = !hasPositiveAmount && (isExplicitZero || isExplicitFreeWord);
-
-  const hasNegatedTimely = /\b(?:khong\s+dung\s+han|chua\s+dung\s+han|qua\s+han|tre\s+han|cham\s+han)\b/.test(
-    valNoAcc
-  );
-  const hasPositiveTimely =
-    !hasNegatedTimely && /\b(?:dung\s+han|trong\s*(?:thoi\s*han\s*)?60\s*ngay)\b/.test(valNoAcc);
-
-  return {
-    hasPositiveAmount,
-    isExplicitFree,
-    hasNegatedTimely,
-    hasPositiveTimely,
-  };
+  return analyzeFeeSafetyForDisplay(text);
 }
 
 function normalizeRawDecision(reply?: BotReplyContextSignal | null): string {
@@ -256,38 +239,7 @@ function isWardCompatible(
   activeWardName?: string | null,
   rawText?: string | null
 ): boolean {
-  const scopeNorm = stripVietnameseAccents(activeWardScope).toUpperCase();
-  if (candidateWardCode) {
-    const candNorm = stripVietnameseAccents(candidateWardCode).toUpperCase();
-    if (candNorm === 'PROVINCIAL' || candNorm === 'OUT_OF_WARD_SCOPE') return false;
-    const strippedCand = candNorm.replace(/^(?:AG_P_|AG_X_|PHUONG_|XA_|THITRAN_|THI_TRAN_)+/, '');
-    const strippedScope = scopeNorm.replace(/^(?:AG_P_|AG_X_|PHUONG_|XA_|THITRAN_|THI_TRAN_)+/, '');
-    if (
-      candNorm !== 'AN_GIANG_WARD' &&
-      scopeNorm !== 'AN_GIANG_WARD' &&
-      candNorm !== scopeNorm &&
-      strippedCand !== strippedScope
-    ) {
-      return false;
-    }
-  }
-  if (activeWardName && rawText) {
-    const activeNoAcc = stripVietnameseAccents(activeWardName);
-    const bodyNoAcc = stripVietnameseAccents(rawText);
-    const mentionedAnGiangWards = [
-      'phuong rach gia',
-      'phuong long xuyen',
-      'phuong chau doc',
-      'xa binh an',
-      'phuong vinh thong',
-    ];
-    for (const otherWard of mentionedAnGiangWards) {
-      if (bodyNoAcc.includes(otherWard) && !activeNoAcc.includes(otherWard.replace(/^(phuong|xa)\s+/, ''))) {
-        return false;
-      }
-    }
-  }
-  return true;
+  return isWardScopeCompatible(activeWardScope, candidateWardCode, activeWardName, rawText);
 }
 
 function resolveRagVerifiedField(
@@ -664,95 +616,20 @@ function resolvePublicCatalogField(
     };
   }
 
-  const cell = proc.fields?.[field];
-  if (!cell) {
+  const validated = validateCatalogFieldForDisplay(proc, field, {
+    activeWardScope,
+    overdue: Boolean(parsedIntent.conditions.overdue),
+  });
+  if (!validated.valid) {
     return {
       field,
       provenance: 'UNVERIFIED_HONEST',
       verified: false,
       value: null,
-      essentialCondition: null,
-      unverifiedNote: null,
-      sourceRef: null,
-      blockReason: 'MISSING_SOURCE',
-    };
-  }
-
-  if (!isWardCompatible(activeWardScope, cell.scope)) {
-    return {
-      field,
-      provenance: 'UNVERIFIED_HONEST',
-      verified: false,
-      value: null,
-      essentialCondition: null,
-      unverifiedNote: null,
-      sourceRef: null,
-      blockReason: 'WARD_MISMATCH',
-    };
-  }
-
-  if (cell.status === 'NOT_APPLICABLE') {
-    return {
-      field,
-      provenance: 'UNVERIFIED_HONEST',
-      verified: false,
-      value: null,
-      essentialCondition: null,
-      unverifiedNote: null,
-      sourceRef: null,
-      blockReason: 'NOT_APPLICABLE',
-    };
-  }
-
-  if (!cell.humanApproved || cell.reviewerStatus !== 'HUMAN_APPROVED') {
-    return {
-      field,
-      provenance: 'UNVERIFIED_HONEST',
-      verified: false,
-      value: null,
-      essentialCondition: null,
-      unverifiedNote: cell.unverifiedNote,
-      sourceRef: cell.sourceRef || null,
-      blockReason: 'PENDING_HUMAN_APPROVAL',
-    };
-  }
-
-  if (cell.status === 'CONFLICT') {
-    return {
-      field,
-      provenance: 'UNVERIFIED_HONEST',
-      verified: false,
-      value: null,
-      essentialCondition: cell.essentialCondition,
-      unverifiedNote: cell.unverifiedNote,
-      sourceRef: cell.sourceRef || null,
-      blockReason: 'SOURCE_CONFLICT',
-    };
-  }
-
-  if (cell.status === 'MISSING' || !cell.value) {
-    return {
-      field,
-      provenance: 'UNVERIFIED_HONEST',
-      verified: false,
-      value: null,
-      essentialCondition: null,
-      unverifiedNote: null,
-      sourceRef: cell.sourceRef || null,
-      blockReason: 'MISSING_SOURCE',
-    };
-  }
-
-  if (parsedIntent.conditions.overdue && targetCode === 'TTHC-HT-01' && field === 'FEE') {
-    return {
-      field,
-      provenance: 'UNVERIFIED_HONEST',
-      verified: false,
-      value: null,
-      essentialCondition: null,
-      unverifiedNote: cell.unverifiedNote || 'Mức phí khi đăng ký quá hạn ở địa phương bạn, mình chưa xác minh được.',
-      sourceRef: cell.sourceRef || null,
-      blockReason: 'SOURCE_CONFLICT',
+      essentialCondition: validated.essentialCondition,
+      unverifiedNote: validated.unverifiedNote,
+      sourceRef: validated.sourceRef,
+      blockReason: validated.blockReason,
     };
   }
 
@@ -760,10 +637,10 @@ function resolvePublicCatalogField(
     field,
     provenance: 'PUBLIC_CATALOG',
     verified: true,
-    value: cell.value,
-    essentialCondition: cell.essentialCondition,
-    unverifiedNote: cell.unverifiedNote,
-    sourceRef: `${cell.sourceRef} · ${proc.catalogVersion} (${proc.reviewedDate})`,
+    value: validated.value,
+    essentialCondition: validated.essentialCondition,
+    unverifiedNote: validated.unverifiedNote,
+    sourceRef: validated.sourceRef,
   };
 }
 

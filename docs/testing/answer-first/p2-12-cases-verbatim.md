@@ -21,7 +21,7 @@
 - **Nút bước tiếp:** Xem đủ hướng dẫn
 
 ```text
-Cần phân biệt xin xác nhận cư trú CT07 (1/2 ngày, 0đ) với đăng ký tạm trú CT01 (nếu ở ngoài xã thường trú từ 30 ngày trở lên). Bạn thuộc trường hợp nào?
+Cần phân biệt xác nhận thông tin cư trú (Mẫu CT07), đăng ký tạm trú (CT01, ở ngoài xã từ 30 ngày) và thông báo lưu trú (dưới 30 ngày). Bạn thuộc trường hợp nào?
 ```
 
 ### CASE-02: Bên tuyển dụng bảo chứng thực
@@ -30,7 +30,7 @@ Cần phân biệt xin xác nhận cư trú CT07 (1/2 ngày, 0đ) với đăng k
 - **Nút gợi ý:** Thủ tục Chứng thực bản sao từ bản chính các giấy tờ, văn bản do cơ quan có thẩm quyền cấp hoặc chứng nhận · Cấp bản sao Trích lục hộ tịch, bản sao Giấy khai sinh
 
 ```text
-Nếu bạn đang giữ bản chính giấy tờ muốn sao y công chứng thì chọn Chứng thực bản sao từ bản chính; nếu bạn mất bản gốc hộ tịch (khai sinh, kết hôn, khai tử) và muốn xin bản sao từ Sổ hộ tịch/CSDL hộ tịch thì chọn Cấp bản sao Trích lục hộ tịch.
+Nếu bạn đang giữ bản chính giấy tờ muốn chứng thực bản sao từ bản chính thì chọn Chứng thực bản sao từ bản chính; nếu bạn cần xin bản sao từ Sổ hộ tịch hoặc Cơ sở dữ liệu hộ tịch điện tử (như khai sinh, kết hôn, khai tử) thì chọn Cấp bản sao Trích lục hộ tịch, bản sao Giấy khai sinh.
 Bạn chọn đúng thủ tục bên dưới để xem hồ sơ và bước nộp chi tiết.
 ```
 
@@ -74,22 +74,21 @@ Mình hỗ trợ tra cứu 40 thủ tục cấp xã/phường tại Phường R�
 ### CASE-07: Câu bức xúc/chờ lâu ("chờ hoài chẳng ai trả lời")
 - **Câu hỏi:** "chờ hoài chẳng ai trả lời"
 - **Mode / Quyết định gốc:** `FRUSTRATION_WAIT_GUIDE` / `CLARIFY` | Kết thúc bằng `?`: `false`
-- **Nút gợi ý:** Tra cứu hồ sơ của tôi · Nơi tiếp nhận Một cửa · Đăng ký khai sinh · Đăng ký tạm trú
-- **Nút bước tiếp:** Hồ sơ của tôi · Nơi tiếp nhận Một cửa
+- **Nút bước tiếp:** Tra cứu hồ sơ của tôi · Nơi tiếp nhận Một cửa
 
 ```text
-Mình hiểu bạn đang phải chờ lâu. Bạn mở mục "Hồ sơ của tôi" và nhập mã hồ sơ để xem hồ sơ đang được xử lý tới bước nào.
+Mình hiểu bạn đang phải chờ lâu. Bạn mở mục "Hồ sơ của tôi" bằng nút bên dưới và nhập mã hồ sơ để xem hồ sơ đang ở bước nào.
 Nếu đã quá ngày hẹn trên phiếu tiếp nhận, bạn liên hệ trực tiếp Bộ phận Một cửa Phường Rạch Giá hoặc gọi đường dây nóng của phường kèm mã hồ sơ để cán bộ kiểm tra và phản hồi ngay.
 ```
 
 ### CASE-08: Hỏi phí thủ tục chưa duyệt
 - **Câu hỏi:** "Lệ phí đăng ký khai sinh là bao nhiêu?"
 - **Mode / Quyết định gốc:** `DIRECT_UNVERIFIED_HONEST` / `ANSWER` | Kết thúc bằng `?`: `false`
-- **Nút bước tiếp:** Kiểm tra nguồn công bố · Hỏi Bộ phận Một cửa
+- **Nút bước tiếp:** Kiểm tra nguồn công bố · Nơi tiếp nhận Một cửa
 
 ```text
 Mình chưa xác minh được mức lệ phí đăng ký khai sinh tại Phường Rạch Giá. Bạn có thể hỏi Bộ phận Một cửa để biết mức áp dụng nhé.
-Bạn có thể xem nguồn công bố chính thức tại https://dichvucong.gov.vn (đối chiếu 2026-12-15) hoặc hỏi trực tiếp Bộ phận Một cửa Phường Rạch Giá.
+Nguồn công bố chính thức để đối chiếu: https://dichvucong.gov.vn/p/home/dvc-chi-tiet-thu-tuc-hanh-chinh.html?ma_thu_tuc=1.001193 (đối chiếu 2026-12-15).
 ```
 
 ### CASE-09: Hỏi phí thủ tục đã duyệt (giả lập ô đã duyệt)

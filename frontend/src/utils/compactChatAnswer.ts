@@ -41,8 +41,15 @@ export interface CompactAnswerSourceRef {
 }
 
 export interface CompactAnswerAction {
-  id: 'open-details' | 'open-full-docs' | 'check-official-source' | 'switch-procedure';
+  id:
+    | 'open-details'
+    | 'open-full-docs'
+    | 'open-my-dossiers'
+    | 'open-one-stop-office'
+    | 'check-official-source'
+    | 'switch-procedure';
   label: string;
+  url?: string;
 }
 
 export interface MultiFieldSummaryLine {
@@ -488,7 +495,7 @@ function scenarioLead(r: DirectAnswerResolution): string | undefined {
       }
       break;
     case 'RESIDENCY_DOC_PURPOSE':
-      return 'Cần phân biệt xin xác nhận cư trú CT07 (1/2 ngày, 0đ) với đăng ký tạm trú CT01 (nếu ở ngoài xã thường trú từ 30 ngày trở lên). Bạn thuộc trường hợp nào?';
+      return 'Cần phân biệt xác nhận thông tin cư trú (Mẫu CT07), đăng ký tạm trú (CT01, ở ngoài xã từ 30 ngày) và thông báo lưu trú (dưới 30 ngày). Bạn thuộc trường hợp nào?';
     case 'EXTRACT_EVENT_OR_RECORD_STATUS':
       if (!facts.extractEventKind) {
         return 'Để cấp bản sao, cơ quan hộ tịch cần tra được thông tin trong sổ hoặc cơ sở dữ liệu. Bạn cần bản sao khai sinh, kết hôn hay khai tử?';
@@ -631,7 +638,7 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
     };
   }
 
-  // Guard 1b: Matrix (e) Frustration / long-wait guide
+  // Guard 1b: Matrix (e) Frustration / long-wait guide — uses real navigation actions, never sends button labels as chat
   if (mode === 'FRUSTRATION_WAIT_GUIDE') {
     const guide = buildFrustrationWaitGuide(resolution.activeWardName);
     return {
@@ -651,11 +658,11 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
       documentsTruncatedInSummary: false,
       sourceRefs: [],
       actions: [
-        { id: 'open-details', label: 'Hồ sơ của tôi' },
-        { id: 'check-official-source', label: 'Nơi tiếp nhận Một cửa' },
+        { id: 'open-my-dossiers', label: 'Tra cứu hồ sơ của tôi' },
+        { id: 'open-one-stop-office', label: 'Nơi tiếp nhận Một cửa' },
       ],
       pendingQuestion: null,
-      suggestions: guide.suggestions,
+      suggestions: [],
       ttsShortText: guide.summary,
       ttsFullText: guide.summary,
       copyText: guide.summary,
@@ -819,9 +826,14 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
       }
     }
 
+    const alreadyMentionsOneStop = allowedLines.some((l) => /bộ phận một cửa/i.test(l));
     const pointerNote = resolution.officialPointer
-      ? `Bạn có thể xem nguồn công bố chính thức tại ${resolution.officialPointer.url} (đối chiếu ${resolution.officialPointer.reviewedDate}) hoặc hỏi trực tiếp Bộ phận Một cửa ${resolution.activeWardName || 'phường bạn'}.`
-      : `Bạn có thể hỏi trực tiếp Bộ phận Một cửa ${resolution.activeWardName || 'phường bạn'} để xác nhận mức cụ thể trước khi nộp hồ sơ.`;
+      ? alreadyMentionsOneStop
+        ? `Nguồn công bố chính thức để đối chiếu: ${resolution.officialPointer.url} (đối chiếu ${resolution.officialPointer.reviewedDate}).`
+        : `Bạn có thể xem nguồn công bố chính thức tại ${resolution.officialPointer.url} (đối chiếu ${resolution.officialPointer.reviewedDate}) hoặc hỏi trực tiếp Bộ phận Một cửa ${resolution.activeWardName || 'phường bạn'}.`
+      : alreadyMentionsOneStop
+        ? `Bạn bấm nút bên dưới để xem địa chỉ Bộ phận Một cửa ${resolution.activeWardName || 'phường bạn'} trước khi nộp hồ sơ.`
+        : `Bạn có thể hỏi trực tiếp Bộ phận Một cửa ${resolution.activeWardName || 'phường bạn'} để xác nhận mức cụ thể trước khi nộp hồ sơ.`;
     const summaryText = [...allowedLines, pointerNote].join('\n');
     const anyVerified = resolvedFields.some((r) => r.verified);
     const verifiedDetailLines = resolvedFields
@@ -832,15 +844,14 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
 
     const fullParts = [summaryText, ...essentialConditions, detailsText].filter(Boolean) as string[];
     const fullText = cleanPlainCitizenText(fullParts.join('\n\n'));
-    const nextStepActions: CompactAnswerAction[] = detailsText
-      ? [
-          { id: 'open-details', label: 'Xem phần đã xác minh' },
-          { id: 'check-official-source', label: 'Kiểm tra nguồn công bố' },
-        ]
-      : [
-          { id: 'check-official-source', label: 'Kiểm tra nguồn công bố' },
-          { id: 'open-full-docs', label: 'Hỏi Bộ phận Một cửa' },
-        ];
+    const nextStepActions: CompactAnswerAction[] = [
+      {
+        id: 'check-official-source',
+        label: 'Kiểm tra nguồn công bố',
+        ...(resolution.officialPointer?.url ? { url: resolution.officialPointer.url } : {}),
+      },
+      { id: 'open-one-stop-office', label: 'Nơi tiếp nhận Một cửa' },
+    ];
 
     return {
       isCompactMode: flags.compactDirectAnswerEnabled,
@@ -892,7 +903,11 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
           resolution.clarifyCandidates!,
           resolution.catalogForDisplay ?? PUBLIC_CATALOG_FACTS,
           resolution.activeWardName,
-          resolution.suggestions
+          resolution.suggestions,
+          {
+            activeWardScope: resolution.activeWardScope,
+            overdue: Boolean(resolution.parsedIntent.conditions.overdue),
+          }
         );
         return {
           isCompactMode: false,
@@ -974,7 +989,11 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
         resolution.clarifyCandidates,
         resolution.catalogForDisplay ?? PUBLIC_CATALOG_FACTS,
         resolution.activeWardName,
-        resolution.suggestions
+        resolution.suggestions,
+        {
+          activeWardScope: resolution.activeWardScope,
+          overdue: Boolean(resolution.parsedIntent.conditions.overdue),
+        }
       );
       return {
         isCompactMode: flags.compactDirectAnswerEnabled,
