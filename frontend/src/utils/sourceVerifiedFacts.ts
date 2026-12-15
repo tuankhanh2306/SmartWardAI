@@ -2,6 +2,7 @@ import type { VerifiedFactFieldKey } from './chatContextTypes';
 import { PUBLIC_CATALOG_FACTS, type PublicCatalogFieldFact } from './publicCatalogFacts';
 
 export type FactReviewStatus = 'PENDING' | 'SOURCE_VERIFIED' | 'OFFICER_APPROVED';
+export type PendingFactKind = 'CONFLICT' | 'UNVERIFIED_REFERENCE';
 
 export interface VerifiedOfficialSource {
   url: string;
@@ -52,12 +53,35 @@ const vneidRegistrationFee = {
   ...officialFact(
     'Được miễn lệ phí khi đăng ký qua ứng dụng VNeID',
     'Điểm c liệt kê lệ phí đăng ký cư trú trong nhóm được miễn khi thực hiện trên VNeID.',
-    'Chỉ áp dụng khi thực hiện trên ứng dụng VNeID và trong thời gian hiệu lực của Thông tư.',
+    'Chỉ áp dụng khi thực hiện trên ứng dụng VNeID đến hết ngày 31/12/2026.',
     residenceFeePolicy, 'Thông tư 29/2026/TT-BTC, điểm c khoản 1 Điều 2 và khoản 1 Điều 3',
     '2026-04-01', 'VIET_NAM', '2026-12-31'
   ),
   vneidOnly: true,
 } as const;
+
+// 14/26 ô PENDING có mâu thuẫn số liệu, mã thủ tục hoặc địa bàn cần cán bộ chốt; không hiển thị giá trị RAG cho nhóm này.
+// 12/26 ô còn lại thuộc nhóm PENDING tham khảo (chỉ thiếu trích đoạn đối chiếu đầy đủ hoặc giờ làm việc cụ thể).
+const CONFLICT_PENDING_CELLS: ReadonlySet<string> = new Set([
+  'TTHC-BT-03:FEE',
+  'TTHC-BT-03:TIME',
+  'TTHC-CR-07:TIME',
+  'TTHC-CT-01:DOCUMENTS',
+  'TTHC-CT-01:FEE',
+  'TTHC-CT-01:LOCATION',
+  'TTHC-CT-01:TIME',
+  'TTHC-HT-01:FEE',
+  'TTHC-HT-01:TIME',
+  'TTHC-HT-02:TIME',
+  'TTHC-HT-04:FEE',
+  'TTHC-HT-04:TIME',
+  'TTHC-HT-13:FEE',
+  'TTHC-HT-13:TIME',
+]);
+
+export function isConflictPendingFact(procedure: string, field: VerifiedFactFieldKey): boolean {
+  return CONFLICT_PENDING_CELLS.has(`${procedure}:${field}`);
+}
 
 // Phạm vi duy nhất là danh sách 11 thủ tục tại officer-fact-approval-handover.csv (1f15b41).
 // Trường chưa có chứng cứ sử dụng được giữ trống và luôn được đánh giá là PENDING.
@@ -228,19 +252,37 @@ function civilDay(now: Date): string {
   return new Date(now.getTime() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
 }
 
+export type OfficialLookupResult =
+  | { status: 'PENDING'; checkPolicy: boolean; isConflict: boolean }
+  | { status: 'SOURCE_VERIFIED'; fact: SourceFact; partialScope: boolean };
+
 export function lookupOfficialFact(
   procedure: string, field: VerifiedFactFieldKey, normalizedQuery: string, wardScope: string,
   now: Date = new Date()
-): { status: 'PENDING'; checkPolicy: boolean } | { status: 'SOURCE_VERIFIED'; fact: SourceFact } {
+): OfficialLookupResult {
   const fact = inventory[procedure]?.[field];
-  const viaVneid = /\bvneid\b|ung dung dinh danh quoc gia/.test(normalizedQuery);
-  if (!fact || (fact.vneidOnly && !viaVneid) ||
-      (fact.source.jurisdiction === 'AN_GIANG' && !/^AG_[PX]_/.test(wardScope))) {
-    return { status: 'PENDING', checkPolicy: Boolean(fact?.vneidOnly && viaVneid) };
+  const conflict = isConflictPendingFact(procedure, field);
+  if (!fact) {
+    return { status: 'PENDING', checkPolicy: false, isConflict: conflict };
   }
-  return isOfficialSourceEffective(fact.source, civilDay(now))
-    ? { status: 'SOURCE_VERIFIED', fact }
-    : { status: 'PENDING', checkPolicy: Boolean(fact.vneidOnly) };
+  if (fact.source.jurisdiction === 'AN_GIANG' && !/^AG_[PX]_/.test(wardScope)) {
+    return { status: 'PENDING', checkPolicy: false, isConflict: true };
+  }
+  const today = civilDay(now);
+  if (!isOfficialSourceEffective(fact.source, today)) {
+    return { status: 'PENDING', checkPolicy: Boolean(fact.vneidOnly), isConflict: Boolean(fact.vneidOnly) || conflict };
+  }
+  if (fact.vneidOnly) {
+    const viaVneid = /\bvneid\b|ung dung dinh danh quoc gia/.test(normalizedQuery);
+    const twoBranchFact: SourceFact = viaVneid
+      ? fact
+      : {
+          ...fact,
+          value: 'Nộp qua ứng dụng VNeID được miễn lệ phí đến hết 31/12/2026; với các kênh nộp khác, mình chưa xác minh mức thu',
+        };
+    return { status: 'SOURCE_VERIFIED', fact: twoBranchFact, partialScope: true };
+  }
+  return { status: 'SOURCE_VERIFIED', fact, partialScope: false };
 }
 
 export function officialFactInventoryRows(now: Date = new Date()) {
@@ -254,6 +296,10 @@ export function officialFactInventoryRows(now: Date = new Date()) {
       (!cell.expiresAt || (isoDay(cell.expiresAt) && today <= cell.expiresAt));
     const status: FactReviewStatus = isOfficerApproved ? 'OFFICER_APPROVED'
       : fact && isOfficialSourceEffective(fact.source, today) ? 'SOURCE_VERIFIED' : 'PENDING';
-    return { procedure, field, status };
+    const partialScope = status === 'SOURCE_VERIFIED' && Boolean(fact?.vneidOnly);
+    const pendingKind: PendingFactKind | null = status === 'PENDING'
+      ? (isConflictPendingFact(procedure, field) || policyNeedsReview ? 'CONFLICT' : 'UNVERIFIED_REFERENCE')
+      : null;
+    return { procedure, field, status, partialScope, pendingKind };
   }));
 }

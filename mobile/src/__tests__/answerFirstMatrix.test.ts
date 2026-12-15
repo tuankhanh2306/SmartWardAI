@@ -329,7 +329,9 @@ describe('Prompt 2 Answer-First Matrix (a–j) — Mobile & Offline Parity', () 
         catalogOverrideForTest: makeApprovedFeeFixture(),
       })
     );
-    expect(feeApproved.summary).toContain('chưa xác minh được');
+    expect(feeApproved.summary).toContain('Nộp qua ứng dụng VNeID được miễn lệ phí');
+    expect(feeApproved.summary).toContain('chưa xác minh mức thu');
+    expect(feeApproved.summary).toContain('chưa có cán bộ xác nhận');
     expect(feeApproved.summary).not.toContain('15.000');
   });
 

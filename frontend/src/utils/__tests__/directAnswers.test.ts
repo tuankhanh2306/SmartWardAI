@@ -326,7 +326,8 @@ test('formats Vietnamese channels, informative OVERVIEW, compact LOCATION/SCENAR
     })
   );
   assert.ok(locCompact.summary.length <= 220);
-  assert.match(locCompact.summary, /chưa xác minh được nơi nộp/);
+  assert.match(locCompact.summary, /Thông tin tham khảo trong hệ thống, chưa đối chiếu nguồn chính thức/);
+  assert.match(locCompact.details || locCompact.summary, /Trung tâm Phục vụ hành chính công cấp xã|TTPVHCC cấp xã/);
   assert.equal(locCompact.essentialConditions.length, 0);
 
   // Contextless follow-up without topic MUST ask for procedure name instead of adopting backend guess

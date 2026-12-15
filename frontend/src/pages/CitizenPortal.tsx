@@ -1772,7 +1772,7 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
                           onNavigateRoute={(to) => navigate(to)}
                           onOpenOneStopOffice={() => setShowOneStopOfficeModal(true)}
                         />
-                        {!msg.compactAnswer?.suppressGuessedProcedure && !msg.compactAnswer?.sourceReviewedFacts && (
+                        {!msg.compactAnswer?.suppressGuessedProcedure && (
                           <AgentActionCards
                             steps={msg.ragData?.agentSteps}
                             cards={msg.ragData?.agentActionCards}
@@ -2019,7 +2019,6 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
                           <div className="flex flex-wrap items-center gap-2 min-w-0">
                             {Boolean(msgDisplay?.showCitations) &&
                               !msg.compactAnswer?.suppressGuessedProcedure &&
-                              !msg.compactAnswer?.sourceReviewedFacts &&
                               msg.ragData?.citations &&
                               msg.ragData.citations.length > 0 && (
                               <button

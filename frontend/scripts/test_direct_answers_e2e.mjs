@@ -203,6 +203,13 @@ async function run() {
                 abstained: false,
                 needsClarification: false,
                 resolvedProcedureCode: 'TTHC-HT-01',
+                actionCards: [
+                  {
+                    type: 'OPEN_PREFILLED_FORM',
+                    title: 'Chuẩn bị tờ khai đăng ký khai sinh',
+                    payload: { formType: 'TK-KS' },
+                  },
+                ],
                 citations: [
                   {
                     chunkCode: 'TTHC-HT-01_F1',
@@ -314,6 +321,13 @@ async function run() {
                 abstained: false,
                 needsClarification: false,
                 resolvedProcedureCode: 'TTHC-HT-01',
+                actionCards: [
+                  {
+                    type: 'OPEN_PREFILLED_FORM',
+                    title: 'Chuẩn bị tờ khai đăng ký khai sinh',
+                    payload: { formType: 'TK-KS' },
+                  },
+                ],
                 citations: [
                   {
                     chunkCode: 'TTHC-HT-01_C1',
@@ -392,6 +406,10 @@ async function run() {
         await page.locator('button:has-text("Nơi tiếp nhận Một cửa")').last().isVisible(),
         'OFF/OFF wrong-ward block must show "Nơi tiếp nhận Một cửa" button'
       );
+      assert(
+        await page.locator('text=Chuẩn bị tờ khai đăng ký khai sinh').last().isVisible(),
+        'PENDING CONFLICT must keep AgentActionCards visible'
+      );
 
       // HOW_TO in OFF/OFF now renders concise action-first lead + expandable "Xem chi tiết" holding full 5-part docs
       await submitAndWaitReply(page, 'tôi làm giấy khai sinh', 2);
@@ -403,10 +421,19 @@ async function run() {
       const expandedHowToTxt = await getLatestBotBubbleText(page);
       assert(/Điều 16/.test(expandedHowToTxt) && /giấy chứng sinh/i.test(expandedHowToTxt), `Expanding details reveals full docs & legal basis: ${expandedHowToTxt}`);
 
-      // Non-HOW_TO verified fact in OFF/OFF MUST preserve full structured answer layout
+      // Non-HOW_TO PENDING (UNVERIFIED_REFERENCE) displays RAG reference with unverified label AND preserves AgentActionCards + RAG citation button
       await submitAndWaitReply(page, 'Đăng ký khai sinh nộp ở đâu?', 3);
       const legacyLocTxt = await getLatestBotBubbleText(page);
-      assert(/chưa xác minh được nơi nộp/i.test(legacyLocTxt), `OFF/OFF non-HOW_TO verified answer preserves full layout: ${legacyLocTxt}`);
+      assert(legacyLocTxt.includes('Trung tâm Phục vụ hành chính công Phường Rạch Giá'), `OFF/OFF PENDING reference shows RAG location: ${legacyLocTxt}`);
+      assert(/Thông tin tham khảo trong hệ thống, chưa đối chiếu nguồn chính thức/i.test(legacyLocTxt), `OFF/OFF PENDING reference carries mandatory label: ${legacyLocTxt}`);
+      assert(
+        await page.locator('button:has-text("Thủ tục đăng ký khai sinh")').last().isVisible(),
+        'PENDING answer must keep RAG citation button visible'
+      );
+      assert(
+        await page.locator('text=Chuẩn bị tờ khai đăng ký khai sinh').last().isVisible(),
+        'PENDING UNVERIFIED_REFERENCE must keep AgentActionCards visible'
+      );
 
       // Part B: Contextless follow-up after reset must suppress backend guess and clarify field
       await resetChatSession(page);
@@ -520,7 +547,12 @@ async function run() {
 
       await submitAndWaitReply(page, 'nộp ở đâu?', 3);
       const t3 = await getLatestBotBubbleText(page);
-      assert(/chưa xác minh được nơi nộp/i.test(t3), 'Follow-up LOCATION resolves cleanly');
+      assert(t3.includes('Trung tâm Phục vụ hành chính công Phường Rạch Giá'), 'Follow-up LOCATION (PENDING ref) shows RAG reference');
+      assert(/Thông tin tham khảo trong hệ thống, chưa đối chiếu nguồn chính thức/i.test(t3), 'Follow-up LOCATION carries reference disclaimer label');
+      assert(
+        await page.locator('button:has-text("Thủ tục đăng ký khai sinh")').last().isVisible(),
+        'PENDING follow-up must keep RAG citation button visible'
+      );
 
       await submitAndWaitReply(page, 'tôi muốn đăng ký khai sinh', 4);
       const sourced = await getLatestBotBubbleText(page);

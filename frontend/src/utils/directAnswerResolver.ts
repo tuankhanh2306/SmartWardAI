@@ -48,7 +48,7 @@ import {
   type ClarifyCandidateInput,
 } from './answerFirstDisplay';
 
-import { hasOfficerApproval, isSourceInventoryProcedure, lookupOfficialFact, type VerifiedOfficialSource } from './sourceVerifiedFacts';
+import { hasOfficerApproval, isConflictPendingFact, isSourceInventoryProcedure, lookupOfficialFact, type VerifiedOfficialSource } from './sourceVerifiedFacts';
 
 export type FactProvenance =
   | 'RAG_VERIFIED'
@@ -94,6 +94,9 @@ export interface ResolvedFieldFact {
   sourceRef: string | null;
   blockReason?: FactBlockReason;
   officialSource?: VerifiedOfficialSource;
+  partialScope?: boolean;
+  pendingKind?: 'CONFLICT' | 'UNVERIFIED_REFERENCE';
+  referenceText?: string | null;
 }
 
 export interface DirectAnswerResolution {
@@ -1214,12 +1217,125 @@ export function resolveDirectAnswer(
     !reply?.needsClarification &&
     rawDecision === 'ANSWER';
 
+function stripSectionMarkupForRef(raw: string): string {
+  return raw
+    .replace(/\r\n?/g, '\n')
+    .replace(/\*\*(.*?)\*\*/g, '$1')
+    .replace(/(^|\s)\*([^*\n]+)\*/g, '$1$2')
+    .replace(/\[[A-Za-z0-9_\-]+\]/g, '')
+    .replace(/\b[A-Z]{2,5}-(?:[A-Z0-9]+-)*\d+(?:_V\d+_[A-Z_]+|_LEGAL_BASIS|_OVERVIEW|_CONDITIONS|_PROCESS_STEP|_TIME_FEE|_CHUNK_\d+)\b/gi, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+function extractPendingRagReferenceText(
+  field: VerifiedFactFieldKey,
+  targetCode: string,
+  reply: BotReplyContextSignal | null | undefined,
+  activeWardScope: string,
+  activeWardName: string,
+  isOffline?: boolean
+): string | null {
+  if (!reply || reply.abstained || reply.needsClarification) return null;
+  const rawDecision = normalizeRawDecision(reply);
+  const fp = (
+    reply as {
+      fiveParts?: {
+        requiredDocuments?: string[];
+        receivingOffice?: string;
+        processingTime?: string;
+        feeInfo?: string;
+      };
+    }
+  ).fiveParts;
+  if (rawDecision !== 'ANSWER' && !(isOffline && fp)) return null;
+
+  const replyProcCode =
+    (reply.display?.verifiedProcedureCode || reply.resolvedProcedureCode || '').trim().toUpperCase() || null;
+  if (replyProcCode && replyProcCode !== targetCode) return null;
+
+  const cits = reply.citations || [];
+  if (
+    cits.length > 0 &&
+    cits.some((c) => c.procedureCode && c.procedureCode.trim().toUpperCase() !== targetCode) &&
+    !cits.some((c) => c.procedureCode && c.procedureCode.trim().toUpperCase() === targetCode)
+  ) {
+    return null;
+  }
+  for (const c of cits) {
+    const citText = c.content || c.excerpt || '';
+    if (!isWardCompatible(activeWardScope, c.wardCode, activeWardName, citText)) {
+      return null;
+    }
+  }
+
+  const structuredVal = reply.display?.verifiedFacts?.[field]?.value?.trim();
+  if (structuredVal && structuredVal !== 'chưa xác minh') {
+    if (!isWardCompatible(activeWardScope, reply.display?.verifiedFacts?.[field]?.wardScope, activeWardName, structuredVal)) {
+      return null;
+    }
+    return stripSectionMarkupForRef(structuredVal);
+  }
+
+  if (fp) {
+    if (field === 'DOCUMENTS' && Array.isArray(fp.requiredDocuments) && fp.requiredDocuments.length > 0) {
+      return stripSectionMarkupForRef(fp.requiredDocuments.map((d: string) => `• ${d}`).join('\n'));
+    }
+    if (field === 'LOCATION' && fp.receivingOffice?.trim()) {
+      return stripSectionMarkupForRef(fp.receivingOffice);
+    }
+    if (field === 'TIME' && fp.processingTime?.trim()) {
+      return stripSectionMarkupForRef(fp.processingTime);
+    }
+    if (field === 'FEE' && fp.feeInfo?.trim()) {
+      return stripSectionMarkupForRef(fp.feeInfo);
+    }
+  }
+
+  const rawText = (reply.display?.displayText || reply.answer || '').trim();
+  if (!rawText) return null;
+
+  const extractSection = (headerRe: RegExp): string | null => {
+    const m = rawText.match(headerRe);
+    if (!m || !m[1]) return null;
+    const cleaned = stripSectionMarkupForRef(m[1]);
+    return cleaned || null;
+  };
+
+  if (field === 'DOCUMENTS') {
+    const sec = extractSection(
+      /(?:^|\n)\s*(?:[1-5]\.\s*)?THÀNH PHẦN HỒ SƠ\s*:?\s*\n?([\s\S]*?)(?=\n\s*[1-5]\.\s*[A-ZĐÀ-Ỹ]|$)/i
+    );
+    if (sec) return sec;
+  } else if (field === 'LOCATION') {
+    const sec = extractSection(
+      /(?:^|\n)\s*(?:[1-5]\.\s*)?NƠI TIẾP NHẬN(?:\s*&\s*XỬ LÝ)?\s*:?\s*\n?([\s\S]*?)(?=\n\s*[1-5]\.\s*[A-ZĐÀ-Ỹ]|$)/i
+    );
+    if (sec) return sec;
+  } else if (field === 'TIME') {
+    const sec = extractSection(
+      /(?:^|\n)\s*(?:[1-5]\.\s*)?THỜI HẠN GIẢI QUYẾT(?:\s*&\s*LỆ PHÍ)?\s*:?\s*\n?([\s\S]*?)(?=\n\s*[1-5]\.\s*[A-ZĐÀ-Ỹ]|$)/i
+    );
+    if (sec) return sec;
+  } else if (field === 'FEE') {
+    const sec =
+      extractSection(/(?:^|\n)\s*[•\-*]?\s*(?:Lệ phí|Mức phí)\s*:\s*([^\n]+)/i) ||
+      extractSection(
+        /(?:^|\n)\s*(?:[1-5]\.\s*)?LỆ PHÍ(?:\s*&\s*ĐỐI TƯỢNG MIỄN GIẢM)?\s*:?\s*\n?([\s\S]*?)(?=\n\s*[1-5]\.\s*[A-ZĐÀ-Ỹ]|$)/i
+      );
+    if (sec) return sec;
+  }
+
+  const cleanedAll = stripSectionMarkupForRef(rawText);
+  return cleanedAll || null;
+}
+
   if (sourceReviewedFacts && normalizedCode) {
     const fields: VerifiedFactFieldKey[] = requestedFields.length ? requestedFields : ['DOCUMENTS', 'LOCATION'];
     const resolvedFields: ResolvedFieldFact[] = fields.map((field) => {
       const reviewed = explicitRequestedCode
         ? lookupOfficialFact(normalizedCode, field, parsedIntent.qNoAccent, activeWardScope)
-        : { status: 'PENDING', checkPolicy: false } as const;
+        : { status: 'PENDING', checkPolicy: false, isConflict: isConflictPendingFact(normalizedCode, field) } as const;
       if (explicitRequestedCode && hasOfficerApproval(catalogProc?.fields[field]) &&
           !(reviewed.status === 'PENDING' && reviewed.checkPolicy)) {
         const approved = resolvePublicCatalogField(
@@ -1238,8 +1354,22 @@ export function resolveDirectAnswer(
           unverifiedNote: null,
           sourceRef: source.reference,
           officialSource: source,
+          partialScope: reviewed.partialScope,
         };
       }
+      const pendingKind: 'CONFLICT' | 'UNVERIFIED_REFERENCE' =
+        reviewed.isConflict || reviewed.checkPolicy ? 'CONFLICT' : 'UNVERIFIED_REFERENCE';
+      const referenceText =
+        pendingKind === 'UNVERIFIED_REFERENCE'
+          ? extractPendingRagReferenceText(
+              field,
+              normalizedCode,
+              reply,
+              activeWardScope,
+              activeWardName,
+              options.isOffline
+            )
+          : null;
       return {
         field,
         provenance: 'UNVERIFIED_HONEST',
@@ -1247,17 +1377,20 @@ export function resolveDirectAnswer(
         value: null,
         essentialCondition: null,
         unverifiedNote: reviewed.checkPolicy
-          ? 'Bạn nên kiểm tra chính sách hiện hành về lệ phí trên VNeID hoặc hỏi bộ phận Một cửa.'
+          ? 'Chính sách lệ phí qua VNeID theo Thông tư 29/2026/TT-BTC đã hết thời hạn áp dụng hoặc chưa rõ hiệu lực; bạn nên kiểm tra chính sách hiện hành về lệ phí và hỏi bộ phận Một cửa.'
           : null,
         sourceRef: null,
         blockReason: 'PENDING_HUMAN_APPROVAL',
+        pendingKind,
+        referenceText,
       };
     });
     const source = resolvedFields.find((field) => field.officialSource)?.officialSource;
+    const hasVerifiedOrRef = resolvedFields.some((field) => field.verified || Boolean(field.referenceText));
     return {
       mode: requestedFields.length === 0
         ? parsedIntent.isProxyRequest || parsedIntent.isRemoteRequest ? 'PROXY_OR_REMOTE_GUIDANCE' : 'OVERVIEW_COMPACT'
-        : resolvedFields.some((field) => field.verified) ? 'DIRECT_FACT_ANSWER' : 'DIRECT_UNVERIFIED_HONEST',
+        : hasVerifiedOrRef ? 'DIRECT_FACT_ANSWER' : 'DIRECT_UNVERIFIED_HONEST',
       rawDecision, flags, parsedIntent, resolution, postPresentation,
       procedureCode: normalizedCode, procedureName, procedureKnown,
       sourceReviewedFacts: true,
@@ -1265,7 +1398,7 @@ export function resolveDirectAnswer(
       requestedFields, resolvedFields,
       blockedFields: resolvedFields.filter((field) => !field.verified).map((field) => field.field),
       blockReasons: Object.fromEntries(resolvedFields.flatMap((field) => field.blockReason ? [[field.field, field.blockReason]] : [])),
-      suppressUnverifiedInDetails: true,
+      suppressUnverifiedInDetails: resolvedFields.some((field) => !field.verified && field.pendingKind === 'CONFLICT'),
       isOfflineLocalCatalog: Boolean(options.isOffline),
       offlineCatalogDate: source?.accessedOn ?? null,
       activeWardScope, activeWardName,

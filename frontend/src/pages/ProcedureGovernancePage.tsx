@@ -683,25 +683,25 @@ export const ProcedureGovernancePage: React.FC = () => {
     [procedures]
   );
 
-  const sourceReviewCounts = useMemo(
-    () =>
-      officialFactInventoryRows().reduce<Record<FactReviewStatus, number>>(
-        (counts, row) => {
-          counts[row.status] += 1;
-          return counts;
-        },
-        { PENDING: 0, SOURCE_VERIFIED: 0, OFFICER_APPROVED: 0 }
-      ),
-    []
-  );
+  const sourceReviewStats = useMemo(() => {
+    const rows = officialFactInventoryRows();
+    const counts: Record<FactReviewStatus, number> = { PENDING: 0, SOURCE_VERIFIED: 0, OFFICER_APPROVED: 0 };
+    const partialScopeCells: string[] = [];
+    for (const row of rows) {
+      counts[row.status] += 1;
+      if (row.partialScope) partialScopeCells.push(`${row.procedure}:${row.field}`);
+    }
+    return { counts, partialScopeCells };
+  }, []);
 
   return (
     <main className="min-h-[calc(100dvh-4rem)] bg-[#F8FAFC] p-3 sm:p-6 lg:p-8">
       <div className="max-w-7xl mx-auto flex flex-col gap-5">
         <dl className="flex flex-wrap gap-4 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm">
-          <div><dt>Chờ đối chiếu</dt><dd className="font-semibold">{sourceReviewCounts.PENDING}</dd></div>
-          <div><dt>Đã đối chiếu nguồn</dt><dd className="font-semibold">{sourceReviewCounts.SOURCE_VERIFIED}</dd></div>
-          <div><dt>Cán bộ đã duyệt</dt><dd className="font-semibold">{sourceReviewCounts.OFFICER_APPROVED}</dd></div>
+          <div><dt>Chờ đối chiếu</dt><dd className="font-semibold">{sourceReviewStats.counts.PENDING}</dd></div>
+          <div><dt>Đã đối chiếu nguồn</dt><dd className="font-semibold">{sourceReviewStats.counts.SOURCE_VERIFIED}</dd></div>
+          <div><dt>Cán bộ đã duyệt</dt><dd className="font-semibold">{sourceReviewStats.counts.OFFICER_APPROVED}</dd></div>
+          <div><dt>Phạm vi một phần (chỉ VNeID)</dt><dd className="font-semibold">{sourceReviewStats.partialScopeCells.length} ({sourceReviewStats.partialScopeCells.join(', ')})</dd></div>
         </dl>
         {/* Top Header Bar */}
         <div className="bg-white rounded-2xl border border-[#E2E8F0] p-4 sm:p-5 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-4">

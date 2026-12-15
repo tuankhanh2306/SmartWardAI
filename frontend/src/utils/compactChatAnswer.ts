@@ -830,20 +830,46 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
   const { flags, rawDecision, mode, blockedFields, resolvedFields } = resolution;
 
   if (resolution.sourceReviewedFacts) {
+    const PENDING_REF_LABEL = 'Thông tin tham khảo trong hệ thống, chưa đối chiếu nguồn chính thức.';
+    const extraRefDetails: string[] = [];
     const lines = resolvedFields.map((fact) => {
       const source = fact.officialSource;
-      const text = source
-        ? `${fact.value}. ${source.condition} Theo ${source.reference}; chưa có cán bộ xác nhận, bạn nên hỏi lại bộ phận Một cửa.`
-        : fact.verified
-          ? `${fact.value}. Theo ${fact.sourceRef}.`
-          : buildUnverifiedHonestLine(fact.field, resolution, fact);
+      let text: string;
+      if (source) {
+        text = `${fact.value}. ${source.condition} Theo ${source.reference}, chưa có cán bộ xác nhận, bạn nên hỏi lại bộ phận Một cửa.`;
+      } else if (fact.verified) {
+        text = `${fact.value}. Theo ${fact.sourceRef}.`;
+      } else if (fact.pendingKind === 'UNVERIFIED_REFERENCE' && fact.referenceText) {
+        const cleanRef = cleanPlainCitizenText(fact.referenceText);
+        if (fact.field === 'DOCUMENTS' && cleanRef.length > 260 && (flags.compactDirectAnswerEnabled || mode === 'OVERVIEW_COMPACT')) {
+          const docSummary = summarizeDocumentsValue(cleanRef);
+          text = `${docSummary.summaryValue} (${PENDING_REF_LABEL})`;
+          extraRefDetails.push(`${FIELD_DISPLAY_LABELS[fact.field]}:\n${cleanRef}\n(${PENDING_REF_LABEL})`);
+        } else if (flags.compactDirectAnswerEnabled && cleanRef.length + PENDING_REF_LABEL.length + 3 > 220) {
+          const split = splitLongValuePreservingExceptions(cleanRef, [], { hasDetailsPanel: true });
+          const shortHead =
+            split.shortSummary.length + PENDING_REF_LABEL.length + 3 <= 220
+              ? split.shortSummary
+              : (cleanRef.split(' (')[0]?.trim().replace(/[.]+$/, '') || split.shortSummary) + '.';
+          text = `${shortHead} (${PENDING_REF_LABEL})`;
+          extraRefDetails.push(`${FIELD_DISPLAY_LABELS[fact.field]}:\n${cleanRef}\n(${PENDING_REF_LABEL})`);
+        } else {
+          text = `${cleanRef} (${PENDING_REF_LABEL})`;
+          if (cleanRef.length > 260) {
+            extraRefDetails.push(`${FIELD_DISPLAY_LABELS[fact.field]}:\n${cleanRef}\n(${PENDING_REF_LABEL})`);
+          }
+        }
+      } else {
+        text = buildUnverifiedHonestLine(fact.field, resolution, fact);
+      }
       return {
         field: fact.field, label: FIELD_DISPLAY_LABELS[fact.field], text,
         verified: fact.verified, provenance: fact.provenance,
+        hasRef: fact.pendingKind === 'UNVERIFIED_REFERENCE' && Boolean(fact.referenceText),
       };
     });
     const isGuide = mode === 'OVERVIEW_COMPACT' || mode === 'PROXY_OR_REMOTE_GUIDANCE';
-    const legacyGuide = isGuide && !lines.some((line) => line.verified);
+    const legacyGuide = isGuide && !lines.some((line) => line.verified || line.hasRef);
     const summary = legacyGuide
       ? `Bạn có thể xem hướng dẫn ${getShortProcedureLabel(resolution)} để kiểm tra giấy tờ cần chuẩn bị và cách nộp.`
       : lines.map((line) => lines.length === 1 ? line.text : `${line.label}: ${line.text}`).join('\n');
@@ -861,9 +887,10 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
     const safeSummary = isGuide && !legacyGuide
       ? `Để làm ${getShortProcedureLabel(resolution)}, bạn có thể chuẩn bị hồ sơ theo hướng dẫn dưới đây.\n${summary}`
       : summary;
-    const details = isGuide && sources.length > 0
+    const sourceDetailBlock = isGuide && sources.length > 0
       ? sources.map((source) => `${source.reference}: ${source.excerpt} ${source.condition}`).join('\n')
-      : null;
+      : '';
+    const combinedDetails = [sourceDetailBlock, ...extraRefDetails].filter(Boolean).join('\n\n') || null;
     const copySources = urls.map((url) => {
       const date = sources.find((source) => source.url === url)?.accessedOn ?? resolution.officialPointer?.reviewedDate;
       return date ? `Nguồn đối chiếu (${date}): ${url}` : url;
@@ -874,11 +901,11 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
       procedureCode: resolution.procedureCode, procedureName: resolution.procedureName,
       procedureKnown: true, hideProcedureNameQuestion: true, clarifyHeader: null,
       summary: safeSummary, essentialConditions: [],
-      details, detailsButtonLabel: details ? 'Xem chi tiết' : null, documentsTruncatedInSummary: false,
+      details: combinedDetails, detailsButtonLabel: combinedDetails ? 'Xem chi tiết' : null, documentsTruncatedInSummary: false,
       sourceRefs: sources.map((source) => ({ label: source.reference, kind: 'SOURCE_VERIFIED' })),
       actions, pendingQuestion: null, suggestions: [],
-      ttsShortText: safeSummary, ttsFullText: details ? safeSummary + '\n' + details : safeSummary,
-      copyText: [safeSummary, details, ...copySources].filter(Boolean).join('\n'),
+      ttsShortText: safeSummary, ttsFullText: combinedDetails ? safeSummary + '\n' + combinedDetails : safeSummary,
+      copyText: [safeSummary, combinedDetails, ...copySources].filter(Boolean).join('\n'),
       blockedFields, isOfflineLocalCatalog: resolution.isOfflineLocalCatalog,
       offlineCatalogDate: resolution.offlineCatalogDate,
       provenance: sources.length > 0 ? 'SOURCE_VERIFIED' : 'UNVERIFIED_HONEST',

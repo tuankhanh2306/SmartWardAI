@@ -349,10 +349,12 @@ function evaluateChains(platformLabel, api, flags, modeName, useOfflineEval = fa
         if (actualIntent !== turn.expectedIntent) {
           reasons.push(`intent: got ${actualIntent}, exp ${turn.expectedIntent}`);
         }
-        // Phase 3 controls publication by the source inventory rather than mock metadata.
-        const expectedBranch = compact.sourceReviewedFacts && turn.expectedBranch === 'DIRECT_FACT_ANSWER'
-          ? 'DIRECT_FACT_OR_UNVERIFIED'
-          : turn.expectedBranch;
+        // Phase 3 controls publication by the source inventory rather than mock metadata (including two-branch vneidOnly answers).
+        const expectedBranch =
+          compact.sourceReviewedFacts &&
+          (turn.expectedBranch === 'DIRECT_FACT_ANSWER' || turn.expectedBranch === 'DIRECT_UNVERIFIED_HONEST')
+            ? 'DIRECT_FACT_OR_UNVERIFIED'
+            : turn.expectedBranch;
         if (!branchMatches(expectedBranch, compact.mode)) {
           reasons.push(`branch: got ${compact.mode}, exp ${turn.expectedBranch}`);
         }

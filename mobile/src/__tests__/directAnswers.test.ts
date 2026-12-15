@@ -155,7 +155,8 @@ describe('T05-T06 Direct Answer Resolver & Compact Builder', () => {
       })
     );
     expect(locRes.summary.length).toBeLessThanOrEqual(220);
-    expect(locRes.summary).toContain('chưa xác minh được nơi nộp');
+    expect(locRes.summary).toContain('Thông tin tham khảo trong hệ thống, chưa đối chiếu nguồn chính thức');
+    expect(locRes.details || locRes.summary).toContain('TTPVHCC cấp xã');
 
     const overviewRes = buildCompactChatAnswer(
       resolveDirectAnswer('Đăng ký khai sinh', cfReply, {

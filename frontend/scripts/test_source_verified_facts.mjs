@@ -88,6 +88,94 @@ const offlineWeb = buildWeb(resolveWeb('đăng ký tạm trú mất bao lâu?', 
 assert.match(offlineWeb.summary, /03 ngày làm việc/);
 assert.match(offlineWeb.summary, label);
 
+const mobOffDocsReply = evaluateOfflineLegalRag('hồ sơ đăng ký kết hôn gồm những gì?', 'Phường Rạch Giá', 'Phường Rạch Giá');
+const mobOffDocs = buildMobile(resolveMobile('hồ sơ đăng ký kết hôn gồm những gì?', mobOffDocsReply, { ...base, isOffline: true }));
+assert.match(mobOffDocs.summary, /Tờ khai đăng ký kết hôn/);
+assert.match(mobOffDocs.summary, /Thông tin tham khảo trong hệ thống, chưa đối chiếu nguồn chính thức/);
+assert.doesNotMatch(mobOffDocs.summary, /05 ngày|Miễn phí/i);
+
+// Part B: vneidOnly without mentioning "VNeID" must show both branches before expiry and NEVER "miễn" after 31/12/2026
+for (const [procQuery, expectedCode] of [
+  ['lệ phí đăng ký tạm trú bao nhiêu?', 'TTHC-CR-03'],
+  ['lệ phí đăng ký thường trú bao nhiêu?', 'TTHC-CR-01'],
+]) {
+  for (const [day, beforeExpiry] of [['2026-12-30', true], ['2027-01-01', false]]) {
+    const RealDate = globalThis.Date;
+    try {
+      globalThis.Date = class extends RealDate {
+        constructor(...args) { super(...(args.length ? args : [day + 'T04:00:00Z'])); }
+        static now() { return RealDate.parse(day + 'T04:00:00Z'); }
+      };
+      for (const [resolveFn, buildFn] of [[resolveWeb, buildWeb], [resolveMobile, buildMobile]]) {
+        const out = buildFn(resolveFn(procQuery, reply(expectedCode), { ...base, isOffline: false }));
+        if (beforeExpiry) {
+          assert.match(out.summary, /VNeID/);
+          assert.match(out.summary, /miễn/);
+          assert.match(out.summary, /31\/12\/2026/);
+          assert.match(out.summary, /mình chưa xác minh mức thu/);
+          assert.match(out.summary, /chưa có cán bộ xác nhận/);
+        } else {
+          assert.doesNotMatch(out.summary, /miễn/);
+          assert.match(out.summary, /kiểm tra chính sách hiện hành/i);
+        }
+      }
+    } finally {
+      globalThis.Date = RealDate;
+    }
+  }
+}
+
+// Part A & D: PENDING CONFLICT vs PENDING UNVERIFIED_REFERENCE across Web & Mobile
+const refReply = {
+  answer: '2. THÀNH PHẦN HỒ SƠ:\n• Tờ khai đăng ký kết hôn.\n• CCCD của hai bên nam, nữ.\n\n4. NƠI TIẾP NHẬN:\nUBND Phường Rạch Giá.',
+  resolvedProcedureCode: 'TTHC-HT-02',
+  citations: [{ chunkCode: 'C_HT02', procedureCode: 'TTHC-HT-02', wardCode: 'AG_P_RACHGIA', content: 'Hồ sơ kết hôn gồm tờ khai.' }],
+  display: { rawDecision: 'ANSWER', verifiedProcedureCode: 'TTHC-HT-02', showCitations: true },
+};
+for (const [resolveFn, buildFn] of [[resolveWeb, buildWeb], [resolveMobile, buildMobile]]) {
+  const unverifiedRef = buildFn(resolveFn('Hồ sơ đăng ký kết hôn gồm những gì?', refReply, base));
+  assert.match(unverifiedRef.summary, /Tờ khai đăng ký kết hôn/);
+  assert.match(unverifiedRef.summary, /Thông tin tham khảo trong hệ thống, chưa đối chiếu nguồn chính thức/);
+  assert.equal(unverifiedRef.blockedFields.includes('DOCUMENTS'), true);
+
+  const conflictCert = buildFn(resolveFn('Phí chứng thực bản sao từ bản chính bao nhiêu?', {
+    answer: 'Lệ phí: 0 đồng theo Bộ Ngoại giao.',
+    resolvedProcedureCode: 'TTHC-CT-01',
+    display: { rawDecision: 'ANSWER', verifiedProcedureCode: 'TTHC-CT-01' },
+  }, base));
+  assert.match(conflictCert.summary, /chưa xác minh được/i);
+  assert.doesNotMatch(conflictCert.summary, /0 đồng|1\.001606|2\.000/);
+
+  const conflictBt03 = buildFn(resolveFn('Tiếp nhận vào cơ sở trợ giúp xã hội mất bao lâu?', {
+    answer: 'Thời hạn giải quyết: 10 ngày làm việc.',
+    resolvedProcedureCode: 'TTHC-BT-03',
+    display: { rawDecision: 'ANSWER', verifiedProcedureCode: 'TTHC-BT-03' },
+  }, base));
+  assert.match(conflictBt03.summary, /chưa xác minh được/i);
+  assert.doesNotMatch(conflictBt03.summary, /10 ngày|05 ngày/);
+}
+
+// Multi-turn topic preservation across 5 required procedures (tạm trú, khai tử, kết hôn, chứng thực, bảo trợ)
+for (const [q1, q2, expectedCode, expectedRegex] of [
+  ['phí đăng ký tạm trú bao nhiêu?', 'mất bao lâu?', 'TTHC-CR-03', /03 ngày làm việc.*chưa có cán bộ xác nhận/],
+  ['đăng ký khai tử', 'nộp ở đâu?', 'TTHC-HT-13', /Điều 32.*chưa có cán bộ xác nhận/],
+  ['đăng ký kết hôn', 'phí bao nhiêu?', 'TTHC-HT-02', /Miễn lệ phí.*chưa có cán bộ xác nhận/],
+  ['chứng thực bản sao từ bản chính', 'phí bao nhiêu?', 'TTHC-CT-01', /chưa xác minh được/],
+  ['trợ cấp xã hội hằng tháng', 'mất bao lâu?', 'TTHC-BT-01', /07 ngày làm việc.*chưa có cán bộ xác nhận/],
+]) {
+  const f0 = createEmptyChatContextFrame(activeWardScope);
+  const t1 = advanceContextOnUserInput(f0, q1, activeWardScope);
+  const r1 = buildWeb(resolveWeb(t1, reply(expectedCode), base));
+  const f1 = updateContextAfterBotReply(t1.nextFrame, {
+    resolvedProcedureCode: r1.procedureCode ?? expectedCode,
+    pendingQuestion: r1.pendingQuestion ?? null,
+  });
+  const t2 = advanceContextOnUserInput(f1, q2, activeWardScope);
+  const r2 = buildWeb(resolveWeb(t2, { ...reply(expectedCode), resolvedProcedureCode: expectedCode === 'TTHC-HT-13' ? 'TTHC-CR-01' : expectedCode }, base));
+  assert.equal(r2.procedureCode, expectedCode, `Topic mismatch for "${q1}" -> "${q2}"`);
+  assert.match(r2.summary, expectedRegex, `Unexpected reply for "${q1}" -> "${q2}": ${r2.summary}`);
+}
+
 const offFrame0 = createEmptyChatContextFrame(activeWardScope);
 const offTurn1 = advanceContextOnUserInput(offFrame0, 'đăng ký tạm trú mất bao lâu?', activeWardScope);
 const offRes1 = buildWeb(resolveWeb(offTurn1, null, { ...base, isOffline: true }));
@@ -109,7 +197,10 @@ const fee = lookupOfficialFact('TTHC-CR-03', 'FEE', 'le phi qua vneid', activeWa
 assert.equal(fee.status, 'SOURCE_VERIFIED');
 assert.equal(isOfficialSourceEffective({ ...fee.fact.source, effective_to: null }, '2026-12-30'), false);
 assert.equal(isOfficialSourceEffective({ ...fee.fact.source, url: 'https://angiang.gov.vn.example.org/p' }, '2026-12-30'), false);
-assert.equal(lookupOfficialFact('TTHC-CR-03', 'FEE', 'le phi nop truc tiep', activeWardScope, beforeExpiry).status, 'PENDING');
+const directChannelRes = lookupOfficialFact('TTHC-CR-03', 'FEE', 'le phi nop truc tiep', activeWardScope, beforeExpiry);
+assert.equal(directChannelRes.status, 'SOURCE_VERIFIED');
+assert.equal(directChannelRes.partialScope, true);
+assert.match(directChannelRes.fact.value, /mình chưa xác minh mức thu/);
 assert.equal(lookupOfficialFact('TTHC-CR-03', 'LOCATION', 'nop o dau', 'HANOI', beforeExpiry).status, 'PENDING');
 assert.equal(lookupOfficialFact('TTHC-CR-03', 'FEE', 'le phi qua vneid', activeWardScope, new Date('2026-12-31T17:00:00Z')).status, 'PENDING');
 const rows = officialFactInventoryRows(beforeExpiry);

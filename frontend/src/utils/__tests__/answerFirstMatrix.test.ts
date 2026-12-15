@@ -421,8 +421,10 @@ test('Matrix (i) & (j): strips trailing related-procedures & leading bullets; ke
       catalogOverrideForTest: approvedFixture(),
     })
   );
-  assert.match(approvedFee.summary, /chưa xác minh được/);
-  assert.doesNotMatch(approvedFee.summary, /15.000/);
+  assert.match(approvedFee.summary, /Nộp qua ứng dụng VNeID được miễn lệ phí/);
+  assert.match(approvedFee.summary, /chưa xác minh mức thu/);
+  assert.match(approvedFee.summary, /chưa có cán bộ xác nhận/);
+  assert.doesNotMatch(approvedFee.summary, /15\.000/);
 });
 
 test('OFF/OFF default: ANSWER and CLARIFY without display.verifiedFacts when fact blocked show card + DVCQG source link + One-Stop button and zero old suggestion chips', () => {

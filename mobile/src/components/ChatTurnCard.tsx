@@ -213,6 +213,11 @@ export const ChatTurnCard: React.FC<ChatTurnCardProps> = React.memo(
       if (!compact || !response) return null;
 
       const ttsText = ttsFullMode ? compact.ttsFullText : compact.ttsShortText;
+      const primaryCompactCitation = resolvedDisplay.showCitations ? response.citations?.[0] : undefined;
+      const compactCitationLabel =
+        resolvedDisplay.showCitations && primaryCompactCitation
+          ? formatCitizenCitationLabel(primaryCompactCitation)
+          : undefined;
       const showProcedureClarifyChips =
         (compact.mode === 'NEED_PROCEDURE_CLARIFY' ||
           compact.mode === 'NO_CONTEXT_GUIDE' ||
@@ -281,6 +286,12 @@ export const ChatTurnCard: React.FC<ChatTurnCardProps> = React.memo(
                 </View>
               ))}
             </View>
+          ) : null}
+
+          {compactCitationLabel && !compact?.suppressGuessedProcedure ? (
+            <Text style={[styles.latencyMetaText, captionStyle]}>
+              Nguồn đối chiếu: {compactCitationLabel}
+            </Text>
           ) : null}
 
           {compact.details ? (
@@ -552,8 +563,7 @@ export const ChatTurnCard: React.FC<ChatTurnCardProps> = React.memo(
             renderLegacyContent()
           )}
 
-          {!compact?.suppressGuessedProcedure && !compact?.sourceReviewedFacts &&
-          (response?.agentActionCards?.length || response?.agentSteps?.length) ? (
+          {(response?.agentActionCards?.length || response?.agentSteps?.length) ? (
             <AgentActionCardsMobile
               steps={response.agentSteps}
               cards={response.agentActionCards}
