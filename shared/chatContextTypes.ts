@@ -37,6 +37,18 @@ export type ChatContextGoal =
   | 'CLARIFYING'
   | null;
 
+export type ChatIntentAction =
+  | 'REGISTER_FIRST_TIME'
+  | 'COPY_EXTRACT'
+  | 'RE_REGISTER'
+  | 'CHANGE_OR_CORRECT'
+  | 'CERTIFY_COPY'
+  | 'CERTIFY_SIGNATURE'
+  | 'RESIDENCY_CHECK'
+  | 'SOCIAL_ALLOWANCE'
+  | 'LAND_BUILD'
+  | 'GENERAL_INQUIRY';
+
 export type ChatRequestedFact =
   | 'FEE'
   | 'TIME'
@@ -167,11 +179,19 @@ export interface ConfirmedContextFacts {
   landBuildSubject?: 'HOUSEHOLD_INDIVIDUAL' | 'ORGANIZATION_OTHER';
   landBuildPlanningStatus?: 'OUTSIDE_PLANNED_AND_ARCH' | 'IN_PLANNED_OR_ARCH' | 'UNKNOWN';
   landResidentialLegal?: 'VERIFIED_RESIDENTIAL' | 'UNVERIFIED_PURPOSE';
+  timely60d?: boolean;
+  overdue?: boolean;
+  perCopyVsWholeDossier?: boolean;
+  residencyDays?: number;
+  hasForeignElement?: boolean;
 }
 
 export interface ChatContextFrame {
   goal: ChatContextGoal;
   activeScenario?: ActiveChatScenario;
+  activeAction?: ChatIntentAction | null;
+  lastCorrectionDetected?: boolean;
+  wardScope?: string | null;
   documentInFocus: DocumentInFocus | null;
   requestedFact: ChatRequestedFact;
   requestedFacts?: VerifiedFactFieldKey[];
