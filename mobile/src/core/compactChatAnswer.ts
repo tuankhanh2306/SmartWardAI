@@ -19,6 +19,7 @@ import {
 import {
   analyzeFeeValueSafety,
   buildBirthFeeUnverifiedMessage,
+  formatVietnameseChannelTime,
   type DirectAnswerResolution,
   type FactProvenance,
   type ResolvedFieldFact,
@@ -29,6 +30,7 @@ import {
   buildNoContextGuide,
   capCoreSummaryToFiveLines,
   enforceSingleQuestionGuard,
+  isWardScopeCompatible,
   POPULAR_CITIZEN_SUGGESTIONS,
   stripStrayLeadingBullet,
   stripTrailingRelatedProceduresBlock,
@@ -68,6 +70,7 @@ export interface CompactChatAnswer {
   procedureCode: string | null;
   procedureName: string | null;
   procedureKnown: boolean;
+  suppressGuessedProcedure?: boolean;
   hideProcedureNameQuestion: boolean;
   clarifyHeader: string | null;
   summary: string;
@@ -435,46 +438,251 @@ function buildDefaultClarifyHeader(resolution: DirectAnswerResolution): string {
   return 'Bạn đang cần hỏi thủ tục hành chính nào vậy?';
 }
 
-function buildCompactOverviewSummary(resolution: DirectAnswerResolution): string {
-  const procLabel = getShortProcedureLabel(resolution);
-  const rawClean = cleanPlainCitizenText(resolution.rawAnswerText);
-  if (!rawClean) {
-    return `Thủ tục ${procLabel}: bạn mở Xem chi tiết để xem hồ sơ, lệ phí, thời hạn và nơi nộp.`;
+function buildContextlessClarifyQuestion(resolution: DirectAnswerResolution): string {
+  if (resolution.parsedIntent.explicitProcedure.matchKind === 'AMBIGUOUS') {
+    return 'Bạn muốn hỏi thủ tục nào trong các thủ tục vừa nêu?';
+  }
+  const fields = resolution.requestedFields;
+  if (fields.length === 1) {
+    const f = fields[0];
+    if (f === 'FEE') {
+      return resolution.parsedIntent.qNoAccent.includes('lam giay')
+        ? 'Bạn đang hỏi phí làm giấy gì vậy?'
+        : 'Bạn muốn hỏi lệ phí của thủ tục nào?';
+    }
+    if (f === 'TIME') return 'Bạn muốn hỏi thời hạn của thủ tục nào?';
+    if (f === 'DOCUMENTS') return 'Bạn muốn hỏi hồ sơ, giấy tờ của thủ tục nào?';
+    if (f === 'LOCATION') return 'Bạn muốn hỏi nơi nộp của thủ tục nào?';
+  }
+  return 'Bạn muốn hỏi thông tin đó của thủ tục nào?';
+}
+
+function isGenericOverviewEcho(s: string): boolean {
+  const trimmed = s.trim();
+  return (
+    /^(?:Mình hiểu bạn hỏi về|Mình gửi bạn thông tin|Dưới đây là|Hướng dẫn thực hiện thủ tục .* căn cứ quy định pháp luật hiện hành|[1-5]\.|TÓM TẮT|THÀNH PHẦN HỒ SƠ|THỜI HẠN GIẢI QUYẾT|NƠI TIẾP NHẬN|LỆ PHÍ|CĂN CỨ PHÁP LÝ|Lưu ý)/i.test(
+      trimmed
+    ) || trimmed.endsWith(':')
+  );
+}
+
+function extractCompactOverviewSections(rawClean: string): {
+  summaryLines: string[];
+  docItems: string[];
+  timeLines: string[];
+  placeLines: string[];
+  legalLines: string[];
+} {
+  const summaryLines: string[] = [];
+  const docItems: string[] = [];
+  const timeLines: string[] = [];
+  const placeLines: string[] = [];
+  const legalLines: string[] = [];
+
+  let section: 'NONE' | 'SUMMARY' | 'DOCS' | 'TIME' | 'FEE' | 'PLACE' | 'LEGAL' = 'NONE';
+  const lines = rawClean.split('\n');
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+    const noAcc = stripVietnameseAccents(trimmed);
+
+    const headerMatch = noAcc.match(/^(?:[1-5]\.\s*)?([^:]{3,60}):\s*(.*)$/);
+    if (headerMatch) {
+      const head = headerMatch[1].trim();
+      const tailOrig = trimmed.replace(/^[^:]{3,60}:\s*/, '').trim();
+      if (/tom tat thu tuc|tom tat/.test(head)) {
+        section = 'SUMMARY';
+        if (tailOrig && !isGenericOverviewEcho(tailOrig)) summaryLines.push(tailOrig);
+        continue;
+      }
+      if (/thanh phan ho so|giay to can chuan bi|ho so can/.test(head)) {
+        section = 'DOCS';
+        if (tailOrig) docItems.push(tailOrig.replace(/^(?:[•\-*]|\d+\.)\s*/, '').trim());
+        continue;
+      }
+      if (/thoi han giai quyet|thoi gian giai quyet/.test(head)) {
+        section = 'TIME';
+        if (tailOrig) timeLines.push(tailOrig);
+        continue;
+      }
+      if (/^(?:le phi|muc phi|phi)/.test(head) && !/thoi han/.test(head)) {
+        section = 'FEE';
+        continue;
+      }
+      if (/noi tiep nhan|co quan tiep nhan|dia diem nop|bo phan tiep nhan/.test(head)) {
+        section = 'PLACE';
+        if (tailOrig) placeLines.push(tailOrig);
+        continue;
+      }
+      if (/can cu phap ly|luu y/.test(head)) {
+        section = 'LEGAL';
+        if (tailOrig && !/^thong tin huong dan tren/i.test(stripVietnameseAccents(tailOrig))) {
+          legalLines.push(tailOrig);
+        }
+        continue;
+      }
+    }
+
+    const cleanItem = trimmed.replace(/^(?:[•\-*]|\u2022)\s*/, '').replace(/^\d+\.\s*/, '').trim();
+    if (!cleanItem) continue;
+    const cleanItemNoAcc = stripVietnameseAccents(cleanItem);
+
+    if (section === 'DOCS') {
+      if (!/^(?:le phi|thoi han|can cu|luu y)\b/.test(cleanItemNoAcc)) {
+        docItems.push(cleanItem);
+      }
+    } else if (section === 'TIME') {
+      if (/^thoi han(?:\s+giai quyet)?\s*:/.test(cleanItemNoAcc)) {
+        timeLines.push(cleanItem.replace(/^Thời hạn(?:\s+giai quyết)?\s*:\s*/i, '').trim());
+      } else if (!/^(?:le phi|muc phi)\b/.test(cleanItemNoAcc) && /ngay|gio|lam viec/.test(cleanItemNoAcc)) {
+        timeLines.push(cleanItem);
+      }
+    } else if (section === 'PLACE') {
+      placeLines.push(cleanItem);
+    } else if (section === 'SUMMARY') {
+      if (!isGenericOverviewEcho(cleanItem)) summaryLines.push(cleanItem);
+    } else if (section === 'LEGAL') {
+      if (!/^thong tin huong dan/i.test(cleanItemNoAcc)) legalLines.push(cleanItem);
+    } else {
+      if (/^noi tiep nhan\s*:/i.test(cleanItemNoAcc)) {
+        placeLines.push(cleanItem.replace(/^Nơi tiếp nhận\s*:\s*/i, '').trim());
+      } else if (/^thoi han/i.test(cleanItemNoAcc) && !/muc phi/i.test(cleanItemNoAcc)) {
+        timeLines.push(cleanItem.replace(/^Thời hạn(?:\s+giai quyết)?\s*:\s*/i, '').trim());
+      } else if (!isGenericOverviewEcho(cleanItem)) {
+        summaryLines.push(cleanItem);
+      }
+    }
   }
 
-  const isGenericEcho = (s: string) =>
-    /^(?:Mình hiểu bạn hỏi về|Mình gửi bạn thông tin|Dưới đây là|Hướng dẫn thực hiện thủ tục .* căn cứ quy định pháp luật hiện hành|[1-5]\.|TÓM TẮT|THÀNH PHẦN HỒ SƠ|THỜI HẠN GIẢI QUYẾT|NƠI TIẾP NHẬN|CĂN CỨ PHÁP LÝ|Lưu ý)/i.test(
-      s.trim()
-    ) || s.trim().endsWith(':');
+  return { summaryLines, docItems, timeLines, placeLines, legalLines };
+}
+
+function buildCompactOverviewSummary(resolution: DirectAnswerResolution): {
+  summary: string;
+  conditions: string[];
+} {
+  const procLabel = getShortProcedureLabel(resolution);
+  const rawClean = cleanPlainCitizenText(stripTrailingRelatedProceduresBlock(resolution.rawAnswerText, false));
+  const wardLabel = resolution.activeWardName || 'địa bàn';
+  if (!rawClean) {
+    return {
+      summary: `Để làm ${procLabel}, bạn mở Xem chi tiết để xem hồ sơ cần chuẩn bị, điều kiện và nơi nộp tại ${wardLabel}.`,
+      conditions: [],
+    };
+  }
+
   const isRiskyUnverifiedBirthFeeSentence = (s: string) =>
     resolution.procedureCode === 'TTHC-HT-01' &&
     /lệ phí|miễn phí|0đ/i.test(s) &&
     !/đúng hạn|60 ngày/i.test(s);
 
+  const sections = extractCompactOverviewSections(rawClean);
+  const cleanDocs = sections.docItems
+    .map((d) => d.replace(/\s*\([^)]*\)/g, '').replace(/[.]+$/, '').trim())
+    .filter((d) => d.length >= 6 && hasBalancedParens(d));
+
+  // Extract concise place compatible with ward scope
+  let placeLine = '';
+  for (const rawPlace of sections.placeLines) {
+    const candidate = rawPlace
+      .replace(/\s*\((?:NĐ|Số|Đường)[^)]*\)/gi, '')
+      .replace(/[.]+$/, '')
+      .trim();
+    if (candidate && isWardScopeCompatible(resolution.activeWardScope, null, wardLabel, candidate)) {
+      const firstClause = candidate.split(/[.;]\s+/)[0]?.trim() || candidate;
+      if (firstClause.length <= 125 && hasBalancedParens(firstClause)) {
+        placeLine = firstClause;
+        break;
+      }
+    }
+  }
+
+  // Extract concise formatted time (never mixing unverified birth fee)
+  let timeLine = '';
+  for (const rawTime of sections.timeLines) {
+    if (isRiskyUnverifiedBirthFeeSentence(rawTime)) continue;
+    const stripped = rawTime
+      .replace(/\s*Mức phí\/lệ phí\s*:.*$/i, '')
+      .replace(/^Thời hạn(?:\s+giải quyết)?\s*:\s*/i, '')
+      .replace(/[.]+$/, '')
+      .trim();
+    if (!stripped) continue;
+    const formatted = formatVietnameseChannelTime(stripped);
+    if (formatted.length <= 125 && hasBalancedParens(formatted)) {
+      timeLine = formatted;
+      break;
+    }
+  }
+
+  // Extract important grounded conditions not already stated in top line
+  const conditions: string[] = [];
+  const rawNoAcc = stripVietnameseAccents(rawClean);
+  if (resolution.resolution.nextFrame.confirmedFacts.timely60d && !/qua han/.test(rawNoAcc)) {
+    conditions.push('Trường hợp đúng hạn theo quy định; mở Xem chi tiết để đối chiếu căn cứ áp dụng.');
+  } else if (resolution.resolution.nextFrame.confirmedFacts.overdue) {
+    conditions.push('Trường hợp quá hạn: cần kiểm tra thêm điều kiện xác minh và mức thu áp dụng (nếu có).');
+  }
+  const conditionSentence = rawClean
+    .split(/(?<=[.!?])\s+|\n+/)
+    .map((s) => s.replace(/^[•\-*\d.]+\s*/, '').trim())
+    .find((s) =>
+      /(?:sau 15 giờ|từ 30 ngày trở lên|trong thời hạn 15 ngày|cả hai bên|nếu cần xác minh|đối chiếu bản chính)/i.test(s) &&
+      s.length <= 155 &&
+      hasBalancedParens(s) &&
+      !isRiskyUnverifiedBirthFeeSentence(s)
+    );
+  if (conditionSentence && conditions.length < 2) {
+    conditions.push(/[.!?]$/.test(conditionSentence) ? conditionSentence : `${conditionSentence}.`);
+  }
+
+  // Action-first summary: when documents exist, lead immediately with what citizen needs to prepare
+  if (cleanDocs.length > 0) {
+    const pickedDocs: string[] = [];
+    for (const d of cleanDocs) {
+      if (pickedDocs.length >= 2) break;
+      const candidateJoined = [...pickedDocs, d].join('; ');
+      if (pickedDocs.length === 0 || candidateJoined.length <= 125) {
+        pickedDocs.push(d);
+      }
+    }
+    const remaining = cleanDocs.length - pickedDocs.length;
+    const leadLine = `Để làm ${procLabel}, bạn cần chuẩn bị: ${pickedDocs.join('; ')}${remaining > 0 ? ` (cùng ${remaining} giấy tờ khác trong Xem chi tiết)` : ''}.`;
+    const outLines = [leadLine];
+    if (placeLine) outLines.push(`• Nơi nộp: ${placeLine}.`);
+    if (timeLine && outLines.length < 3) outLines.push(`• Thời hạn giải quyết: ${timeLine}.`);
+    const filteredConditions = conditions.filter(
+      (c) => !outLines.some((l) => l.includes(c.replace(/[.]+$/, '')))
+    );
+    return {
+      summary: outLines.join('\n'),
+      conditions: filteredConditions.slice(0, 2),
+    };
+  }
+
   const sentences = rawClean
     .replace(/^[1-5]\.\s*[^:\n]+:\s*/gm, '\n')
     .split(/\n+|(?<=[.!?])\s+(?=[A-ZĐÀ-Ỹ0-9])/)
     .map((s) => s.replace(/^[•\-*]\s*/, '').trim())
-    .filter((s) => s.length > 14 && !isGenericEcho(s) && !isRiskyUnverifiedBirthFeeSentence(s));
+    .filter(
+      (s) =>
+        s.length > 14 &&
+        !isGenericOverviewEcho(s) &&
+        !isRiskyUnverifiedBirthFeeSentence(s) &&
+        !/^(?:Cơ quan tiếp nhận|Bộ phận Tiếp nhận|Nơi tiếp nhận)\s*:/i.test(s)
+    );
 
-  const informative = sentences.find((s) => s.length <= 205);
+  const informative = sentences.find((s) => s.length <= 205 && hasBalancedParens(s));
   if (informative) {
-    return /[.!?]$/.test(informative) ? informative : `${informative}.`;
+    return {
+      summary: /[.!?]$/.test(informative) ? informative : `${informative}.`,
+      conditions: conditions.slice(0, 2),
+    };
   }
 
-  // Synthesize a concise grounded overview from structured lines if no single short sentence fits
-  const lines = rawClean.split('\n').map((l) => l.replace(/^[•\-*]\s*/, '').trim());
-  const agencyLine = lines.find((l) => /^(?:Cơ quan tiếp nhận|Bộ phận Tiếp nhận|Nơi tiếp nhận)/i.test(l));
-  const timeLine = lines.find((l) => /^Thời hạn giải quyết/i.test(l) && !/Mức phí/i.test(l));
-  const snippetParts: string[] = [];
-  if (timeLine && timeLine.length <= 120) snippetParts.push(timeLine.replace(/[.]+$/, ''));
-  if (agencyLine && agencyLine.length <= 120) snippetParts.push(agencyLine.replace(/[.]+$/, ''));
-  const combined = snippetParts.join('; ');
-  if (combined && combined.length <= 205) {
-    return `${combined}.`;
-  }
-
-  return `Thủ tục ${procLabel}: mở Xem chi tiết để xem đủ hồ sơ, thời hạn, lệ phí và nơi nộp tại ${resolution.activeWardName || 'địa bàn'}.`;
+  return {
+    summary: `Để làm ${procLabel}, bạn mở Xem chi tiết để xem hồ sơ cần chuẩn bị, điều kiện và nơi nộp tại ${wardLabel}.`,
+    conditions: conditions.slice(0, 2),
+  };
 }
 
 // Summarize an existing scenario only after its conditions and safety checks have run.
@@ -573,6 +781,45 @@ function summarizeScenarioTextCompact(cleanText: string, resolution: DirectAnswe
     return { summary: leadSentence, compacted: true };
   }
 
+  // For declarative HOW_TO scenarios (pendingQuestion === null), compact into 1-2 complete sentences/bullets
+  // keeping full conditions & legal references in details ("Xem đủ hướng dẫn").
+  if (!resolution.pendingQuestion) {
+    const cleanPara = (p: string) =>
+      p
+        .replace(/\s*\([^)]*(?:TTHC-|DVCQG|mã công bố|hiệu lực|\d+\.\d{5,}|Điều\s+\d+)[^)]*\)/gi, '')
+        .replace(/\b[A-Z]{2,5}-(?:[A-Z0-9]+-)*\d+\b/g, '')
+        .replace(/`+/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+    const firstClean = cleanPara(firstParagraphLines[0] || '');
+    const firstSentence = firstClean.split(/(?<=[.!?])\s+(?=[A-ZĐÀ-Ỹ0-9])/)[0]?.trim() || '';
+    const actionBullet = paragraphs
+      .slice(1)
+      .flatMap((p) => p.split('\n'))
+      .map((l) => l.replace(/^[•\-*]\s*/, '').trim())
+      .find((l) =>
+        /^(?:Điều kiện & hồ sơ|Hồ sơ|Cần chuẩn bị|Cách thực hiện|Cơ chế xử lý|Bước\s*\d+|1\.\s*Nộp hồ sơ)/i.test(l)
+      );
+    const cleanActionBullet = actionBullet ? cleanPara(actionBullet) : '';
+    const firstActionSentence = cleanActionBullet.split(/(?<=[.!?])\s+(?=[A-ZĐÀ-Ỹ0-9])/)[0]?.trim() || '';
+
+    if (firstSentence && hasBalancedParens(firstSentence) && /[.!?]$/.test(firstSentence) && firstSentence.length <= 290) {
+      if (
+        firstActionSentence &&
+        hasBalancedParens(firstActionSentence) &&
+        /[.!?]$/.test(firstActionSentence) &&
+        firstSentence.length + firstActionSentence.length + 3 <= 390
+      ) {
+        return { summary: `${firstSentence}\n• ${firstActionSentence}`, compacted: true };
+      }
+      return { summary: firstSentence, compacted: true };
+    }
+    if (firstActionSentence && hasBalancedParens(firstActionSentence) && /[.!?]$/.test(firstActionSentence) && firstActionSentence.length <= 260) {
+      return { summary: firstActionSentence, compacted: true };
+    }
+  }
+
   // Safe fallback: preserve complete unabridged scenario text rather than risking a truncated fragment
   return { summary: cleanText, compacted: false };
 }
@@ -593,7 +840,9 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
         ? stripTrailingRelatedProceduresBlock(rawClean, false)
         : rawClean;
     const shouldCompactScenario =
-      mode === 'SCENARIO_GUIDANCE' && flags.compactDirectAnswerEnabled && cleanText.length > 220;
+      mode === 'SCENARIO_GUIDANCE' &&
+      ((flags.compactDirectAnswerEnabled && cleanText.length > 220) ||
+        (!resolution.pendingQuestion && resolution.parsedIntent.isHowToIntent && cleanText.length > 260));
     const scenarioCompact = shouldCompactScenario
       ? summarizeScenarioTextCompact(cleanText, resolution)
       : { summary: cleanText, compacted: false };
@@ -852,6 +1101,41 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
     };
   }
 
+  // Guard 2b: Contextless fact follow-ups ("vậy mất mấy ngày?", "cần giấy tờ gì?", "còn phí?", "nộp ở đâu?")
+  // ALWAYS ask once for the procedure name in BOTH OFF/OFF and ON/ON without adopting a backend guess.
+  if (mode === 'NEED_PROCEDURE_CLARIFY' && resolution.suppressGuessedProcedure) {
+    const clarifyQuestion = buildContextlessClarifyQuestion(resolution);
+    const sugs = (resolution.suggestions.length > 0 ? resolution.suggestions : POPULAR_CITIZEN_SUGGESTIONS).slice(0, 6);
+    return {
+      isCompactMode: flags.compactDirectAnswerEnabled,
+      isPublicCatalogCard: false,
+      rawDecision,
+      mode: 'NEED_PROCEDURE_CLARIFY',
+      procedureCode: null,
+      procedureName: null,
+      procedureKnown: false,
+      suppressGuessedProcedure: true,
+      hideProcedureNameQuestion: false,
+      clarifyHeader: clarifyQuestion,
+      summary: clarifyQuestion,
+      essentialConditions: [],
+      details: null,
+      detailsButtonLabel: null,
+      documentsTruncatedInSummary: false,
+      sourceRefs: [],
+      actions: [],
+      pendingQuestion: 'WHICH_PROCEDURE',
+      suggestions: sugs,
+      ttsShortText: clarifyQuestion,
+      ttsFullText: clarifyQuestion,
+      copyText: clarifyQuestion,
+      blockedFields: [],
+      isOfflineLocalCatalog: false,
+      offlineCatalogDate: null,
+      provenance: 'UNVERIFIED_HONEST',
+    };
+  }
+
   // Guard 3: HARD BLOCK across ALL 4 flag modes when ANY requested field is blocked.
   // Build ALL 5 surfaces strictly from allowed verified fields + honest unverified lines, NEVER leaking raw text.
   if (blockedFields.length > 0 && resolvedFields.length > 0) {
@@ -949,8 +1233,8 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
     };
   }
 
-  // A known procedure can still receive CLARIFY from RAG. Offer the published guide
-  // for the explicit procedure, without presenting the tentative reply as verified.
+  // A known procedure can still receive CLARIFY from RAG. Offer an action-first guide
+  // naming what to check and what facts are still missing/unapproved, without guessing values.
   if (
     (mode === 'OVERVIEW_COMPACT' || mode === 'LEGACY_PASSTHROUGH') &&
     rawDecision === 'CLARIFY' &&
@@ -960,7 +1244,16 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
       resolution.parsedIntent.isHowToIntent)
   ) {
     const procedure = getShortProcedureLabel(resolution);
-    const summary = `Bạn có thể mở hướng dẫn ${procedure} để xem giấy tờ cần chuẩn bị và cách nộp hồ sơ.`;
+    const confirmed = resolution.resolution.nextFrame.confirmedFacts;
+    const condTag = confirmed.timely60d
+      ? ' (trường hợp đúng hạn)'
+      : confirmed.overdue
+        ? ' (trường hợp quá hạn)'
+        : '';
+    const wardLabel = resolution.activeWardName || 'phường bạn';
+    const summary =
+      `Để làm ${procedure}${condTag}, bạn mở hướng dẫn ${procedure} bên dưới để kiểm tra hồ sơ cần chuẩn bị và cách nộp tại cơ quan tiếp nhận địa phương (${wardLabel}) hoặc trực tuyến.\n` +
+      `Hiện mình chưa có đủ dữ kiện đã duyệt về giấy tờ, thời hạn và lệ phí cho lượt này; bạn có thể hỏi cụ thể từng mục hoặc bấm Xem hướng dẫn thủ tục.`;
     const source = resolution.officialPointer;
     return {
       isCompactMode: true,
@@ -998,8 +1291,11 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
     };
   }
 
-  // Guard 4: Default-OFF compatibility mode (when no requested field was blocked!)
-  if (!flags.compactDirectAnswerEnabled) {
+  // Guard 4: Default-OFF compatibility mode (when no requested field was blocked, and NOT a compact HOW_TO overview!)
+  if (
+    !flags.compactDirectAnswerEnabled &&
+    !(mode === 'OVERVIEW_COMPACT' && resolution.parsedIntent.isHowToIntent)
+  ) {
     const hasApprovedPublicHit =
       flags.publicCatalogCardEnabled && resolvedFields.some((r) => r.provenance === 'PUBLIC_CATALOG' && r.verified);
     if (!hasApprovedPublicHit) {
@@ -1174,8 +1470,9 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
 
   // Mode: OVERVIEW_COMPACT
   if (mode === 'OVERVIEW_COMPACT' || mode === 'LEGACY_PASSTHROUGH') {
+    const builtOverview = buildCompactOverviewSummary(resolution);
     const rawOverview = stripStrayLeadingBullet(
-      stripTrailingRelatedProceduresBlock(buildCompactOverviewSummary(resolution), false)
+      stripTrailingRelatedProceduresBlock(builtOverview.summary, false)
     );
     const cappedOverview = capCoreSummaryToFiveLines(rawOverview);
     const summary = enforceSingleQuestionGuard(
@@ -1189,11 +1486,45 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
       resolvedFields
     );
     const details = sanitizedBody || cappedOverview.overflow || null;
-    const actions: CompactAnswerAction[] = details
-      ? [{ id: 'open-details', label: 'Xem chi tiết' }]
-      : [];
+    const sourceRefs: CompactAnswerSourceRef[] = [];
+    if (resolution.isOfflineLocalCatalog && resolution.offlineCatalogDate) {
+      sourceRefs.push({
+        label: `Dữ liệu trên máy (${resolution.offlineCatalogDate})`,
+        kind: 'OFFLINE_CATALOG',
+      });
+    } else if (rawDecision === 'ANSWER' && resolution.resolution.nextFrame.documentInFocus?.procedureCode) {
+      const code = resolution.resolution.nextFrame.documentInFocus.procedureCode;
+      const ptr = resolution.officialPointer;
+      if (ptr) {
+        sourceRefs.push({
+          label: `Cổng DVCQG (${ptr.reviewedDate})`,
+          kind: 'OFFICIAL_POINTER',
+        });
+      } else {
+        sourceRefs.push({
+          label: `Dữ kiện trả lời ${code}`,
+          kind: 'RAG_VERIFIED',
+        });
+      }
+    }
+    const actions: CompactAnswerAction[] = [];
+    if (details) {
+      actions.push({ id: 'open-details', label: 'Xem chi tiết' });
+    }
+    if (resolution.officialPointer) {
+      actions.push({
+        id: 'check-official-source',
+        label: 'Xem hướng dẫn thủ tục',
+        url: resolution.officialPointer.url,
+      });
+    }
+    const ttsFullText = details ? `${summary}\n\n${details}` : summary;
+    const copyBase = details ? `${summary}\n\n${details}` : summary;
+    const copyText = resolution.officialPointer
+      ? `${copyBase}\n\nNguồn đối chiếu (${resolution.officialPointer.reviewedDate}): ${resolution.officialPointer.url}`
+      : copyBase;
     return {
-      isCompactMode: flags.compactDirectAnswerEnabled,
+      isCompactMode: flags.compactDirectAnswerEnabled || Boolean(resolution.parsedIntent.isHowToIntent),
       isPublicCatalogCard: false,
       rawDecision,
       mode,
@@ -1203,21 +1534,21 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
       hideProcedureNameQuestion: true,
       clarifyHeader: null,
       summary,
-      essentialConditions: [],
+      essentialConditions: builtOverview.conditions,
       details,
       detailsButtonLabel: details ? 'Xem chi tiết' : null,
       documentsTruncatedInSummary: true,
-      sourceRefs: [],
+      sourceRefs,
       actions,
       pendingQuestion: null,
       suggestions: [],
       ttsShortText: summary,
-      ttsFullText: details ? `${summary}\n\n${details}` : summary,
-      copyText: details ? `${summary}\n\n${details}` : summary,
+      ttsFullText,
+      copyText,
       blockedFields,
       isOfflineLocalCatalog: resolution.isOfflineLocalCatalog,
       offlineCatalogDate: resolution.offlineCatalogDate,
-      provenance: 'RAG_VERIFIED',
+      provenance: resolution.isOfflineLocalCatalog ? 'RAG_VERIFIED' : rawDecision === 'ANSWER' ? 'RAG_VERIFIED' : 'UNVERIFIED_HONEST',
     };
   }
 

@@ -262,6 +262,7 @@ export interface BotReplyContextSignal {
   pendingQuestion?: ChatPendingQuestion;
   scenarioMatched?: boolean;
   askedQuestionInReply?: boolean;
+  suppressGuessedProcedure?: boolean;
   suggestions?: string[];
   display?: {
     rawDecision?: string;

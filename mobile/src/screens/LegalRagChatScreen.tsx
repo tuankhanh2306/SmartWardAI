@@ -432,10 +432,13 @@ export const LegalRagChatScreen: React.FC = () => {
         contextFrameRef.current = updateContextAfterBotReply(contextFrameRef.current, {
           ...presentedResp,
           scenarioMatched: Boolean(directRes.postPresentation.scenarioMatched),
+          suppressGuessedProcedure: Boolean(compactAnswer.suppressGuessedProcedure),
           askedQuestionInReply: /[?？]["'”’)\]]*\s*$/.test(compactAnswer.summary),
-          ...(directRes.postPresentation.pendingQuestionSignal !== undefined
-            ? { pendingQuestion: directRes.postPresentation.pendingQuestionSignal }
-            : {}),
+          ...(compactAnswer.pendingQuestion !== undefined
+            ? { pendingQuestion: compactAnswer.pendingQuestion }
+            : directRes.postPresentation.pendingQuestionSignal !== undefined
+              ? { pendingQuestion: directRes.postPresentation.pendingQuestionSignal }
+              : {}),
         });
         if (
           isOosOrSmallTalk ||
@@ -483,7 +486,10 @@ export const LegalRagChatScreen: React.FC = () => {
             id: turnId,
             topicEpoch: activeTopicEpoch,
             scenarioMatched: Boolean(finalized.presentation.scenarioMatched),
-            pendingQuestion: finalized.presentation.pendingQuestionSignal ?? null,
+            pendingQuestion:
+              finalized.compactAnswer.pendingQuestion ??
+              finalized.presentation.pendingQuestionSignal ??
+              null,
             question: cleanQ,
             pending: false,
             response: finalized.presentedResp,
@@ -516,7 +522,10 @@ export const LegalRagChatScreen: React.FC = () => {
               id: turnId,
               topicEpoch: activeTopicEpoch,
               scenarioMatched: Boolean(finalized.presentation.scenarioMatched),
-              pendingQuestion: finalized.presentation.pendingQuestionSignal ?? null,
+              pendingQuestion:
+                finalized.compactAnswer.pendingQuestion ??
+                finalized.presentation.pendingQuestionSignal ??
+                null,
               question: cleanQ,
               pending: false,
               response: finalized.presentedResp,
@@ -543,10 +552,12 @@ export const LegalRagChatScreen: React.FC = () => {
             prevTurn.response!.resolvedProcedureCode ||
             prevTurn.response!.citations?.[0]?.procedureCode ||
             null;
+          const guessed = Boolean(prevTurn.compactAnswer?.suppressGuessedProcedure);
           const safeCode = resolveSafeHistoryProcedureCode(
             activeFocusCode,
             rawServerCode,
-            prevTurn.compactAnswer?.procedureCode ?? null
+            prevTurn.compactAnswer?.procedureCode ?? null,
+            guessed
           );
           const serverMismatch = Boolean(
             activeFocusCode &&
@@ -554,7 +565,7 @@ export const LegalRagChatScreen: React.FC = () => {
               rawServerCode.trim().toUpperCase() !== activeFocusCode.trim().toUpperCase()
           );
           const safeBotText =
-            serverMismatch || (prevTurn.compactAnswer?.blockedFields?.length ?? 0) > 0
+            guessed || serverMismatch || (prevTurn.compactAnswer?.blockedFields?.length ?? 0) > 0
               ? prevTurn.compactAnswer?.summary || prevTurn.response!.answer
               : prevTurn.response!.answer;
           history.push({ sender: 'citizen', text: prevTurn.question });
@@ -625,7 +636,10 @@ export const LegalRagChatScreen: React.FC = () => {
                   ...t,
                   pending: false,
                   scenarioMatched: Boolean(finalized.presentation.scenarioMatched),
-                  pendingQuestion: finalized.presentation.pendingQuestionSignal ?? null,
+                  pendingQuestion:
+                    finalized.compactAnswer.pendingQuestion ??
+                    finalized.presentation.pendingQuestionSignal ??
+                    null,
                   response: finalized.presentedResp,
                   fiveParts: finalized.presentedResp.fiveParts,
                   compactAnswer: finalized.compactAnswer,
@@ -671,7 +685,10 @@ export const LegalRagChatScreen: React.FC = () => {
                   idempotencyKey,
                   pending: false,
                   scenarioMatched: Boolean(finalized.presentation.scenarioMatched),
-                  pendingQuestion: finalized.presentation.pendingQuestionSignal ?? null,
+                  pendingQuestion:
+                    finalized.compactAnswer.pendingQuestion ??
+                    finalized.presentation.pendingQuestionSignal ??
+                    null,
                   response: finalized.presentedResp,
                   fiveParts: finalized.presentedResp.fiveParts,
                   compactAnswer: finalized.compactAnswer,

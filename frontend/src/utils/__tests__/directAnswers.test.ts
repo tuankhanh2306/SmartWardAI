@@ -309,7 +309,7 @@ test('formats Vietnamese channels, informative OVERVIEW, compact LOCATION/SCENAR
   const compactFlags = { compactDirectAnswerEnabled: true, publicCatalogCardEnabled: false };
 
   const timeCompact = buildCompactChatAnswer(
-    resolveDirectAnswer('còn bao lâu?', cfBlobReply, {
+    resolveDirectAnswer('còn bao lâu? khai sinh', cfBlobReply, {
       flags: compactFlags,
       activeWardScope: 'AG_P_RACHGIA',
       activeWardName: 'Phường Rạch Giá',
@@ -321,7 +321,7 @@ test('formats Vietnamese channels, informative OVERVIEW, compact LOCATION/SCENAR
   assert.ok(!/Miễn phí/i.test(timeCompact.summary));
 
   const locCompact = buildCompactChatAnswer(
-    resolveDirectAnswer('nộp ở đâu?', cfBlobReply, {
+    resolveDirectAnswer('nộp ở đâu? khai sinh', cfBlobReply, {
       flags: compactFlags,
       activeWardScope: 'AG_P_RACHGIA',
       activeWardName: 'Phường Rạch Giá',
@@ -330,6 +330,19 @@ test('formats Vietnamese channels, informative OVERVIEW, compact LOCATION/SCENAR
   assert.ok(locCompact.summary.length <= 220);
   assert.ok(locCompact.details && locCompact.details.includes('Trung tâm Phục vụ hành chính công'));
   assert.equal(locCompact.essentialConditions.length, 0);
+
+  // Contextless follow-up without topic MUST ask for procedure name instead of adopting backend guess
+  const contextlessTime = buildCompactChatAnswer(
+    resolveDirectAnswer('còn bao lâu?', cfBlobReply, {
+      flags: compactFlags,
+      activeWardScope: 'AG_P_RACHGIA',
+      activeWardName: 'Phường Rạch Giá',
+    })
+  );
+  assert.equal(contextlessTime.mode, 'NEED_PROCEDURE_CLARIFY');
+  assert.equal(contextlessTime.suppressGuessedProcedure, true);
+  assert.equal(contextlessTime.procedureCode, null);
+  assert.equal(contextlessTime.summary, 'Bạn muốn hỏi thời hạn của thủ tục nào?');
 
   const feeUnverified = buildCompactChatAnswer(
     resolveDirectAnswer('chi phí làm giấy bao nhiêu khai sinh', cfBlobReply, {

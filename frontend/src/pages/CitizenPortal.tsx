@@ -198,7 +198,7 @@ export function buildBotChatMessage(params: {
     userQuestion,
     preferredSectionId: postDecisionPresentation?.preferredSectionId ?? null,
     scenarioPresentation: Boolean(postDecisionPresentation?.scenarioMatched),
-    pendingQuestion: postDecisionPresentation?.pendingQuestionSignal ?? null,
+    pendingQuestion: compactAnswer.pendingQuestion ?? postDecisionPresentation?.pendingQuestionSignal ?? null,
     topicEpoch,
     ragData: resp ?? undefined,
     measuredLatencyMs: canonicalText && elapsedMs > 0 ? elapsedMs : undefined,
@@ -1085,10 +1085,12 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
           : priorSameTopicMessages.slice(-6).map((m) => {
               const rawServerCode =
                 m.ragData?.resolvedProcedureCode || m.ragData?.citations?.[0]?.procedureCode || null;
+              const guessed = Boolean(m.compactAnswer?.suppressGuessedProcedure);
               const safeCode = resolveSafeHistoryProcedureCode(
                 activeFocusCode,
                 rawServerCode,
-                m.compactAnswer?.procedureCode ?? null
+                m.compactAnswer?.procedureCode ?? null,
+                guessed
               );
               const serverMismatch = Boolean(
                 activeFocusCode &&
@@ -1096,7 +1098,7 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
                   rawServerCode.trim().toUpperCase() !== activeFocusCode.trim().toUpperCase()
               );
               const safeText =
-                m.sender === 'bot' && (serverMismatch || (m.compactAnswer?.blockedFields?.length ?? 0) > 0)
+                m.sender === 'bot' && (guessed || serverMismatch || (m.compactAnswer?.blockedFields?.length ?? 0) > 0)
                   ? m.compactAnswer?.summary || m.text
                   : m.text;
               return {
@@ -1147,10 +1149,13 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
       contextFrameRef.current = updateContextAfterBotReply(contextFrameRef.current, {
         ...resp,
         scenarioMatched: Boolean(presentation.scenarioMatched),
+        suppressGuessedProcedure: Boolean(botMsg.compactAnswer?.suppressGuessedProcedure),
         askedQuestionInReply: /[?？]["'”’)\]]*\s*$/.test(botMsg.text),
-        ...(presentation.pendingQuestionSignal !== undefined
-          ? { pendingQuestion: presentation.pendingQuestionSignal }
-          : {}),
+        ...(botMsg.compactAnswer?.pendingQuestion !== undefined
+          ? { pendingQuestion: botMsg.compactAnswer.pendingQuestion }
+          : presentation.pendingQuestionSignal !== undefined
+            ? { pendingQuestion: presentation.pendingQuestionSignal }
+            : {}),
       });
       if (
         isOosOrSmallTalk ||
@@ -1164,7 +1169,7 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
       if (isAudioAutoPlay && botMsg.text) {
         setTimeout(() => {
           const speechText =
-            botMsg.compactAnswer && (botMsg.compactAnswer.isCompactMode || botMsg.compactAnswer.blockedFields.length > 0)
+            botMsg.compactAnswer && shouldRenderCompactAnswerCard(botMsg.compactAnswer)
               ? botMsg.compactAnswer.ttsShortText
               : sanitizeCitizenText(formatChatAnswerWithFraming(botMsg.text, botMsg.answerFraming));
           toggleSpeech(speechText, botMsgId);
@@ -1737,24 +1742,25 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
                           onNavigateRoute={(to) => navigate(to)}
                           onOpenOneStopOffice={() => setShowOneStopOfficeModal(true)}
                         />
-                        <AgentActionCards
-                          steps={msg.ragData?.agentSteps}
-                          cards={msg.ragData?.agentActionCards}
-                          onOpenPrefilledForm={(payload) => {
-                            const targetFormType = String(payload?.formType || payload?.draftPayload?.formType || 'CT01').toUpperCase();
-                            const draftPayload = payload?.draftPayload || payload || {};
-                            navigate(
-                              `/citizen/form?type=${encodeURIComponent(targetFormType)}&ward=${encodeURIComponent(currentWard.code)}#form`,
-                              {
-                                state: { agentDraft: { ...draftPayload, formType: targetFormType } },
-                              }
-                            );
-                          }}
-                        />
+                        {!msg.compactAnswer?.suppressGuessedProcedure && (
+                          <AgentActionCards
+                            steps={msg.ragData?.agentSteps}
+                            cards={msg.ragData?.agentActionCards}
+                            onOpenPrefilledForm={(payload) => {
+                              const targetFormType = String(payload?.formType || payload?.draftPayload?.formType || 'CT01').toUpperCase();
+                              const draftPayload = payload?.draftPayload || payload || {};
+                              navigate(
+                                `/citizen/form?type=${encodeURIComponent(targetFormType)}&ward=${encodeURIComponent(currentWard.code)}#form`,
+                                {
+                                  state: { agentDraft: { ...draftPayload, formType: targetFormType } },
+                                }
+                              );
+                            }}
+                          />
+                        )}
                         {!msg.scenarioPresentation &&
-                          !msg.compactAnswer?.isCompactMode &&
-                          msg.compactAnswer?.mode !== 'DIRECT_UNVERIFIED_HONEST' &&
-                          !(msg.compactAnswer?.blockedFields && msg.compactAnswer.blockedFields.length > 0) &&
+                          !shouldRenderCompactAnswerCard(msg.compactAnswer) &&
+                          !msg.compactAnswer?.suppressGuessedProcedure &&
                           !msg.ragData?.abstained &&
                           !msgDisplay?.permissionDenied &&
                           !msgDisplay?.injectionBlocked &&
@@ -1851,8 +1857,7 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
                           msg.compactAnswer &&
                             (msg.compactAnswer.mode === 'NO_CONTEXT_GUIDE' ||
                               msg.compactAnswer.mode === 'GREETING_GUIDE' ||
-                              (msg.compactAnswer.mode === 'NEED_PROCEDURE_CLARIFY' &&
-                                msg.compactAnswer.hideProcedureNameQuestion))
+                              msg.compactAnswer.mode === 'NEED_PROCEDURE_CLARIFY')
                         ) ||
                         ((msg.ragData?.abstained || msg.ragData?.needsClarification) &&
                           Boolean(msgDisplay?.showProcedureMenu))) &&
@@ -1898,6 +1903,7 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
                     {/* "Không đúng? Chọn thủ tục khác" buttons on every grounded ANSWER */}
                     {msg.sender === 'bot' &&
                       !msg.scenarioPresentation &&
+                      !msg.compactAnswer?.suppressGuessedProcedure &&
                       msg.compactAnswer?.mode !== 'DIRECT_UNVERIFIED_HONEST' &&
                       !(msg.compactAnswer?.blockedFields && msg.compactAnswer.blockedFields.length > 0) &&
                       !msg.ragData?.abstained &&
@@ -1939,6 +1945,7 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
                           !msgDisplay?.injectionBlocked &&
                           !(msg.compactAnswer &&
                             (msg.compactAnswer.mode === 'DIRECT_UNVERIFIED_HONEST' ||
+                              msg.compactAnswer.suppressGuessedProcedure ||
                               msg.compactAnswer.blockedFields.length > 0)) &&
                           !msg.ragData?.abstentionReason?.startsWith('SCOPE_ROUTER_REDIRECT:WEATHER') && (
                           <div className="mt-2.5 p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
@@ -1979,6 +1986,7 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
                         <div className="mt-2 pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
                           <div className="flex flex-wrap items-center gap-2 min-w-0">
                             {Boolean(msgDisplay?.showCitations) &&
+                              !msg.compactAnswer?.suppressGuessedProcedure &&
                               msg.ragData?.citations &&
                               msg.ragData.citations.length > 0 && (
                               <button
@@ -2010,10 +2018,7 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
                               type="button"
                               onClick={() => {
                                 const speechText =
-                                  msg.compactAnswer &&
-                                  (msg.compactAnswer.isCompactMode ||
-                                    msg.compactAnswer.isPublicCatalogCard ||
-                                    msg.compactAnswer.blockedFields.length > 0)
+                                  msg.compactAnswer && shouldRenderCompactAnswerCard(msg.compactAnswer)
                                     ? ttsFullId === msg.id
                                       ? msg.compactAnswer.ttsFullText
                                       : msg.compactAnswer.ttsShortText
@@ -2061,10 +2066,7 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
                               type="button"
                               onClick={() => {
                                 const textToCopy =
-                                  msg.compactAnswer &&
-                                  (msg.compactAnswer.isCompactMode ||
-                                    msg.compactAnswer.isPublicCatalogCard ||
-                                    msg.compactAnswer.blockedFields.length > 0)
+                                  msg.compactAnswer && shouldRenderCompactAnswerCard(msg.compactAnswer)
                                     ? msg.compactAnswer.copyText
                                     : formatChatAnswerWithFraming(msg.text, msg.answerFraming);
                                 copyToClipboard(textToCopy, msg.id);

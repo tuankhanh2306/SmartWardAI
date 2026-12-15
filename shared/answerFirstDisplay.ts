@@ -406,7 +406,7 @@ export function isNoContextOrDeicticQuery(
   const padded = normalizeForWordBoundary(qNoAccent);
 
   if (
-    /(?:\bcai giay do\b|\bgiay do\b|\bcai do\b|\bthu tuc do\b|\bvay mat\b|\bvay phi\b|\bvay het\b|\bvay nop\b|\bthe mat\b|\bthe bao lau\b|\bvay bao lau\b|\bvay thi sao\b|\blam sao lay vay\b)/.test(
+    /(?:\bcai giay do\b|\bgiay do\b|\bcai do\b|\bthu tuc do\b|\blam sao lay vay\b)/.test(
       padded
     )
   ) {
@@ -418,6 +418,9 @@ export function isNoContextOrDeicticQuery(
   }
 
   if (requestedFacts.length === 0) {
+    if (/(?:\bvay thi sao\b)/.test(padded)) {
+      return true;
+    }
     return true;
   }
 

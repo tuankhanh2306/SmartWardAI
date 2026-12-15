@@ -604,7 +604,7 @@ export function parseChatIntent(rawInput: string): ParsedChatIntent {
     !isExplicitCorrection &&
     primaryFact !== 'LEGAL_BASIS' &&
     primaryFact !== 'ELIGIBILITY' &&
-    (/^(?:(?:da|vang|vay|the|gio|bay gio|con)\s+)?(?:toi|minh|em|chau|anh|chi)\s+(?:muon\s+|can\s+|dinh\s+|sap\s+|dang\s+|di\s+)?(?:lam|dang ky|xin|nop|thuc hien|khai bao)\b/.test(
+    (/^(?:(?:da|vang|vay|the|gio|bay gio|con)\s+)?(?:toi|minh|em|chau|anh|chi)\s+(?:muon\s+|can\s+|dinh\s+|sap\s+|dang\s+|di\s+)?(?:lam|dang ky|xin|nop|thuc hien|khai bao|chung thuc|sao y|cap|xac nhan)\b/.test(
       qNoAccent
     ) ||
       /\b(?:cach lam|lam sao|lam the nao|thuc hien the nao|nhu the nao|huong dan|quy trinh|trinh tu|cac buoc)\b/.test(

@@ -168,8 +168,8 @@ test('a general procedure request after a fee response drops the old field but k
   assert.deepEqual(clarified.nextFrame.requestedFacts, ['FEE']);
 });
 
-test('Matrix (d) & (f): no-context and contextless follow-up return 1-line intro + popular chips without asking ?', () => {
-  for (const q of ['cái giấy đó làm sao lấy vậy', 'xin giấy cho bà nội', 'vậy mất mấy ngày']) {
+test('Matrix (d) & (f): vague deictic no-context queries return 1-line intro + popular chips without asking ?', () => {
+  for (const q of ['cái giấy đó làm sao lấy vậy', 'xin giấy cho bà nội']) {
     const compact = buildCompactChatAnswer(
       resolveDirectAnswer(q, { abstained: true, needsClarification: true }, {
         flags: compactFlags,
@@ -615,6 +615,105 @@ test('Phase 2b: separates active topic from current-turn intent (HOW_TO with con
   assert.equal(cProxy.mode, 'PROXY_OR_REMOTE_GUIDANCE');
   assert.equal(shouldRenderCompactAnswerCard(cProxy), true);
   assert.ok(cProxy.summary.includes('thân thích') || cProxy.summary.includes('ủy quyền'));
+});
+
+test('Post-Phase 2b (A & B): compact HOW_TO in OFF/OFF across 5 procedures & contextless follow-up guard suppressing server guesses', () => {
+  const offOff = { compactDirectAnswerEnabled: false, publicCatalogCardEnabled: false };
+  const opts = { flags: offOff, activeWardScope: 'AG_P_RACHGIA', activeWardName: 'Phường Rạch Giá' };
+
+  // Part A: OFF/OFF HOW_TO produces action-first summary, keeps full docs & legal basis in details, no raw URL in summary
+  const howToQueries = [
+    { q: 'tôi làm giấy khai sinh đúng hạn', code: 'TTHC-HT-01', docs: 'Giấy chứng sinh' },
+    { q: 'tôi muốn đăng ký kết hôn', code: 'TTHC-HT-02', docs: 'Tờ khai đăng ký kết hôn' },
+    { q: 'tôi muốn đăng ký tạm trú', code: 'TTHC-CR-03', docs: 'Mẫu CT01' },
+    { q: 'tôi muốn chứng thực bản sao từ bản chính', code: 'TTHC-CT-01', docs: 'Bản chính giấy tờ' },
+    { q: 'tôi muốn đăng ký khai tử', code: 'TTHC-HT-13', docs: 'Giấy báo tử' },
+  ];
+  for (const item of howToQueries) {
+    const f0 = createEmptyChatContextFrame('AG_P_RACHGIA');
+    const rHow = advanceContextOnUserInput(f0, item.q, 'AG_P_RACHGIA');
+    const reply5Part: BotReplyContextSignal = {
+      answer:
+        `1. TÓM TẮT THỦ TỤC:\nHướng dẫn ${item.code}.\n\n` +
+        `2. THÀNH PHẦN HỒ SƠ:\n• ${item.docs}.\n• Giấy tờ tùy thân (CCCD/VNeID).\n\n` +
+        `3. THỜI HẠN GIẢI QUYẾT & LỆ PHÍ:\n• Thời hạn giải quyết: 02 ngày làm việc.\n\n` +
+        `4. NƠI TIẾP NHẬN:\nTrung tâm Phục vụ hành chính công Phường Rạch Giá.\n\n` +
+        `5. CĂN CỨ PHÁP LÝ:\nLuật hiện hành.`,
+      resolvedProcedureCode: item.code,
+      citations: [{ chunkCode: `${item.code}_V1`, procedureCode: item.code, wardCode: 'AG_P_RACHGIA', content: item.docs }],
+      display: { rawDecision: 'ANSWER', verifiedProcedureCode: item.code, showCitations: true },
+    };
+    const compact = buildCompactChatAnswer(resolveDirectAnswer(rHow, reply5Part, opts));
+    assert.equal(compact.mode, 'OVERVIEW_COMPACT');
+    assert.equal(shouldRenderCompactAnswerCard(compact), true);
+    assert.ok(compact.summary.startsWith('Để làm '), `Expected action-first lead for ${item.code}: ${compact.summary}`);
+    assert.ok(!compact.summary.includes('5. CĂN CỨ PHÁP LÝ'));
+    assert.ok(!/https?:\/\//.test(compact.summary));
+    assert.ok(!/https?:\/\//.test(compact.ttsShortText));
+    assert.ok(compact.details && compact.details.includes('5. CĂN CỨ PHÁP LÝ'));
+    assert.ok(compact.actions.some((a) => a.id === 'open-details'));
+    const followFrame = updateContextAfterBotReply(rHow.nextFrame, { ...reply5Part, pendingQuestion: compact.pendingQuestion });
+    const nextTime = advanceContextOnUserInput(followFrame, 'còn bao lâu?', 'AG_P_RACHGIA');
+    assert.equal(nextTime.nextFrame.documentInFocus?.procedureCode, item.code);
+    assert.deepEqual(nextTime.nextFrame.requestedFacts, ['TIME']);
+  }
+
+  // Part B: Contextless follow-up suppresses backend guess, asks field-specific clarify, then continues on procedure reply
+  const guessedServerReply: BotReplyContextSignal = {
+    answer: 'Thời hạn giải quyết: 01 ngày làm việc.',
+    resolvedProcedureCode: 'TTHC-HT-01',
+    citations: [{ chunkCode: 'TTHC-HT-01_C1', procedureCode: 'TTHC-HT-01', wardCode: 'AG_P_RACHGIA', content: '01 ngày làm việc' }],
+    display: {
+      rawDecision: 'ANSWER',
+      verifiedProcedureCode: 'TTHC-HT-01',
+      showCitations: true,
+      verifiedFacts: { TIME: { value: '01 ngày làm việc', sourceCode: 'TTHC-HT-01_C1', verified: true, procedureCode: 'TTHC-HT-01', wardScope: 'AG_P_RACHGIA' } },
+    },
+  };
+  let f = createEmptyChatContextFrame('AG_P_RACHGIA');
+  const q1 = advanceContextOnUserInput(f, 'vậy mất mấy ngày?', 'AG_P_RACHGIA');
+  const c1 = buildCompactChatAnswer(resolveDirectAnswer(q1, guessedServerReply, opts));
+  assert.equal(c1.mode, 'NEED_PROCEDURE_CLARIFY');
+  assert.equal(c1.suppressGuessedProcedure, true);
+  assert.equal(c1.procedureCode, null);
+  assert.equal(c1.rawDecision, 'ANSWER', 'Preserve rawDecision cleanly');
+  assert.equal(c1.summary, 'Bạn muốn hỏi thời hạn của thủ tục nào?');
+  assert.equal(shouldRenderCompactAnswerCard(c1), true);
+  f = updateContextAfterBotReply(q1.nextFrame, {
+    ...guessedServerReply,
+    suppressGuessedProcedure: true,
+    pendingQuestion: c1.pendingQuestion,
+  });
+  assert.equal(f.documentInFocus, null, 'Must NOT attach backend guess to frame');
+  const q2 = advanceContextOnUserInput(f, 'đăng ký kết hôn', 'AG_P_RACHGIA');
+  assert.equal(q2.nextFrame.documentInFocus?.procedureCode, 'TTHC-HT-02');
+  assert.deepEqual(q2.nextFrame.requestedFacts, ['TIME']);
+
+  // Safety priority over contextless query
+  const safetyRes = buildCompactChatAnswer(
+    resolveDirectAnswer('vậy mất mấy ngày?', {
+      answer: 'Yêu cầu bị chặn.',
+      abstained: true,
+      display: { rawDecision: 'ABSTAIN', permissionDenied: true },
+    }, opts)
+  );
+  assert.equal(safetyRes.mode, 'SAFETY_BLOCKED');
+
+  // Exact procedure name in HOW_TO with backend NEEDS_CONFIRMATION_CONFUSABLE_PAIR & empty citations must keep OVERVIEW_COMPACT guide
+  const exactHowToClarify = buildCompactChatAnswer(
+    resolveDirectAnswer('tôi muốn đăng ký tạm trú', {
+      answer: 'Bạn đang hỏi thủ tục nào?',
+      abstained: true,
+      needsClarification: true,
+      abstentionReason: 'NEEDS_CONFIRMATION_CONFUSABLE_PAIR',
+      citations: [],
+      suggestions: ['Đăng ký tạm trú', 'Thông báo lưu trú'],
+      display: { rawDecision: 'CLARIFY', showProcedureMenu: true },
+    }, opts)
+  );
+  assert.equal(exactHowToClarify.mode, 'OVERVIEW_COMPACT');
+  assert.equal(exactHowToClarify.procedureCode, 'TTHC-CR-03');
+  assert.ok(exactHowToClarify.summary.includes('hướng dẫn đăng ký tạm trú'));
 });
 
 console.log('\nanswerFirstMatrix.test.ts complete.');

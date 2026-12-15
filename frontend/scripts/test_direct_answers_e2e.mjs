@@ -260,8 +260,48 @@ async function run() {
             return;
           }
 
-          // Grounded TTHC-HT-01 answer
-          if (q.includes('khai sinh') || q.includes('còn bao lâu') || q.includes('nộp ở đâu') || q.includes('chi phí làm giấy')) {
+          // Marriage procedure mock for Part B follow-up verification (ensuring no guessed TTHC-HT-01 leaked in history)
+          if (q.includes('kết hôn')) {
+            const histStr = JSON.stringify(body.history || []);
+            assert(!histStr.includes('TTHC-HT-01'), `History must NOT contain guessed TTHC-HT-01: ${histStr}`);
+            await route.fulfill({
+              status: 200,
+              contentType: 'application/json',
+              body: JSON.stringify({
+                answer: 'Thời hạn giải quyết: Ngay trong ngày tiếp nhận hồ sơ; cần xác minh tối đa 05 ngày làm việc.',
+                abstained: false,
+                needsClarification: false,
+                resolvedProcedureCode: 'TTHC-HT-02',
+                citations: [
+                  {
+                    chunkCode: 'TTHC-HT-02_C1',
+                    procedureCode: 'TTHC-HT-02',
+                    procedureName: 'Thủ tục đăng ký kết hôn',
+                    wardCode: 'AG_P_RACHGIA',
+                    content: 'Thời hạn giải quyết: Ngay trong ngày tiếp nhận hồ sơ.',
+                  },
+                ],
+                display: {
+                  rawDecision: 'ANSWER',
+                  verifiedProcedureCode: 'TTHC-HT-02',
+                  showCitations: true,
+                  verifiedFacts: {
+                    TIME: {
+                      value: 'Ngay trong ngày tiếp nhận hồ sơ; cần xác minh tối đa 05 ngày làm việc',
+                      sourceCode: 'TTHC-HT-02_C1',
+                      verified: true,
+                      procedureCode: 'TTHC-HT-02',
+                      wardScope: 'AG_P_RACHGIA',
+                    },
+                  },
+                },
+              }),
+            });
+            return;
+          }
+
+          // Grounded TTHC-HT-01 answer (also tests backend falsely guessing TTHC-HT-01 on "vậy mất mấy ngày?")
+          if (q.includes('khai sinh') || q.includes('còn bao lâu') || q.includes('nộp ở đâu') || q.includes('chi phí làm giấy') || q.includes('mất mấy ngày')) {
             await route.fulfill({
               status: 200,
               contentType: 'application/json',
@@ -353,12 +393,32 @@ async function run() {
         'OFF/OFF wrong-ward block must show "Nơi tiếp nhận Một cửa" button'
       );
 
-      // Non-blocked case in OFF/OFF MUST preserve full structured answer layout
+      // HOW_TO in OFF/OFF now renders concise action-first lead + expandable "Xem chi tiết" holding full 5-part docs
       await submitAndWaitReply(page, 'tôi làm giấy khai sinh', 2);
-      const legacyCopyTxt = await getLatestBotBubbleText(page);
-      assert(legacyCopyTxt.includes('THÀNH PHẦN HỒ SƠ') && legacyCopyTxt.includes('Giấy chứng sinh'), `OFF/OFF general request shows the procedure guidance: ${legacyCopyTxt}`);
-      assert(!/chưa xác minh được mức lệ phí/i.test(legacyCopyTxt), 'General procedure request must drop the old fee focus');
-      console.log('  ✓ [PASS] 1. OFF/OFF default blocks wrong-ward leak with source link & keeps full layout on non-blocked cases');
+      const compactHowToTxt = await getLatestBotBubbleText(page);
+      assert(compactHowToTxt.includes('Để làm đăng ký khai sinh') && compactHowToTxt.includes('Tờ khai đăng ký khai sinh'), `OFF/OFF HOW_TO shows action-first lead: ${compactHowToTxt}`);
+      assert(!compactHowToTxt.includes('5. CĂN CỨ PHÁP LÝ') && !/https?:\/\//i.test(compactHowToTxt), `OFF/OFF HOW_TO hides full RAG wall & raw URL behind buttons: ${compactHowToTxt}`);
+      assert(!/chưa xác minh được mức lệ phí/i.test(compactHowToTxt), 'General procedure request must drop the old fee focus');
+      await page.locator('button:has-text("Xem chi tiết")').last().click();
+      const expandedHowToTxt = await getLatestBotBubbleText(page);
+      assert(expandedHowToTxt.includes('THÀNH PHẦN HỒ SƠ') && expandedHowToTxt.includes('Giấy chứng sinh'), `Expanding details reveals full docs & legal basis: ${expandedHowToTxt}`);
+
+      // Non-HOW_TO verified fact in OFF/OFF MUST preserve full structured answer layout
+      await submitAndWaitReply(page, 'Đăng ký khai sinh nộp ở đâu?', 3);
+      const legacyLocTxt = await getLatestBotBubbleText(page);
+      assert(legacyLocTxt.includes('THÀNH PHẦN HỒ SƠ') && legacyLocTxt.includes('NƠI TIẾP NHẬN'), `OFF/OFF non-HOW_TO verified answer preserves full layout: ${legacyLocTxt}`);
+
+      // Part B: Contextless follow-up after reset must suppress backend guess and clarify field
+      await resetChatSession(page);
+      await submitAndWaitReply(page, 'vậy mất mấy ngày?', 1);
+      const clarifyTxt = await getLatestBotBubbleText(page);
+      assert(clarifyTxt.includes('Bạn muốn hỏi thời hạn của thủ tục nào?'), `OFF/OFF contextless follow-up must ask clarifying question: ${clarifyTxt}`);
+      assert(!clarifyTxt.includes('02 ngày làm việc') && !clarifyTxt.includes('TTHC-HT-01'), `Must suppress guessed procedure text/code: ${clarifyTxt}`);
+      await submitAndWaitReply(page, 'đăng ký kết hôn', 2);
+      const marriageTimeTxt = await getLatestBotBubbleText(page);
+      assert(marriageTimeTxt.includes('Ngay trong ngày tiếp nhận hồ sơ'), `Answering "đăng ký kết hôn" must continue TIME for TTHC-HT-02: ${marriageTimeTxt}`);
+
+      console.log('  ✓ [PASS] 1. OFF/OFF default: HOW_TO compact, wrong-ward block, non-HOW_TO legacy layout, and contextless clarify pass');
       await page.close();
     }
 

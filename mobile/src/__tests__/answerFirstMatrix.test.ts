@@ -138,8 +138,8 @@ describe('Prompt 2 Answer-First Matrix (a–j) — Mobile & Offline Parity', () 
     expect(followUp.nextFrame.requestedFacts).toEqual(['TIME']);
   });
 
-  it('(d) & (f) handle contextless queries and missing-context follow-ups via offline evaluator + answer-first', () => {
-    for (const q of ['cái giấy đó làm sao lấy vậy', 'xin giấy cho bà nội', 'vậy mất mấy ngày']) {
+  it('(d) & (f) handle vague deictic no-context queries via offline evaluator + answer-first', () => {
+    for (const q of ['cái giấy đó làm sao lấy vậy', 'xin giấy cho bà nội']) {
       const offline = evaluateOfflineLegalRag(q, 'Phường Rạch Giá');
       const compact = buildCompactChatAnswer(
         resolveDirectAnswer(q, offline, {
@@ -495,5 +495,84 @@ describe('Prompt 2 Answer-First Matrix (a–j) — Mobile & Offline Parity', () 
     expect(cRemote.mode).toBe('PROXY_OR_REMOTE_GUIDANCE');
     expect(shouldRenderCompactTurnCard(cRemote)).toBe(true);
     expect(cRemote.summary).toContain('VNeID');
+  });
+
+  it('Post-Phase 2b compacts Mobile Offline HOW_TO in OFF/OFF and blocks guessed procedure on contextless follow-up', () => {
+    const offOff = { compactDirectAnswerEnabled: false, publicCatalogCardEnabled: false };
+    for (const q of [
+      'tôi làm giấy khai sinh đúng hạn',
+      'tôi muốn đăng ký kết hôn',
+      'tôi muốn đăng ký tạm trú',
+      'tôi muốn chứng thực bản sao từ bản chính',
+      'tôi muốn đăng ký khai tử',
+    ]) {
+      const offline = evaluateOfflineLegalRag(q, 'Phường Rạch Giá');
+      const compact = buildCompactChatAnswer(
+        resolveDirectAnswer(q, offline, {
+          flags: offOff,
+          activeWardScope: 'AG_P_RACHGIA',
+          activeWardName: 'Phường Rạch Giá',
+          isOffline: true,
+        })
+      );
+      expect(compact.mode).toBe('OVERVIEW_COMPACT');
+      expect(shouldRenderCompactTurnCard(compact)).toBe(true);
+      expect(compact.summary.startsWith('Để làm ')).toBe(true);
+      expect(compact.details).toBeTruthy();
+      expect(compact.summary).not.toMatch(/https?:\/\//);
+    }
+
+    let f = createEmptyChatContextFrame('AG_P_RACHGIA');
+    const q1 = advanceContextOnUserInput(f, 'vậy mất mấy ngày?', 'AG_P_RACHGIA');
+    const c1 = buildCompactChatAnswer(
+      resolveDirectAnswer(
+        q1,
+        {
+          answer: 'Thời hạn giải quyết: 01 ngày làm việc.',
+          resolvedProcedureCode: 'TTHC-HT-01',
+          display: { rawDecision: 'ANSWER', verifiedProcedureCode: 'TTHC-HT-01' },
+        },
+        { flags: offOff, activeWardScope: 'AG_P_RACHGIA', activeWardName: 'Phường Rạch Giá' }
+      )
+    );
+    expect(c1.mode).toBe('NEED_PROCEDURE_CLARIFY');
+    expect(c1.suppressGuessedProcedure).toBe(true);
+    expect(c1.procedureCode).toBeNull();
+    expect(c1.summary).toBe('Bạn muốn hỏi thời hạn của thủ tục nào?');
+    f = updateContextAfterBotReply(q1.nextFrame, {
+      resolvedProcedureCode: 'TTHC-HT-01',
+      suppressGuessedProcedure: true,
+      pendingQuestion: c1.pendingQuestion,
+    });
+    expect(f.documentInFocus).toBeNull();
+    const q2 = advanceContextOnUserInput(f, 'đăng ký kết hôn', 'AG_P_RACHGIA');
+    expect(q2.nextFrame.documentInFocus?.procedureCode).toBe('TTHC-HT-02');
+    expect(q2.nextFrame.requestedFacts).toEqual(['TIME']);
+  });
+
+  it('keeps HOW_TO known procedure on NEEDS_CONFIRMATION_CONFUSABLE_PAIR when citizen typed exact procedure name', () => {
+    const t1 = advanceContextOnUserInput(createEmptyChatContextFrame('AG_P_RACHGIA'), 'phí đăng ký tạm trú bao nhiêu?', 'AG_P_RACHGIA');
+    const afterT1 = updateContextAfterBotReply(t1.nextFrame, {
+      resolvedProcedureCode: 'TTHC-CR-03',
+    });
+    const t2 = advanceContextOnUserInput(afterT1, 'tôi muốn đăng ký tạm trú', 'AG_P_RACHGIA');
+    const res = resolveDirectAnswer(
+      t2,
+      {
+        answer: 'Bạn vui lòng chọn đúng thủ tục bên dưới.',
+        abstained: true,
+        needsClarification: true,
+        abstentionReason: 'NEEDS_CONFIRMATION_CONFUSABLE_PAIR',
+        citations: [],
+        suggestions: ['Đăng ký tạm trú', 'Đăng ký thường trú'],
+      },
+      {
+        flags: compactFlags,
+        activeWardScope: 'AG_P_RACHGIA',
+        activeWardName: 'Phường Rạch Giá',
+      }
+    );
+    expect(res.procedureCode).toBe('TTHC-CR-03');
+    expect(buildCompactChatAnswer(res).mode).toBe('OVERVIEW_COMPACT');
   });
 });

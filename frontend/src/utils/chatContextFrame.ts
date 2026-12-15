@@ -2433,8 +2433,12 @@ function inferPendingQuestionFromReply(reply?: BotReplyContextSignal | null): Ch
 export function resolveSafeHistoryProcedureCode(
   activeFocusCode?: string | null,
   rawServerCode?: string | null,
-  resolvedClientCode?: string | null
+  resolvedClientCode?: string | null,
+  suppressGuessedProcedure?: boolean
 ): string | undefined {
+  if (suppressGuessedProcedure) {
+    return undefined;
+  }
   const focusNorm = activeFocusCode?.trim().toUpperCase() || null;
   const serverNorm = rawServerCode?.trim().toUpperCase() || null;
   const clientNorm = resolvedClientCode?.trim().toUpperCase() || null;
@@ -2461,6 +2465,19 @@ export function updateContextAfterBotReply(
 
   if (isOutOfScopeAbstain && !reply.scenarioMatched) {
     return createEmptyChatContextFrame();
+  }
+
+  // Contextless fact follow-ups must NEVER adopt a backend-guessed procedure into the frame.
+  if (
+    reply.suppressGuessedProcedure ||
+    (reply.pendingQuestion === 'WHICH_PROCEDURE' && !frame.documentInFocus)
+  ) {
+    return {
+      ...frame,
+      documentInFocus: null,
+      lastBotAskedQuestion: true,
+      pendingQuestion: 'WHICH_PROCEDURE',
+    };
   }
 
   const primaryCitation = reply.citations?.[0];

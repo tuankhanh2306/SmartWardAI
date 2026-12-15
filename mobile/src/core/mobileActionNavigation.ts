@@ -14,6 +14,9 @@ export function shouldRenderCompactTurnCard(compact?: CompactChatAnswer | null):
   return Boolean(
     compact.isCompactMode ||
       compact.isPublicCatalogCard ||
+      compact.mode === 'OVERVIEW_COMPACT' ||
+      compact.suppressGuessedProcedure ||
+      (compact.mode === 'SCENARIO_GUIDANCE' && Boolean(compact.details)) ||
       compact.mode === 'FRUSTRATION_WAIT_GUIDE' ||
       compact.mode === 'NO_CONTEXT_GUIDE' ||
       compact.mode === 'GREETING_GUIDE' ||

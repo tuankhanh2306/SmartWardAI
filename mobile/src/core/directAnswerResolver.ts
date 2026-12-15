@@ -102,6 +102,7 @@ export interface DirectAnswerResolution {
   procedureCode: string | null;
   procedureName: string | null;
   procedureKnown: boolean;
+  suppressGuessedProcedure?: boolean;
   hideProcedureNameQuestion: boolean;
   requestedFields: VerifiedFactFieldKey[];
   resolvedFields: ResolvedFieldFact[];
@@ -241,6 +242,61 @@ function isWardCompatible(
   rawText?: string | null
 ): boolean {
   return isWardScopeCompatible(activeWardScope, candidateWardCode, activeWardName, rawText);
+}
+
+const CONTEXTLESS_GENERIC_TOKENS = new Set([
+  'vay', 'the', 'thi', 'con', 'a', 'nhi', 'nha', 'nhe', 'oi', 'cho', 'minh', 'toi',
+  'em', 'anh', 'chi', 'hoi', 'biet', 'xem', 'giup', 'voi', 'lai', 'nua', 'them',
+  'mat', 'ton', 'bao', 'lau', 'nhieu', 'may', 'ngay', 'gio', 'tieng', 'phut',
+  'tuan', 'thang', 'thoi', 'han', 'gian', 'giai', 'quyet', 'tra', 'ket', 'qua',
+  'le', 'phi', 'tien', 'gia', 'het', 'co', 'khong', 'duoc', 'phai', 'sao', 'gi',
+  'can', 'mang', 'theo', 'chuan', 'bi', 'gom', 'nhung', 'thanh', 'phan', 'lam',
+  'nop', 'tiep', 'nhan', 'o', 'dau', 'cho', 'nao', 'dia', 'chi', 'thu', 'tuc',
+  'cai', 'do', 'nay', 'kia', 'cua', 'tat', 'ca', 'tong', 'cong', 'khoang', 'tam',
+  'chung', 'di', 'ra', 'vao', 'nhanh', 'cham', 'hon', 'nhat', 'tu', 'van',
+]);
+
+/**
+ * Returns true ONLY when the citizen asks for FEE/TIME/DOCUMENTS/LOCATION without
+ * naming a procedure (or subject noun outside generic question words) and there is
+ * NO active valid documentInFocus — regardless of whether backend RAG guessed a procedure.
+ * Safety blocks (`permissionDenied`/`injectionBlocked`) and explicit scope redirects
+ * always take precedence outside this helper.
+ */
+function isContextlessFactFollowUp(
+  parsedIntent: ParsedChatIntent,
+  resolution: ContextTurnResolution,
+  reply?: BotReplyContextSignal | null
+): boolean {
+  if (!resolution.localClarification || resolution.localClarification.pendingQuestion !== 'WHICH_PROCEDURE') {
+    return false;
+  }
+  if (resolution.nextFrame.documentInFocus || parsedIntent.explicitProcedure.matchKind !== 'NONE') {
+    return false;
+  }
+  if (isSafetyBlockedReply(reply)) {
+    return false;
+  }
+  if (reply?.abstentionReason?.startsWith('SCOPE_ROUTER_REDIRECT:')) {
+    return false;
+  }
+  if (parsedIntent.isInternalStatsQuery || parsedIntent.isLostDocumentQuery) {
+    return false;
+  }
+  if (parsedIntent.requestedFacts.length === 0) {
+    return false;
+  }
+
+  const normalized = parsedIntent.qNoAccent
+    .replace(/\b(?:ho\s+so|giay\s+to|thu\s+tuc)\b/g, ' ')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!normalized) return false;
+  const remaining = normalized
+    .split(' ')
+    .filter((tok) => tok && !CONTEXTLESS_GENERIC_TOKENS.has(tok));
+  return remaining.length === 0;
 }
 
 function resolveRagVerifiedField(
@@ -711,8 +767,14 @@ export function resolveDirectAnswer(
         .filter((c): c is string => Boolean(c))
     )
   );
+  const hasUnambiguousExactProcedure = Boolean(
+    parsedIntent.explicitProcedure.matchKind === 'EXACT_NAME' &&
+      parsedIntent.explicitProcedure.matchedCodes.length === 1 &&
+      !parsedIntent.isMultiProcedureQuery
+  );
   const isMultiCandidateClarify =
     rawDecision === 'CLARIFY' &&
+    !hasUnambiguousExactProcedure &&
     (reply?.abstentionReason === 'NEEDS_CONFIRMATION_CONFUSABLE_PAIR' || distinctReplyCodes.length >= 2);
 
   const procedureKnown = Boolean(
@@ -937,6 +999,43 @@ export function resolveDirectAnswer(
     };
   }
 
+  if (isContextlessFactFollowUp(parsedIntent, resolution, reply)) {
+    return {
+      mode: 'NEED_PROCEDURE_CLARIFY',
+      rawDecision,
+      flags,
+      parsedIntent,
+      resolution,
+      postPresentation,
+      procedureCode: null,
+      procedureName: null,
+      procedureKnown: false,
+      suppressGuessedProcedure: true,
+      hideProcedureNameQuestion: false,
+      requestedFields,
+      resolvedFields: [],
+      blockedFields: [],
+      blockReasons: {},
+      suppressUnverifiedInDetails: false,
+      isOfflineLocalCatalog: false,
+      offlineCatalogDate: null,
+      activeWardScope,
+      activeWardName,
+      preferredSectionId: postPresentation.preferredSectionId,
+      pendingQuestion: 'WHICH_PROCEDURE',
+      suggestions:
+        resolution.localClarification?.suggestions ??
+        (postPresentation.overrideSuggestions && postPresentation.overrideSuggestions.length > 0
+          ? postPresentation.overrideSuggestions
+          : []),
+      rawAnswerText,
+      legacyDisplayText,
+      disclaimer: null,
+      previousBotAskedQuestion: Boolean(resolution.previousBotAskedQuestion),
+      catalogForDisplay: catalog,
+    };
+  }
+
   const rawNoAcc = stripVietnameseAccents(rawAnswerText);
   const isGenericNoContextOfflineAbstain =
     rawDecision === 'ABSTAIN' &&
@@ -1001,6 +1100,25 @@ export function resolveDirectAnswer(
         procedureCode: code,
         procedureName: catalog[code]?.procedureName || code,
       });
+    }
+    if (
+      reply?.abstentionReason === 'NEEDS_CONFIRMATION_CONFUSABLE_PAIR' &&
+      clarifyCandidates.length < 2 &&
+      Array.isArray(reply.suggestions)
+    ) {
+      for (const sug of reply.suggestions) {
+        const cleanSug = stripVietnameseAccents(sug.replace(/^[^\p{L}\p{N}]+\s*/u, '').trim());
+        const matchedProc = Object.values(catalog).find(
+          (p) => stripVietnameseAccents(p.procedureName) === cleanSug
+        );
+        if (matchedProc && !seenCand.has(matchedProc.procedureCode)) {
+          seenCand.add(matchedProc.procedureCode);
+          clarifyCandidates.push({
+            procedureCode: matchedProc.procedureCode,
+            procedureName: matchedProc.procedureName,
+          });
+        }
+      }
     }
 
     const noContextFallback =
@@ -1078,10 +1196,11 @@ export function resolveDirectAnswer(
     rawDecision === 'ANSWER';
 
   if (requestedFields.length === 0) {
+    const isHowToOverview = Boolean(parsedIntent.isHowToIntent);
     const mode: AnswerResolutionMode =
       parsedIntent.isProxyRequest || parsedIntent.isRemoteRequest
         ? 'PROXY_OR_REMOTE_GUIDANCE'
-        : flags.compactDirectAnswerEnabled
+        : flags.compactDirectAnswerEnabled || isHowToOverview
           ? 'OVERVIEW_COMPACT'
           : 'LEGACY_PASSTHROUGH';
     return {
