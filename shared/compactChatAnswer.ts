@@ -638,6 +638,74 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
     };
   }
 
+  // Guard 1b-extra: Short situation guide for "làm thay / ủy quyền" & "ở xa / nộp online"
+  if (mode === 'PROXY_OR_REMOTE_GUIDANCE') {
+    const procLabel = getShortProcedureLabel(resolution);
+    const code = resolution.procedureCode;
+    const { isProxyRequest, isRemoteRequest } = resolution.parsedIntent;
+    const isProxyOnly = isProxyRequest && !isRemoteRequest;
+    let summary = '';
+    if (code === 'TTHC-HT-02' && isProxyOnly) {
+      summary = `Thủ tục ${procLabel} yêu cầu cả hai bên nam, nữ cùng có mặt trực tiếp để ký nhận vào Sổ và Giấy chứng nhận kết hôn nên không ủy quyền làm thay toàn bộ được.`;
+    } else if (code === 'TTHC-HT-13' && isProxyOnly) {
+      summary =
+        `Với ${procLabel}, vợ/chồng, con, cha/mẹ hoặc người thân thích có thể trực tiếp đi khai tử cho người đã mất mà không cần giấy ủy quyền.\n` +
+        `Nếu nhờ người ngoài không phải người thân thích đi nộp thay thì cần văn bản ủy quyền hợp pháp và giấy tờ tùy thân của người đi nộp.`;
+    } else if (code === 'TTHC-HT-04' && isRemoteRequest) {
+      summary =
+        `Bạn có thể yêu cầu ${procLabel} không phụ thuộc nơi cư trú bằng cách nộp trực tuyến qua Cổng DVCQG hoặc gửi bưu chính (gửi kèm bản sao chứng thực giấy tờ tùy thân).\n` +
+        `Nếu dữ liệu hộ tịch chưa tra cứu được trên hệ thống, bạn cần liên hệ nơi đã đăng ký trước đây để kiểm tra sổ hộ tịch giấy.`;
+    } else if ((code === 'TTHC-CR-03' || code === 'TTHC-CR-06' || code === 'TTHC-CR-07') && isRemoteRequest) {
+      summary =
+        `Với ${procLabel}, bạn có thể nộp hồ sơ trực tuyến qua Cổng DVC Bộ Công an, Cổng DVCQG hoặc VNeID bằng tài khoản định danh điện tử nếu có đủ giấy tờ chứng minh chỗ ở hợp pháp.\n` +
+        `Trường hợp cần chủ hộ xác nhận hoặc kiểm tra giấy tờ gốc, Công an ${resolution.activeWardName || 'địa bàn'} sẽ hướng dẫn qua bước tiếp nhận trực tiếp.`;
+    } else if (isProxyOnly) {
+      summary =
+        `Với ${procLabel}, bạn có thể ủy quyền cho người thân hoặc người khác đi nộp thay nếu thủ tục không bắt buộc tự ký trước mặt cán bộ.\n` +
+        `Người đi thay cần mang văn bản ủy quyền hợp pháp theo quy định, CCCD của mình và đầy đủ hồ sơ của người ủy quyền.`;
+    } else {
+      summary =
+        `Nếu đang ở xa với ${procLabel}, bạn ưu tiên nộp trực tuyến qua Cổng DVCQG / VNeID hoặc bưu chính nếu thủ tục có hỗ trợ.\n` +
+        `Nếu hồ sơ yêu cầu xuất trình bản chính hoặc ký trực tiếp, bạn mở hướng dẫn thủ tục bên dưới hoặc hỏi Bộ phận Một cửa để kiểm tra trường hợp ủy quyền.`;
+    }
+    const source = resolution.officialPointer;
+    const actions: CompactAnswerAction[] = [
+      {
+        id: 'check-official-source',
+        label: 'Xem hướng dẫn thủ tục',
+        ...(source ? { url: source.url } : {}),
+      },
+      { id: 'open-one-stop-office', label: 'Nơi tiếp nhận Một cửa' },
+    ];
+    return {
+      isCompactMode: flags.compactDirectAnswerEnabled,
+      isPublicCatalogCard: false,
+      rawDecision,
+      mode,
+      procedureCode: resolution.procedureCode,
+      procedureName: resolution.procedureName,
+      procedureKnown: true,
+      hideProcedureNameQuestion: true,
+      clarifyHeader: null,
+      summary,
+      essentialConditions: [],
+      details: null,
+      detailsButtonLabel: null,
+      documentsTruncatedInSummary: false,
+      sourceRefs: [],
+      actions,
+      pendingQuestion: null,
+      suggestions: [],
+      ttsShortText: cleanPlainCitizenText(summary),
+      ttsFullText: cleanPlainCitizenText(summary),
+      copyText: source ? `${summary}\n\nNguồn đối chiếu (${source.reviewedDate}): ${source.url}` : summary,
+      blockedFields,
+      isOfflineLocalCatalog: resolution.isOfflineLocalCatalog,
+      offlineCatalogDate: resolution.offlineCatalogDate,
+      provenance: 'UNVERIFIED_HONEST',
+    };
+  }
+
   // Guard 1b: Matrix (e) Frustration / long-wait guide — uses real navigation actions, never sends button labels as chat
   if (mode === 'FRUSTRATION_WAIT_GUIDE') {
     const guide = buildFrustrationWaitGuide(resolution.activeWardName);
@@ -886,7 +954,10 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
   if (
     (mode === 'OVERVIEW_COMPACT' || mode === 'LEGACY_PASSTHROUGH') &&
     rawDecision === 'CLARIFY' &&
-    resolution.parsedIntent.explicitProcedure.primary?.procedureCode === resolution.procedureCode
+    resolution.procedureKnown &&
+    resolution.procedureCode &&
+    (resolution.parsedIntent.explicitProcedure.primary?.procedureCode === resolution.procedureCode ||
+      resolution.parsedIntent.isHowToIntent)
   ) {
     const procedure = getShortProcedureLabel(resolution);
     const summary = `Bạn có thể mở hướng dẫn ${procedure} để xem giấy tờ cần chuẩn bị và cách nộp hồ sơ.`;

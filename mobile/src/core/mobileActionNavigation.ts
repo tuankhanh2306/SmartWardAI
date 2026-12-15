@@ -17,6 +17,7 @@ export function shouldRenderCompactTurnCard(compact?: CompactChatAnswer | null):
       compact.mode === 'FRUSTRATION_WAIT_GUIDE' ||
       compact.mode === 'NO_CONTEXT_GUIDE' ||
       compact.mode === 'GREETING_GUIDE' ||
+      compact.mode === 'PROXY_OR_REMOTE_GUIDANCE' ||
       compact.mode === 'DIRECT_UNVERIFIED_HONEST' ||
       compact.blockedFields.length > 0 ||
       (compact.mode === 'NEED_PROCEDURE_CLARIFY' && compact.hideProcedureNameQuestion)

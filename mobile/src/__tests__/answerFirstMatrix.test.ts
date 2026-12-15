@@ -458,4 +458,42 @@ describe('Prompt 2 Answer-First Matrix (a–j) — Mobile & Offline Parity', () 
     expect(verifiedOff.blockedFields.length).toBe(0);
     expect(shouldRenderCompactTurnCard(verifiedOff)).toBe(false);
   });
+
+  it('Phase 2b separates active topic from current-turn intent across Mobile/Offline turns', () => {
+    let f = createEmptyChatContextFrame('AG_P_RACHGIA');
+    const t1 = advanceContextOnUserInput(f, 'phí khai sinh bao nhiêu', 'AG_P_RACHGIA');
+    expect(t1.nextFrame.documentInFocus?.procedureCode).toBe('TTHC-HT-01');
+    expect(t1.nextFrame.requestedFacts).toEqual(['FEE']);
+    f = updateContextAfterBotReply(t1.nextFrame, { abstained: true, needsClarification: true, resolvedProcedureCode: 'TTHC-HT-01' });
+
+    const t2 = advanceContextOnUserInput(f, 'tôi làm giấy khai sinh đúng hạn', 'AG_P_RACHGIA');
+    expect(t2.nextFrame.documentInFocus?.procedureCode).toBe('TTHC-HT-01');
+    expect(t2.nextFrame.requestedFact).toBeNull();
+    expect(t2.nextFrame.requestedFacts).toEqual([]);
+    expect(t2.nextFrame.confirmedFacts.timely60d).toBe(true);
+    f = updateContextAfterBotReply(t2.nextFrame, { abstained: true, needsClarification: true, resolvedProcedureCode: 'TTHC-HT-01' });
+
+    const t3 = advanceContextOnUserInput(f, 'Còn bao lâu?', 'AG_P_RACHGIA');
+    expect(t3.nextFrame.documentInFocus?.procedureCode).toBe('TTHC-HT-01');
+    expect(t3.nextFrame.requestedFacts).toEqual(['TIME']);
+
+    const tStats = advanceContextOnUserInput(t1.nextFrame, 'Phường còn bao nhiêu phản ánh chưa xử lý?', 'AG_P_RACHGIA');
+    expect(tStats.nextFrame.documentInFocus).toBeNull();
+    expect(tStats.contextResetReason).toBe('OUT_OF_SCOPE');
+
+    const tDuration = advanceContextOnUserInput(createEmptyChatContextFrame('AG_P_RACHGIA'), 'Làm giấy khai sinh mất khoảng bao lâu?', 'AG_P_RACHGIA');
+    expect(tDuration.nextFrame.activeScenario).toBeNull();
+    expect(tDuration.nextFrame.requestedFacts).toEqual(['TIME']);
+
+    const cRemote = buildCompactChatAnswer(
+      resolveDirectAnswer(
+        'Mình đang đi làm ăn xa có đăng ký tạm trú online được không?',
+        { abstained: true, needsClarification: true },
+        { flags: { compactDirectAnswerEnabled: false, publicCatalogCardEnabled: false } }
+      )
+    );
+    expect(cRemote.mode).toBe('PROXY_OR_REMOTE_GUIDANCE');
+    expect(shouldRenderCompactTurnCard(cRemote)).toBe(true);
+    expect(cRemote.summary).toContain('VNeID');
+  });
 });

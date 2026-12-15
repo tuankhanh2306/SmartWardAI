@@ -558,4 +558,63 @@ test('OFF/OFF default: ANSWER and CLARIFY without display.verifiedFacts when fac
   assert.equal(shouldRenderCompactAnswerCard(compactVerifiedOff), false);
 });
 
+test('Phase 2b: separates active topic from current-turn intent (HOW_TO with conditions, pure condition refinement, OOS/stats exit, lost vs duration, proxy/remote)', () => {
+  // 1) "phí khai sinh bao nhiêu" -> "tôi làm giấy khai sinh đúng hạn" -> "Còn bao lâu?"
+  let f = createEmptyChatContextFrame('AG_P_RACHGIA');
+  const t1 = advanceContextOnUserInput(f, 'phí khai sinh bao nhiêu', 'AG_P_RACHGIA');
+  assert.equal(t1.nextFrame.documentInFocus?.procedureCode, 'TTHC-HT-01');
+  assert.deepEqual(t1.nextFrame.requestedFacts, ['FEE']);
+  f = updateContextAfterBotReply(t1.nextFrame, { abstained: true, needsClarification: true, resolvedProcedureCode: 'TTHC-HT-01' });
+
+  const t2 = advanceContextOnUserInput(f, 'tôi làm giấy khai sinh đúng hạn', 'AG_P_RACHGIA');
+  assert.equal(t2.nextFrame.documentInFocus?.procedureCode, 'TTHC-HT-01');
+  assert.equal(t2.nextFrame.requestedFact, null, 'HOW_TO with condition MUST clear old FEE');
+  assert.deepEqual(t2.nextFrame.requestedFacts, []);
+  assert.equal(t2.nextFrame.confirmedFacts.timely60d, true);
+  const c2 = buildCompactChatAnswer(resolveDirectAnswer(t2, { abstained: true, needsClarification: true }, { flags: compactFlags }));
+  assert.equal(c2.mode, 'OVERVIEW_COMPACT');
+  assert.ok(!c2.summary.includes('https://'), 'Raw URL kept in action button/copyText only');
+  f = updateContextAfterBotReply(t2.nextFrame, { abstained: true, needsClarification: true, resolvedProcedureCode: 'TTHC-HT-01' });
+
+  const t3 = advanceContextOnUserInput(f, 'Còn bao lâu?', 'AG_P_RACHGIA');
+  assert.equal(t3.nextFrame.documentInFocus?.procedureCode, 'TTHC-HT-01');
+  assert.deepEqual(t3.nextFrame.requestedFacts, ['TIME']);
+
+  // 2) Pure condition refinement ("đúng hạn thì sao?") preserves FEE & procedure
+  const fFee = updateContextAfterBotReply(t1.nextFrame, { abstained: true, needsClarification: true, resolvedProcedureCode: 'TTHC-HT-01' });
+  const tCond = advanceContextOnUserInput(fFee, 'đúng hạn thì sao?', 'AG_P_RACHGIA');
+  assert.equal(tCond.nextFrame.documentInFocus?.procedureCode, 'TTHC-HT-01');
+  assert.deepEqual(tCond.nextFrame.requestedFacts, ['FEE']);
+  assert.equal(tCond.nextFrame.confirmedFacts.timely60d, true);
+
+  // 3) Topic switch clears old conditions ("timely60d") without deleting new scenario slots
+  const tSwitch = advanceContextOnUserInput(t2.nextFrame, 'Mình chỉ có bản photocopy đi chứng thực được không?', 'AG_P_RACHGIA');
+  assert.equal(tSwitch.nextFrame.documentInFocus?.procedureCode, 'TTHC-CT-01');
+  assert.equal(tSwitch.nextFrame.confirmedFacts.timely60d, undefined);
+  assert.equal(tSwitch.nextFrame.confirmedFacts.certificationDocState, 'PHOTOCOPY_OR_PHOTO_ONLY');
+
+  // 4) Internal stats & weather exit previous topic cleanly (even with procedure keyword in stats query)
+  const tStats = advanceContextOnUserInput(t1.nextFrame, 'Phường mình tháng này có bao nhiêu hồ sơ khai sinh tồn đọng chưa xử lý?', 'AG_P_RACHGIA');
+  assert.equal(tStats.nextFrame.documentInFocus, null);
+  assert.equal(tStats.contextResetReason, 'OUT_OF_SCOPE');
+
+  // 5) "mất khoảng bao lâu?" & "Nộp hồ sơ ở đâu?" must NOT misclassify as lost paper or proxy
+  const tDuration = advanceContextOnUserInput(createEmptyChatContextFrame('AG_P_RACHGIA'), 'Làm giấy khai sinh mất khoảng bao lâu?', 'AG_P_RACHGIA');
+  assert.equal(tDuration.nextFrame.activeScenario, null);
+  assert.deepEqual(tDuration.nextFrame.requestedFacts, ['TIME']);
+
+  const tLoc = advanceContextOnUserInput(createEmptyChatContextFrame('AG_P_RACHGIA'), 'Nộp hồ sơ bảo trợ xã hội ở đâu?', 'AG_P_RACHGIA');
+  assert.deepEqual(tLoc.nextFrame.requestedFacts, ['LOCATION']);
+  assert.equal(tLoc.nextFrame.confirmedFacts.isProxyRequest, undefined);
+
+  // 6) Proxy / remote short guidance works in OFF/OFF too
+  const offOff = { compactDirectAnswerEnabled: false, publicCatalogCardEnabled: false };
+  const cProxy = buildCompactChatAnswer(
+    resolveDirectAnswer('Tôi đi làm đăng ký khai tử thay cho bà nội được không?', { abstained: true, needsClarification: true }, { flags: offOff })
+  );
+  assert.equal(cProxy.mode, 'PROXY_OR_REMOTE_GUIDANCE');
+  assert.equal(shouldRenderCompactAnswerCard(cProxy), true);
+  assert.ok(cProxy.summary.includes('thân thích') || cProxy.summary.includes('ủy quyền'));
+});
+
 console.log('\nanswerFirstMatrix.test.ts complete.');

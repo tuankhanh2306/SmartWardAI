@@ -8,9 +8,11 @@
  */
 
 import {
+  isLostDocumentQueryText,
   stripVietnameseAccents,
   type ChatIntentAction,
   type ChatRequestedFact,
+  type ChatTurnIntent,
   type DocumentInFocus,
   type VerifiedFactFieldKey,
 } from './chatContextTypes';
@@ -36,12 +38,18 @@ export interface ParsedChatIntent {
   raw: string;
   qNoAccent: string;
   action: ChatIntentAction;
+  turnIntent: ChatTurnIntent;
   explicitProcedure: ExplicitProcedureMatch;
   requestedFacts: VerifiedFactFieldKey[];
   primaryFact: ChatRequestedFact;
   isExplicitCorrection: boolean;
   isPersonSwitch: boolean;
   isLostDocumentQuery: boolean;
+  isHowToIntent: boolean;
+  isProxyRequest: boolean;
+  isRemoteRequest: boolean;
+  isInternalStatsQuery: boolean;
+  isConditionOnlyFollowUp: boolean;
   isMultiProcedureQuery: boolean;
   hasNegationOrConflict: boolean;
   conditions: ParsedChatConditions;
@@ -310,14 +318,18 @@ function stripNonDocumentPhrases(qNoAccent: string, matchedProcedureName?: strin
   let masked = qNoAccent
     // Idiomatic action verbs ("nộp hồ sơ ở đâu", "tiếp nhận hồ sơ mất bao lâu") ask LOCATION/TIME, not DOCUMENTS
     .replace(/\b(nop|tiep nhan|giai quyet|lam)\s+ho\s+so\b/g, '$1')
-    .replace(/\b(?:trong\s+)?ho\s+so\s+(?:de\s+|o\s+dau|mat\s+bao\s+lau)\b/g, ' ');
+    .replace(/\b(?:trong\s+)?ho\s+so\s+(?:de\s+|o\s+dau|mat\s+bao\s+lau)\b/g, ' ')
+    // Pricing unit phrases ("tính theo từng bản hay cả hồ sơ?") refine FEE, not DOCUMENTS
+    .replace(/\b(?:tinh\s+theo\s+)?(?:ca\s+ho\s+so|tung\s+ban(?:\s+hay\s+ca\s+ho\s+so)?)\b/g, ' ')
+    // Generic object phrases ("chứng thực giấy tờ làm ở đâu?") ask LOCATION/TIME/FEE, not DOCUMENTS
+    .replace(/\b(chung\s+thuc|cong\s+chung|sao\s+y)\s+giay\s+to\b(?=\s*(?:lam|nop|o\s+dau|mat|phi|bao\s+lau|the\s+nao))/g, '$1 ');
 
   if (matchedProcedureName) {
     const procTokens = normalizeTokenText(stripVietnameseAccents(matchedProcedureName));
     // If the procedure's canonical name itself contains "giay to" or "ho so", mask out those noun phrases
     // from the matched name span so a TIME/LOCATION question doesn't falsely add DOCUMENTS.
     if (/\b(?:giay to|ho so)\b/.test(procTokens) && procTokens.length >= 12) {
-      const normalizedQuery = normalizeTokenText(qNoAccent);
+      const normalizedQuery = normalizeTokenText(masked);
       if (normalizedQuery.includes(procTokens)) {
         const cleanedProc = procTokens.replace(/\b(?:giay to|ho so)\b/g, ' ');
         return normalizeTokenText(normalizedQuery.replace(procTokens, cleanedProc))
@@ -343,7 +355,7 @@ export function parseRequestedFactsInOrder(
     },
     {
       field: 'TIME',
-      re: /(bao lau|may ngay|bao nhieu ngay|bao nhieu gio|trong may ngay|thoi han|thoi gian|khi nao co|mat may ngay|bao gio co ket qua|tra ket qua)/,
+      re: /(bao lau|may ngay|may gio|may tieng|may tuan|bao nhieu ngay|bao nhieu gio|bao nhieu tieng|bao nhieu phut|trong may ngay|thoi han|thoi gian|khi nao co|mat may ngay|bao gio co ket qua|tra ket qua)/,
     },
     {
       field: 'LOCATION',
@@ -351,7 +363,7 @@ export function parseRequestedFactsInOrder(
     },
     {
       field: 'DOCUMENTS',
-      re: /(giay to|ho so|can gi|chuan bi (?:nhung )?gi|mang theo|thanh phan|can nhung gi|can nop gi)/,
+      re: /(giay to|ho so|can gi|chuan bi (?:nhung )?gi|mang theo|can mang (?:nhung )?gi|\bmang gi\b|thanh phan|can nhung gi|can nop gi)/,
     },
   ];
 
@@ -518,16 +530,23 @@ export function isPersonSwitchInput(qNoAccent: string): boolean {
   );
 }
 
-function isLostDocumentIntent(qNoAccent: string): boolean {
-  const withoutDurationOrCost = qNoAccent
-    .replace(
-      /\bmat\s+(bao\s+lau|may\s+ngay|bao\s+nhieu\s+(ngay|gio|phut|thoi\s+gian|tien|phi|le\s+phi)|thoi\s+gian|cong|suc|(le\s+)?phi|tien)\b/g,
-      ' '
-    )
-    .replace(/\s+/g, ' ')
-    .trim();
-  return /(\bmat\b|bi\s+mat|that\s+lac|khong\s+con\s+giay|rach\s+nat|hu\s+hong|chua\s+(?:tung\s+|he\s+)?dang\s+ky|chua\s+co\s+(?:giay\s+)?khai\s+sinh)/.test(
-    withoutDurationOrCost
+function isInternalStatsQueryText(qNoAccent: string): boolean {
+  return /(bao nhieu\s+(?:phan anh|ho so|don|vu viec|nguoi dan)[^?!.]*(?:chua xu ly|ton dong|cho xu ly|dang xu ly|da xu ly|trong thang|trong tuan|thang nay|hien tai)|thong ke\s+(?:noi bo|ho so|phan anh|ton dong)|danh sach\s+(?:phan anh|ho so\s+nguoi dan)|so lieu\s+noi bo)/.test(
+    qNoAccent
+  );
+}
+
+function isProxyRequestText(qNoAccent: string): boolean {
+  return /\b(?:lam\s+thay|di\s+thay|dang\s+ky\s+thay|nop\s+thay|(?:lam|di|xin|dang\s+ky|nop|nhan)\s+ho(?!\s+so\b)|nho\s+nguoi\s+than|uy\s+quyen|thay\s+cho\s+(?:ba|ong|bo|me|cha|vo|chong|con)|ho\s+(?:me|bo|cha|ong|ba|nguoi\s+than)\b)/.test(
+    qNoAccent
+  );
+}
+
+function isRemoteRequestText(qNoAccent: string): boolean {
+  return (
+    /\b(?:o xa|lam an xa|dang o xa|o tinh khac|khac tinh|khong ve duoc|khong co mat|nop online|online duoc khong|nop truc tuyen|qua buu dien|buu chinh|dich vu buu chinh)\b/.test(
+      qNoAccent
+    ) && !/^(?:dang ky ket hon|ket hon)\b.*khac tinh/.test(qNoAccent)
   );
 }
 
@@ -541,7 +560,10 @@ export function parseChatIntent(rawInput: string): ParsedChatIntent {
 
   const isExplicitCorrection = isExplicitCorrectionInput(qNoAccent);
   const isPersonSwitch = isPersonSwitchInput(qNoAccent);
-  const isLostDocumentQuery = isLostDocumentIntent(qNoAccent);
+  const isLostDocumentQuery = isLostDocumentQueryText(qNoAccent);
+  const isInternalStatsQuery = isInternalStatsQueryText(qNoAccent);
+  const isProxyRequest = isProxyRequestText(qNoAccent);
+  const isRemoteRequest = isRemoteRequestText(qNoAccent);
   const action = detectAction(qForMatch, isLostDocumentQuery);
 
   const explicitProcedure = detectExplicitProcedure(qForMatch);
@@ -575,16 +597,59 @@ export function parseChatIntent(rawInput: string): ParsedChatIntent {
     ...(hasForeignElement ? { hasForeignElement: true } : {}),
   };
 
+  const isHowToIntent =
+    requestedFacts.length === 0 &&
+    !isLostDocumentQuery &&
+    !isInternalStatsQuery &&
+    !isExplicitCorrection &&
+    primaryFact !== 'LEGAL_BASIS' &&
+    primaryFact !== 'ELIGIBILITY' &&
+    (/^(?:(?:da|vang|vay|the|gio|bay gio|con)\s+)?(?:toi|minh|em|chau|anh|chi)\s+(?:muon\s+|can\s+|dinh\s+|sap\s+|dang\s+|di\s+)?(?:lam|dang ky|xin|nop|thuc hien|khai bao)\b/.test(
+      qNoAccent
+    ) ||
+      /\b(?:cach lam|lam sao|lam the nao|thuc hien the nao|nhu the nao|huong dan|quy trinh|trinh tu|cac buoc)\b/.test(
+        qNoAccent
+      ));
+
+  const hasAnyCondition = Object.values(conditions).some((v) => v !== undefined);
+  const isConditionOnlyFollowUp =
+    hasAnyCondition &&
+    !isHowToIntent &&
+    !isLostDocumentQuery &&
+    !isInternalStatsQuery &&
+    requestedFacts.length === 0 &&
+    explicitProcedure.matchKind === 'NONE';
+
+  const turnIntent: ChatTurnIntent = isInternalStatsQuery
+    ? 'INTERNAL_STATS'
+    : isLostDocumentQuery
+      ? 'SCENARIO_GUIDANCE'
+      : isProxyRequest || isRemoteRequest
+        ? 'PROXY_OR_REMOTE'
+        : requestedFacts.length > 0 || primaryFact === 'LEGAL_BASIS' || primaryFact === 'ELIGIBILITY'
+          ? 'FACT_QUERY'
+          : isConditionOnlyFollowUp
+            ? 'CONDITION_REFINEMENT'
+            : isHowToIntent
+              ? 'HOW_TO'
+              : 'GENERAL';
+
   return {
     raw,
     qNoAccent,
     action,
+    turnIntent,
     explicitProcedure,
     requestedFacts,
     primaryFact,
     isExplicitCorrection,
     isPersonSwitch,
     isLostDocumentQuery,
+    isHowToIntent,
+    isProxyRequest,
+    isRemoteRequest,
+    isInternalStatsQuery,
+    isConditionOnlyFollowUp,
     isMultiProcedureQuery,
     hasNegationOrConflict,
     conditions,

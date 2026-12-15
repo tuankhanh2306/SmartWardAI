@@ -71,6 +71,7 @@ export type AnswerResolutionMode =
   | 'FRUSTRATION_WAIT_GUIDE'
   | 'GREETING_GUIDE'
   | 'SCENARIO_GUIDANCE'
+  | 'PROXY_OR_REMOTE_GUIDANCE'
   | 'HITL_OR_ABSTAIN'
   | 'OUT_OF_SCOPE_WEATHER'
   | 'NO_CONTEXT_GUIDE'
@@ -872,6 +873,7 @@ export function resolveDirectAnswer(
     );
   const isScopeRedirect =
     Boolean(reply?.abstentionReason?.startsWith('SCOPE_ROUTER_REDIRECT:')) ||
+    parsedIntent.isInternalStatsQuery ||
     resolution.contextResetReason === 'OUT_OF_SCOPE';
   if ((isWeatherQuery || isScopeRedirect) && (!reply || reply.abstained || rawDecision === 'ABSTAIN' || rawDecision === 'CLARIFY')) {
     return {
@@ -1076,8 +1078,14 @@ export function resolveDirectAnswer(
     rawDecision === 'ANSWER';
 
   if (requestedFields.length === 0) {
+    const mode: AnswerResolutionMode =
+      parsedIntent.isProxyRequest || parsedIntent.isRemoteRequest
+        ? 'PROXY_OR_REMOTE_GUIDANCE'
+        : flags.compactDirectAnswerEnabled
+          ? 'OVERVIEW_COMPACT'
+          : 'LEGACY_PASSTHROUGH';
     return {
-      mode: flags.compactDirectAnswerEnabled ? 'OVERVIEW_COMPACT' : 'LEGACY_PASSTHROUGH',
+      mode,
       rawDecision,
       flags,
       parsedIntent,

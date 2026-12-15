@@ -54,6 +54,7 @@ import {
   createChatScrollState,
   beginSendRequest,
   onAsyncReplySettled,
+  onUserScrollDragStart,
   registerTurnTopOffset,
   resetChatScrollSession,
   updateScrollMetrics,
@@ -871,6 +872,9 @@ export const LegalRagChatScreen: React.FC = () => {
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="interactive"
             scrollEventThrottle={100}
+            onScrollBeginDrag={() => {
+              scrollStateRef.current = onUserScrollDragStart(scrollStateRef.current);
+            }}
             onScroll={(e) => {
               scrollStateRef.current = updateScrollMetrics(scrollStateRef.current, {
                 offsetY: e.nativeEvent.contentOffset.y,
