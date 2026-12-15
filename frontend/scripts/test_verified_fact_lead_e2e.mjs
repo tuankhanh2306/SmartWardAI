@@ -129,7 +129,7 @@ async function run() {
     let mockFake999kOverviewOnce = false;
     let mockTimeUnitMismatchOnce = false;
     let mockLocWardMismatchOnce = false;
-    let mockDocsFramingOnce = false;
+    let mockDocsFramingOnce = null;
 
     await page.route('**/api/**', async (route) => {
       const req = route.request();
@@ -283,18 +283,20 @@ async function run() {
           return;
         }
         if (mockDocsFramingOnce) {
-          mockDocsFramingOnce = false;
+          const renderMode = mockDocsFramingOnce;
+          mockDocsFramingOnce = null;
           const O1 = 'Mình đã đối chiếu thông tin thủ tục bạn cần hỏi theo dữ liệu hiện hành.';
           const C1 = 'Nếu bạn cần xem thêm thành phần hồ sơ hoặc mục liên quan, bạn cứ nhắn mình hỗ trợ tiếp nhé.';
           const DISCLAIMER =
             '*Lưu ý: Thông tin hướng dẫn trên chỉ mang tính chất tham khảo, không thay thế quyết định chính thức của công chức tiếp nhận hồ sơ tại Bộ phận Một cửa.*';
           const framedDocAnswer =
-            `${O1}\n\n` +
+            (renderMode === 'LLM_PRESET' ? `${O1}\n\n` : '') +
             '1. TÓM TẮT THỦ TỤC:\nĐăng ký kết hôn trong nước.\n' +
             '2. THÀNH PHẦN HỒ SƠ CẦN CHUẨN BỊ:\n- Tờ khai theo mẫu và CCCD\n• Giấy tờ giả mạo: Hộ chiếu ngoại giao\n' +
             '3. THỜI HẠN GIẢI QUYẾT & LỆ PHÍ:\n• Lệ phí: Miễn lệ phí\n' +
             '4. NƠI TIẾP NHẬN & GIẢI QUYẾT:\nUBND Phường Rạch Giá\n' +
-            `5. CĂN CỨ PHÁP LÝ & LƯU Ý QUAN TRỌNG:\n[TTHC-HT-02_C1] Luật Hộ tịch.\n\n${C1}\n\n${DISCLAIMER}`;
+            '5. CĂN CỨ PHÁP LÝ & LƯU Ý QUAN TRỌNG:\n[TTHC-HT-02_C1] Luật Hộ tịch.' +
+            (renderMode === 'LLM_PRESET' ? `\n\n${C1}` : '') + `\n\n${DISCLAIMER}`;
           await route.fulfill({
             status: 200,
             contentType: 'application/json',
@@ -317,7 +319,7 @@ async function run() {
               display: {
                 contractVersion: '1.1',
                 rawDecision: 'ANSWER',
-                renderMode: 'LLM_PRESET',
+                renderMode,
                 answerOrigin: 'TEMPLATE_VERIFIED',
                 fallbackUsed: false,
                 showCitations: true,
@@ -453,7 +455,7 @@ async function run() {
 
     // 9. VERIFY02 DOCUMENTS framing + LEGAL_DISCLAIMER preservation + Copy/TTS canonical parity + citation preservation
     await resetChatSession(page);
-    mockDocsFramingOnce = true;
+    mockDocsFramingOnce = 'LLM_PRESET';
     await submitAndWaitReply(
       page,
       'Thành phần hồ sơ khi đi làm thủ tục đăng ký kết hôn gồm những giấy tờ nào?',
@@ -485,6 +487,31 @@ async function run() {
     assertEqualCount(copiedText, DISCLAIMER_TEXT, 1, 'Copied text keeps LEGAL_DISCLAIMER once');
     assert(!copiedText.includes('Hộ chiếu ngoại giao'), 'Copied text strips contradicting line');
     console.log('  ✓ [PASS] 9. Playwright DOCUMENTS LLM_PRESET keeps O1, C1 ("thành phần hồ sơ"), LEGAL_DISCLAIMER ("hồ sơ") 1x on UI & Copy');
+
+    await resetChatSession(page);
+    mockDocsFramingOnce = 'LEGACY';
+    await submitAndWaitReply(
+      page,
+      'Thành phần hồ sơ khi đi làm thủ tục đăng ký kết hôn gồm những giấy tờ nào?',
+      1,
+      capturedPayloads
+    );
+    const localOpening = 'Mình gửi bạn thông tin đã đối chiếu nhé.';
+    const localClosing = 'Bạn cần mình hướng dẫn thêm cách chuẩn bị giấy tờ nào không?';
+    await page.getByText(localClosing, { exact: true }).waitFor({ state: 'visible' });
+    const localBubble = await getLatestBotBubbleText(page);
+    assert(localBubble.indexOf('Tờ khai theo mẫu và CCCD') < localBubble.indexOf(localOpening), 'Verified documents stay first');
+    assertEqualCount(localBubble, localOpening, 1, 'UI shows the local opening exactly once');
+    await page.locator('button[title="Sao chép nội dung"]').last().click();
+    const localCopy = await page.evaluate(() => window.__lastCopiedText || '');
+    assertEqualCount(localCopy, localClosing, 1, 'Copy includes the local closing');
+    assertEqualCount(localCopy, DISCLAIMER_TEXT, 1, 'Copy preserves the legal notice');
+    assert(localCopy.endsWith(DISCLAIMER_TEXT + '*'), 'Legal notice remains last');
+    const followUp = await submitAndWaitReply(page, 'Còn phí?', 2, capturedPayloads);
+    const botHistory = followUp.history.filter((message) => message.role === 'assistant');
+    assert(botHistory.length === 1 && botHistory[0].content.includes('Tờ khai theo mẫu và CCCD'), 'Backend receives existing factual history');
+    assert(!botHistory[0].content.includes(localOpening) && !botHistory[0].content.includes(localClosing), 'Local wording stays out of RAG history');
+    console.log('  ✓ [PASS] 10. Local wording appears in UI and Copy and stays out of the outbound history');
 
     await context.close();
     console.log('\nALL PLAYWRIGHT M2-03 VERIFIED FACT LEAD TESTS PASSED.');

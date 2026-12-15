@@ -95,11 +95,17 @@ try {
   }
   if (-not $sidecarReady) { throw "Isolated AI sidecar $benchSidecar not ready within 45s" }
 
-  # 5. Build STRICT explicit allowlist env file (ZERO inspection or copying of core smartward-backend env/secrets)
+  # 5. Build STRICT explicit allowlist env file (ZERO inspection or copying of core smartward-backend env/secrets;
+  #    GEMINI_API_KEY is injected solely via process environment variable `-e GEMINI_API_KEY`, never written to disk or argv)
   $isFlagOn = ($LlmAnswerEnabled.Trim().ToLowerInvariant() -eq "true")
   $geminiKey = "mock-key-for-local-testing"
-  if ($isFlagOn -and -not [string]::IsNullOrWhiteSpace($env:BENCH_GEMINI_API_KEY)) {
-    $geminiKey = $env:BENCH_GEMINI_API_KEY.Trim()
+  if ($isFlagOn) {
+    $procBenchKey = [Environment]::GetEnvironmentVariable("BENCH_GEMINI_API_KEY", "Process")
+    $userBenchKey = if ([string]::IsNullOrWhiteSpace($procBenchKey)) { [Environment]::GetEnvironmentVariable("BENCH_GEMINI_API_KEY", "User") } else { $null }
+    $resolvedBenchKey = if (-not [string]::IsNullOrWhiteSpace($procBenchKey)) { $procBenchKey } else { $userBenchKey }
+    if (-not [string]::IsNullOrWhiteSpace($resolvedBenchKey)) {
+      $geminiKey = $resolvedBenchKey.Trim()
+    }
   }
 
   $allowlistEnv = @(
@@ -126,7 +132,6 @@ try {
     "JWT_REVOCATION_FAIL_CLOSED=true"
     "SMARTWARD_AGENT_LLM_PLANNER_ENABLED=false"
     "SMARTWARD_CHAT_LLM_ANSWER_ENABLED=$LlmAnswerEnabled"
-    "GEMINI_API_KEY=$geminiKey"
     "GEMINI_MODEL=gemini-3.5-flash-lite"
     "RAG_DEFAULT_THRESHOLD=0.78"
     "RAG_THETA_LOWER=0.42"
@@ -139,20 +144,27 @@ try {
   $allowlistEnv | Set-Content -Path $tmpEnv -Encoding UTF8
 
   # 6. Boot isolated API bound strictly to loopback 127.0.0.1:$HostPort on $benchNet ONLY
-  docker run -d `
-    --name $benchApi `
-    --network $benchNet `
-    -m 640m `
-    -p "127.0.0.1:${HostPort}:8080" `
-    -v "${JarPath}:/app/app.jar:ro" `
-    --label "smartward.project=smartward-bench" `
-    --label "smartward.role=ephemeral-benchmark-api" `
-    --label "smartward.bench.run=$runId" `
-    --label "smartward.bench.label=$RunLabel" `
-    --label "smartward.jar.sha256=$jarHash" `
-    --env-file $tmpEnv `
-    smartwardai-backend | Out-Null
-  if ($LASTEXITCODE -ne 0) { throw "Failed starting isolated API $benchApi" }
+  $env:GEMINI_API_KEY = $geminiKey
+  try {
+    docker run -d `
+      --name $benchApi `
+      --network $benchNet `
+      -m 640m `
+      -p "127.0.0.1:${HostPort}:8080" `
+      -v "${JarPath}:/app/app.jar:ro" `
+      --label "smartward.project=smartward-bench" `
+      --label "smartward.role=ephemeral-benchmark-api" `
+      --label "smartward.bench.run=$runId" `
+      --label "smartward.bench.label=$RunLabel" `
+      --label "smartward.jar.sha256=$jarHash" `
+      -e GEMINI_API_KEY `
+      --env-file $tmpEnv `
+      smartwardai-backend | Out-Null
+    $dockerRunExit = $LASTEXITCODE
+  } finally {
+    Remove-Item Env:GEMINI_API_KEY -ErrorAction SilentlyContinue
+  }
+  if ($dockerRunExit -ne 0) { throw "Failed starting isolated API $benchApi" }
   Remove-Item $tmpEnv -Force -ErrorAction SilentlyContinue
 
   # Verify Flyway + synthetic seeder + full ragIndex vector backfill READY directly via /api/v1/health
@@ -218,6 +230,7 @@ try {
     throw "Benchmark command exited with code $LASTEXITCODE"
   }
 } finally {
+  Remove-Item Env:GEMINI_API_KEY -ErrorAction SilentlyContinue
   if (Test-Path $tmpEnv) { Remove-Item $tmpEnv -Force -ErrorAction SilentlyContinue }
   foreach ($c in @($benchApi, $benchSidecar, $benchRedis, $benchPg)) {
     docker rm -f $c 2>$null | Out-Null

@@ -14,6 +14,7 @@ import {
 } from './landConstructionScenarios';
 import {
   resolveVerifiedFactLead,
+  VERIFIED_LEGAL_DISCLAIMER,
   type StructuredVerifiedFieldFact,
   type VerifiedFactFieldKey,
 } from './verifiedFactLead';
@@ -211,11 +212,16 @@ export interface BotReplyContextSignal {
   }>;
   abstained?: boolean;
   needsClarification?: boolean;
+  hitlQueued?: boolean;
   abstentionReason?: string | null;
   pendingQuestion?: ChatPendingQuestion;
   scenarioMatched?: boolean;
   display?: {
     rawDecision?: string;
+    displayText?: string;
+    showCitations?: boolean;
+    fallbackUsed?: boolean;
+    verifiedProcedureCode?: string | null;
     showProcedureMenu?: boolean;
     permissionDenied?: boolean;
     injectionBlocked?: boolean;
@@ -224,7 +230,14 @@ export interface BotReplyContextSignal {
   };
 }
 
+export interface ChatAnswerFraming {
+  opening: string;
+  closing: string;
+  afterFactLead: boolean;
+}
+
 export interface PostDecisionPresentation {
+  answerFraming?: ChatAnswerFraming;
   displayTextOverride?: string;
   overrideSuggestions?: string[];
   pendingQuestionSignal?: ChatPendingQuestion;
@@ -2171,6 +2184,61 @@ function resolveEmergencySupportPresentation(
   };
 }
 
+const FACT_CLOSINGS: Partial<Record<NonNullable<ChatRequestedFact>, string>> = {
+  DOCUMENTS: 'Bạn cần mình hướng dẫn thêm cách chuẩn bị giấy tờ nào không?',
+  FEE: 'Bạn muốn xem thêm về lệ phí hoặc trường hợp được miễn không?',
+  TIME: 'Bạn muốn xem thêm cách tính thời hạn hoặc cách nhận kết quả không?',
+  LOCATION: 'Bạn muốn xem thêm cách nộp trực tiếp hoặc trực tuyến không?',
+  LEGAL_BASIS: 'Bạn có thể mở nguồn kèm theo để xem căn cứ nhé.',
+  ELIGIBILITY: 'Bạn cần mình giải thích thêm điều kiện nào không?',
+};
+
+function resolveDeterministicAnswerFraming(
+  fact: ChatRequestedFact,
+  reply: BotReplyContextSignal | null | undefined,
+  factLead: ReturnType<typeof resolveVerifiedFactLead>
+): ChatAnswerFraming | undefined {
+  const display = reply?.display;
+  if (
+    !reply || display?.rawDecision !== 'ANSWER' || display.renderMode !== 'LEGACY' ||
+    reply.abstained || reply.needsClarification || reply.hitlQueued ||
+    display.fallbackUsed || display.showCitations === false ||
+    reply.abstentionReason?.startsWith('SCOPE_ROUTER_REDIRECT:')
+  ) return undefined;
+
+  const code = (display.verifiedProcedureCode ?? reply.resolvedProcedureCode)?.trim().toUpperCase();
+  const text = display.displayText || reply.answer;
+  if (
+    !code || !text?.trim() ||
+    !reply.citations?.some((citation) => citation.chunkCode?.trim() && citation.procedureCode?.trim().toUpperCase() === code)
+  ) return undefined;
+
+  // For targeted questions, only the field that was asked for determines the tone.
+  const verified = factLead?.factVerified ?? (
+    (!fact || fact === 'OVERVIEW') && !/chưa xác minh|chưa có (?:dữ liệu|thông tin)/iu.test(text)
+  );
+  return {
+    opening: verified
+      ? 'Mình gửi bạn thông tin đã đối chiếu nhé.'
+      : 'Dưới đây là thông tin đã đối chiếu theo dữ liệu hiện có.',
+    closing: (fact && FACT_CLOSINGS[fact]) || 'Bạn muốn mình giải thích thêm mục nào của thủ tục này không?',
+    afterFactLead: Boolean(factLead?.factLeadApplied),
+  };
+}
+
+export function formatChatAnswerWithFraming(text: string, framing?: ChatAnswerFraming): string {
+  if (!framing) return text;
+
+  // Keep the verified field first and retain the original legal notice as the final paragraph.
+  const hasDisclaimer = text.endsWith(VERIFIED_LEGAL_DISCLAIMER);
+  const content = hasDisclaimer ? text.slice(0, -VERIFIED_LEGAL_DISCLAIMER.length).trimEnd() : text;
+  const leadEnd = content.indexOf('\n\n');
+  const lead = framing.afterFactLead ? (leadEnd === -1 ? content : content.slice(0, leadEnd)) : '';
+  const body = framing.afterFactLead ? (leadEnd === -1 ? '' : content.slice(leadEnd + 2)) : content;
+  return [lead, framing.opening, body, framing.closing, hasDisclaimer ? VERIFIED_LEGAL_DISCLAIMER : '']
+    .filter(Boolean).join('\n\n');
+}
+
 export function resolvePostDecisionPresentation(
   resolution: ContextTurnResolution,
   reply?: BotReplyContextSignal | null
@@ -2227,12 +2295,11 @@ export function resolvePostDecisionPresentation(
   }
 
   const factLead = resolveVerifiedFactLead(resolution, reply);
-  if (factLead) {
-    return factLead;
-  }
-
+  const answerFraming = resolveDeterministicAnswerFraming(resolution.nextFrame.requestedFact, reply, factLead);
   return {
     preferredSectionId,
+    ...factLead,
+    ...(answerFraming ? { answerFraming } : {}),
   };
 }
 

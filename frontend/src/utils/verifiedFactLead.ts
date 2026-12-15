@@ -40,7 +40,7 @@ const SECTION_IDS: Record<VerifiedFactFieldKey, PostDecisionSectionId> = {
   LOCATION: 4,
 };
 
-const VERIFIED_LEGAL_DISCLAIMER =
+export const VERIFIED_LEGAL_DISCLAIMER =
   '*Lưu ý: Thông tin hướng dẫn trên chỉ mang tính chất tham khảo, không thay thế quyết định chính thức của công chức tiếp nhận hồ sơ tại Bộ phận Một cửa.*';
 
 const VERIFIED_OPENING_PARAGRAPHS = new Set<string>([
@@ -636,7 +636,7 @@ function sanitizeBodyAgainstVerifiedFact(
 export function resolveVerifiedFactLead(
   resolution: ContextTurnResolution,
   reply?: ExtendedBotReplySignal | null
-): PostDecisionPresentation | null {
+): (PostDecisionPresentation & { factVerified: boolean }) | null {
   if (!reply || isSafetyBlockedReply(reply)) {
     return null;
   }
@@ -790,5 +790,6 @@ export function resolveVerifiedFactLead(
     scenarioMatched: false,
     factLeadApplied: true,
     verifiedFactField: fact,
+    factVerified: finalValue !== 'chưa xác minh',
   };
 }

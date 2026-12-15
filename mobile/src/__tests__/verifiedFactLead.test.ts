@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   advanceContextOnUserInput,
   createEmptyChatContextFrame,
+  formatChatAnswerWithFraming,
   resetChatContextFrame,
   resolvePostDecisionPresentation,
 } from '../core/chatContextFrame';
@@ -42,6 +43,21 @@ const SAMPLE_BODY =
   '3. THỜI HẠN GIẢI QUYẾT & LỆ PHÍ:\n• Thời hạn giải quyết: 03 ngày làm việc\n• Lệ phí: Miễn lệ phí (0đ)\n' +
   '4. NƠI TIẾP NHẬN & GIẢI QUYẾT:\nUBND Phường Rạch Giá\n' +
   '5. CĂN CỨ PHÁP LÝ & LƯU Ý QUAN TRỌNG:\nTheo quy định.';
+
+it('adds local wording to an ordinary cited answer and keeps the original response for history', () => {
+  const turn = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Thủ tục đăng ký khai sinh cần giấy tờ gì?');
+  const base = makeGroundedReply('TTHC-HT-01', 'Khai sinh', SAMPLE_BODY);
+  const legacy = { ...base, display: { ...base.display, renderMode: 'LEGACY' } };
+  const presentation = resolvePostDecisionPresentation(turn, legacy);
+  const text = formatChatAnswerWithFraming(presentation.displayTextOverride ?? legacy.answer, presentation.answerFraming);
+  expect(text).toMatch(/^\*\*Thành phần hồ sơ/);
+  expect(text).toContain('Mình gửi bạn thông tin đã đối chiếu nhé.');
+  expect(text).toContain('Bạn cần mình hướng dẫn thêm cách chuẩn bị giấy tờ nào không?');
+  expect(text).not.toContain('Lưu ý: Thông tin hướng dẫn trên');
+  expect(legacy.answer).toBe(SAMPLE_BODY);
+  const noSources = resolvePostDecisionPresentation(turn, { ...legacy, citations: [] });
+  expect(noSources.answerFraming).toBeUndefined();
+});
 
 describe('M2-03 Verified Facts Lead (Mobile)', () => {
   it('places requested fact first across 8 unified queries (FEE, TIME, DOCUMENTS, LOCATION)', () => {

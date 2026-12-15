@@ -1,6 +1,7 @@
 import {
   advanceContextOnUserInput,
   createEmptyChatContextFrame,
+  formatChatAnswerWithFraming,
   resetChatContextFrame,
   resolvePostDecisionPresentation,
 } from '../chatContextFrame';
@@ -595,6 +596,62 @@ test('VERIFY02 Regression: DOCUMENTS/FEE/TIME/LOCATION preserve verified opening
   );
   const scenarioOut = resolvePostDecisionPresentation(scenarioTurn, makeGroundedReply('TTHC-HT-04', 'Đăng ký lại', docFramedBody));
   assertEqual(scenarioOut.scenarioMatched, true, 'civil-status scenario override still takes precedence');
+});
+
+test('Local wording follows the requested field and keeps history, citations and the notice intact', () => {
+  const turn = advanceContextOnUserInput(createEmptyChatContextFrame(), 'Đăng ký khai sinh mất bao lâu?');
+  const notice = '*Lưu ý: Thông tin hướng dẫn trên chỉ mang tính chất tham khảo, không thay thế quyết định chính thức của công chức tiếp nhận hồ sơ tại Bộ phận Một cửa.*';
+  const base = makeGroundedReply('TTHC-HT-01', 'Khai sinh', SAMPLE_BODY + '\n\n' + notice);
+  const reply = {
+    ...base,
+    display: {
+      ...base.display,
+      renderMode: 'LEGACY',
+      verifiedFacts: {
+        TIME: { value: '03 ngày làm việc', verified: true, sourceCode: 'TTHC-HT-01_C1', procedureCode: 'TTHC-HT-01', sourceTitle: null, wardScope: null },
+        FEE: { value: 'chưa xác minh', verified: false, sourceCode: null, procedureCode: 'TTHC-HT-01', sourceTitle: null, wardScope: null },
+      },
+    },
+  };
+  const presentation = resolvePostDecisionPresentation(turn, reply);
+  const msg = buildBotChatMessage({
+    id: 'local-wording',
+    userQuestion: turn.outboundQuery,
+    resp: reply,
+    wardName: 'Rạch Giá',
+    phoneNumber: '',
+    timestamp: '12:00',
+    postDecisionPresentation: presentation,
+  });
+  const visible = formatChatAnswerWithFraming(msg.text, msg.answerFraming);
+  assertEqual(msg.text, presentation.displayTextOverride, 'keep the pre-wording answer for history');
+  assertEqual(msg.ragData?.citations, reply.citations, 'same citation objects');
+  assert(visible.startsWith('**Thời hạn giải quyết (TTHC-HT-01):** 03 ngày'), 'requested field stays first');
+  assert(visible.includes('Mình gửi bạn thông tin đã đối chiếu nhé.'), 'use friendly opening for the verified field');
+  assert(visible.includes('Bạn muốn xem thêm cách tính thời hạn'), 'closing stays on time');
+  assert(visible.includes('[TTHC-HT-01_C1]'), 'keep source reference');
+  assert(visible.endsWith(notice), 'preserve the legal notice at the end');
+  assertEqual(visible.split(notice).length, 2, 'keep exactly one legal notice');
+  const unverified = resolvePostDecisionPresentation(turn, {
+    ...reply,
+    display: {
+      ...reply.display,
+      verifiedFacts: { TIME: { value: 'chưa xác minh', verified: false } },
+    },
+  });
+  assertEqual(unverified.answerFraming?.opening, 'Dưới đây là thông tin đã đối chiếu theo dữ liệu hiện có.', 'use cautious wording for an unverified field');
+
+  for (const blockedReply of [
+    { ...reply, hitlQueued: true },
+    { ...reply, citations: [] },
+    { ...reply, display: { ...reply.display, fallbackUsed: true } },
+    { ...reply, display: { ...reply.display, renderMode: 'LLM_PRESET' } },
+    { ...reply, display: { ...reply.display, permissionDenied: true } },
+    { ...reply, display: { ...reply.display, showCitations: false } },
+    { ...reply, citations: [{ ...reply.citations[0], procedureCode: 'TTHC-HT-02' }] },
+  ]) {
+    assertEqual(resolvePostDecisionPresentation(turn, blockedReply).answerFraming, undefined, 'skip ineligible wording');
+  }
 });
 
 async function main(): Promise<void> {

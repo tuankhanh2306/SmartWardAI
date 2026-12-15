@@ -19,6 +19,7 @@
  *     Mock/fixture verification uses separate `runFramingAbCompareMock` helper (never emits `REAL`).
  */
 
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -413,6 +414,24 @@ function csvEscape(val) {
   return s;
 }
 
+function percentile(sorted, p) {
+  if (!sorted.length) return 0;
+  const idx = Math.ceil((p / 100) * sorted.length) - 1;
+  return sorted[Math.max(0, Math.min(sorted.length - 1, idx))];
+}
+
+function summarizeStageLatency(values) {
+  const valid = values.filter((v) => typeof v === 'number' && Number.isFinite(v)).sort((a, b) => a - b);
+  if (!valid.length) return { count: 0, p50: null, p95: null, min: null, max: null };
+  return {
+    count: valid.length,
+    p50: percentile(valid, 50),
+    p95: percentile(valid, 95),
+    min: valid[0],
+    max: valid[valid.length - 1],
+  };
+}
+
 function createRng(seed) {
   let a = seed >>> 0;
   return function () {
@@ -795,9 +814,13 @@ async function executeFramingAbCompare(dataset, options = {}, executionContext =
   const verifyContainerVariant = options.verifyContainerVariant ?? (process.env.VERIFY_CONTAINER_ON || '');
   const wardCode = options.wardCode || process.env.M2_WARD_CODE || 'AG_P_RACHGIA';
   const outDir = options.outDir || path.join(repoRoot, 'docs', 'testing', 'evidence');
-  const outFileName = path.basename(options.outFileName || process.env.VERIFY02_PREFLIGHT_FILENAME || 'verify02_framing_30_preflight.json');
   const pacingMs = options.pacingMs ?? Number(process.env.VERIFY02_ON_PACING_MS || 4500);
-  const blindSeed = options.blindSeed ?? 20261214;
+  const blindSeed =
+    options.blindSeed !== undefined
+      ? options.blindSeed
+      : isMockHelper
+        ? 20261214
+        : crypto.randomInt(1, 0xffffffff);
   const liveRequested = isMockHelper ? false : Boolean(options.isLiveRealRun || process.env.VERIFY02_FRAMING_LIVE_REAL === 'true');
   const usedCustomInspectFn = typeof options.inspectFn === 'function';
   const usedCustomHttpGetFn = typeof options.httpGetFn === 'function';
@@ -848,6 +871,8 @@ async function executeFramingAbCompare(dataset, options = {}, executionContext =
       const t0 = Date.now();
       let status = 0;
       let d = null;
+      let timedOut = false;
+      let errorCode = '';
       try {
         const resp = await fetch(`${apiBase}/api/v1/agent/chat`, {
           method: 'POST',
@@ -858,14 +883,21 @@ async function executeFramingAbCompare(dataset, options = {}, executionContext =
         status = resp.status;
         const json = await resp.json().catch(() => null);
         d = json?.data ?? json;
-      } catch {
+        if (status !== 200) {
+          errorCode = json?.code || `HTTP_${status}`;
+        }
+      } catch (err) {
         status = 0;
         d = null;
+        timedOut = String(err?.name || err).toLowerCase().includes('timeout');
+        errorCode = timedOut ? 'CLIENT_TIMEOUT' : String(err?.name || 'FETCH_ERROR');
       }
       out.push({
         item,
         armName,
         httpStatus: status,
+        timedOut,
+        errorCode,
         latencyMs: Date.now() - t0,
         rawData: d,
         pres: status === 200 && d ? presentOnWebAndMobile(item.query, d, wardCode) : null,
@@ -921,9 +953,14 @@ async function executeFramingAbCompare(dataset, options = {}, executionContext =
         infoType: items[i].infoType,
         query: items[i].query,
         classification: 'NON_ANSWER_OR_ERROR',
-        rejectionReason: 'HTTP_OR_EMPTY_RESPONSE',
+        rejectionReason: v.errorCode || 'HTTP_OR_EMPTY_RESPONSE',
         eligibleForToneSheet: false,
         freshLiveWordingEvidence: false,
+        httpStatus: v.httpStatus,
+        timedOut: v.timedOut,
+        httpRoundTripMs: v.latencyMs,
+        ragLatencyMs: v.pres?.ragLatencyMs ?? null,
+        totalLatencyMs: v.pres?.totalLatencyMs ?? null,
       });
       continue;
     }
@@ -951,6 +988,11 @@ async function executeFramingAbCompare(dataset, options = {}, executionContext =
       infoType: items[i].infoType,
       query: items[i].query,
       ...analysis,
+      httpStatus: v.httpStatus,
+      timedOut: v.timedOut,
+      httpRoundTripMs: v.latencyMs,
+      ragLatencyMs: v.pres.ragLatencyMs,
+      totalLatencyMs: v.pres.totalLatencyMs,
       controlText: c.pres.webText,
       variantText: v.pres.webText,
     });
@@ -997,6 +1039,37 @@ async function executeFramingAbCompare(dataset, options = {}, executionContext =
       !(typeof r.pres.wordingLatencyMs === 'number' && r.pres.wordingLatencyMs > 0)
   ).length;
 
+  const freshLiveRows = varRows.filter(
+    (r) =>
+      r.pres &&
+      r.pres.renderMode === 'LLM_PRESET' &&
+      r.pres.cached === false &&
+      typeof r.pres.wordingLatencyMs === 'number' &&
+      r.pres.wordingLatencyMs > 0
+  );
+  const httpSummary = {
+    totalQueries: total,
+    http200Count: varRows.filter((r) => r.httpStatus === 200).length,
+    http429Count: varRows.filter((r) => r.httpStatus === 429).length,
+    http503Count: varRows.filter((r) => r.httpStatus === 503).length,
+    timeoutCount: varRows.filter((r) => r.timedOut).length,
+    otherErrorCount: varRows.filter((r) => r.httpStatus !== 200 && r.httpStatus !== 429 && r.httpStatus !== 503 && !r.timedOut).length,
+  };
+  const latencySummary = {
+    allQueries: {
+      ragLatencyMs: summarizeStageLatency(varRows.map((r) => r.pres?.ragLatencyMs)),
+      wordingLatencyMs: summarizeStageLatency(varRows.map((r) => r.pres?.wordingLatencyMs)),
+      totalLatencyMs: summarizeStageLatency(varRows.map((r) => r.pres?.totalLatencyMs)),
+      httpRoundTripMs: summarizeStageLatency(varRows.map((r) => r.latencyMs)),
+    },
+    freshLiveLlmPresetOnly: {
+      ragLatencyMs: summarizeStageLatency(freshLiveRows.map((r) => r.pres?.ragLatencyMs)),
+      wordingLatencyMs: summarizeStageLatency(freshLiveRows.map((r) => r.pres?.wordingLatencyMs)),
+      totalLatencyMs: summarizeStageLatency(freshLiveRows.map((r) => r.pres?.totalLatencyMs)),
+      httpRoundTripMs: summarizeStageLatency(freshLiveRows.map((r) => r.latencyMs)),
+    },
+  };
+
   const framingReport = {
     timestamp: new Date().toISOString(),
     mode: isMockHelper
@@ -1014,6 +1087,8 @@ async function executeFramingAbCompare(dataset, options = {}, executionContext =
       missingWordingLatencyCount,
       note: 'Config flag llmAnswerEnabled=true is NOT proof of live Gemini calls; live proof requires non-cached LLM_PRESET responses with wordingLatencyMs > 0 on a verified isolated stack.',
     },
+    httpSummary,
+    latencySummary,
     controlProof: ctrlProof,
     variantProof: varProof,
     ratios: {

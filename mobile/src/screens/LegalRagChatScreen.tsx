@@ -74,9 +74,11 @@ import {
 import {
   advanceContextOnUserInput,
   createEmptyChatContextFrame,
+  formatChatAnswerWithFraming,
   resetChatContextFrame,
   resolvePostDecisionPresentation,
   updateContextAfterBotReply,
+  type ChatAnswerFraming,
   type ChatContextFrame,
   type ChatPendingQuestion,
   type PostDecisionPresentation,
@@ -110,6 +112,7 @@ interface RagTurn {
   idempotencyKey?: string;
   topicEpoch?: number;
   scenarioMatched?: boolean;
+  answerFraming?: ChatAnswerFraming;
   pendingQuestion?: ChatPendingQuestion;
   question: string;
   pending?: boolean;
@@ -467,6 +470,7 @@ export const LegalRagChatScreen: React.FC = () => {
               pending: false,
               response: presentedResp,
               fiveParts: presentedResp.fiveParts,
+              answerFraming: presentation.answerFraming,
               responseSource: 'cache',
               latencyMs: Math.max(1, Date.now() - startedAt),
               createdAt,
@@ -609,6 +613,7 @@ export const LegalRagChatScreen: React.FC = () => {
                   pendingQuestion: presentation.pendingQuestionSignal ?? null,
                   response: presentedResp,
                   fiveParts: presentedResp.fiveParts,
+                  answerFraming: presentation.answerFraming,
                   responseSource: 'online',
                   latencyMs,
                 }
@@ -950,7 +955,9 @@ export const LegalRagChatScreen: React.FC = () => {
 
                 const guardrail = evaluateRagGuardrailState(response);
                 const resolvedDisplay = resolveChatDisplay(response);
-                const displayAnswer = sanitizeCitizenAnswerText(resolvedDisplay.displayText);
+                const displayAnswer = sanitizeCitizenAnswerText(
+                  formatChatAnswerWithFraming(resolvedDisplay.displayText, turn.answerFraming)
+                );
                 const isClarifying = resolvedDisplay.rawDecision === 'CLARIFY';
                 const isAbstained =
                   resolvedDisplay.rawDecision === 'ABSTAIN' ||
@@ -1208,6 +1215,9 @@ export const LegalRagChatScreen: React.FC = () => {
 
                           {turn.fiveParts ? (
                             <View style={styles.sectionsList}>
+                              {turn.answerFraming && (
+                                <Text style={[styles.partText, typography.bodyMd]}>{turn.answerFraming.opening}</Text>
+                              )}
                               <View style={styles.sectionItem}>
                                 <Text style={[styles.sectionLabel, typography.bodyBold]}>
                                   1. Hồ sơ cần chuẩn bị
@@ -1240,6 +1250,9 @@ export const LegalRagChatScreen: React.FC = () => {
                                   {'\n'}• {turn.fiveParts.legalBasis}
                                 </Text>
                               </View>
+                              {turn.answerFraming && (
+                                <Text style={[styles.partText, typography.bodyMd]}>{turn.answerFraming.closing}</Text>
+                              )}
                             </View>
                           ) : (
                             <>

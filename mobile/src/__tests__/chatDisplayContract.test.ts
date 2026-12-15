@@ -536,7 +536,8 @@ describe('chatDisplayContract — M1-03 Mobile Display Contract v1.1', () => {
       'utf8'
     );
     expect(screenSrc).toContain('resolveChatDisplay(response)');
-    expect(screenSrc).toContain('sanitizeCitizenAnswerText(resolvedDisplay.displayText)');
+    expect(screenSrc).toContain('sanitizeCitizenAnswerText(');
+    expect(screenSrc).toContain('formatChatAnswerWithFraming(resolvedDisplay.displayText, turn.answerFraming)');
     expect(screenSrc).toContain('resolveAbstentionHeaderTitle(');
     expect(screenSrc).toContain('resolvedDisplay.showProcedureMenu');
     expect(screenSrc).toContain('resolvedDisplay.showCitations');

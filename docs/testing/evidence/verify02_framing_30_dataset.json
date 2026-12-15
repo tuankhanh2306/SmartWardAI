@@ -1,0 +1,334 @@
+{
+  "datasetVersion": "1.1",
+  "purpose": "CONDITIONAL_TONE_FRAMING_BLIND_EVAL_ONLY",
+  "notForV4IndependentEval": true,
+  "containsRealPii": false,
+  "touchesRealHoldout30": false,
+  "avoidsLat01To30": true,
+  "baselineCommit": "fad3ca2",
+  "description": "Bộ 30 câu mẫu tiếng Việt tổng hợp (+ 10 câu dự phòng) dùng riêng cho chấm mù lời mở/kết (tone/framing), tách biệt hoàn toàn với phiếu AB kỹ thuật LAT-01..30 và bộ đánh giá độc lập v4.",
+  "mainQueries": [
+    {
+      "id": "TONE-01",
+      "group": "Hộ tịch",
+      "infoType": "OVERVIEW",
+      "expectedDecision": "ANSWER",
+      "expectedProcedureCode": "TTHC-HT-01",
+      "query": "Cho mình hỏi tổng quan quy trình đăng ký khai sinh thông thường tại UBND phường gồm những bước nào?"
+    },
+    {
+      "id": "TONE-02",
+      "group": "Hộ tịch",
+      "infoType": "FEE",
+      "expectedDecision": "ANSWER",
+      "expectedProcedureCode": "TTHC-HT-02",
+      "query": "Mức lệ phí đăng ký kết hôn trong nước tại UBND cấp xã hiện nay là bao nhiêu?"
+    },
+    {
+      "id": "TONE-03",
+      "group": "Hộ tịch",
+      "infoType": "TIME",
+      "expectedDecision": "ANSWER",
+      "expectedProcedureCode": "TTHC-HT-04",
+      "query": "Thời hạn giải quyết thủ tục cấp bản sao Trích lục hộ tịch tại phường mất bao nhiêu ngày làm việc?"
+    },
+    {
+      "id": "TONE-04",
+      "group": "Hộ tịch",
+      "infoType": "TIME",
+      "expectedDecision": "ANSWER",
+      "expectedProcedureCode": "TTHC-HT-01",
+      "query": "Thời hạn giải quyết thủ tục đăng ký khai sinh tại UBND cấp xã là bao nhiêu ngày?"
+    },
+    {
+      "id": "TONE-05",
+      "group": "Hộ tịch",
+      "infoType": "LOCATION",
+      "expectedDecision": "ANSWER",
+      "expectedProcedureCode": "TTHC-HT-06",
+      "query": "Nộp hồ sơ đăng ký giám hộ tại địa phương thì đến cơ quan nào tiếp nhận?"
+    },
+    {
+      "id": "TONE-06",
+      "group": "Hộ tịch",
+      "infoType": "DOCUMENTS",
+      "expectedDecision": "ANSWER",
+      "expectedProcedureCode": "TTHC-HT-02",
+      "query": "Thành phần hồ sơ khi đi làm thủ tục đăng ký kết hôn gồm những giấy tờ nào?"
+    },
+    {
+      "id": "TONE-07",
+      "group": "Hộ tịch",
+      "infoType": "DOCUMENTS",
+      "expectedDecision": "ANSWER",
+      "expectedProcedureCode": "TTHC-HT-07",
+      "query": "Hồ sơ làm thủ tục đăng ký chấm dứt giám hộ có yếu tố nước ngoài gồm các giấy tờ nào?"
+    },
+    {
+      "id": "TONE-08",
+      "group": "Hộ tịch",
+      "infoType": "FEE",
+      "expectedDecision": "ANSWER",
+      "expectedProcedureCode": "TTHC-HT-13",
+      "query": "Thủ tục đăng ký khai tử trong nước có mất lệ phí khi nộp hồ sơ không?"
+    },
+    {
+      "id": "TONE-09",
+      "group": "Hộ tịch",
+      "infoType": "FEE",
+      "expectedDecision": "ANSWER",
+      "expectedProcedureCode": "TTHC-HT-09",
+      "query": "Lệ phí làm thủ tục đăng ký lại kết hôn có yếu tố nước ngoài quy định như thế nào?"
+    },
+    {
+      "id": "TONE-10",
+      "group": "Hộ tịch",
+      "infoType": "LOCATION",
+      "expectedDecision": "ANSWER",
+      "expectedProcedureCode": "TTHC-HT-12",
+      "query": "Nộp hồ sơ thay đổi, cải chính, bổ sung thông tin hộ tịch có yếu tố nước ngoài tại đâu?"
+    },
+    {
+      "id": "TONE-11",
+      "group": "Cư trú",
+      "infoType": "TIME",
+      "expectedDecision": "ANSWER",
+      "expectedProcedureCode": "TTHC-CR-03",
+      "query": "Thời hạn giải quyết thủ tục đăng ký tạm trú theo quy định là bao nhiêu ngày làm việc?"
+    },
+    {
+      "id": "TONE-12",
+      "group": "Hộ tịch",
+      "infoType": "DOCUMENTS",
+      "expectedDecision": "ANSWER",
+      "expectedProcedureCode": "TTHC-CR-10",
+      "query": "Thủ tục xác nhận thông tin hộ tịch cần nộp những thành phần hồ sơ nào?"
+    },
+    {
+      "id": "TONE-13",
+      "group": "Cư trú",
+      "infoType": "DOCUMENTS",
+      "expectedDecision": "ANSWER",
+      "expectedProcedureCode": "TTHC-CR-01",
+      "query": "Hồ sơ đăng ký thường trú theo quy định hiện hành gồm những giấy tờ nào?"
+    },
+    {
+      "id": "TONE-14",
+      "group": "Cư trú",
+      "infoType": "OVERVIEW",
+      "expectedDecision": "ANSWER",
+      "expectedProcedureCode": "TTHC-CR-06",
+      "query": "Cho mình xem tổng quan trình tự và thời hạn thực hiện thủ tục thông báo lưu trú."
+    },
+    {
+      "id": "TONE-15",
+      "group": "Cư trú",
+      "infoType": "FEE",
+      "expectedDecision": "ANSWER",
+      "expectedProcedureCode": "TTHC-CR-03",
+      "query": "Thủ tục đăng ký tạm trú nộp hồ sơ thì lệ phí được quy định bao nhiêu?"
+    },
+    {
+      "id": "TONE-16",
+      "group": "Cư trú",
+      "infoType": "TIME",
+      "expectedDecision": "ANSWER",
+      "expectedProcedureCode": "TTHC-CR-04",
+      "query": "Thời hạn giải quyết thủ tục gia hạn tạm trú, cấp thị thực mới cho người nước ngoài đang tạm trú ở Việt Nam là bao lâu?"
+    },
+    {
+      "id": "TONE-17",
+      "group": "Cư trú",
+      "infoType": "LOCATION",
+      "expectedDecision": "ANSWER",
+      "expectedProcedureCode": "TTHC-CR-06",
+      "query": "Người dân thực hiện thông báo lưu trú thì tiếp nhận và xử lý tại cơ quan nào?"
+    },
+    {
+      "id": "TONE-18",
+      "group": "Cư trú",
+      "infoType": "DOCUMENTS",
+      "expectedDecision": "ANSWER",
+      "expectedProcedureCode": "TTHC-CR-07",
+      "query": "Làm thủ tục khai báo tạm vắng cần chuẩn bị những loại giấy tờ gì?"
+    },
+    {
+      "id": "TONE-19",
+      "group": "Cư trú",
+      "infoType": "LOCATION",
+      "expectedDecision": "ANSWER",
+      "expectedProcedureCode": "TTHC-CR-09",
+      "query": "Thủ tục xác nhận của UBND cấp xã về hộ gia đình đang gặp khó khăn về kinh tế nộp tại cơ quan nào?"
+    },
+    {
+      "id": "TONE-20",
+      "group": "Chứng thực",
+      "infoType": "DOCUMENTS",
+      "expectedDecision": "ANSWER",
+      "expectedProcedureCode": "TTHC-CT-01",
+      "query": "Thủ tục chứng thực bản sao từ bản chính các giấy tờ, văn bản cần mang theo giấy tờ gì?"
+    },
+    {
+      "id": "TONE-21",
+      "group": "Chứng thực",
+      "infoType": "TIME",
+      "expectedDecision": "ANSWER",
+      "expectedProcedureCode": "TTHC-CT-04",
+      "query": "Thời gian giải quyết chứng thực văn bản phân chia di sản là quyền sử dụng đất, nhà ở mất bao lâu?"
+    },
+    {
+      "id": "TONE-22",
+      "group": "Cư trú",
+      "infoType": "FEE",
+      "expectedDecision": "ANSWER",
+      "expectedProcedureCode": "TTHC-CR-01",
+      "query": "Mức thu lệ phí khi nộp hồ sơ đăng ký thường trú trực tiếp là bao nhiêu tiền?"
+    },
+    {
+      "id": "TONE-23",
+      "group": "Chứng thực",
+      "infoType": "OVERVIEW",
+      "expectedDecision": "ANSWER",
+      "expectedProcedureCode": "TTHC-CT-01",
+      "query": "Tổng quan trình tự thực hiện và cơ quan tiếp nhận thủ tục chứng thực bản sao từ bản chính tại UBND cấp xã."
+    },
+    {
+      "id": "TONE-24",
+      "group": "Cư trú",
+      "infoType": "OVERVIEW",
+      "expectedDecision": "ANSWER",
+      "expectedProcedureCode": "TTHC-CR-07",
+      "query": "Tóm tắt trình tự thực hiện và thời hạn giải quyết thủ tục khai báo tạm vắng."
+    },
+    {
+      "id": "TONE-25",
+      "group": "Chứng thực",
+      "infoType": "TIME",
+      "expectedDecision": "ANSWER",
+      "expectedProcedureCode": "TTHC-CT-01",
+      "query": "Thời gian trả kết quả thủ tục chứng thực bản sao từ bản chính theo quy định là bao lâu?"
+    },
+    {
+      "id": "TONE-26",
+      "group": "Bảo trợ xã hội",
+      "infoType": "TIME",
+      "expectedDecision": "ANSWER",
+      "expectedProcedureCode": "TTHC-BT-01",
+      "query": "Thủ tục thực hiện trợ cấp xã hội và hỗ trợ kinh phí nhận chăm sóc, nuôi dưỡng hằng tháng giải quyết trong mấy ngày làm việc?"
+    },
+    {
+      "id": "TONE-27",
+      "group": "Bảo trợ xã hội",
+      "infoType": "OVERVIEW",
+      "expectedDecision": "ANSWER",
+      "expectedProcedureCode": "TTHC-BT-03",
+      "query": "Thủ tục tiếp nhận người có hoàn cảnh đặc biệt khó khăn vào cơ sở trợ giúp xã hội thực hiện theo quy trình nào?"
+    },
+    {
+      "id": "TONE-28",
+      "group": "Bảo trợ xã hội",
+      "infoType": "DOCUMENTS",
+      "expectedDecision": "ANSWER",
+      "expectedProcedureCode": "TTHC-BT-03",
+      "query": "Hồ sơ đề nghị tiếp nhận đối tượng hoàn cảnh đặc biệt khó khăn vào cơ sở trợ giúp xã hội cần giấy tờ gì?"
+    },
+    {
+      "id": "TONE-29",
+      "group": "Cư trú",
+      "infoType": "DOCUMENTS",
+      "expectedDecision": "ANSWER",
+      "expectedProcedureCode": "TTHC-CR-09",
+      "query": "Xin xác nhận của UBND cấp xã nơi hộ gia đình cư trú về việc hộ gia đình đang gặp khó khăn về kinh tế cần chuẩn bị hồ sơ gì?"
+    },
+    {
+      "id": "TONE-30",
+      "group": "Bảo trợ xã hội",
+      "infoType": "LOCATION",
+      "expectedDecision": "ANSWER",
+      "expectedProcedureCode": "TTHC-BT-03",
+      "query": "Nơi tiếp nhận hồ sơ đề nghị tiếp nhận đối tượng có hoàn cảnh đặc biệt khó khăn vào cơ sở trợ giúp xã hội là ở đâu?"
+    }
+  ],
+  "backupQueries": [
+    {
+      "id": "TONE-B01",
+      "group": "Hộ tịch",
+      "infoType": "LOCATION",
+      "expectedDecision": "ANSWER",
+      "expectedProcedureCode": "TTHC-HT-01",
+      "query": "Đi đăng ký khai sinh lần đầu cho con thì nộp hồ sơ tại cơ quan nào ở địa phương?"
+    },
+    {
+      "id": "TONE-B02",
+      "group": "Hộ tịch",
+      "infoType": "OVERVIEW",
+      "expectedDecision": "ANSWER",
+      "expectedProcedureCode": "TTHC-HT-08",
+      "query": "Cho biết trình tự và thời hạn giải quyết thủ tục đăng ký lại khai sinh có yếu tố nước ngoài."
+    },
+    {
+      "id": "TONE-B03",
+      "group": "Hộ tịch",
+      "infoType": "FEE",
+      "expectedDecision": "ANSWER",
+      "expectedProcedureCode": "TTHC-HT-04",
+      "query": "Lệ phí cấp bản sao Trích lục hộ tịch từ sổ gốc là bao nhiêu đồng một bản?"
+    },
+    {
+      "id": "TONE-B04",
+      "group": "Cư trú",
+      "infoType": "LOCATION",
+      "expectedDecision": "ANSWER",
+      "expectedProcedureCode": "TTHC-CR-01",
+      "query": "Công dân đi đăng ký thường trú thì nộp hồ sơ trực tiếp tại cơ quan nào?"
+    },
+    {
+      "id": "TONE-B05",
+      "group": "Cư trú",
+      "infoType": "OVERVIEW",
+      "expectedDecision": "ANSWER",
+      "expectedProcedureCode": "TTHC-CR-04",
+      "query": "Tóm tắt quy trình gia hạn tạm trú, cấp thị thực mới cho người nước ngoài đang tạm trú ở Việt Nam."
+    },
+    {
+      "id": "TONE-B06",
+      "group": "Chứng thực",
+      "infoType": "LOCATION",
+      "expectedDecision": "ANSWER",
+      "expectedProcedureCode": "TTHC-CT-01",
+      "query": "Thủ tục chứng thực bản sao từ bản chính được tiếp nhận và giải quyết tại nơi nào ở cấp xã?"
+    },
+    {
+      "id": "TONE-B07",
+      "group": "Chứng thực",
+      "infoType": "OVERVIEW",
+      "expectedDecision": "ANSWER",
+      "expectedProcedureCode": "TTHC-CT-08",
+      "query": "Thủ tục chứng thực di chúc tại UBND cấp xã thực hiện theo các bước nào?"
+    },
+    {
+      "id": "TONE-B08",
+      "group": "Bảo trợ xã hội",
+      "infoType": "LOCATION",
+      "expectedDecision": "ANSWER",
+      "expectedProcedureCode": "TTHC-BT-01",
+      "query": "Nộp hồ sơ đề nghị hưởng trợ cấp xã hội hằng tháng ở đâu tại địa phương?"
+    },
+    {
+      "id": "TONE-B09",
+      "group": "Bảo trợ xã hội & Người có công",
+      "infoType": "DOCUMENTS",
+      "expectedDecision": "ANSWER",
+      "expectedProcedureCode": "TTHC-NCC-01",
+      "query": "Thủ tục tiếp nhận hồ sơ giải quyết chế độ ưu đãi đối với Người có công với cách mạng cần chuẩn bị hồ sơ gì?"
+    },
+    {
+      "id": "TONE-B10",
+      "group": "Đất đai & Môi trường",
+      "infoType": "LOCATION",
+      "expectedDecision": "ANSWER",
+      "expectedProcedureCode": "TTHC-MT-01",
+      "query": "Thủ tục đăng ký môi trường cấp xã nộp hồ sơ và nhận kết quả tại cơ quan nào?"
+    }
+  ]
+}

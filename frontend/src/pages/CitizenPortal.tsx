@@ -8,9 +8,11 @@ import { resolveChatDisplay } from '../utils/chatDisplayContract';
 import {
   advanceContextOnUserInput,
   createEmptyChatContextFrame,
+  formatChatAnswerWithFraming,
   resetChatContextFrame,
   resolvePostDecisionPresentation,
   updateContextAfterBotReply,
+  type ChatAnswerFraming,
   type ChatContextFrame,
   type ChatPendingQuestion,
   type PostDecisionPresentation,
@@ -73,6 +75,7 @@ export interface ChatMessage {
   userQuestion?: string;
   preferredSectionId?: PostDecisionSectionId;
   scenarioPresentation?: boolean;
+  answerFraming?: ChatAnswerFraming;
   pendingQuestion?: ChatPendingQuestion;
   topicEpoch?: number;
   ragData?: RagResponse;
@@ -122,6 +125,7 @@ export function buildBotChatMessage(params: {
     id,
     sender: 'bot',
     text: canonicalText,
+    answerFraming: postDecisionPresentation?.answerFraming,
     userQuestion,
     preferredSectionId: postDecisionPresentation?.preferredSectionId ?? null,
     scenarioPresentation: Boolean(postDecisionPresentation?.scenarioMatched),
@@ -342,7 +346,8 @@ const StructuredBotMessage: React.FC<StructuredBotMessageProps> = ({
   if (parsedSections.length === 0) {
     return (
       <div className="flex flex-col gap-2.5 text-sm md:text-base leading-relaxed text-[#0F172A]">
-        {msg.text.split('\n').map((line, lIdx) => renderLine(line, lIdx))}
+        {formatChatAnswerWithFraming(msg.text, msg.answerFraming).split('\n')
+          .map((line, lIdx) => renderLine(line, lIdx))}
       </div>
     );
   }
@@ -364,6 +369,7 @@ const StructuredBotMessage: React.FC<StructuredBotMessageProps> = ({
           </div>
         )}
 
+        {msg.answerFraming && renderLine(msg.answerFraming.opening, 0)}
         {/* Wizard Step Indicator Card */}
         <div className="p-3.5 rounded-xl bg-amber-50/90 border border-amber-200 shadow-xs">
           <div className="flex items-center justify-between text-xs sm:text-sm font-bold text-amber-950 mb-2">
@@ -394,6 +400,7 @@ const StructuredBotMessage: React.FC<StructuredBotMessageProps> = ({
           </div>
         </div>
 
+        {msg.answerFraming && renderLine(msg.answerFraming.closing, 0)}
         {/* Wizard Navigation Controls */}
         <div className="pt-2 flex items-center justify-between gap-3">
           <button
@@ -459,12 +466,14 @@ const StructuredBotMessage: React.FC<StructuredBotMessageProps> = ({
         </h3>
       )}
 
+      {msg.answerFraming && !msg.answerFraming.afterFactLead && renderLine(msg.answerFraming.opening, 0)}
       {/* Phần trả lời tóm tắt trực tiếp (2-3 câu ngắn gọn) */}
       {preambleLines.length > 0 && (
         <div className="flex flex-col gap-1.5">
           {preambleLines.map((l, lIdx) => renderLine(l, lIdx))}
         </div>
       )}
+      {msg.answerFraming?.afterFactLead && renderLine(msg.answerFraming.opening, 0)}
       {parsedSections.length > 0 && (
         <div className="flex flex-col gap-1.5">
           {parsedSections[0].lines.slice(0, 3).map((l, lIdx) => renderLine(l, lIdx))}
@@ -546,6 +555,7 @@ const StructuredBotMessage: React.FC<StructuredBotMessageProps> = ({
           )}
         </div>
       )}
+      {msg.answerFraming && renderLine(msg.answerFraming.closing, 0)}
     </div>
   );
 };
@@ -922,7 +932,7 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
       // Auto-play audio if enabled by user (for elderly citizens)
       if (isAudioAutoPlay && botMsg.text) {
         setTimeout(() => {
-          toggleSpeech(sanitizeCitizenText(botMsg.text), botMsgId);
+          toggleSpeech(sanitizeCitizenText(formatChatAnswerWithFraming(botMsg.text, botMsg.answerFraming)), botMsgId);
         }, 300);
       }
     } catch (err) {
@@ -1746,7 +1756,7 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
                           <div className="flex items-center gap-1 shrink-0">
                             <button
                               type="button"
-                              onClick={() => toggleSpeech(sanitizeCitizenText(msg.text), msg.id)}
+                              onClick={() => toggleSpeech(sanitizeCitizenText(formatChatAnswerWithFraming(msg.text, msg.answerFraming)), msg.id)}
                               className={`inline-flex items-center gap-1 font-medium text-xs px-2 py-1 rounded-lg transition cursor-pointer select-none gov-focus-ring ${
                                 speakingId === msg.id
                                   ? 'bg-red-50 text-[#991B1B] border border-red-200 font-semibold'
@@ -1774,7 +1784,7 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
 
                             <button
                               type="button"
-                              onClick={() => copyToClipboard(msg.text, msg.id)}
+                              onClick={() => copyToClipboard(formatChatAnswerWithFraming(msg.text, msg.answerFraming), msg.id)}
                               className="text-slate-600 hover:text-[#9F0C1E] flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-slate-100 transition font-medium cursor-pointer gov-focus-ring"
                               title="Sao chép nội dung"
                             >
