@@ -261,13 +261,26 @@ function splitLongValuePreservingExceptions(
 
   // Pick a clean clause boundary within 200 chars without ever appending '...'
   const firstBreak = withDot.slice(0, 200);
-  const commaIdx = Math.max(firstBreak.lastIndexOf('. '), firstBreak.lastIndexOf('; '), firstBreak.lastIndexOf(', '));
-  let head = commaIdx >= 40 ? withDot.slice(0, commaIdx).trim() : firstBreak.trim();
+  const parenIdx = firstBreak.indexOf(' (');
+  const commaIdx = Math.max(
+    firstBreak.lastIndexOf('. '),
+    firstBreak.lastIndexOf('; '),
+    firstBreak.lastIndexOf(', '),
+    parenIdx >= 40 ? parenIdx : -1
+  );
+  const splitIdx = commaIdx >= 40 ? commaIdx : firstBreak.length;
+  let head = withDot.slice(0, splitIdx).trim();
   head = /[.!?]$/.test(head) ? head : `${head}.`;
 
-  // If the full text wasn't captured in head + exception, attach remaining details cleanly in essentialConditions
-  if (head.length < withDot.length && updatedConditions.length === 0) {
-    updatedConditions.push(withDot);
+  // If the full text wasn't captured in head + exception, attach ONLY the remaining non-overlapping tail cleanly
+  if (splitIdx < withDot.length && updatedConditions.length === 0) {
+    const remainder = withDot
+      .slice(splitIdx)
+      .replace(/^[\s.,;\-—]+/, '')
+      .trim();
+    if (remainder && remainder !== '.') {
+      updatedConditions.push(/[.!?]$/.test(remainder) ? remainder : `${remainder}.`);
+    }
   }
 
   return {

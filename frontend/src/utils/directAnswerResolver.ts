@@ -374,6 +374,22 @@ function resolveRagVerifiedField(
     }
   }
 
+  // If a combined TIME metadata blob includes procedure preamble or an embedded unrequested fee clause,
+  // extract only the clean processing-time clause so unapproved fee lines never leak inside TIME answers.
+  if (field === 'TIME' && value) {
+    const timeClauseMatch = value.match(/Thời hạn giải quyết\s*:\s*([\s\S]+?)(?=(?:\.\s*|\s+)(?:Mức\s*phí|Lệ\s*phí)\s*(?:\/\s*lệ\s*phí)?\s*:|$)/i);
+    if (timeClauseMatch && timeClauseMatch[1]?.trim()) {
+      value = timeClauseMatch[1].trim().replace(/[.]+$/, '');
+    } else {
+      const strippedFeeTail = value
+        .replace(/(?:[.;]\s*|\s+)(?:Mức\s*phí|Lệ\s*phí)(?:\s*\/\s*lệ\s*phí)?\s*:[\s\S]*$/i, '')
+        .trim();
+      if (strippedFeeTail) {
+        value = strippedFeeTail.replace(/[.]+$/, '');
+      }
+    }
+  }
+
   if (!value || !sourceRef || sourceRef === 'chưa xác minh') {
     return {
       field,

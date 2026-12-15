@@ -95,6 +95,23 @@ function auditProcedure(seed, webItem, mobileItem) {
   let feeCond = '';
   let feeUnverifiedNote = '';
   let feeNote = '';
+  let feePendingSources = [];
+  let timePendingSources = [];
+  let locPendingSources = [];
+
+  if (code === 'TTHC-HT-01') {
+    feePendingSources = [
+      'Nghị quyết 46/2026/NQ-HĐND tỉnh An Giang — Điều 3 (miễn lệ phí đăng ký khai sinh đúng hạn cho công dân Việt Nam cư trú trong nước và các nhóm miễn khác gồm trẻ em; không suy diễn cứ quá hạn là phải đóng phí; rà lại khoản 3 trước 01/03/2027) · https://angiang.gov.vn/vi/an-giang-quy-dinh-muc-thu-mien-thu-nop-quan-ly-va-su-dung-le-phi-ho-tich',
+      'Bảng công bố mức thu lệ phí hộ tịch kèm NQ 46/2026/NQ-HĐND (xã Bình An, An Giang — 8.000 đồng cho nhóm không đúng hạn hoặc đăng ký lại; xét diện miễn và kênh nộp trước khi áp dụng, không dùng cho bản sao) · https://binhan.angiang.gov.vn/trien-khai-nghi-quyet-hoi-dong-nhan-tinh-quy-dinh-muc-thu-miem-thu-nop-quan-ly-va-su-dung-le-phi-ho-tich-tren-dia-ban-tinh-an-giang-kem-theo-nghi',
+      'Nghị quyết 02/2026/NQ-HĐND tỉnh An Giang (mức thu 0 đồng cho phí/lệ phí thuộc thẩm quyền HĐND tỉnh khi nộp dịch vụ công trực tuyến; tham chiếu TB niêm yết P. Vĩnh Thông tr. 3; kiểm tra phạm vi và hiệu lực theo ngày nộp) · https://angiang.gov.vn/vi/nghi-quyet-quy-dinh-muc-thu-0-dong-doi-voi-phi-le-phi-thuoc-tham-quyen-quyet-dinh-cua-hoi-dong-nhan-dan-tinh-khi-thuc-hien-dich-vu-cong-truc-tuyen-tren-dia-ban-tinh-an-giang',
+    ];
+    timePendingSources = [
+      'Quyết định 73/QĐ-UBND tỉnh An Giang, trang 3 (quy tắc riêng cho hồ sơ nhận sau 15 giờ; kiểm tra bản thay thế mới nhất theo đúng mã 1.001193, không dùng thời hạn đăng ký lại cho đăng ký lần đầu) · https://angiang.gov.vn/sites/default/files/2026/01/tap-tin-dinh-kem/73-qd-ubndsignedsigned.pdf#page=3',
+    ];
+    locPendingSources = [
+      'Quyết định 73/QĐ-UBND tỉnh An Giang, trang 3 (đối chiếu địa điểm tiếp nhận theo mã 1.001193 tại cấp xã An Giang) · https://angiang.gov.vn/sites/default/files/2026/01/tap-tin-dinh-kem/73-qd-ubndsignedsigned.pdf#page=3',
+    ];
+  }
 
   if (isOutOfScope) {
     feeStatus = 'NOT_APPLICABLE';
@@ -110,7 +127,7 @@ function auditProcedure(seed, webItem, mobileItem) {
     feeValue = 'Miễn lệ phí khi đăng ký khai sinh lần đầu đúng hạn';
     feeCond = 'Áp dụng khi đăng ký đúng hạn trong thời hạn 60 ngày kể từ ngày sinh con.';
     feeUnverifiedNote = 'Mức lệ phí khi đăng ký khai sinh quá hạn tại địa phương hiện chưa xác minh được.';
-    feeNote = 'Seed backend ghi "Miễn phí / Không thu lệ phí" thiếu điều kiện đúng hạn và mức quá hạn; Mobile ghi miễn phí khi đúng hạn 60 ngày.';
+    feeNote = 'Seed backend ghi "Miễn phí / Không thu lệ phí" thiếu điều kiện đúng hạn và mức quá hạn; Mobile ghi miễn phí khi đúng hạn 60 ngày. Chờ người duyệt rà: NQ 46/2026/NQ-HĐND Điều 3 (đúng hạn, nhóm miễn), bảng phí kèm theo (8.000đ quá hạn/đăng ký lại), và NQ 02/2026/NQ-HĐND (0đ trực tuyến).';
   } else if (feeCheck.kind === 'TRUNCATED' || feeCheck.kind === 'EMPTY') {
     // Check if Mobile KB has a verified explicit free/amount or also unverified
     feeStatus = 'CONFLICT';
@@ -264,10 +281,10 @@ function auditProcedure(seed, webItem, mobileItem) {
     keywords: Array.isArray(mobileItem?.keywords) ? mobileItem.keywords : [],
     requiredDocumentsTotal: docSummary.totalItems || mobileDocs.length,
     rows: [
-      { field: 'FEE', mobileVal: mobileFee, webVal: webFee || `(xem seed: ${backendFee})`, backendVal: backendFee, status: feeStatus, cond: feeCond, value: feeValue, unverifiedNote: feeUnverifiedNote, note: feeNote },
-      { field: 'TIME', mobileVal: mobileTime, webVal: `(seed)`, backendVal: backendTime, status: timeStatus, cond: timeCond, value: timeValue, unverifiedNote: '', note: timeNote },
-      { field: 'DOCUMENTS', mobileVal: mobileDocs.join(' | '), webVal: `(seed ${docSummary.totalItems} items)`, backendVal: docSummary.highlights.join(' | '), status: docStatus, cond: docCond, value: docValue, unverifiedNote: '', note: docNote },
-      { field: 'LOCATION', mobileVal: mobileLoc, webVal: webLoc, backendVal: backendLoc, status: locStatus, cond: locCond, value: locValue, unverifiedNote: '', note: locNote },
+      { field: 'FEE', mobileVal: mobileFee, webVal: webFee || `(xem seed: ${backendFee})`, backendVal: backendFee, status: feeStatus, cond: feeCond, value: feeValue, unverifiedNote: feeUnverifiedNote, note: feeNote, pendingSources: feePendingSources },
+      { field: 'TIME', mobileVal: mobileTime, webVal: `(seed)`, backendVal: backendTime, status: timeStatus, cond: timeCond, value: timeValue, unverifiedNote: '', note: timeNote, pendingSources: timePendingSources },
+      { field: 'DOCUMENTS', mobileVal: mobileDocs.join(' | '), webVal: `(seed ${docSummary.totalItems} items)`, backendVal: docSummary.highlights.join(' | '), status: docStatus, cond: docCond, value: docValue, unverifiedNote: '', note: docNote, pendingSources: [] },
+      { field: 'LOCATION', mobileVal: mobileLoc, webVal: webLoc, backendVal: backendLoc, status: locStatus, cond: locCond, value: locValue, unverifiedNote: '', note: locNote, pendingSources: locPendingSources },
     ],
     sourceRef,
   };
@@ -280,7 +297,7 @@ function main() {
 
   const audited = [];
   const csvLines = [
-    'procedureCode,officialPortalCode,procedureName,catalogStatus,field,mobileValue,webValue,backendValue,status,essentialCondition,sourceRef,reviewedDate,scope,reviewerStatus,auditNotes',
+    'procedureCode,officialPortalCode,procedureName,catalogStatus,field,mobileValue,webValue,backendValue,status,essentialCondition,sourceRef,pendingReviewSources,reviewedDate,scope,reviewerStatus,auditNotes',
   ];
   const counts = { VERIFIED: 0, MISSING: 0, CONFLICT: 0, NOT_APPLICABLE: 0 };
 
@@ -303,6 +320,7 @@ function main() {
           r.status,
           r.cond,
           res.sourceRef,
+          (r.pendingSources || []).join(' || '),
           REVIEWED_DATE,
           res.catalogStatus === 'OUT_OF_WARD_SCOPE' ? 'OUT_OF_WARD_SCOPE' : 'AN_GIANG_WARD',
           'AUTOMATED_T02_AUDIT_PENDING_HUMAN_SIGNOFF',
@@ -340,6 +358,7 @@ function main() {
           essentialCondition: byField.FEE.cond || null,
           unverifiedNote: byField.FEE.unverifiedNote || null,
           sourceRef: item.sourceRef,
+          pendingReviewSources: byField.FEE.pendingSources.length > 0 ? byField.FEE.pendingSources : undefined,
           scope: item.catalogStatus === 'OUT_OF_WARD_SCOPE' ? 'OUT_OF_WARD_SCOPE' : 'AN_GIANG_WARD',
           reviewerStatus: 'AUTOMATED_T02_AUDIT_PENDING_HUMAN_SIGNOFF',
           humanApproved: false,
@@ -350,6 +369,7 @@ function main() {
           essentialCondition: byField.TIME.cond || null,
           unverifiedNote: null,
           sourceRef: item.sourceRef,
+          pendingReviewSources: byField.TIME.pendingSources.length > 0 ? byField.TIME.pendingSources : undefined,
           scope: item.catalogStatus === 'OUT_OF_WARD_SCOPE' ? 'OUT_OF_WARD_SCOPE' : 'AN_GIANG_WARD',
           reviewerStatus: 'AUTOMATED_T02_AUDIT_PENDING_HUMAN_SIGNOFF',
           humanApproved: false,
@@ -370,6 +390,7 @@ function main() {
           essentialCondition: byField.LOCATION.cond || null,
           unverifiedNote: null,
           sourceRef: item.sourceRef,
+          pendingReviewSources: byField.LOCATION.pendingSources.length > 0 ? byField.LOCATION.pendingSources : undefined,
           scope: item.catalogStatus === 'OUT_OF_WARD_SCOPE' ? 'OUT_OF_WARD_SCOPE' : 'AN_GIANG_WARD',
           reviewerStatus: 'AUTOMATED_T02_AUDIT_PENDING_HUMAN_SIGNOFF',
           humanApproved: false,
@@ -396,6 +417,7 @@ export interface PublicCatalogFieldFact {
   essentialCondition: string | null;
   unverifiedNote: string | null;
   sourceRef: string;
+  pendingReviewSources?: string[];
   scope: string;
   reviewerStatus: AuditedReviewerStatus;
   humanApproved: boolean;

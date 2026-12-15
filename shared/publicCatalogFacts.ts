@@ -16,6 +16,7 @@ export interface PublicCatalogFieldFact {
   essentialCondition: string | null;
   unverifiedNote: string | null;
   sourceRef: string;
+  pendingReviewSources?: string[];
   scope: string;
   reviewerStatus: AuditedReviewerStatus;
   humanApproved: boolean;
@@ -1438,6 +1439,11 @@ export const PUBLIC_CATALOG_FACTS: Record<string, PublicCatalogProcedureFacts> =
         "essentialCondition": "Áp dụng khi đăng ký đúng hạn trong thời hạn 60 ngày kể từ ngày sinh con.",
         "unverifiedNote": "Mức lệ phí khi đăng ký khai sinh quá hạn tại địa phương hiện chưa xác minh được.",
         "sourceRef": "TTHC-HT-01 (1.001193) · https://dichvucong.gov.vn",
+        "pendingReviewSources": [
+          "Nghị quyết 46/2026/NQ-HĐND tỉnh An Giang — Điều 3 (miễn lệ phí đăng ký khai sinh đúng hạn cho công dân Việt Nam cư trú trong nước và các nhóm miễn khác gồm trẻ em; không suy diễn cứ quá hạn là phải đóng phí; rà lại khoản 3 trước 01/03/2027) · https://angiang.gov.vn/vi/an-giang-quy-dinh-muc-thu-mien-thu-nop-quan-ly-va-su-dung-le-phi-ho-tich",
+          "Bảng công bố mức thu lệ phí hộ tịch kèm NQ 46/2026/NQ-HĐND (xã Bình An, An Giang — 8.000 đồng cho nhóm không đúng hạn hoặc đăng ký lại; xét diện miễn và kênh nộp trước khi áp dụng, không dùng cho bản sao) · https://binhan.angiang.gov.vn/trien-khai-nghi-quyet-hoi-dong-nhan-tinh-quy-dinh-muc-thu-miem-thu-nop-quan-ly-va-su-dung-le-phi-ho-tich-tren-dia-ban-tinh-an-giang-kem-theo-nghi",
+          "Nghị quyết 02/2026/NQ-HĐND tỉnh An Giang (mức thu 0 đồng cho phí/lệ phí thuộc thẩm quyền HĐND tỉnh khi nộp dịch vụ công trực tuyến; tham chiếu TB niêm yết P. Vĩnh Thông tr. 3; kiểm tra phạm vi và hiệu lực theo ngày nộp) · https://angiang.gov.vn/vi/nghi-quyet-quy-dinh-muc-thu-0-dong-doi-voi-phi-le-phi-thuoc-tham-quyen-quyet-dinh-cua-hoi-dong-nhan-dan-tinh-khi-thuc-hien-dich-vu-cong-truc-tuyen-tren-dia-ban-tinh-an-giang"
+        ],
         "scope": "AN_GIANG_WARD",
         "reviewerStatus": "AUTOMATED_T02_AUDIT_PENDING_HUMAN_SIGNOFF",
         "humanApproved": false
@@ -1448,6 +1454,9 @@ export const PUBLIC_CATALOG_FACTS: Record<string, PublicCatalogProcedureFacts> =
         "essentialCondition": "Cần đối chiếu điều kiện xác minh (Backend: ONLINE: 1 ngày | POSTAL: 1 ngày | DIRECT: 1 ngày; Mobile: 01 ngày làm việc (tối đa 05 ngày nếu xác minh)).",
         "unverifiedNote": null,
         "sourceRef": "TTHC-HT-01 (1.001193) · https://dichvucong.gov.vn",
+        "pendingReviewSources": [
+          "Quyết định 73/QĐ-UBND tỉnh An Giang, trang 3 (quy tắc riêng cho hồ sơ nhận sau 15 giờ; kiểm tra bản thay thế mới nhất theo đúng mã 1.001193, không dùng thời hạn đăng ký lại cho đăng ký lần đầu) · https://angiang.gov.vn/sites/default/files/2026/01/tap-tin-dinh-kem/73-qd-ubndsignedsigned.pdf#page=3"
+        ],
         "scope": "AN_GIANG_WARD",
         "reviewerStatus": "AUTOMATED_T02_AUDIT_PENDING_HUMAN_SIGNOFF",
         "humanApproved": false
@@ -1468,6 +1477,9 @@ export const PUBLIC_CATALOG_FACTS: Record<string, PublicCatalogProcedureFacts> =
         "essentialCondition": null,
         "unverifiedNote": null,
         "sourceRef": "TTHC-HT-01 (1.001193) · https://dichvucong.gov.vn",
+        "pendingReviewSources": [
+          "Quyết định 73/QĐ-UBND tỉnh An Giang, trang 3 (đối chiếu địa điểm tiếp nhận theo mã 1.001193 tại cấp xã An Giang) · https://angiang.gov.vn/sites/default/files/2026/01/tap-tin-dinh-kem/73-qd-ubndsignedsigned.pdf#page=3"
+        ],
         "scope": "AN_GIANG_WARD",
         "reviewerStatus": "AUTOMATED_T02_AUDIT_PENDING_HUMAN_SIGNOFF",
         "humanApproved": false
