@@ -85,7 +85,7 @@ test('Matrix (a): approved clear answer caps core summary <= 5 lines, removes ?,
   assert.ok(compact.actions.length > 0);
 });
 
-test('Matrix (c): unapproved fact cites clickable detail DVCQG URL + reviewedDate without repeating Một cửa', () => {
+test('Matrix (c): unapproved fact keeps the source in the link and copy, away from the visible and spoken answer', () => {
   const compact = buildCompactChatAnswer(
     resolveDirectAnswer('Lệ phí đăng ký khai sinh là bao nhiêu?', {
       answer: 'Mức phí tham khảo.',
@@ -99,14 +99,73 @@ test('Matrix (c): unapproved fact cites clickable detail DVCQG URL + reviewedDat
     })
   );
   assert.ok(compact.summary.includes('chưa xác minh được'));
-  assert.ok(compact.summary.includes('https://vpcp.dichvucong.gov.vn/p/home/dvc-chi-tiet-thu-tuc-dung-chung.html?ma_thu_tuc=1.001193'));
-  assert.ok(compact.summary.includes('2026-12-15'));
+  assert.doesNotMatch(compact.summary, /https?:\/\//);
+  assert.doesNotMatch(compact.ttsFullText, /https?:\/\//);
+  assert.ok(compact.copyText.includes('2026-12-15'));
   assert.equal((compact.summary.match(/Bộ phận Một cửa/gi) || []).length, 1);
   assert.ok(!compact.summary.trim().endsWith('?'));
   assert.ok(!compact.summary.includes('Miễn phí'));
   const sourceAct = compact.actions.find((a) => a.id === 'check-official-source');
-  assert.ok(sourceAct?.url?.startsWith('https://vpcp.dichvucong.gov.vn/'));
+  assert.equal(sourceAct?.url, 'https://vpcp.dichvucong.gov.vn/p/home/dvc-chi-tiet-thu-tuc-dung-chung.html?ma_thu_tuc=1.001193');
+  assert.ok(compact.copyText.includes(sourceAct!.url!));
   assert.equal(resolveWebCompactActionTarget(sourceAct!).kind, 'external-url');
+});
+
+test('a general procedure request after a fee response drops the old field but keeps the procedure', () => {
+  const options = { activeWardScope: 'AG_P_RACHGIA', activeWardName: 'Phường Rạch Giá' };
+  const reply = {
+    answer: 'Bạn có thể chuẩn bị hồ sơ đăng ký khai sinh và xem hướng dẫn nộp hồ sơ.',
+    resolvedProcedureCode: 'TTHC-HT-01',
+    display: { rawDecision: 'ANSWER' as const },
+  };
+  const initial = advanceContextOnUserInput(createEmptyChatContextFrame(options.activeWardScope), 'phí khai sinh bao nhiêu');
+  const fee = buildCompactChatAnswer(resolveDirectAnswer(initial, reply, options));
+  assert.equal(fee.mode, 'DIRECT_UNVERIFIED_HONEST');
+  const frame = updateContextAfterBotReply(initial.nextFrame, { ...reply, pendingQuestion: fee.pendingQuestion });
+
+  for (const query of ['tôi làm giấy khai sinh', 'đăng ký khai sinh']) {
+    const general = advanceContextOnUserInput(frame, query);
+    assert.equal(general.outboundQuery, query);
+    assert.equal(general.nextFrame.documentInFocus?.procedureCode, 'TTHC-HT-01');
+    assert.equal(general.topicSwitched, false);
+    assert.equal(general.nextFrame.requestedFact, null);
+    assert.deepEqual(general.nextFrame.requestedFacts, []);
+    for (const compactDirectAnswerEnabled of [false, true]) {
+      const direct = resolveDirectAnswer(general, reply, {
+        ...options,
+        flags: { compactDirectAnswerEnabled, publicCatalogCardEnabled: false },
+      });
+      assert.deepEqual(direct.requestedFields, []);
+      assert.match(buildCompactChatAnswer(direct).summary, /chuẩn bị hồ sơ/);
+      const clarified = buildCompactChatAnswer(resolveDirectAnswer(general, {
+        ...reply,
+        answer: 'Mình chưa chắc. Có phải bạn hỏi về Thủ tục đăng ký khai sinh?',
+        abstained: true,
+        needsClarification: true,
+        display: { rawDecision: 'CLARIFY' },
+      }, {
+        ...options,
+        flags: { compactDirectAnswerEnabled, publicCatalogCardEnabled: false },
+      }));
+      assert.equal(clarified.rawDecision, 'CLARIFY');
+      assert.equal(clarified.provenance, 'UNVERIFIED_HONEST');
+      assert.ok(clarified.isCompactMode);
+      assert.match(clarified.summary, /hướng dẫn đăng ký khai sinh/);
+      assert.doesNotMatch(clarified.summary, /\?|https?:\/\//);
+      assert.deepEqual(clarified.suggestions, []);
+      assert.ok(clarified.actions.some(action => action.id === 'check-official-source' && action.url?.includes('1.001193')));
+    }
+    const followUp = advanceContextOnUserInput(general.nextFrame, 'còn bao lâu?');
+    assert.equal(followUp.nextFrame.documentInFocus?.procedureCode, 'TTHC-HT-01');
+    assert.deepEqual(followUp.nextFrame.requestedFacts, ['TIME']);
+  }
+
+  const overdue = advanceContextOnUserInput(frame, 'khai sinh quá hạn');
+  assert.deepEqual(overdue.nextFrame.requestedFacts, ['FEE']);
+  assert.equal(overdue.nextFrame.confirmedFacts.overdue, true);
+  const missingProcedure = advanceContextOnUserInput(createEmptyChatContextFrame(), 'phí làm giấy bao nhiêu');
+  const clarified = advanceContextOnUserInput(missingProcedure.nextFrame, 'tôi làm giấy khai sinh');
+  assert.deepEqual(clarified.nextFrame.requestedFacts, ['FEE']);
 });
 
 test('Matrix (d) & (f): no-context and contextless follow-up return 1-line intro + popular chips without asking ?', () => {

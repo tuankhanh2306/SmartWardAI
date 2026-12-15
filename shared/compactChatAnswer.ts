@@ -827,14 +827,10 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
     }
 
     const alreadyMentionsOneStop = allowedLines.some((l) => /bộ phận một cửa/i.test(l));
-    const pointerNote = resolution.officialPointer
-      ? alreadyMentionsOneStop
-        ? `Nguồn công bố chính thức để đối chiếu: ${resolution.officialPointer.url} (đối chiếu ${resolution.officialPointer.reviewedDate}).`
-        : `Bạn có thể xem nguồn công bố chính thức tại ${resolution.officialPointer.url} (đối chiếu ${resolution.officialPointer.reviewedDate}) hoặc hỏi trực tiếp Bộ phận Một cửa ${resolution.activeWardName || 'phường bạn'}.`
-      : alreadyMentionsOneStop
-        ? `Bạn bấm nút bên dưới để xem địa chỉ Bộ phận Một cửa ${resolution.activeWardName || 'phường bạn'} trước khi nộp hồ sơ.`
-        : `Bạn có thể hỏi trực tiếp Bộ phận Một cửa ${resolution.activeWardName || 'phường bạn'} để xác nhận mức cụ thể trước khi nộp hồ sơ.`;
-    const summaryText = [...allowedLines, pointerNote].join('\n');
+    const oneStopNote = alreadyMentionsOneStop
+      ? []
+      : [`Bạn có thể hỏi Bộ phận Một cửa ${resolution.activeWardName || 'phường bạn'} để xác nhận trước khi nộp hồ sơ.`];
+    const summaryText = [...allowedLines, ...oneStopNote].join('\n');
     const anyVerified = resolvedFields.some((r) => r.verified);
     const verifiedDetailLines = resolvedFields
       .filter((r) => r.verified && r.value)
@@ -875,11 +871,59 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
       suggestions: [],
       ttsShortText: cleanPlainCitizenText(summaryText),
       ttsFullText: fullText,
-      copyText: fullText,
+      copyText: resolution.officialPointer
+        ? `${fullText}\n\nNguồn đối chiếu (${resolution.officialPointer.reviewedDate}): ${resolution.officialPointer.url}`
+        : fullText,
       blockedFields,
       isOfflineLocalCatalog: resolution.isOfflineLocalCatalog,
       offlineCatalogDate: resolution.offlineCatalogDate,
       provenance: anyVerified ? 'RAG_VERIFIED' : 'UNVERIFIED_HONEST',
+    };
+  }
+
+  // A known procedure can still receive CLARIFY from RAG. Offer the published guide
+  // for the explicit procedure, without presenting the tentative reply as verified.
+  if (
+    (mode === 'OVERVIEW_COMPACT' || mode === 'LEGACY_PASSTHROUGH') &&
+    rawDecision === 'CLARIFY' &&
+    resolution.parsedIntent.explicitProcedure.primary?.procedureCode === resolution.procedureCode
+  ) {
+    const procedure = getShortProcedureLabel(resolution);
+    const summary = `Bạn có thể mở hướng dẫn ${procedure} để xem giấy tờ cần chuẩn bị và cách nộp hồ sơ.`;
+    const source = resolution.officialPointer;
+    return {
+      isCompactMode: true,
+      isPublicCatalogCard: false,
+      rawDecision,
+      mode: 'OVERVIEW_COMPACT',
+      procedureCode: resolution.procedureCode,
+      procedureName: resolution.procedureName,
+      procedureKnown: true,
+      hideProcedureNameQuestion: true,
+      clarifyHeader: null,
+      summary,
+      essentialConditions: [],
+      details: null,
+      detailsButtonLabel: null,
+      documentsTruncatedInSummary: false,
+      sourceRefs: [],
+      actions: [
+        {
+          id: 'check-official-source',
+          label: 'Xem hướng dẫn thủ tục',
+          ...(source ? { url: source.url } : {}),
+        },
+        { id: 'open-one-stop-office', label: 'Nơi tiếp nhận Một cửa' },
+      ],
+      pendingQuestion: null,
+      suggestions: [],
+      ttsShortText: summary,
+      ttsFullText: summary,
+      copyText: source ? `${summary}\n\nNguồn đối chiếu (${source.reviewedDate}): ${source.url}` : summary,
+      blockedFields,
+      isOfflineLocalCatalog: resolution.isOfflineLocalCatalog,
+      offlineCatalogDate: resolution.offlineCatalogDate,
+      provenance: 'UNVERIFIED_HONEST',
     };
   }
 

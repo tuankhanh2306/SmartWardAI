@@ -37,3 +37,11 @@ Mỗi lượt chạy bắt đầu bằng PostgreSQL, Redis, Sidecar và API mớ
 - Hai bộ kiểm tra độc lập đạt **88/88** ca đối chiếu tên thủ tục và **44/44** ca kiểm soát dữ kiện.
 - Chỉ số giảm hỏi lại trên DEV và DEV-2 được đánh giá từ phản hồi mô phỏng. Kết quả dùng để kiểm tra thay đổi hiển thị. [12 câu trả lời và số liệu DEV](p2-12-cases-verbatim.md)
 - Nghiệm thu thao tác trên iPhone và Android thật còn mở. Các mức phí dùng ô đã phê duyệt trong ca kiểm thử vẫn là dữ liệu giả lập. Chờ dữ liệu có chữ ký của người duyệt trước khi nạp dữ kiện cho người dân.
+
+## Lỗi hỏi tiếp được phát hiện trên iPhone
+
+Chuỗi `phí khai sinh bao nhiêu` → `tôi làm giấy khai sinh` cho thấy phiên chat kéo trường lệ phí sang một lượt yêu cầu hướng dẫn chung. Bản sửa giữ thủ tục trong ngữ cảnh và bỏ trường cũ ở lượt này. Câu hỏi nối tiếp như `còn bao lâu?` lấy loại dữ kiện từ lượt mới. Nếu câu trước hỏi phí nhưng thiếu tên thủ tục, câu trả lời bổ sung tên vẫn giữ ý định hỏi phí.
+
+Playwright qua API Docker xác nhận ở cả hai chế độ hiển thị. Lượt đầu hiện nút nguồn và tránh in URL trong thẻ. Lượt thứ hai hiện nút **Xem hướng dẫn thủ tục** ngay cả khi quyết định gốc là `CLARIFY`. Chuỗi giữ mã `TTHC-HT-01` khi hỏi tiếp về thời hạn. Đường dẫn xuất hiện trong nội dung sao chép để người nhận tra được nguồn.
+
+Mobile đạt **203/203** test. Web đạt **13/13** nhóm hồi quy và **5/5** nhóm Playwright trả lời trực tiếp. Khi chạy thêm toàn bộ kiểm thử đơn vị Web, hai tệp `chatDisplayContract.test.ts` và `verifiedFactLead.test.ts` có cùng các lỗi đã tái hiện trên mốc trước bản vá `0338441`. Bản mới chưa thử lại trên iPhone thật.

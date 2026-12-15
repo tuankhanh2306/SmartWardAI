@@ -1325,6 +1325,7 @@ function advanceContextOnUserInputInternal(
   // 4. Answering "WHICH_PROCEDURE" while preserving a prior requestedFact (e.g. "còn phí?" -> "đăng ký khai sinh")
   if (
     mentionedDoc &&
+    !currentFrame.documentInFocus &&
     currentFrame.pendingQuestion === 'WHICH_PROCEDURE' &&
     (currentFrame.requestedFact || (currentFrame.requestedFacts && currentFrame.requestedFacts.length > 0)) &&
     !requestedFact
@@ -1838,11 +1839,15 @@ function advanceContextOnUserInputInternal(
 
     const isCopyOrExplicitSwitch =
       switching || parsedIntent.isExplicitCorrection;
+    // Naming the procedure again can start a general inquiry within the same topic.
+    // Carry a previous field only when the new turn adds a condition or continues a scenario.
+    const addsCondition = Object.values(parsedIntent.conditions).some((value) => value !== undefined);
+    const keepPreviousFact = !isCopyOrExplicitSwitch && (sameScenarioFamily || addsCondition);
     const nextRequestedFact =
       (nextScenario === 'SOCIAL_ASSISTANCE_ELIGIBILITY' && isSocialAssistanceFollowUpData) ||
       (nextScenario === 'LAND_CONSTRUCTION_SITUATION' && isLandConstructionFollowUpData)
         ? null
-        : requestedFact || (isCopyOrExplicitSwitch ? null : currentFrame.requestedFact);
+        : requestedFact ?? (keepPreviousFact ? currentFrame.requestedFact : null);
     const nextRequestedFacts =
       requestedFacts.length > 0
         ? requestedFacts
@@ -1850,7 +1855,7 @@ function advanceContextOnUserInputInternal(
             nextRequestedFact !== 'LEGAL_BASIS' &&
             nextRequestedFact !== 'ELIGIBILITY' &&
             nextRequestedFact !== 'OVERVIEW' &&
-            !isCopyOrExplicitSwitch
+            keepPreviousFact
           ? (currentFrame.requestedFacts && currentFrame.requestedFacts.length > 0
               ? currentFrame.requestedFacts
               : [nextRequestedFact])

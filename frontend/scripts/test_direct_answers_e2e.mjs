@@ -343,6 +343,7 @@ async function run() {
       const wrongWardTxt = await getLatestBotBubbleText(page);
       assert(!wrongWardTxt.includes('999.000'), `OFF/OFF must block wrong-ward 999.000: ${wrongWardTxt}`);
       assert(/chưa xác minh được/i.test(wrongWardTxt), `OFF/OFF states honest unverified note: ${wrongWardTxt}`);
+      assert(!/https?:\/\//i.test(wrongWardTxt), 'OFF/OFF shows the source in a link without printing the URL');
       assert(
         await page.locator('a[href*="ma_thu_tuc=1.001193"]:has-text("Kiểm tra nguồn công bố")').last().isVisible(),
         'OFF/OFF wrong-ward block must show clickable "Kiểm tra nguồn công bố" link'
@@ -353,9 +354,10 @@ async function run() {
       );
 
       // Non-blocked case in OFF/OFF MUST preserve full structured answer layout
-      await submitAndWaitReply(page, 'Đăng ký khai sinh làm như thế nào?', 2);
+      await submitAndWaitReply(page, 'tôi làm giấy khai sinh', 2);
       const legacyCopyTxt = await getLatestBotBubbleText(page);
-      assert(legacyCopyTxt.includes('1. TÓM TẮT THỦ TỤC'), `OFF/OFF non-blocked case keeps full structured layout: ${legacyCopyTxt}`);
+      assert(legacyCopyTxt.includes('THÀNH PHẦN HỒ SƠ') && legacyCopyTxt.includes('Giấy chứng sinh'), `OFF/OFF general request shows the procedure guidance: ${legacyCopyTxt}`);
+      assert(!/chưa xác minh được mức lệ phí/i.test(legacyCopyTxt), 'General procedure request must drop the old fee focus');
       console.log('  ✓ [PASS] 1. OFF/OFF default blocks wrong-ward leak with source link & keeps full layout on non-blocked cases');
       await page.close();
     }

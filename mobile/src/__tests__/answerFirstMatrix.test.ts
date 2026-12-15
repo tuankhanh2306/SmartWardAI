@@ -75,7 +75,7 @@ describe('Prompt 2 Answer-First Matrix (a–j) — Mobile & Offline Parity', () 
     expect(compact.summary).not.toContain('Thủ tục liên quan');
   });
 
-  it('(c) unapproved fact cites clickable detail DVCQG URL + reviewedDate without duplicate Một cửa', () => {
+  it('(c) unapproved fact keeps the source in the link and copy, away from the visible and spoken answer', () => {
     const compact = buildCompactChatAnswer(
       resolveDirectAnswer('Lệ phí đăng ký khai sinh là bao nhiêu?', { abstained: true, needsClarification: true }, {
         flags: { compactDirectAnswerEnabled: true, publicCatalogCardEnabled: true },
@@ -84,15 +84,58 @@ describe('Prompt 2 Answer-First Matrix (a–j) — Mobile & Offline Parity', () 
       })
     );
     expect(compact.summary).toContain('chưa xác minh được');
-    expect(compact.summary).toContain(
-      'https://vpcp.dichvucong.gov.vn/p/home/dvc-chi-tiet-thu-tuc-dung-chung.html?ma_thu_tuc=1.001193'
-    );
-    expect(compact.summary).toContain('2026-12-15');
+    expect(compact.summary).not.toMatch(/https?:\/\//);
+    expect(compact.ttsFullText).not.toMatch(/https?:\/\//);
+    expect(compact.copyText).toContain('2026-12-15');
     expect((compact.summary.match(/Bộ phận Một cửa/gi) || []).length).toBe(1);
     expect(compact.summary).not.toContain('Miễn phí');
     const sourceAct = compact.actions.find((a) => a.id === 'check-official-source');
-    expect(sourceAct?.url?.startsWith('https://vpcp.dichvucong.gov.vn/')).toBe(true);
+    expect(sourceAct?.url).toBe(
+      'https://vpcp.dichvucong.gov.vn/p/home/dvc-chi-tiet-thu-tuc-dung-chung.html?ma_thu_tuc=1.001193'
+    );
+    expect(compact.copyText).toContain(sourceAct!.url!);
     expect(resolveMobileCompactActionTarget(sourceAct!).kind).toBe('external-url');
+  });
+
+  it('returns to procedure guidance when users name a procedure again after a fee response', () => {
+    const reply = {
+      answer: 'Bạn có thể chuẩn bị hồ sơ đăng ký khai sinh và xem hướng dẫn nộp hồ sơ.',
+      resolvedProcedureCode: 'TTHC-HT-01',
+      display: { rawDecision: 'ANSWER' as const },
+    };
+    const initial = advanceContextOnUserInput(createEmptyChatContextFrame(), 'phí khai sinh bao nhiêu');
+    const fee = buildCompactChatAnswer(resolveDirectAnswer(initial, reply));
+    expect(fee.mode).toBe('DIRECT_UNVERIFIED_HONEST');
+    const frame = updateContextAfterBotReply(initial.nextFrame, { ...reply, pendingQuestion: fee.pendingQuestion });
+    const general = advanceContextOnUserInput(frame, 'tôi làm giấy khai sinh');
+    expect(general.outboundQuery).toBe('tôi làm giấy khai sinh');
+    expect(general.nextFrame.documentInFocus?.procedureCode).toBe('TTHC-HT-01');
+    expect(general.nextFrame.requestedFacts).toEqual([]);
+    for (const compactDirectAnswerEnabled of [false, true]) {
+      const direct = resolveDirectAnswer(general, reply, {
+        flags: { compactDirectAnswerEnabled, publicCatalogCardEnabled: false },
+      });
+      expect(direct.requestedFields).toEqual([]);
+      expect(buildCompactChatAnswer(direct).summary).toContain('chuẩn bị hồ sơ');
+      const clarified = buildCompactChatAnswer(resolveDirectAnswer(general, {
+        ...reply,
+        answer: 'Mình chưa chắc. Có phải bạn hỏi về Thủ tục đăng ký khai sinh?',
+        abstained: true,
+        needsClarification: true,
+        display: { rawDecision: 'CLARIFY' },
+      }, {
+        flags: { compactDirectAnswerEnabled, publicCatalogCardEnabled: false },
+      }));
+      expect(clarified.rawDecision).toBe('CLARIFY');
+      expect(clarified.isCompactMode).toBe(true);
+      expect(clarified.summary).toContain('hướng dẫn đăng ký khai sinh');
+      expect(clarified.summary).not.toMatch(/\?|https?:\/\//);
+      expect(clarified.suggestions).toEqual([]);
+      expect(clarified.actions.find(action => action.id === 'check-official-source')?.url).toContain('1.001193');
+    }
+    const followUp = advanceContextOnUserInput(general.nextFrame, 'còn bao lâu?');
+    expect(followUp.nextFrame.documentInFocus?.procedureCode).toBe('TTHC-HT-01');
+    expect(followUp.nextFrame.requestedFacts).toEqual(['TIME']);
   });
 
   it('(d) & (f) handle contextless queries and missing-context follow-ups via offline evaluator + answer-first', () => {
