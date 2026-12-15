@@ -1,0 +1,85 @@
+{
+  "capturedAt": "2026-12-15T02:47:43.234Z",
+  "gitCommit": "a073b4f",
+  "jarPath": "E:\\SmartWardAI\\backend\\target\\smartward-backend-1.0.0-SNAPSHOT.jar",
+  "jarSha256": "F549A557BAF9D157D92CC744AD0F40E4B4FB7A46A7AE2907A61F2FC0E70E3536",
+  "wardCode": "AG_P_RACHGIA",
+  "isolationProof": {
+    "benchRun": "20261215024708-cc5b92",
+    "verifyContainer": "smartward-bench-api-20261215024708-cc5b92",
+    "apiBase": "http://127.0.0.1:18094",
+    "mappedPort": "18094",
+    "network": "smartward-bench-net-20261215024708-cc5b92",
+    "postgresContainer": "smartward-bench-pg-20261215024708-cc5b92",
+    "postgresDb": "smartward_bench_db",
+    "redisContainer": "smartward-bench-redis-20261215024708-cc5b92",
+    "sidecarContainer": "smartward-bench-sidecar-20261215024708-cc5b92",
+    "profile": "dev",
+    "llmAnswerEnabled": false,
+    "llmPlannerEnabled": false,
+    "embeddingProvider": "sidecar",
+    "jarSha256": "F549A557BAF9D157D92CC744AD0F40E4B4FB7A46A7AE2907A61F2FC0E70E3536",
+    "ragIndexStatus": "READY",
+    "ragIndexActiveModel": "bkai_pho_bert_ft_v1",
+    "ragIndexSyncComplete": true,
+    "readinessVerified": true
+  },
+  "configuredThresholds": {
+    "agentsMdAndDefaultFallback": {
+      "theta": 0.78,
+      "thetaLower": 0.42
+    },
+    "bkaiPhoBertFtV1Runtime": {
+      "theta": 0.6,
+      "thetaLower": 0.48
+    }
+  },
+  "circularImportsBaseline": {
+    "totalCycles": 18,
+    "byDirectory": {
+      "shared": {
+        "fileCount": 7,
+        "cycleCount": 6,
+        "cycles": [
+          "shared/certificationScenarios.ts -> shared/chatContextFrame.ts -> shared/certificationScenarios.ts",
+          "shared/chatContextFrame.ts -> shared/civilStatusScenarios.ts -> shared/chatContextFrame.ts",
+          "shared/chatContextFrame.ts -> shared/landConstructionScenarios.ts -> shared/chatContextFrame.ts",
+          "shared/chatContextFrame.ts -> shared/residencyScenarios.ts -> shared/chatContextFrame.ts",
+          "shared/chatContextFrame.ts -> shared/socialAssistanceScenarios.ts -> shared/chatContextFrame.ts",
+          "shared/chatContextFrame.ts -> shared/verifiedFactLead.ts -> shared/chatContextFrame.ts"
+        ]
+      },
+      "frontend/src/utils": {
+        "fileCount": 18,
+        "cycleCount": 6,
+        "cycles": [
+          "frontend/src/utils/certificationScenarios.ts -> frontend/src/utils/chatContextFrame.ts -> frontend/src/utils/certificationScenarios.ts",
+          "frontend/src/utils/chatContextFrame.ts -> frontend/src/utils/civilStatusScenarios.ts -> frontend/src/utils/chatContextFrame.ts",
+          "frontend/src/utils/chatContextFrame.ts -> frontend/src/utils/landConstructionScenarios.ts -> frontend/src/utils/chatContextFrame.ts",
+          "frontend/src/utils/chatContextFrame.ts -> frontend/src/utils/residencyScenarios.ts -> frontend/src/utils/chatContextFrame.ts",
+          "frontend/src/utils/chatContextFrame.ts -> frontend/src/utils/socialAssistanceScenarios.ts -> frontend/src/utils/chatContextFrame.ts",
+          "frontend/src/utils/chatContextFrame.ts -> frontend/src/utils/verifiedFactLead.ts -> frontend/src/utils/chatContextFrame.ts"
+        ]
+      },
+      "mobile/src/core": {
+        "fileCount": 26,
+        "cycleCount": 6,
+        "cycles": [
+          "mobile/src/core/certificationScenarios.ts -> mobile/src/core/chatContextFrame.ts -> mobile/src/core/certificationScenarios.ts",
+          "mobile/src/core/chatContextFrame.ts -> mobile/src/core/civilStatusScenarios.ts -> mobile/src/core/chatContextFrame.ts",
+          "mobile/src/core/chatContextFrame.ts -> mobile/src/core/landConstructionScenarios.ts -> mobile/src/core/chatContextFrame.ts",
+          "mobile/src/core/chatContextFrame.ts -> mobile/src/core/residencyScenarios.ts -> mobile/src/core/chatContextFrame.ts",
+          "mobile/src/core/chatContextFrame.ts -> mobile/src/core/socialAssistanceScenarios.ts -> mobile/src/core/chatContextFrame.ts",
+          "mobile/src/core/chatContextFrame.ts -> mobile/src/core/verifiedFactLead.ts -> mobile/src/core/chatContextFrame.ts"
+        ]
+      }
+    }
+  },
+  "summary": {
+    "totalTurns": 10,
+    "clarifyTurns": 5,
+    "answerTurns": 5,
+    "maxRenderedLength": 9174,
+    "paragraphBreaksLostCount": 9
+  }
+}
