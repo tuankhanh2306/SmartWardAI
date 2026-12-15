@@ -15,22 +15,13 @@ import {
   isSafetyBlockedReply,
   type BotReplyContextSignal,
   type ContextTurnResolution,
+  type LandConstructionIntent,
   type PostDecisionPresentation,
-} from './chatContextFrame';
+} from './chatContextTypes';
+
+export type { LandConstructionIntent };
 
 export const LAND_CONSTRUCTION_SOURCE_VERIFIED_DATE = '2026-12-14';
-
-export type LandConstructionIntent =
-  | 'FIRST_CERTIFICATE'
-  | 'LAND_VARIATION_OR_UPDATE'
-  | 'LAND_INFO_REQUEST'
-  | 'LAND_DISPUTE_OR_OUT_OF_SCOPE'
-  | 'LAND_CONTRACT_DISPUTE'
-  | 'ENV_REGISTRATION'
-  | 'BUILD_PERMIT_CHECK'
-  | 'BUILD_EXEMPT_NOTICE'
-  | 'MULTI_INTENT'
-  | 'AMBIGUOUS';
 
 export interface VerifiedLandConstructionSource {
   id: string;

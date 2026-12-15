@@ -14,7 +14,7 @@ import {
   type BotReplyContextSignal,
   type ContextTurnResolution,
   type PostDecisionPresentation,
-} from './chatContextFrame';
+} from './chatContextTypes';
 
 export const LOST_BIRTH_SOURCE_REVIEW_DEADLINE = '2027-03-01';
 export const CIVIL_STATUS_SOURCE_REVIEW_DEADLINE = '2027-03-01';

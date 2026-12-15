@@ -17,7 +17,7 @@ import {
   type ContextTurnResolution,
   type PostDecisionPresentation,
   type SocialSubjectRole,
-} from './chatContextFrame';
+} from './chatContextTypes';
 
 export const SOCIAL_ASSISTANCE_SOURCE_VERIFIED_DATE = '2026-12-14';
 

@@ -8,244 +8,78 @@ import { resolveCivilStatusScenario } from './civilStatusScenarios';
 import { resolveResidencyScenario } from './residencyScenarios';
 import { resolveCertificationScenario } from './certificationScenarios';
 import { resolveSocialAssistanceScenario } from './socialAssistanceScenarios';
-import {
-  resolveLandConstructionScenario,
-  type LandConstructionIntent,
-} from './landConstructionScenarios';
+import { resolveLandConstructionScenario } from './landConstructionScenarios';
 import {
   resolveVerifiedFactLead,
   VERIFIED_LEGAL_DISCLAIMER,
+} from './verifiedFactLead';
+import {
+  isSafetyBlockedReply,
+  stripVietnameseAccents,
+  type ActiveChatScenario,
+  type BotReplyContextSignal,
+  type CertificationDocState,
+  type ChatAnswerFraming,
+  type ChatContextFrame,
+  type ChatContextGoal,
+  type ChatPendingQuestion,
+  type ChatRequestedFact,
+  type CivilExtractEventKind,
+  type ConfirmedContextFacts,
+  type ContextResetReason,
+  type ContextTurnResolution,
+  type DeathSituationKind,
+  type DocumentInFocus,
+  type LandConstructionIntent,
+  type LocalClarificationPrompt,
+  type LostPaperKind,
+  type MarriageSituationKind,
+  type PostDecisionPresentation,
+  type PostDecisionSectionId,
+  type RegistrationPeriod,
+  type ResidencyDocPurposeKind,
+  type ResidencyLocationRelation,
+  type SocialDisabilityLevel,
+  type SocialHouseholdType,
+  type SocialPensionRelation,
+  type SocialSubjectRole,
   type StructuredVerifiedFieldFact,
   type VerifiedFactFieldKey,
-} from './verifiedFactLead';
+} from './chatContextTypes';
 
-export type ChatContextGoal =
-  | 'PROCEDURE_INFO'
-  | 'LOST_DOCUMENT'
-  | 'RE_REGISTER'
-  | 'COPY_EXTRACT'
-  | 'FEE_TIME_CHECK'
-  | 'CLARIFYING'
-  | null;
-
-export type ChatRequestedFact =
-  | 'FEE'
-  | 'TIME'
-  | 'DOCUMENTS'
-  | 'LOCATION'
-  | 'LEGAL_BASIS'
-  | 'ELIGIBILITY'
-  | 'OVERVIEW'
-  | null;
-
-export type ChatPendingQuestion =
-  | 'REGISTRATION_YEAR'
-  | 'LOST_PAPER_KIND'
-  | 'CIVIL_REGISTRY_BOOK_STATUS'
-  | 'EXTRACT_EVENT_OR_RECORD_STATUS'
-  | 'MARRIAGE_SITUATION_KIND'
-  | 'MARRIAGE_BOTH_ALIVE_STATUS'
-  | 'DEATH_SITUATION_KIND'
-  | 'RESIDENCY_DOC_PURPOSE'
-  | 'RESIDENCY_LOCATION_RELATION'
-  | 'CERTIFICATION_DOC_STATE'
-  | 'SOCIAL_ASSISTANCE_PROFILE'
-  | 'LAND_CONSTRUCTION_SCOPE'
-  | 'WHICH_PROCEDURE'
-  | 'CLARIFY_DOCUMENT'
-  | null;
-
-export type LostPaperKind =
-  | 'ORIGINAL'
-  | 'COPY'
-  | 'BIRTH_CERTIFICATE'
-  | 'NEVER_REGISTERED'
-  | 'UNKNOWN';
-
-export type RegistrationPeriod = 'BEFORE_2016' | 'FROM_2016_ONWARD' | 'UNKNOWN';
-
-export type ActiveChatScenario =
-  | 'LOST_BIRTH_CERTIFICATE'
-  | 'CIVIL_EXTRACT'
-  | 'MARRIAGE_SITUATION'
-  | 'DEATH_REGISTRATION_SITUATION'
-  | 'LANDLORD_RESIDENCY_DOCS'
-  | 'CERTIFICATION_DOC_SITUATION'
-  | 'SOCIAL_ASSISTANCE_ELIGIBILITY'
-  | 'LAND_CONSTRUCTION_SITUATION'
-  | null;
-
-export type CivilExtractEventKind = 'BIRTH' | 'MARRIAGE' | 'DEATH' | 'OTHER';
-
-export type MarriageSituationKind =
-  | 'FIRST_TIME_DOMESTIC'
-  | 'PREVIOUSLY_MARRIED'
-  | 'LOST_CERTIFICATE'
-  | 'FOREIGN_ELEMENT';
-
-export type DeathSituationKind =
-  | 'WITH_NOTICE'
-  | 'AT_HOME_NO_NOTICE'
-  | 'INTERCONNECTED_ONLINE'
-  | 'LATE_REGISTRATION_FEE'
-  | 'LOST_EXTRACT'
-  | 'DISAMBIGUATE_LOST_DOC'
-  | 'FOREIGN_ELEMENT';
-
-export type ResidencyDocPurposeKind =
-  | 'CONFIRM_CURRENT_RESIDENCE_CT07'
-  | 'REGISTER_TEMP_RESIDENCE_30D_PLUS'
-  | 'STAY_NOTICE_UNDER_30D'
-  | 'LANDLORD_REFUSES_OR_NO_CONTRACT';
-
-export type ResidencyLocationRelation =
-  | 'OUTSIDE_PERMANENT_WARD'
-  | 'SAME_PERMANENT_WARD'
-  | 'OTHER_PLACE_NOT_REGISTERED'
-  | 'ALREADY_REGISTERED_PLACE';
-
-export type CertificationDocState =
-  | 'PHOTOCOPY_OR_PHOTO_ONLY'
-  | 'PHOTOCOPY_WITH_VNEID_OR_DB'
-  | 'SELF_WRITTEN_FOR_SIGNATURE'
-  | 'HAS_ORIGINAL_VALID'
-  | 'ORIGINAL_DAMAGED_OR_ALTERED'
-  | 'FOREIGN_DOCUMENT'
-  | 'CONTRACT_OR_TRANSACTION';
-
-export type SocialHouseholdType = 'POOR' | 'NEAR_POOR' | 'NORMAL';
-
-export type SocialDisabilityLevel = 'EXTREME' | 'SEVERE' | 'MILD' | 'NONE';
-
-export type SocialPensionRelation = 'BELOW_THRESHOLD' | 'EQUAL_THRESHOLD' | 'ABOVE_THRESHOLD' | 'UNKNOWN';
-
-export type SocialSubjectRole = 'BA' | 'ONG' | 'ME' | 'BO' | 'OTHER';
-
-export interface DocumentInFocus {
-  procedureCode: string | null;
-  procedureName: string | null;
-  documentType: string | null;
-}
-
-export interface ConfirmedContextFacts {
-  registrationYear?: number;
-  registrationPeriod?: RegistrationPeriod;
-  birthYear?: number;
-  lostPaperKind?: LostPaperKind;
-  hasCivilRegistryBook?: boolean | 'UNKNOWN';
-  recordLookupUnavailable?: boolean;
-  extractEventKind?: CivilExtractEventKind;
-  isRequestingForOther?: boolean;
-  marriageSituation?: MarriageSituationKind;
-  bothSpousesAlive?: boolean | 'UNKNOWN';
-  deathSituation?: DeathSituationKind;
-  residencyPurpose?: ResidencyDocPurposeKind;
-  residencyLocationRelation?: ResidencyLocationRelation;
-  certificationDocState?: CertificationDocState;
-  socialSubjectRole?: SocialSubjectRole;
-  socialAge?: number;
-  socialHasPensionOrBhxh?: boolean;
-  socialPensionAmountVnd?: number;
-  socialPensionRelation?: SocialPensionRelation;
-  socialHouseholdType?: SocialHouseholdType;
-  socialNoCaregiver?: boolean;
-  socialCaregiverReceivingAllowance?: boolean;
-  socialDisabilityLevel?: SocialDisabilityLevel;
-  socialDisabilityPendingCertificate?: boolean;
-  socialMentionedAnGiang?: boolean;
-  socialLocalityName?: string;
-  landConstructionIntent?: LandConstructionIntent;
-  landBuildSubject?: 'HOUSEHOLD_INDIVIDUAL' | 'ORGANIZATION_OTHER';
-  landBuildPlanningStatus?: 'OUTSIDE_PLANNED_AND_ARCH' | 'IN_PLANNED_OR_ARCH' | 'UNKNOWN';
-  landResidentialLegal?: 'VERIFIED_RESIDENTIAL' | 'UNVERIFIED_PURPOSE';
-}
-
-export interface ChatContextFrame {
-  goal: ChatContextGoal;
-  activeScenario?: ActiveChatScenario;
-  documentInFocus: DocumentInFocus | null;
-  requestedFact: ChatRequestedFact;
-  confirmedFacts: ConfirmedContextFacts;
-  pendingQuestion: ChatPendingQuestion;
-  turnCount: number;
-}
-
-export interface LocalClarificationPrompt {
-  answer: string;
-  pendingQuestion: ChatPendingQuestion;
-  suggestions: string[];
-}
-
-export type ContextResetReason =
-  | 'NEW_TOPIC'
-  | 'OUT_OF_SCOPE'
-  | 'SMALL_TALK'
-  | 'EXPLICIT_RESET';
-
-export type PostDecisionSectionId = 2 | 3 | 4 | 5 | null;
-
-export interface ContextTurnResolution {
-  nextFrame: ChatContextFrame;
-  outboundQuery: string;
-  /** @deprecated Kept equal to outboundQuery; outbound RAG queries are never rewritten. */
-  effectiveQuery: string;
-  topicSwitched: boolean;
-  contextResetReason?: ContextResetReason;
-  localClarification?: LocalClarificationPrompt;
-  justConfirmedRegistrationYear?: number;
-}
-
-export interface BotReplyContextSignal {
-  answer?: string;
-  activeWardCode?: string | null;
-  resolvedProcedureCode?: string | null;
-  citations?: Array<{
-    chunkCode?: string | null;
-    chunkType?: string | null;
-    procedureCode?: string | null;
-    procedureName?: string | null;
-    legalReference?: string | null;
-    title?: string | null;
-    content?: string | null;
-    excerpt?: string | null;
-    wardCode?: string | null;
-  }>;
-  abstained?: boolean;
-  needsClarification?: boolean;
-  hitlQueued?: boolean;
-  abstentionReason?: string | null;
-  pendingQuestion?: ChatPendingQuestion;
-  scenarioMatched?: boolean;
-  display?: {
-    rawDecision?: string;
-    displayText?: string;
-    showCitations?: boolean;
-    fallbackUsed?: boolean;
-    verifiedProcedureCode?: string | null;
-    showProcedureMenu?: boolean;
-    permissionDenied?: boolean;
-    injectionBlocked?: boolean;
-    verifiedFacts?: Record<string, StructuredVerifiedFieldFact>;
-    renderMode?: string;
-  };
-}
-
-export interface ChatAnswerFraming {
-  opening: string;
-  closing: string;
-  afterFactLead: boolean;
-}
-
-export interface PostDecisionPresentation {
-  answerFraming?: ChatAnswerFraming;
-  displayTextOverride?: string;
-  overrideSuggestions?: string[];
-  pendingQuestionSignal?: ChatPendingQuestion;
-  preferredSectionId: PostDecisionSectionId;
-  scenarioMatched?: boolean;
-  factLeadApplied?: boolean;
-  verifiedFactField?: VerifiedFactFieldKey;
-}
+export {
+  isSafetyBlockedReply,
+  stripVietnameseAccents,
+  type ActiveChatScenario,
+  type BotReplyContextSignal,
+  type CertificationDocState,
+  type ChatAnswerFraming,
+  type ChatContextFrame,
+  type ChatContextGoal,
+  type ChatPendingQuestion,
+  type ChatRequestedFact,
+  type CivilExtractEventKind,
+  type ConfirmedContextFacts,
+  type ContextResetReason,
+  type ContextTurnResolution,
+  type DeathSituationKind,
+  type DocumentInFocus,
+  type LandConstructionIntent,
+  type LocalClarificationPrompt,
+  type LostPaperKind,
+  type MarriageSituationKind,
+  type PostDecisionPresentation,
+  type PostDecisionSectionId,
+  type RegistrationPeriod,
+  type ResidencyDocPurposeKind,
+  type ResidencyLocationRelation,
+  type SocialDisabilityLevel,
+  type SocialHouseholdType,
+  type SocialPensionRelation,
+  type SocialSubjectRole,
+  type StructuredVerifiedFieldFact,
+  type VerifiedFactFieldKey,
+};
 
 const DEFAULT_PROCEDURE_CHIPS = [
   'Đăng ký khai sinh',
@@ -254,15 +88,7 @@ const DEFAULT_PROCEDURE_CHIPS = [
   'Chứng thực sao y bản sao',
 ];
 
-export function stripVietnameseAccents(input: string): string {
-  if (!input) return '';
-  return input
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/đ/g, 'd')
-    .replace(/Đ/g, 'D')
-    .toLowerCase();
-}
+// stripVietnameseAccents moved to ./chatContextTypes and re-exported above
 
 export function createEmptyChatContextFrame(): ChatContextFrame {
   return {
@@ -627,15 +453,7 @@ function detectRecordLookupUnavailable(qNoAccent: string): boolean {
   );
 }
 
-export function isSafetyBlockedReply(reply?: BotReplyContextSignal | null): boolean {
-  if (!reply) return false;
-  if (reply.display?.permissionDenied === true || reply.display?.injectionBlocked === true) {
-    return true;
-  }
-  return Boolean(
-    reply.abstentionReason && /(PERMISSION_DENIED|RBAC|INJECTION)/i.test(reply.abstentionReason)
-  );
-}
+// isSafetyBlockedReply moved to ./chatContextTypes and re-exported above
 
 function detectExtractEventKind(qNoAccent: string): CivilExtractEventKind | undefined {
   if (/(khai sinh|ban sao giay khai sinh)/.test(qNoAccent)) return 'BIRTH';
