@@ -1,0 +1,20 @@
+{
+  "mode": "Playwright with isolated API",
+  "jarSha256": "E0F1486E25B2993ADF5711DCCD90F812507DA96093C29A24EA6DA114979C5942",
+  "report": [
+    {
+      "compact": false,
+      "oneStopDialog": true,
+      "dossierRoute": true,
+      "source": "https://vpcp.dichvucong.gov.vn/p/home/dvc-chi-tiet-thu-tuc-dung-chung.html?ma_thu_tuc=1.001193",
+      "followUpProcedure": "TTHC-HT-01"
+    },
+    {
+      "compact": true,
+      "oneStopDialog": true,
+      "dossierRoute": true,
+      "source": "https://vpcp.dichvucong.gov.vn/p/home/dvc-chi-tiet-thu-tuc-dung-chung.html?ma_thu_tuc=1.001193",
+      "followUpProcedure": "TTHC-HT-01"
+    }
+  ]
+}
