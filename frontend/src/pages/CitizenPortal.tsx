@@ -1,10 +1,21 @@
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
-import { askCivicAgent, submitRagFeedback, synthesizeSpeech, type RagResponse, type LegalCitation } from '../api/client';
+import { askCivicAgent, synthesizeSpeech, type RagResponse, type LegalCitation } from '../api/client';
 import { AgentActionCards } from '../components/AgentActionCards';
 import { ProcedureSummaryCard } from '../components/ProcedureSummaryCard';
 import { formatCitizenCitationLabel, sanitizeCitizenText } from '../utils/citizenCitationFormat';
 import { normalizeTextForTts } from '../utils/ttsTextNormalizer';
 import { resolveChatDisplay } from '../utils/chatDisplayContract';
+import {
+  buildCompactChatAnswer,
+  type CompactChatAnswer,
+} from '../utils/compactChatAnswer';
+import {
+  parseFlagBool,
+  resolveDirectAnswerFlags,
+  type DirectAnswerFeatureFlags,
+} from '../utils/directAnswerFlags';
+import { resolveDirectAnswer } from '../utils/directAnswerResolver';
+import type { ContextTurnResolution } from '../utils/chatContextTypes';
 import {
   advanceContextOnUserInput,
   createEmptyChatContextFrame,
@@ -76,6 +87,7 @@ export interface ChatMessage {
   preferredSectionId?: PostDecisionSectionId;
   scenarioPresentation?: boolean;
   answerFraming?: ChatAnswerFraming;
+  compactAnswer?: CompactChatAnswer;
   pendingQuestion?: ChatPendingQuestion;
   topicEpoch?: number;
   ragData?: RagResponse;
@@ -83,6 +95,28 @@ export interface ChatMessage {
   timestamp: string;
   suggestions?: string[];
   feedbackSent?: 'useful' | 'not-useful';
+  feedbackCategory?: string;
+}
+
+export function getWebDirectAnswerFlags(): DirectAnswerFeatureFlags {
+  const runtimeOverride =
+    typeof globalThis !== 'undefined'
+      ? (globalThis as { __SMARTWARD_DIRECT_ANSWER_FLAGS__?: Partial<DirectAnswerFeatureFlags> })
+          .__SMARTWARD_DIRECT_ANSWER_FLAGS__
+      : undefined;
+  let viteCompact: boolean | undefined;
+  let viteCatalog: boolean | undefined;
+  try {
+    const metaEnv = (import.meta as unknown as { env?: Record<string, unknown> })?.env;
+    viteCompact = parseFlagBool(metaEnv?.VITE_COMPACT_DIRECT_ANSWER);
+    viteCatalog = parseFlagBool(metaEnv?.VITE_PUBLIC_CATALOG_CARD);
+  } catch {
+    // Ignore when imported outside Vite SSR/client context
+  }
+  return resolveDirectAnswerFlags({
+    compactDirectAnswerEnabled: runtimeOverride?.compactDirectAnswerEnabled ?? viteCompact,
+    publicCatalogCardEnabled: runtimeOverride?.publicCatalogCardEnabled ?? viteCatalog,
+  });
 }
 
 export interface CitizenPortalProps {
@@ -94,38 +128,71 @@ export function buildBotChatMessage(params: {
   userQuestion: string;
   resp?: RagResponse | null;
   wardName: string;
+  wardScope?: string;
   phoneNumber: string;
   elapsedMs?: number;
   timestamp: string;
   topicEpoch?: number;
   postDecisionPresentation?: PostDecisionPresentation;
+  turnResolution?: ContextTurnResolution;
+  flags?: DirectAnswerFeatureFlags;
 }): ChatMessage {
   const {
     id,
     userQuestion,
     resp,
     wardName,
+    wardScope = 'AN_GIANG_WARD',
     phoneNumber,
     elapsedMs = 0,
     timestamp,
     topicEpoch,
     postDecisionPresentation,
+    turnResolution,
+    flags = getWebDirectAnswerFlags(),
   } = params;
   const resolvedDisplay = resolveChatDisplay(resp);
+  const directRes = resolveDirectAnswer(
+    turnResolution ?? userQuestion,
+    resp ? { ...resp, activeWardCode: wardScope } : null,
+    {
+      flags,
+      activeWardScope: wardScope,
+      activeWardName: wardName,
+    }
+  );
+  const compactAnswer = buildCompactChatAnswer(directRes);
+  const useCompact = Boolean(compactAnswer.isCompactMode || compactAnswer.isPublicCatalogCard);
+  const hasExplicitMetadataBlock = Boolean(
+    resp?.display?.verifiedFacts && compactAnswer.blockedFields.length > 0
+  );
+  const hasBlockedFields = useCompact ? compactAnswer.blockedFields.length > 0 : hasExplicitMetadataBlock;
   const fallbackAnswer = `Dạ, đối với thủ tục này tại ${wardName}, bà con có thể chọn các gợi ý bên dưới hoặc liên hệ trực tiếp Bộ phận Một cửa qua số điện thoại ${phoneNumber} để được hướng dẫn chi tiết.`;
-  const canonicalText = postDecisionPresentation?.displayTextOverride || resolvedDisplay.displayText || fallbackAnswer;
-  const suggestions =
-    postDecisionPresentation?.overrideSuggestions !== undefined
-      ? postDecisionPresentation.overrideSuggestions
-      : resolvedDisplay.showProcedureMenu
-        ? (resp?.suggestions || []).slice(0, resp?.needsClarification || resp?.abstained ? 6 : 3)
-        : [];
+
+  const canonicalText = useCompact
+    ? compactAnswer.summary
+    : hasBlockedFields
+      ? compactAnswer.summary
+      : postDecisionPresentation?.displayTextOverride || resolvedDisplay.displayText || fallbackAnswer;
+
+  const suggestions = useCompact
+    ? compactAnswer.hideProcedureNameQuestion && !compactAnswer.suggestions.length
+      ? []
+      : compactAnswer.suggestions
+    : hasBlockedFields && compactAnswer.hideProcedureNameQuestion
+      ? []
+      : postDecisionPresentation?.overrideSuggestions !== undefined
+        ? postDecisionPresentation.overrideSuggestions
+        : resolvedDisplay.showProcedureMenu
+          ? (resp?.suggestions || []).slice(0, resp?.needsClarification || resp?.abstained ? 6 : 3)
+          : [];
 
   return {
     id,
     sender: 'bot',
     text: canonicalText,
-    answerFraming: postDecisionPresentation?.answerFraming,
+    answerFraming: useCompact || hasBlockedFields ? undefined : postDecisionPresentation?.answerFraming,
+    compactAnswer: useCompact || hasBlockedFields ? compactAnswer : undefined,
     userQuestion,
     preferredSectionId: postDecisionPresentation?.preferredSectionId ?? null,
     scenarioPresentation: Boolean(postDecisionPresentation?.scenarioMatched),
@@ -457,6 +524,80 @@ const StructuredBotMessage: React.FC<StructuredBotMessageProps> = ({
     }
   };
 
+  const compact = msg.compactAnswer;
+  const useCompactCard = Boolean(compact && (compact.isCompactMode || compact.isPublicCatalogCard));
+
+  if (useCompactCard && compact) {
+    return (
+      <div className="flex flex-col gap-2.5 text-sm md:text-base leading-relaxed text-[#0F172A]">
+        {compact.multiFieldLines && compact.multiFieldLines.length > 1 ? (
+          <div className="flex flex-col gap-1.5">
+            {compact.multiFieldLines.map((line) => (
+              <p key={line.field} className="leading-relaxed">
+                <strong className="font-semibold text-[#0F172A]">{line.label}: </strong>
+                <span>{line.text}</span>
+              </p>
+            ))}
+          </div>
+        ) : (
+          <p className="whitespace-pre-wrap leading-relaxed font-medium text-[#0F172A]">
+            {compact.summary}
+          </p>
+        )}
+
+        {compact.essentialConditions.length > 0 && (
+          <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-950 flex flex-col gap-1">
+            {compact.essentialConditions.map((cond, idx) => (
+              <span key={idx}>• {cond}</span>
+            ))}
+          </div>
+        )}
+
+        {compact.sourceRefs.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {compact.sourceRefs.map((src, idx) => (
+              <span
+                key={idx}
+                className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${
+                  src.kind === 'PUBLIC_CATALOG'
+                    ? 'bg-blue-50 text-blue-900 border-blue-200'
+                    : src.kind === 'OFFLINE_CATALOG'
+                      ? 'bg-slate-100 text-slate-700 border-slate-300'
+                      : 'bg-emerald-50 text-emerald-900 border-emerald-200'
+                }`}
+              >
+                {src.kind === 'PUBLIC_CATALOG'
+                  ? `Danh mục công khai: ${src.label}`
+                  : src.kind === 'OFFLINE_CATALOG'
+                    ? src.label
+                    : `Nguồn: ${src.label}`}
+              </span>
+            ))}
+          </div>
+        )}
+
+        {compact.details && (
+          <div className="pt-1">
+            <button
+              type="button"
+              aria-expanded={detailExpanded}
+              onClick={() => setDetailExpanded((prev) => !prev)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 hover:bg-[#FEF2F2] text-[#9F0C1E] text-xs font-semibold border border-slate-200 hover:border-[#FECACA] transition-colors cursor-pointer gov-focus-ring"
+            >
+              {detailExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+              <span>{detailExpanded ? 'Thu gọn chi tiết' : compact.detailsButtonLabel || 'Xem chi tiết'}</span>
+            </button>
+            {detailExpanded && (
+              <div className="mt-2 p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs sm:text-sm text-slate-800 whitespace-pre-wrap leading-relaxed">
+                {compact.details}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col gap-2 text-sm md:text-base leading-relaxed text-[#0F172A]">
       {/* Clean Claude/Gemini style procedure headline without boxed code pill */}
@@ -572,15 +713,23 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const omniboxContainerRef = useRef<HTMLDivElement>(null);
   const initialQueryHandledRef = useRef(false);
-  const contextFrameRef = useRef<ChatContextFrame>(createEmptyChatContextFrame());
+  const contextFrameRef = useRef<ChatContextFrame>(createEmptyChatContextFrame(currentWard.code));
   const conversationEpochRef = useRef<number>(0);
   const topicEpochRef = useRef<number>(0);
+  const anonymousFeedbackRef = useRef<Array<{ msgId: string; helpful: boolean; category?: string; procedureCode?: string | null }>>([]);
   const [query, setQuery] = useState('');
   const [omniboxFocused, setOmniboxFocused] = useState(false);
   const [loading, setLoading] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [speakingId, setSpeakingId] = useState<string | null>(null);
+  const [ttsFullId, setTtsFullId] = useState<string | null>(null);
   const [activeCitation, setActiveCitation] = useState<LegalCitation | null>(null);
+
+  useEffect(() => {
+    conversationEpochRef.current += 1;
+    topicEpochRef.current += 1;
+    contextFrameRef.current = createEmptyChatContextFrame(currentWard.code);
+  }, [currentWard.code]);
 
   // Focus Trap & Escape key handling for Citation Drawer / Dialog (WCAG 2.1 AA)
   useEffect(() => {
@@ -842,7 +991,7 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
     setOmniboxFocused(false);
 
     const requestEpoch = conversationEpochRef.current;
-    const turnResolution = advanceContextOnUserInput(contextFrameRef.current, q);
+    const turnResolution = advanceContextOnUserInput(contextFrameRef.current, q, currentWard.code);
     contextFrameRef.current = turnResolution.nextFrame;
 
     if (turnResolution.topicSwitched || turnResolution.contextResetReason) {
@@ -916,23 +1065,31 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
       const elapsedMs = Math.round(performance.now() - reqStart);
 
       const botMsgId = `msg-${Date.now()}-bot`;
+      const activeFlags = getWebDirectAnswerFlags();
       const botMsg = buildBotChatMessage({
         id: botMsgId,
         userQuestion: q,
         resp,
         wardName: currentWard.name,
+        wardScope: currentWard.code,
         phoneNumber: currentWard.phoneNumber,
         elapsedMs,
         timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
         topicEpoch: activeTopicEpoch,
         postDecisionPresentation: presentation,
+        turnResolution,
+        flags: activeFlags,
       });
       setMessages((prev) => [...prev, botMsg]);
 
       // Auto-play audio if enabled by user (for elderly citizens)
       if (isAudioAutoPlay && botMsg.text) {
         setTimeout(() => {
-          toggleSpeech(sanitizeCitizenText(formatChatAnswerWithFraming(botMsg.text, botMsg.answerFraming)), botMsgId);
+          const speechText =
+            botMsg.compactAnswer && (botMsg.compactAnswer.isCompactMode || botMsg.compactAnswer.blockedFields.length > 0)
+              ? botMsg.compactAnswer.ttsShortText
+              : sanitizeCitizenText(formatChatAnswerWithFraming(botMsg.text, botMsg.answerFraming));
+          toggleSpeech(speechText, botMsgId);
         }, 300);
       }
     } catch (err) {
@@ -1515,6 +1672,8 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
                           }}
                         />
                         {!msg.scenarioPresentation &&
+                          !msg.compactAnswer?.isCompactMode &&
+                          !(msg.compactAnswer?.blockedFields && msg.compactAnswer.blockedFields.length > 0) &&
                           !msg.ragData?.abstained &&
                           !msgDisplay?.permissionDenied &&
                           !msgDisplay?.injectionBlocked &&
@@ -1756,7 +1915,20 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
                           <div className="flex items-center gap-1 shrink-0">
                             <button
                               type="button"
-                              onClick={() => toggleSpeech(sanitizeCitizenText(formatChatAnswerWithFraming(msg.text, msg.answerFraming)), msg.id)}
+                              onClick={() => {
+                                const speechText =
+                                  msg.compactAnswer &&
+                                  (msg.compactAnswer.isCompactMode ||
+                                    msg.compactAnswer.isPublicCatalogCard ||
+                                    msg.compactAnswer.blockedFields.length > 0)
+                                    ? ttsFullId === msg.id
+                                      ? msg.compactAnswer.ttsFullText
+                                      : msg.compactAnswer.ttsShortText
+                                    : sanitizeCitizenText(
+                                        formatChatAnswerWithFraming(msg.text, msg.answerFraming)
+                                      );
+                                toggleSpeech(speechText, msg.id);
+                              }}
                               className={`inline-flex items-center gap-1 font-medium text-xs px-2 py-1 rounded-lg transition cursor-pointer select-none gov-focus-ring ${
                                 speakingId === msg.id
                                   ? 'bg-red-50 text-[#991B1B] border border-red-200 font-semibold'
@@ -1782,9 +1954,29 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
                               )}
                             </button>
 
+                            {msg.compactAnswer?.details &&
+                              (msg.compactAnswer.isCompactMode || msg.compactAnswer.isPublicCatalogCard) && (
+                                <button
+                                  type="button"
+                                  onClick={() => setTtsFullId((prev) => (prev === msg.id ? null : msg.id))}
+                                  className="text-slate-600 hover:text-[#9F0C1E] px-2 py-1 rounded-lg hover:bg-slate-100 transition text-xs font-medium cursor-pointer gov-focus-ring"
+                                >
+                                  {ttsFullId === msg.id ? 'Đọc ngắn' : 'Đọc đầy đủ'}
+                                </button>
+                              )}
+
                             <button
                               type="button"
-                              onClick={() => copyToClipboard(formatChatAnswerWithFraming(msg.text, msg.answerFraming), msg.id)}
+                              onClick={() => {
+                                const textToCopy =
+                                  msg.compactAnswer &&
+                                  (msg.compactAnswer.isCompactMode ||
+                                    msg.compactAnswer.isPublicCatalogCard ||
+                                    msg.compactAnswer.blockedFields.length > 0)
+                                    ? msg.compactAnswer.copyText
+                                    : formatChatAnswerWithFraming(msg.text, msg.answerFraming);
+                                copyToClipboard(textToCopy, msg.id);
+                              }}
                               className="text-slate-600 hover:text-[#9F0C1E] flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-slate-100 transition font-medium cursor-pointer gov-focus-ring"
                               title="Sao chép nội dung"
                             >
@@ -1805,10 +1997,15 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
                               <button
                                 type="button"
                                 onClick={() => {
-                                  submitRagFeedback(msg.text, true);
+                                  // Anonymized telemetry only — NEVER send citizen query text/history/IP to /rag/feedback
+                                  anonymousFeedbackRef.current.push({
+                                    msgId: msg.id,
+                                    helpful: true,
+                                    procedureCode: msg.compactAnswer?.procedureCode ?? null,
+                                  });
                                   setMessages((prev) =>
                                     prev.map((m) =>
-                                      m.id === msg.id ? { ...m, feedbackSent: 'useful' } : m
+                                      m.id === msg.id ? { ...m, feedbackSent: 'useful', feedbackCategory: undefined } : m
                                     )
                                   );
                                 }}
@@ -1817,15 +2014,19 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
                                     ? 'bg-[#FEF2F2] text-[#9F0C1E]'
                                     : 'hover:bg-slate-100 text-slate-600 hover:text-[#9F0C1E]'
                                 }`}
-                                title="Câu trả lời hữu ích"
-                                aria-label="Câu trả lời hữu ích"
+                                title="Đúng ý"
+                                aria-label="Đúng ý"
                               >
                                 <ThumbsUp className="w-3.5 h-3.5" />
                               </button>
                               <button
                                 type="button"
                                 onClick={() => {
-                                  submitRagFeedback(msg.text, false);
+                                  anonymousFeedbackRef.current.push({
+                                    msgId: msg.id,
+                                    helpful: false,
+                                    procedureCode: msg.compactAnswer?.procedureCode ?? null,
+                                  });
                                   setMessages((prev) =>
                                     prev.map((m) =>
                                       m.id === msg.id ? { ...m, feedbackSent: 'not-useful' } : m
@@ -1837,17 +2038,43 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
                                     ? 'bg-rose-50 text-rose-700'
                                     : 'hover:bg-slate-100 text-slate-600 hover:text-rose-700'
                                 }`}
-                                title="Câu trả lời chưa đúng ý"
-                                aria-label="Câu trả lời chưa đúng ý"
+                                title="Chưa đúng ý"
+                                aria-label="Chưa đúng ý"
                               >
                                 <ThumbsDown className="w-3.5 h-3.5" />
                               </button>
                               {msg.feedbackSent && (
                                 <span className="text-[10px] text-[#9F0C1E] font-medium ml-0.5">
-                                  Cảm ơn!
+                                  {msg.feedbackCategory ? `Đã ghi: ${msg.feedbackCategory}` : 'Cảm ơn!'}
                                 </span>
                               )}
                             </div>
+                            {msg.feedbackSent === 'not-useful' && !msg.feedbackCategory && (
+                              <div className="w-full flex flex-wrap gap-1 pt-1">
+                                {['Hỏi lại thừa', 'Sai thủ tục', 'Sai thông tin', 'Quá dài', 'Chậm hoặc giật', 'Khác'].map((cat) => (
+                                  <button
+                                    key={cat}
+                                    type="button"
+                                    onClick={() => {
+                                      anonymousFeedbackRef.current.push({
+                                        msgId: msg.id,
+                                        helpful: false,
+                                        category: cat,
+                                        procedureCode: msg.compactAnswer?.procedureCode ?? null,
+                                      });
+                                      setMessages((prev) =>
+                                        prev.map((m) =>
+                                          m.id === msg.id ? { ...m, feedbackCategory: cat } : m
+                                        )
+                                      );
+                                    }}
+                                    className="px-2 py-0.5 rounded-full text-[11px] bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 cursor-pointer"
+                                  >
+                                    {cat}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
                           </div>
                         </div>
                       </>

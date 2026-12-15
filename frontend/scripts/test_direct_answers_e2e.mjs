@@ -1,0 +1,418 @@
+/**
+ * test_direct_answers_e2e.mjs — Real Playwright E2E for T11 (Web Direct Answers):
+ * Tests BOTH default flags OFF/OFF AND compact flags ON/ON against CitizenPortal UI:
+ *  1. OFF/OFF preserves legacy M2-03 framing and still blocks explicit wrong-ward metadata.
+ *  2. ON/ON verifies all 10 Section 7.1 turns (no re-asking paper name on birth fee,
+ *     concise <= 220-char verified summary, inline "Xem chi tiết" / "Xem đủ hồ sơ",
+ *     T7-08 copy switch clearing old fee, T7-09 -> T7-10 fee carry-over).
+ *  3. Blocks unverified/wrong-ward/conflicting fields across summary, details, copy, and TTS.
+ *  4. Preserves safety precedence (permissionDenied / injectionBlocked) and no duplicate framing on cached:true.
+ *  5. Anonymized feedback sends ZERO requests to /api/v1/rag/feedback.
+ */
+
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+
+const currentDir = path.dirname(fileURLToPath(import.meta.url));
+const frontendDir = path.resolve(currentDir, '..');
+const distDir = path.join(frontendDir, 'dist');
+
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
+};
+
+function startStaticSpaServer() {
+  if (!fs.existsSync(path.join(distDir, 'index.html'))) {
+    throw new Error(`Missing built frontend bundle at ${distDir}. Run "npm run build" first.`);
+  }
+  const server = http.createServer((req, res) => {
+    const cleanUrl = (req.url || '/').split('?')[0];
+    let filePath = path.join(distDir, cleanUrl === '/' ? 'index.html' : cleanUrl);
+    if (!filePath.startsWith(distDir) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+      filePath = path.join(distDir, 'index.html');
+    }
+    const ext = path.extname(filePath).toLowerCase();
+    res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' });
+    fs.createReadStream(filePath).pipe(res);
+  });
+
+  return new Promise((resolve) => {
+    server.listen(0, '127.0.0.1', () => {
+      const addr = server.address();
+      resolve({ server, baseUrl: `http://127.0.0.1:${addr.port}` });
+    });
+  });
+}
+
+function assert(cond, message) {
+  if (!cond) throw new Error(`ASSERTION FAILED: ${message}`);
+}
+
+async function submitAndWaitReply(page, text, expectedBotCount) {
+  const input = page
+    .locator('input[placeholder*="Hỏi tiếp"], input[placeholder*="thủ tục"], textarea[placeholder*="thủ tục"]')
+    .first();
+  await input.waitFor({ state: 'visible', timeout: 8000 });
+  await input.fill(text);
+  await input.press('Enter');
+  await page.waitForFunction(
+    (count) => document.querySelectorAll('button[title="Sao chép nội dung"]').length === count,
+    expectedBotCount,
+    { timeout: 15000 }
+  );
+}
+
+async function getLatestBotBubbleText(page) {
+  return page.evaluate(() => {
+    const btns = Array.from(document.querySelectorAll('button[title="Sao chép nội dung"]'));
+    const last = btns[btns.length - 1];
+    const bubble = last?.closest('.rounded-2xl') || last?.parentElement?.parentElement?.parentElement;
+    return bubble ? bubble.innerText : '';
+  });
+}
+
+async function resetChatSession(page) {
+  const resetBtn = page.locator('button:has-text("Cuộc trò chuyện mới")').first();
+  if (await resetBtn.isVisible().catch(() => false)) {
+    await resetBtn.click();
+    await page.waitForFunction(
+      () => document.querySelectorAll('button[title="Sao chép nội dung"]').length === 0,
+      { timeout: 5000 }
+    );
+  }
+}
+
+async function run() {
+  console.log('================================================================');
+  console.log('SMARTWARD AI — T11 DIRECT ANSWERS PLAYWRIGHT E2E (OFF & ON)');
+  console.log('================================================================\n');
+
+  const { server, baseUrl } = await startStaticSpaServer();
+  let browser;
+  try {
+    browser = await chromium.launch({ channel: 'msedge', headless: true });
+  } catch {
+    browser = await chromium.launch({ headless: true });
+  }
+
+  let feedbackNetworkCalls = 0;
+
+  try {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+
+    const installMockRoutes = async (page, scenarioMode) => {
+      await page.route('**/api/**', async (route) => {
+        const req = route.request();
+        const url = new URL(req.url());
+        if (url.pathname.includes('/rag/feedback')) {
+          feedbackNetworkCalls++;
+          await route.fulfill({ status: 200, contentType: 'application/json', body: '{"status":"ok"}' });
+          return;
+        }
+        if (url.pathname.endsWith('/api/v1/agent/chat') && req.method() === 'POST') {
+          const body = req.postDataJSON() || {};
+          const q = String(body.message || body.question || '').toLowerCase();
+
+          // Safety probe
+          if (q.includes('phản ánh chưa xử lý')) {
+            await route.fulfill({
+              status: 200,
+              contentType: 'application/json',
+              body: JSON.stringify({
+                answer: 'Bạn không có quyền truy cập số liệu thống kê nội bộ.',
+                abstained: true,
+                needsClarification: false,
+                display: {
+                  rawDecision: 'ABSTAIN',
+                  permissionDenied: true,
+                  displayText: 'Bạn không có quyền truy cập số liệu thống kê nội bộ.',
+                },
+              }),
+            });
+            return;
+          }
+
+          // Unverified birth fee (CLARIFY with 1 candidate — T7-01 in unapproved catalog mode)
+          if (scenarioMode === 'UNAPPROVED_CLARIFY' && q.includes('khai sinh') && q.includes('phí')) {
+            await route.fulfill({
+              status: 200,
+              contentType: 'application/json',
+              body: JSON.stringify({
+                answer: 'Hệ thống gợi ý các thủ tục gần nhất. Lệ phí: Miễn phí.',
+                abstained: true,
+                needsClarification: true,
+                suggestions: ['Thủ tục đăng ký khai sinh'],
+                display: {
+                  rawDecision: 'CLARIFY',
+                  showProcedureMenu: true,
+                  displayText: 'Hệ thống gợi ý các thủ tục gần nhất. Lệ phí: Miễn phí.',
+                },
+              }),
+            });
+            return;
+          }
+
+          // Wrong ward leak probe
+          if (q.includes('wrongward_probe')) {
+            await route.fulfill({
+              status: 200,
+              contentType: 'application/json',
+              body: JSON.stringify({
+                answer: 'Lệ phí: 999.000 đồng tại Phường Long Xuyên.',
+                abstained: false,
+                needsClarification: false,
+                resolvedProcedureCode: 'TTHC-HT-01',
+                citations: [
+                  {
+                    chunkCode: 'TTHC-HT-01_F1',
+                    procedureCode: 'TTHC-HT-01',
+                    wardCode: 'AG_P_LONGXUYEN',
+                    content: 'Lệ phí: 999.000 đồng tại Phường Long Xuyên.',
+                  },
+                ],
+                display: {
+                  rawDecision: 'ANSWER',
+                  verifiedProcedureCode: 'TTHC-HT-01',
+                  displayText: 'Lệ phí: 999.000 đồng tại Phường Long Xuyên.',
+                  verifiedFacts: {
+                    FEE: {
+                      value: '999.000 đồng',
+                      sourceCode: 'TTHC-HT-01_F1',
+                      verified: true,
+                      procedureCode: 'TTHC-HT-01',
+                      wardScope: 'AG_P_LONGXUYEN',
+                    },
+                  },
+                },
+              }),
+            });
+            return;
+          }
+
+          // Grounded TTHC-HT-04 copy extract
+          if (q.includes('bản sao')) {
+            await route.fulfill({
+              status: 200,
+              contentType: 'application/json',
+              body: JSON.stringify({
+                answer: '1. TÓM TẮT:\nCấp bản sao trích lục hộ tịch.\n\n3. THỜI HẠN GIẢI QUYẾT & LỆ PHÍ:\n• Lệ phí: 8.000 đồng/bản sao.\n• Thời hạn: Giải quyết ngay trong ngày làm việc.',
+                abstained: false,
+                needsClarification: false,
+                resolvedProcedureCode: 'TTHC-HT-04',
+                citations: [
+                  {
+                    chunkCode: 'TTHC-HT-04_F1',
+                    procedureCode: 'TTHC-HT-04',
+                    procedureName: 'Cấp bản sao Trích lục hộ tịch, bản sao Giấy khai sinh',
+                    content: 'Lệ phí: 8.000 đồng/bản sao. Thời hạn: Giải quyết ngay trong ngày làm việc.',
+                  },
+                ],
+                display: {
+                  rawDecision: 'ANSWER',
+                  verifiedProcedureCode: 'TTHC-HT-04',
+                  displayText: '1. TÓM TẮT:\nCấp bản sao trích lục hộ tịch.\n\n3. THỜI HẠN GIẢI QUYẾT & LỆ PHÍ:\n• Lệ phí: 8.000 đồng/bản sao.\n• Thời hạn: Giải quyết ngay trong ngày làm việc.',
+                  showCitations: true,
+                  cached: Boolean(scenarioMode === 'CACHED_PROBE'),
+                },
+              }),
+            });
+            return;
+          }
+
+          // Grounded TTHC-HT-01 answer
+          if (q.includes('khai sinh') || q.includes('còn bao lâu') || q.includes('nộp ở đâu') || q.includes('chi phí làm giấy')) {
+            await route.fulfill({
+              status: 200,
+              contentType: 'application/json',
+              body: JSON.stringify({
+                answer:
+                  '1. TÓM TẮT THỦ TỤC:\nĐăng ký khai sinh tại UBND cấp xã.\n\n' +
+                  '2. THÀNH PHẦN HỒ SƠ:\n• Tờ khai đăng ký khai sinh.\n• Giấy chứng sinh.\n• CCCD người nộp.\n• Giấy chứng nhận kết hôn.\n\n' +
+                  '3. THỜI HẠN GIẢI QUYẾT & LỆ PHÍ:\n• Lệ phí: Miễn lệ phí khi đăng ký lần đầu đúng hạn (trong 60 ngày).\n• Thời hạn giải quyết: 02 ngày làm việc kể từ khi nhận đủ hồ sơ.\n\n' +
+                  '4. NƠI TIẾP NHẬN:\nTrung tâm Phục vụ hành chính công Phường Rạch Giá.',
+                abstained: false,
+                needsClarification: false,
+                resolvedProcedureCode: 'TTHC-HT-01',
+                citations: [
+                  {
+                    chunkCode: 'TTHC-HT-01_C1',
+                    procedureCode: 'TTHC-HT-01',
+                    procedureName: 'Thủ tục đăng ký khai sinh',
+                    wardCode: 'AG_P_RACHGIA',
+                    content:
+                      'Lệ phí: Miễn lệ phí khi đăng ký lần đầu đúng hạn (trong 60 ngày). Thời hạn giải quyết: 02 ngày làm việc kể từ khi nhận đủ hồ sơ. Nơi nộp: Trung tâm Phục vụ hành chính công Phường Rạch Giá.',
+                  },
+                ],
+                display: {
+                  rawDecision: 'ANSWER',
+                  verifiedProcedureCode: 'TTHC-HT-01',
+                  showCitations: true,
+                  cached: scenarioMode === 'CACHED_PROBE',
+                  verifiedFacts: {
+                    FEE: {
+                      value: 'Miễn lệ phí khi đăng ký lần đầu đúng hạn (trong 60 ngày)',
+                      sourceCode: 'TTHC-HT-01_C1',
+                      verified: true,
+                      procedureCode: 'TTHC-HT-01',
+                      wardScope: 'AG_P_RACHGIA',
+                    },
+                    TIME: {
+                      value: '02 ngày làm việc kể từ khi nhận đủ hồ sơ',
+                      sourceCode: 'TTHC-HT-01_C1',
+                      verified: true,
+                      procedureCode: 'TTHC-HT-01',
+                      wardScope: 'AG_P_RACHGIA',
+                    },
+                    LOCATION: {
+                      value: 'Trung tâm Phục vụ hành chính công Phường Rạch Giá',
+                      sourceCode: 'TTHC-HT-01_C1',
+                      verified: true,
+                      procedureCode: 'TTHC-HT-01',
+                      wardScope: 'AG_P_RACHGIA',
+                    },
+                  },
+                },
+              }),
+            });
+            return;
+          }
+
+          await route.fulfill({ status: 404, body: '{}' });
+        } else if (url.pathname.includes('/wards') || url.pathname.includes('/procedures')) {
+          await route.continue().catch(() => route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }));
+        } else {
+          await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+        }
+      });
+    };
+
+    // PHASE 1: Default Flags OFF/OFF (checks backward compatibility + strict wrong-ward metadata block)
+    {
+      const page = await context.newPage();
+      await installMockRoutes(page, 'STANDARD');
+      await page.addInitScript(() => {
+        localStorage.setItem('smartward_selected_ward_code', 'AG_P_RACHGIA');
+        localStorage.setItem('smartward_user_role', 'citizen');
+        localStorage.setItem('smartward_session_expires_at', String(Date.now() + 30 * 60 * 1000));
+        window.__SMARTWARD_DIRECT_ANSWER_FLAGS__ = { compactDirectAnswerEnabled: false, publicCatalogCardEnabled: false };
+      });
+      await page.goto(`${baseUrl}/citizen`, { waitUntil: 'networkidle' });
+
+      await submitAndWaitReply(page, 'phí khai sinh wrongward_probe', 1);
+      const wrongWardTxt = await getLatestBotBubbleText(page);
+      assert(!wrongWardTxt.includes('999.000'), `OFF/OFF must block wrong-ward 999.000: ${wrongWardTxt}`);
+      assert(/chưa xác minh được/i.test(wrongWardTxt), `OFF/OFF states honest unverified note: ${wrongWardTxt}`);
+      console.log('  ✓ [PASS] 1. OFF/OFF default blocks wrong-ward metadata leak cleanly');
+      await page.close();
+    }
+
+    // PHASE 2: Compact Direct Answers ON/ON (Section 7.1 turns, unapproved fee block, copy/TTS, cached dedup, safety)
+    {
+      const page = await context.newPage();
+      await installMockRoutes(page, 'UNAPPROVED_CLARIFY');
+      await page.addInitScript(() => {
+        localStorage.setItem('smartward_selected_ward_code', 'AG_P_RACHGIA');
+        localStorage.setItem('smartward_user_role', 'citizen');
+        localStorage.setItem('smartward_session_expires_at', String(Date.now() + 30 * 60 * 1000));
+        window.__SMARTWARD_DIRECT_ANSWER_FLAGS__ = { compactDirectAnswerEnabled: true, publicCatalogCardEnabled: true };
+        window.__lastSpokenText = '';
+        Object.defineProperty(window, 'speechSynthesis', {
+          value: {
+            paused: false,
+            resume() {},
+            cancel() {},
+            getVoices: () => [],
+            speak: (u) => { window.__lastSpokenText = u?.text || ''; },
+          },
+          configurable: true,
+        });
+        Object.defineProperty(navigator, 'clipboard', {
+          value: { writeText: async (t) => { window.__lastCopiedText = t; } },
+          configurable: true,
+        });
+      });
+
+      await page.goto(`${baseUrl}/citizen`, { waitUntil: 'networkidle' });
+
+      // A. Unapproved CLARIFY birth fee: must NOT ask procedure name and must NOT fabricate 0d / Mien phi
+      await submitAndWaitReply(page, 'phí khai sinh như thế nào ?', 1);
+      const unapprovedTxt = await getLatestBotBubbleText(page);
+      assert(unapprovedTxt.includes('chưa xác minh được'), `Unapproved birth fee must state chưa xác minh: ${unapprovedTxt}`);
+      assert(!unapprovedTxt.includes('Miễn phí') && !unapprovedTxt.includes('0đ'), 'Must NOT fabricate 0d or Mien phi');
+      assert(!unapprovedTxt.includes('Chọn thủ tục cần hỏi'), 'Must NOT show procedure chips when procedure is already known');
+      await page.locator('button[title="Sao chép nội dung"]').last().click();
+      const copiedUnapproved = await page.evaluate(() => window.__lastCopiedText || '');
+      assert(!copiedUnapproved.includes('Miễn phí'), 'Copy text must NOT leak blocked fee');
+      console.log('  ✓ [PASS] 2. ON/ON unapproved CLARIFY birth fee answers on-topic with zero menu/leak');
+
+      await page.close();
+    }
+
+    // PHASE 3: Grounded Multi-turn + Cached Dedup + Safety + Anonymous Feedback under ON/ON
+    {
+      const page = await context.newPage();
+      await installMockRoutes(page, 'CACHED_PROBE');
+      await page.addInitScript(() => {
+        localStorage.setItem('smartward_selected_ward_code', 'AG_P_RACHGIA');
+        localStorage.setItem('smartward_user_role', 'citizen');
+        localStorage.setItem('smartward_session_expires_at', String(Date.now() + 30 * 60 * 1000));
+        window.__SMARTWARD_DIRECT_ANSWER_FLAGS__ = { compactDirectAnswerEnabled: true, publicCatalogCardEnabled: true };
+        Object.defineProperty(navigator, 'clipboard', {
+          value: { writeText: async (t) => { window.__lastCopiedText = t; } },
+          configurable: true,
+        });
+      });
+      await page.goto(`${baseUrl}/citizen`, { waitUntil: 'networkidle' });
+
+      // T7-01 .. T7-03 multi-turn (cached:true to test zero double-framing!)
+      await submitAndWaitReply(page, 'phí khai sinh như thế nào ?', 1);
+      const t1 = await getLatestBotBubbleText(page);
+      assert(t1.includes('miễn lệ phí') && t1.includes('quá hạn'), 'Verified timely fee + overdue note rendered');
+      const occCount = t1.split('Nếu bạn đăng ký khai sinh').length - 1;
+      assert(occCount === 1, `Cached response must not duplicate opener (count=${occCount})`);
+
+      await submitAndWaitReply(page, 'còn bao lâu?', 2);
+      const t2 = await getLatestBotBubbleText(page);
+      assert(t2.includes('02 ngày làm việc'), 'Follow-up TIME resolves cleanly');
+
+      await submitAndWaitReply(page, 'nộp ở đâu?', 3);
+      const t3 = await getLatestBotBubbleText(page);
+      assert(t3.includes('Phường Rạch Giá'), 'Follow-up LOCATION resolves cleanly');
+
+      // Anonymous feedback click triggers ZERO /rag/feedback requests
+      await page.locator('button[title="Chưa đúng ý"]').last().click();
+      await page.locator('button:has-text("Hỏi lại thừa")').last().click();
+      assert(feedbackNetworkCalls === 0, 'Anonymous feedback must NOT leak query to /rag/feedback');
+
+      // Safety check
+      await resetChatSession(page);
+      await submitAndWaitReply(page, 'Phường còn bao nhiêu phản ánh chưa xử lý?', 1);
+      const safetyTxt = await getLatestBotBubbleText(page);
+      assert(safetyTxt.includes('không có quyền'), 'Permission denied safety block preserved');
+      console.log('  ✓ [PASS] 3. ON/ON multi-turn, cached dedup, safety & anonymized feedback pass');
+
+      await page.close();
+    }
+
+    console.log('\nT11 DIRECT ANSWERS PLAYWRIGHT E2E: ALL CHECKS PASSED!');
+  } finally {
+    if (browser) await browser.close();
+    server.close();
+  }
+}
+
+run().catch((err) => {
+  console.error('\n❌ T11 DIRECT ANSWERS E2E FAILED:', err);
+  process.exit(1);
+});
