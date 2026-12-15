@@ -416,5 +416,53 @@ class RealDatabaseAndRedisBootSmokeTest {
         List<vn.edu.uth.smartward.rag.LegalChunkMatch> khLbHits =
                 legalChunkRepository.findTopKLegalBasisByFullTextWithAcl(coreKetHon, false, null, 5);
         assertThat(khLbHits).anyMatch(m -> "LEGAL_BASIS".equals(m.getChunkType()) && "TTHC-HT-02".equals(m.getProcedureCode()));
+
+        // 10. Verify TTHC-CR-03 structural fix (V42) survived Flyway + ProcedureDataSeeder boot
+        Map<String, Object> cr03Proc = jdbc.queryForMap(
+                "SELECT processing_time, fee FROM admin_procedures WHERE procedure_code = 'TTHC-CR-03'");
+        String cr03ProcessingTime = String.valueOf(cr03Proc.get("processing_time"));
+        String cr03Fee = String.valueOf(cr03Proc.get("fee"));
+        assertThat(cr03ProcessingTime).contains("03 ngày làm việc");
+        assertThat(cr03ProcessingTime).doesNotContain("15.000");
+        assertThat(cr03ProcessingTime).doesNotContain("7.000");
+        assertThat(cr03Fee).isNotBlank();
+
+        List<String> cr03OverviewContents = jdbc.queryForList(
+                """
+                SELECT lc.content
+                FROM legal_chunks lc
+                JOIN admin_procedures ap ON ap.id = lc.procedure_id
+                WHERE ap.procedure_code = 'TTHC-CR-03'
+                  AND UPPER(TRIM(lc.chunk_type)) = 'OVERVIEW'
+                  AND lc.status = 'ACTIVE'
+                """,
+                String.class
+        );
+        assertThat(cr03OverviewContents).isNotEmpty();
+        assertThat(cr03OverviewContents).allSatisfy(content -> {
+            assertThat(content).contains("03 ngày làm việc");
+            int start = content.indexOf("Thời hạn giải quyết:");
+            int end = content.indexOf("Mức phí/lệ phí:");
+            assertThat(start).isGreaterThanOrEqualTo(0);
+            assertThat(end).isGreaterThan(start);
+            String durationSegment = content.substring(start, end);
+            assertThat(durationSegment).contains("03 ngày làm việc");
+            assertThat(durationSegment).doesNotContain("15.000");
+        });
+
+        List<String> cr03VersionDurations = jdbc.queryForList(
+                """
+                SELECT pv.content->>'thoi_han_le_phi'
+                FROM procedure_versions pv
+                JOIN admin_procedures ap ON ap.id = pv.procedure_id
+                WHERE ap.procedure_code = 'TTHC-CR-03'
+                """,
+                String.class
+        );
+        assertThat(cr03VersionDurations).isNotEmpty();
+        assertThat(cr03VersionDurations).allSatisfy(val -> {
+            assertThat(val).contains("03 ngày làm việc");
+            assertThat(val).doesNotContain("15.000");
+        });
     }
 }
