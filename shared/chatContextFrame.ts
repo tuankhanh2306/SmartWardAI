@@ -572,7 +572,7 @@ function detectDeathSituationKind(
   if (/(qua han|tre han|cham han|qua 15 ngay|het han 15 ngay|(?:qua doi|mat).{0,25}(?:gan|hon|qua|sau|duoc|khoang)\s*(?:1[6-9]|[2-9]\d|\d+\s*thang)|khai tu\s*(?:tre|muon))/.test(qNoAccent)) {
     return 'LATE_REGISTRATION_FEE';
   }
-  if (/(lien thong|xoa thuong tru|mai tang|tu tuat|nghi dinh 63|63\/2024|nghi dinh 301|301\/2026)/.test(qNoAccent)) {
+  if (/(lien thong|xoa thuong tru|tu tuat|nghi dinh 63|63\/2024|nghi dinh 301|301\/2026)/.test(qNoAccent)) {
     return 'INTERCONNECTED_ONLINE';
   }
   if (/(tai nha|o nha|khong co giay bao tu|mat giay bao tu|chua co giay bao tu|gia yeu|tu lau)/.test(qNoAccent)) {
@@ -1523,6 +1523,7 @@ export function advanceContextOnUserInput(
     Boolean(
       ((hasSocialAssistanceSignal &&
         requestedFact !== 'TIME' &&
+        requestedFact !== 'DOCUMENTS' &&
         (requestedFact !== 'FEE' ||
           (hasSocialAssistanceFactMention && !/(le phi|phi thu tuc|phi lam ho so)/.test(qNoAccent))) &&
         requestedFact !== 'LOCATION') ||

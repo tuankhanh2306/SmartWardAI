@@ -57,6 +57,23 @@ interface ApprovedAliasRule {
 
 const APPROVED_PROCEDURE_ALIAS_RULES: ApprovedAliasRule[] = [
   {
+    procedureCode: 'TTHC-HT-07',
+    procedureName: 'Thủ tục thay đổi, cải chính hộ tịch cho người chưa đủ 14 tuổi; bổ sung thông tin hộ tịch',
+    documentType: 'Thay đổi, cải chính hộ tịch',
+    exactNames: [
+      'thay doi cai chinh ho tich cho nguoi chua du 14 tuoi bo sung thong tin ho tich',
+      'thay doi cai chinh ho tich',
+    ],
+    aliases: [
+      'doi ten tren giay khai sinh',
+      'doi ten khai sinh',
+      'cai chinh giay khai sinh',
+      'cai chinh ho tich',
+      'thay doi ho tich',
+      'bo sung ho tich',
+    ],
+  },
+  {
     procedureCode: 'TTHC-HT-04',
     procedureName: 'Cấp bản sao Trích lục hộ tịch, bản sao Giấy khai sinh',
     documentType: 'Bản sao trích lục hộ tịch',
@@ -279,10 +296,10 @@ function findTokenSpans(
 }
 
 function stripNegatedCorrectionPrefix(qNoAccent: string): string {
-  // Handle both comma ("không phải khai sinh, mình hỏi kết hôn") and period ("Không phải khai sinh. Tôi cần đăng ký kết hôn")
+  // Handle standalone or prefixed phrases like "Cho mình hỏi không phải khai sinh, mình hỏi kết hôn"
   return qNoAccent
     .replace(
-      /(?:^|[.!?,;]\s*)(?:khong\s+phai|khong\s+hoi|bo\s+qua|khong\s+lam)\s+(?:thu\s+tuc\s+)?[a-z0-9\s]{2,55}(?=[.,;!?]+\s*|\s+\b(?:minh|toi|em|cho|muon|hoi|can|xin|xem)\b)/g,
+      /(?:^|[.!?,;\s])(?:khong\s+phai|khong\s+hoi|bo\s+qua|khong\s+lam)\s+(?:thu\s+tuc\s+)?[a-z0-9\s]{2,55}(?=[.,;!?]+\s*|\s+\b(?:minh|toi|em|cho|muon|hoi|can|xin|xem)\b)/g,
       ' '
     )
     .replace(/\s+/g, ' ')
