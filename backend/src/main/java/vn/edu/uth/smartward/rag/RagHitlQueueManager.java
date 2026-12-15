@@ -4,6 +4,7 @@ import lombok.extern.slf4j.Slf4j;
 import vn.edu.uth.smartward.common.BusinessException;
 import vn.edu.uth.smartward.common.ErrorCode;
 import vn.edu.uth.smartward.common.QueryCacheService;
+import vn.edu.uth.smartward.rag.dto.ChatAnswerOrigin;
 import vn.edu.uth.smartward.rag.dto.HitlGrayZoneItemDto;
 import vn.edu.uth.smartward.rag.dto.LegalCitationDto;
 import vn.edu.uth.smartward.rag.dto.RagAskResponse;
@@ -15,6 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -192,6 +194,51 @@ final class RagHitlQueueManager {
         log.info("[HITL_RESOLVED] Item {} approved by '{}' and cached for query: '{}' (ward: '{}')",
                 id, effectiveOfficer, RagPromptAndCitationHelper.truncate(updated.getQuery(), 40), ward);
         return updated;
+    }
+
+    Optional<RagAskResponse> findApprovedHitlResponse(HitlGrayZoneRepository hitlRepository,
+                                                      String query,
+                                                      double appliedThreshold,
+                                                      long startTime) {
+        if (hitlRepository == null || query == null || query.isBlank()) {
+            return Optional.empty();
+        }
+        Optional<HitlGrayZoneItem> approvedOpt =
+                hitlRepository.findFirstByQueryIgnoreCaseAndStatusOrderByCreatedAtTsDesc(query.trim(), "APPROVED");
+        if (approvedOpt.isEmpty()) {
+            return Optional.empty();
+        }
+        HitlGrayZoneItem item = approvedOpt.get();
+        if (item.getSuggestedAnswer() == null || item.getSuggestedAnswer().isBlank()) {
+            return Optional.empty();
+        }
+
+        List<LegalCitationDto> citations = Collections.emptyList();
+        String chunkCode = item.getCandidateChunkCode();
+        if (chunkCode != null && !chunkCode.isBlank() && !"UNKNOWN".equalsIgnoreCase(chunkCode.trim())) {
+            citations = List.of(LegalCitationDto.builder()
+                    .chunkCode(chunkCode.trim())
+                    .procedureName(item.getCandidateProcedureName())
+                    .legalReference(item.getLegalReference())
+                    .similarityScore(item.getSimilarityScore())
+                    .build());
+        }
+
+        RagAskResponse response = RagAskResponse.builder()
+                .answer(item.getSuggestedAnswer().trim())
+                .abstained(false)
+                .hitlQueued(false)
+                .needsClarification(false)
+                .maxSimilarity(item.getSimilarityScore())
+                .appliedThreshold(appliedThreshold)
+                .citations(citations)
+                .cached(false)
+                .suggestions(List.of("👶 Đăng ký khai sinh", "💍 Đăng ký kết hôn", "🏠 Đăng ký thường trú (CT01)", "📋 Xem 40 thủ tục"))
+                .responseTimeMs(Math.max(1L, System.currentTimeMillis() - startTime))
+                .disclaimer(RagQueryService.LEGAL_DISCLAIMER)
+                .build();
+
+        return Optional.of(ChatDisplayContractMapper.enrich(response, false, ChatAnswerOrigin.DETERMINISTIC_GUARDRAIL));
     }
 
     private static HitlGrayZoneItemDto toHitlDto(HitlGrayZoneItem entity) {
