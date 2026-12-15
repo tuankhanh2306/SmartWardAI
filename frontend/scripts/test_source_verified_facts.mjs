@@ -5,6 +5,11 @@ import { resolveDirectAnswer as resolveWeb } from '../src/utils/directAnswerReso
 import { buildCompactChatAnswer as buildMobile } from '../../mobile/src/core/compactChatAnswer.ts';
 import { resolveDirectAnswer as resolveMobile } from '../../mobile/src/core/directAnswerResolver.ts';
 import { evaluateOfflineLegalRag } from '../../mobile/src/core/legalKnowledgeBase.ts';
+import {
+  advanceContextOnUserInput,
+  createEmptyChatContextFrame,
+  updateContextAfterBotReply,
+} from '../src/utils/chatContextFrame.ts';
 import { isOfficialSourceEffective, lookupOfficialFact, officialFactInventoryRows } from '../../shared/sourceVerifiedFacts.ts';
 
 const activeWardScope = 'AG_P_RACHGIA';
@@ -82,6 +87,22 @@ testSurfaces(resolveMobile, buildMobile);
 const offlineWeb = buildWeb(resolveWeb('đăng ký tạm trú mất bao lâu?', null, { ...base, isOffline: true }));
 assert.match(offlineWeb.summary, /03 ngày làm việc/);
 assert.match(offlineWeb.summary, label);
+
+const offFrame0 = createEmptyChatContextFrame(activeWardScope);
+const offTurn1 = advanceContextOnUserInput(offFrame0, 'đăng ký tạm trú mất bao lâu?', activeWardScope);
+const offRes1 = buildWeb(resolveWeb(offTurn1, null, { ...base, isOffline: true }));
+const offFrame1 = updateContextAfterBotReply(offTurn1.nextFrame, {
+  resolvedProcedureCode: offRes1.procedureCode ?? undefined,
+  scenarioMatched: offRes1.mode === 'SCENARIO_GUIDANCE',
+  suppressGuessedProcedure: Boolean(offRes1.suppressGuessedProcedure),
+  askedQuestionInReply: /[?？]["'”’)\]]*\s*$/.test(offRes1.summary),
+  ...(offRes1.pendingQuestion !== undefined ? { pendingQuestion: offRes1.pendingQuestion } : {}),
+});
+const offTurn2 = advanceContextOnUserInput(offFrame1, 'nộp ở đâu?', activeWardScope);
+const offRes2 = buildWeb(resolveWeb(offTurn2, null, { ...base, isOffline: true }));
+assert.equal(offRes2.procedureCode, 'TTHC-CR-03');
+assert.match(offRes2.summary, /Công an cấp xã/);
+assert.match(offRes2.summary, label);
 
 const beforeExpiry = new Date('2026-12-30T04:00:00Z');
 const fee = lookupOfficialFact('TTHC-CR-03', 'FEE', 'le phi qua vneid', activeWardScope, beforeExpiry);

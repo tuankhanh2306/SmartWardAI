@@ -1198,6 +1198,15 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
         isOffline: true,
       });
       if (offlineBotMsg.compactAnswer?.sourceReviewedFacts) {
+        contextFrameRef.current = updateContextAfterBotReply(contextFrameRef.current, {
+          resolvedProcedureCode: offlineBotMsg.compactAnswer.procedureCode ?? undefined,
+          scenarioMatched: offlineBotMsg.compactAnswer.mode === 'SCENARIO_GUIDANCE',
+          suppressGuessedProcedure: Boolean(offlineBotMsg.compactAnswer.suppressGuessedProcedure),
+          askedQuestionInReply: /[?？]["'”’)\]]*\s*$/.test(offlineBotMsg.text),
+          ...(offlineBotMsg.compactAnswer.pendingQuestion !== undefined
+            ? { pendingQuestion: offlineBotMsg.compactAnswer.pendingQuestion }
+            : {}),
+        });
         setMessages((prev) => [...prev, offlineBotMsg]);
         return;
       }

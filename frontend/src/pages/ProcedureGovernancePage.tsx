@@ -683,11 +683,16 @@ export const ProcedureGovernancePage: React.FC = () => {
     [procedures]
   );
 
-  const sourceReviewCounts = officialFactInventoryRows().reduce<Record<FactReviewStatus, number>>(
-    (counts, row) => {
-      counts[row.status] += 1;
-      return counts;
-    }, { PENDING: 0, SOURCE_VERIFIED: 0, OFFICER_APPROVED: 0 }
+  const sourceReviewCounts = useMemo(
+    () =>
+      officialFactInventoryRows().reduce<Record<FactReviewStatus, number>>(
+        (counts, row) => {
+          counts[row.status] += 1;
+          return counts;
+        },
+        { PENDING: 0, SOURCE_VERIFIED: 0, OFFICER_APPROVED: 0 }
+      ),
+    []
   );
 
   return (
