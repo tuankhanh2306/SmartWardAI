@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.edu.uth.smartward.common.BusinessException;
@@ -81,6 +82,9 @@ public class CitizenDossierService {
     private record CachedIdempotencyEntry(String payloadHash, DossierSubmissionResponse response) {}
     private static final int MAX_IDEMPOTENCY_CACHE_SIZE = 1000;
     private final Map<String, CachedIdempotencyEntry> idempotencyCache = new java.util.concurrent.ConcurrentHashMap<>();
+
+    @Value("${smartward.dossier.max-submissions-per-citizen-per-day:5}")
+    private int maxSubmissionsPerCitizenPerDay = 5;
 
     public static final java.time.ZoneId VN_ZONE = java.time.ZoneId.of("Asia/Ho_Chi_Minh");
 
@@ -197,6 +201,22 @@ public class CitizenDossierService {
         // Check duplicate if client passed a custom dossierCode
         if (req.dossierCode() != null && !req.dossierCode().isBlank() && dossierRepository.existsByDossierCode(req.dossierCode().trim())) {
             throw new BusinessException(ErrorCode.INVALID_REQUEST, "Mã hồ sơ '" + req.dossierCode().trim() + "' đã tồn tại trên hệ thống.");
+        }
+
+        if (maxSubmissionsPerCitizenPerDay > 0) {
+            ZonedDateTime startOfDayVn = ZonedDateTime.now(VN_ZONE).toLocalDate().atStartOfDay(VN_ZONE);
+            Instant dayStart = startOfDayVn.toInstant();
+            Instant dayEnd = startOfDayVn.plusDays(1).toInstant();
+            long submittedToday = dossierRepository
+                    .countByCitizenCccdAndCreatedAtGreaterThanEqualAndCreatedAtLessThan(normalizedCccd, dayStart, dayEnd);
+            if (submittedToday >= maxSubmissionsPerCitizenPerDay) {
+                throw new BusinessException(
+                        ErrorCode.RATE_LIMIT_EXCEEDED,
+                        "Công dân đã đạt giới hạn tối đa " + maxSubmissionsPerCitizenPerDay
+                                + " lượt gửi hồ sơ trong ngày hôm nay (tính chung trên tất cả xã/phường theo số CCCD). "
+                                + "Vui lòng quay lại vào ngày mai hoặc liên hệ Bộ phận Một cửa nếu cần hỗ trợ."
+                );
+            }
         }
 
         // SEC-04: Server strictly generates dossier code with unpredictable suffix; client cannot dictate code

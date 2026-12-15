@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -18,6 +19,9 @@ public interface CitizenDossierRepository extends JpaRepository<CitizenDossier, 
     Optional<CitizenDossier> findByAppointmentCodeIgnoreCase(String appointmentCode);
 
     Optional<CitizenDossier> findByIdempotencyKey(String idempotencyKey);
+
+    long countByCitizenCccdAndCreatedAtGreaterThanEqualAndCreatedAtLessThan(
+            String citizenCccd, Instant startInclusive, Instant endExclusive);
 
     List<CitizenDossier> findTop2ByWardCodeIgnoreCaseAndReceivingAgencyIgnoreCaseAndOfficialReceiptNoIgnoreCaseAndReceiptVerifiedAtIsNotNull(
             String wardCode, String agency, String number);

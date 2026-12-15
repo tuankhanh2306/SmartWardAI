@@ -43,6 +43,8 @@ import {
 import { BirthDocumentCaptureCard } from '../components/BirthDocumentCaptureCard';
 import { CccdQrScannerModal } from '../components/CccdQrScannerModal';
 import { DocumentCameraModal, type CapturedMediaAsset } from '../components/DocumentCameraModal';
+import { DossierWardConfirmModal } from '../components/DossierWardConfirmModal';
+import type { WardItem } from '../core/angiangWards';
 import {
   FormSpecificFields,
   INITIAL_FORM_EXTRA,
@@ -99,7 +101,14 @@ const FORM_TABS: Array<{ key: CoreFormType; label: string }> = [
 export const SmartFormPrecheckScreen: React.FC = () => {
   const route = useRoute<RouteProp<RootTabParamList, 'SmartFormTab'>>();
   const navigation = useNavigation<BottomTabNavigationProp<RootTabParamList>>();
-  const { currentWard } = useWard();
+  const {
+    currentWard,
+    allWards,
+    selectWard,
+    detectNearestWardByGps,
+    isDetectingGps,
+    gpsError,
+  } = useWard();
   const { typography, fontScaleMode } = useAccessibility();
   const responsive = useResponsivePhone(fontScaleMode);
   const insets = useSafeAreaInsets();
@@ -147,6 +156,7 @@ export const SmartFormPrecheckScreen: React.FC = () => {
   // Submission state (MOB-3.13)
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitResult, setSubmitResult] = useState<DossierPipelineResult | null>(null);
+  const [showWardConfirmModal, setShowWardConfirmModal] = useState(false);
 
   // Sync formType & optional Agent prefill draft when user jumps here from Tab 1 (40 TTHC / Civic AI Agent)
   useEffect(() => {
@@ -467,10 +477,14 @@ export const SmartFormPrecheckScreen: React.FC = () => {
   };
 
   // MOB-3.13 / TASK-058: Closed-loop Precheck -> Idempotent Multi-Attachment Vault -> Dossiers -> Receipt Verification -> SQLite
-  const handleSubmitDossier = async () => {
+  const executeSubmitWithWard = async (targetWard: WardItem) => {
     if (isSubmitting) return;
     setIsSubmitting(true);
     setSubmitResult(null);
+
+    if (targetWard.code !== currentWard.code) {
+      await selectWard(targetWard);
+    }
 
     const hasPages = capturedPages.length > 0;
     const blockingPage = capturedPages.find(
@@ -478,8 +492,8 @@ export const SmartFormPrecheckScreen: React.FC = () => {
     );
 
     const res = await executeDossierSubmissionPipeline({
-      wardCode: currentWard.code,
-      wardName: currentWard.name,
+      wardCode: targetWard.code,
+      wardName: targetWard.name,
       visionGate: hasPages ? (blockingPage?.gate ?? null) : visionGate,
       attachment: hasPages ? null : attachment,
       attachments: hasPages ? capturedPages : undefined,
@@ -1067,7 +1081,11 @@ export const SmartFormPrecheckScreen: React.FC = () => {
         accessibilityRole="button"
         disabled={isVisionLocked || isSubmitting}
         onPress={() => {
-          void handleSubmitDossier();
+          if (isCt01External) {
+            void executeSubmitWithWard(currentWard);
+          } else {
+            setShowWardConfirmModal(true);
+          }
         }}
         style={({ pressed }) => [
           styles.submitBtn,
@@ -1102,6 +1120,20 @@ export const SmartFormPrecheckScreen: React.FC = () => {
         onClose={() => setCameraModalTarget(null)}
         onPhotoSelected={(asset) => {
           void handleCameraPhotoSelected(asset);
+        }}
+      />
+
+      <DossierWardConfirmModal
+        visible={showWardConfirmModal}
+        currentWard={currentWard}
+        allWards={allWards}
+        isDetectingGps={isDetectingGps}
+        gpsError={gpsError}
+        onDetectNearestGps={detectNearestWardByGps}
+        onCancel={() => setShowWardConfirmModal(false)}
+        onConfirm={(confirmedWard) => {
+          setShowWardConfirmModal(false);
+          void executeSubmitWithWard(confirmedWard);
         }}
       />
         </ScrollView>

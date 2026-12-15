@@ -113,6 +113,8 @@ smartward:
     watermark-text: "CHỈ DÙNG ĐỂ SƠ DUYỆT HỒ SƠ TẠI UBND"
   rate-limit:
     requests-per-minute: ${RATE_LIMIT_RPM:30}
+  dossier:
+    max-submissions-per-citizen-per-day: ${SMARTWARD_DOSSIER_MAX_SUBMISSIONS_PER_DAY:5}
   support:
     hotline: ${SMARTWARD_SUPPORT_HOTLINE:18001096}
     hotline-label: ${SMARTWARD_SUPPORT_HOTLINE_LABEL:Tổng đài 18001096}

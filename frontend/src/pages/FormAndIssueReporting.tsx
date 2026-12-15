@@ -24,6 +24,7 @@ import { isWebVisionGateBlocked } from '../services/tesseractOcr';
 import { FormStep1UploadSection } from '../features/citizen-forms/FormStep1UploadSection';
 import { FormStep2FillSection } from '../features/citizen-forms/FormStep2FillSection';
 import { FormStep3PrecheckReport } from '../features/citizen-forms/FormStep3PrecheckReport';
+import { DossierWardConfirmModal } from '../features/citizen-forms/DossierWardConfirmModal';
 import { FormStep3QrPassAndInbox } from '../features/citizen-forms/FormStep3QrPassAndInbox';
 import { FormDraftBanner } from '../features/citizen-forms/FormDraftBanner';
 import { useFormDraftStorage } from '../features/citizen-forms/useFormDraftStorage';
@@ -45,6 +46,7 @@ export const FormAndIssueReporting: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'form' | 'incident' | 'tracking'>(
     location.hash === '#incident' ? 'incident' : location.hash === '#tracking' ? 'tracking' : 'form'
   );
+  const [showWardConfirmModal, setShowWardConfirmModal] = useState(false);
   const [myDossiers, setMyDossiers] = useState<LiveFormDossier[]>(() => getLiveSubmittedDossiers());
   const [myIncidents, setMyIncidents] = useState<LiveCitizenIncident[]>(() => getLiveSubmittedIncidents());
   const [emailNotifications, setEmailNotifications] = useState<EmailNotificationItem[]>(() => getCitizenEmailNotifications());
@@ -282,7 +284,11 @@ export const FormAndIssueReporting: React.FC = () => {
                   speakingId={speakingId}
                   toggleSpeech={toggleSpeech}
                   onEditStep2={() => wizard.setFormWizardStep(2)}
-                  onSubmitDossier={() => void wizard.handleSubmitDossier()}
+                  onSubmitDossier={() => {
+                    if (!wizard.submitLoading && !wizard.submittedDossier) {
+                      setShowWardConfirmModal(true);
+                    }
+                  }}
                   onOpenPrintModal={() => wizard.setShowPrintModal(true)}
                   onDownloadReceipt={() => void wizard.handleDownloadQrPassPdf()}
                   isExportingReceipt={wizard.isExportingQrPass}
@@ -473,6 +479,22 @@ export const FormAndIssueReporting: React.FC = () => {
             cccd: wizard.cccd, fullName: wizard.selectedFormType === 'TK-KS' ? wizard.paper.fields.declarerName : wizard.fullName,
             dob: wizard.selectedFormType === 'TK-KS' ? undefined : wizard.dob,
             gender: wizard.selectedFormType === 'TK-KS' ? undefined : wizard.gender, address: wizard.address, issueDate: wizard.issueDate,
+          }}
+        />
+
+        <DossierWardConfirmModal
+          open={showWardConfirmModal}
+          currentWard={currentWard}
+          allWards={allWards}
+          procedureCode={wizard.canonicalProcedureCode}
+          submitting={wizard.submitLoading}
+          onCancel={() => setShowWardConfirmModal(false)}
+          onConfirm={(confirmedWard) => {
+            setShowWardConfirmModal(false);
+            if (confirmedWard.code !== currentWard.code) {
+              setWard(confirmedWard);
+            }
+            void wizard.handleSubmitDossierToWard(confirmedWard);
           }}
         />
       </div>
