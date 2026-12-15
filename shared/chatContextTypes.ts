@@ -198,6 +198,7 @@ export interface ChatContextFrame {
   confirmedFacts: ConfirmedContextFacts;
   pendingQuestion: ChatPendingQuestion;
   turnCount: number;
+  lastBotAskedQuestion?: boolean;
 }
 
 export interface LocalClarificationPrompt {
@@ -220,6 +221,7 @@ export interface ContextTurnResolution {
   /** @deprecated Kept equal to outboundQuery; outbound RAG queries are never rewritten. */
   effectiveQuery: string;
   topicSwitched: boolean;
+  previousBotAskedQuestion?: boolean;
   contextResetReason?: ContextResetReason;
   localClarification?: LocalClarificationPrompt;
   justConfirmedRegistrationYear?: number;
@@ -246,6 +248,7 @@ export interface BotReplyContextSignal {
   abstentionReason?: string | null;
   pendingQuestion?: ChatPendingQuestion;
   scenarioMatched?: boolean;
+  askedQuestionInReply?: boolean;
   suggestions?: string[];
   display?: {
     rawDecision?: string;

@@ -163,7 +163,12 @@ export function buildBotChatMessage(params: {
     }
   );
   const compactAnswer = buildCompactChatAnswer(directRes);
-  const useCompact = Boolean(compactAnswer.isCompactMode || compactAnswer.isPublicCatalogCard);
+  const isAnswerFirstMode =
+    compactAnswer.mode === 'FRUSTRATION_WAIT_GUIDE' ||
+    compactAnswer.mode === 'NO_CONTEXT_GUIDE' ||
+    compactAnswer.mode === 'GREETING_GUIDE' ||
+    (compactAnswer.mode === 'NEED_PROCEDURE_CLARIFY' && compactAnswer.hideProcedureNameQuestion);
+  const useCompact = Boolean(compactAnswer.isCompactMode || compactAnswer.isPublicCatalogCard || isAnswerFirstMode);
   const hasExplicitMetadataBlock = Boolean(
     resp?.display?.verifiedFacts && compactAnswer.blockedFields.length > 0
   );
@@ -248,7 +253,15 @@ const StructuredBotMessage: React.FC<StructuredBotMessageProps> = ({
   onOpenCitation,
 }) => {
   const compact = msg.compactAnswer;
-  const useCompactCard = Boolean(compact && (compact.isCompactMode || compact.isPublicCatalogCard));
+  const useCompactCard = Boolean(
+    compact &&
+      (compact.isCompactMode ||
+        compact.isPublicCatalogCard ||
+        compact.mode === 'FRUSTRATION_WAIT_GUIDE' ||
+        compact.mode === 'NO_CONTEXT_GUIDE' ||
+        compact.mode === 'GREETING_GUIDE' ||
+        (compact.mode === 'NEED_PROCEDURE_CLARIFY' && compact.hideProcedureNameQuestion))
+  );
   const requestedSectionId = useMemo(
     () => msg.preferredSectionId ?? detectRequestedSectionId(msg.userQuestion),
     [msg.preferredSectionId, msg.userQuestion]
@@ -1077,19 +1090,6 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
         ...resp,
         activeWardCode: currentWard.code,
       });
-      contextFrameRef.current = updateContextAfterBotReply(contextFrameRef.current, {
-        ...resp,
-        scenarioMatched: Boolean(presentation.scenarioMatched),
-        ...(presentation.pendingQuestionSignal !== undefined
-          ? { pendingQuestion: presentation.pendingQuestionSignal }
-          : {}),
-      });
-      if (
-        isOosOrSmallTalk ||
-        (contextFrameRef.current.turnCount === 0 && !contextFrameRef.current.documentInFocus)
-      ) {
-        topicEpochRef.current += 1;
-      }
       const elapsedMs = Math.round(performance.now() - reqStart);
 
       const botMsgId = `msg-${Date.now()}-bot`;
@@ -1108,6 +1108,20 @@ export const CitizenPortal: React.FC<CitizenPortalProps> = ({ initialMessages = 
         turnResolution,
         flags: activeFlags,
       });
+      contextFrameRef.current = updateContextAfterBotReply(contextFrameRef.current, {
+        ...resp,
+        scenarioMatched: Boolean(presentation.scenarioMatched),
+        askedQuestionInReply: /[?？]["'”’)\]]*\s*$/.test(botMsg.text),
+        ...(presentation.pendingQuestionSignal !== undefined
+          ? { pendingQuestion: presentation.pendingQuestionSignal }
+          : {}),
+      });
+      if (
+        isOosOrSmallTalk ||
+        (contextFrameRef.current.turnCount === 0 && !contextFrameRef.current.documentInFocus)
+      ) {
+        topicEpochRef.current += 1;
+      }
       setMessages((prev) => [...prev, botMsg]);
 
       // Auto-play audio if enabled by user (for elderly citizens)

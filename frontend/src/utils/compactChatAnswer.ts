@@ -23,6 +23,17 @@ import {
   type FactProvenance,
   type ResolvedFieldFact,
 } from './directAnswerResolver';
+import {
+  buildClarifyAnswerFirst,
+  buildFrustrationWaitGuide,
+  buildNoContextGuide,
+  capCoreSummaryToFiveLines,
+  enforceSingleQuestionGuard,
+  POPULAR_CITIZEN_SUGGESTIONS,
+  stripStrayLeadingBullet,
+  stripTrailingRelatedProceduresBlock,
+} from './answerFirstDisplay';
+import { PUBLIC_CATALOG_FACTS } from './publicCatalogFacts';
 
 export interface CompactAnswerSourceRef {
   label: string;
@@ -115,7 +126,7 @@ function buildUnverifiedHonestLine(
   resolution: DirectAnswerResolution,
   resolvedField?: ResolvedFieldFact
 ): string {
-  if (resolvedField?.unverifiedNote) {
+  if (resolvedField?.unverifiedNote && !/\bverified\s*=\s*true\b/i.test(resolvedField.unverifiedNote)) {
     return resolvedField.unverifiedNote;
   }
   const procLabel = getShortProcedureLabel(resolution);
@@ -476,6 +487,8 @@ function scenarioLead(r: DirectAnswerResolution): string | undefined {
         return 'Bạn cần đăng ký tạm trú khi ở chỗ ở hợp pháp từ 30 ngày trở lên ngoài xã/phường thường trú. Chỗ trọ có cùng xã/phường với nơi bạn thường trú không?';
       }
       break;
+    case 'RESIDENCY_DOC_PURPOSE':
+      return 'Cần phân biệt xin xác nhận cư trú CT07 (1/2 ngày, 0đ) với đăng ký tạm trú CT01 (nếu ở ngoài xã thường trú từ 30 ngày trở lên). Bạn thuộc trường hợp nào?';
     case 'EXTRACT_EVENT_OR_RECORD_STATUS':
       if (!facts.extractEventKind) {
         return 'Để cấp bản sao, cơ quan hộ tịch cần tra được thông tin trong sổ hoặc cơ sở dữ liệu. Bạn cần bản sao khai sinh, kết hôn hay khai tử?';
@@ -567,13 +580,26 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
     mode === 'HITL_OR_ABSTAIN' ||
     mode === 'SCENARIO_GUIDANCE'
   ) {
-    const cleanText = cleanPlainCitizenText(resolution.legacyDisplayText || resolution.rawAnswerText);
+    const rawClean = cleanPlainCitizenText(resolution.legacyDisplayText || resolution.rawAnswerText);
+    const cleanText =
+      mode === 'SCENARIO_GUIDANCE'
+        ? stripTrailingRelatedProceduresBlock(rawClean, false)
+        : rawClean;
     const shouldCompactScenario =
       mode === 'SCENARIO_GUIDANCE' && flags.compactDirectAnswerEnabled && cleanText.length > 220;
     const scenarioCompact = shouldCompactScenario
       ? summarizeScenarioTextCompact(cleanText, resolution)
       : { summary: cleanText, compacted: false };
-    const summaryText = scenarioCompact.summary;
+    let summaryText = scenarioCompact.compacted
+      ? stripStrayLeadingBullet(scenarioCompact.summary)
+      : scenarioCompact.summary;
+    if (mode === 'SCENARIO_GUIDANCE') {
+      summaryText = enforceSingleQuestionGuard(
+        summaryText,
+        resolution.previousBotAskedQuestion,
+        false
+      );
+    }
     const detailsText = scenarioCompact.compacted ? cleanText : null;
 
     return {
@@ -602,6 +628,114 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
       isOfflineLocalCatalog: false,
       offlineCatalogDate: null,
       provenance: 'SAFETY_OR_SCENARIO',
+    };
+  }
+
+  // Guard 1b: Matrix (e) Frustration / long-wait guide
+  if (mode === 'FRUSTRATION_WAIT_GUIDE') {
+    const guide = buildFrustrationWaitGuide(resolution.activeWardName);
+    return {
+      isCompactMode: flags.compactDirectAnswerEnabled,
+      isPublicCatalogCard: false,
+      rawDecision,
+      mode,
+      procedureCode: null,
+      procedureName: null,
+      procedureKnown: false,
+      hideProcedureNameQuestion: true,
+      clarifyHeader: null,
+      summary: guide.summary,
+      essentialConditions: [],
+      details: null,
+      detailsButtonLabel: null,
+      documentsTruncatedInSummary: false,
+      sourceRefs: [],
+      actions: [
+        { id: 'open-details', label: 'Hồ sơ của tôi' },
+        { id: 'check-official-source', label: 'Nơi tiếp nhận Một cửa' },
+      ],
+      pendingQuestion: null,
+      suggestions: guide.suggestions,
+      ttsShortText: guide.summary,
+      ttsFullText: guide.summary,
+      copyText: guide.summary,
+      blockedFields: [],
+      isOfflineLocalCatalog: resolution.isOfflineLocalCatalog,
+      offlineCatalogDate: null,
+      provenance: 'SAFETY_OR_SCENARIO',
+    };
+  }
+
+  // Guard 1c: Matrix (j) Greeting / small-talk (warm "mình - bạn", no blunt ask-back)
+  if (mode === 'GREETING_GUIDE') {
+    const rawClean = stripTrailingRelatedProceduresBlock(
+      cleanPlainCitizenText(resolution.legacyDisplayText || resolution.rawAnswerText),
+      false
+    );
+    const hasScheduleInfo = /(làm việc|giờ|mở cửa|tạm nghỉ|thứ\s*[2-7]|cảm ơn|tạm biệt)/i.test(rawClean);
+    const greetingText = hasScheduleInfo
+      ? enforceSingleQuestionGuard(rawClean, true, false)
+      : `Chào bạn! Mình là trợ lý SmartWard AI hỗ trợ tra cứu 40 thủ tục cấp xã/phường tại ${resolution.activeWardName || 'địa bàn'}. Bạn chọn nhanh nhóm việc bên dưới hoặc gõ tên giấy tờ cần hỏi nhé.`;
+    const sugs =
+      resolution.suggestions.length > 0 ? resolution.suggestions.slice(0, 4) : POPULAR_CITIZEN_SUGGESTIONS.slice(0, 4);
+    return {
+      isCompactMode: flags.compactDirectAnswerEnabled,
+      isPublicCatalogCard: false,
+      rawDecision,
+      mode,
+      procedureCode: null,
+      procedureName: null,
+      procedureKnown: false,
+      hideProcedureNameQuestion: true,
+      clarifyHeader: null,
+      summary: greetingText,
+      essentialConditions: [],
+      details: null,
+      detailsButtonLabel: null,
+      documentsTruncatedInSummary: false,
+      sourceRefs: [],
+      actions: [],
+      pendingQuestion: null,
+      suggestions: sugs,
+      ttsShortText: greetingText,
+      ttsFullText: greetingText,
+      copyText: greetingText,
+      blockedFields: [],
+      isOfflineLocalCatalog: resolution.isOfflineLocalCatalog,
+      offlineCatalogDate: null,
+      provenance: 'SAFETY_OR_SCENARIO',
+    };
+  }
+
+  // Guard 1d: Matrix (d) & (f) No-context or follow-up without history
+  if (mode === 'NO_CONTEXT_GUIDE') {
+    const guide = buildNoContextGuide(resolution.activeWardName);
+    return {
+      isCompactMode: flags.compactDirectAnswerEnabled,
+      isPublicCatalogCard: false,
+      rawDecision,
+      mode,
+      procedureCode: null,
+      procedureName: null,
+      procedureKnown: false,
+      hideProcedureNameQuestion: true,
+      clarifyHeader: null,
+      summary: guide.summary,
+      essentialConditions: [],
+      details: null,
+      detailsButtonLabel: null,
+      documentsTruncatedInSummary: false,
+      sourceRefs: [],
+      actions: [],
+      pendingQuestion: null,
+      suggestions: guide.suggestions,
+      ttsShortText: guide.summary,
+      ttsFullText: guide.summary,
+      copyText: guide.summary,
+      blockedFields: [],
+      isOfflineLocalCatalog: resolution.isOfflineLocalCatalog,
+      offlineCatalogDate: null,
+      provenance: 'UNVERIFIED_HONEST',
     };
   }
 
@@ -685,7 +819,10 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
       }
     }
 
-    const summaryText = allowedLines.join('\n');
+    const pointerNote = resolution.officialPointer
+      ? `Bạn có thể xem nguồn công bố chính thức tại ${resolution.officialPointer.url} (đối chiếu ${resolution.officialPointer.reviewedDate}) hoặc hỏi trực tiếp Bộ phận Một cửa ${resolution.activeWardName || 'phường bạn'}.`
+      : `Bạn có thể hỏi trực tiếp Bộ phận Một cửa ${resolution.activeWardName || 'phường bạn'} để xác nhận mức cụ thể trước khi nộp hồ sơ.`;
+    const summaryText = [...allowedLines, pointerNote].join('\n');
     const anyVerified = resolvedFields.some((r) => r.verified);
     const verifiedDetailLines = resolvedFields
       .filter((r) => r.verified && r.value)
@@ -695,6 +832,15 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
 
     const fullParts = [summaryText, ...essentialConditions, detailsText].filter(Boolean) as string[];
     const fullText = cleanPlainCitizenText(fullParts.join('\n\n'));
+    const nextStepActions: CompactAnswerAction[] = detailsText
+      ? [
+          { id: 'open-details', label: 'Xem phần đã xác minh' },
+          { id: 'check-official-source', label: 'Kiểm tra nguồn công bố' },
+        ]
+      : [
+          { id: 'check-official-source', label: 'Kiểm tra nguồn công bố' },
+          { id: 'open-full-docs', label: 'Hỏi Bộ phận Một cửa' },
+        ];
 
     return {
       isCompactMode: flags.compactDirectAnswerEnabled,
@@ -713,7 +859,7 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
       detailsButtonLabel: detailsText ? 'Xem chi tiết' : null,
       documentsTruncatedInSummary: false,
       sourceRefs,
-      actions: [{ id: 'check-official-source', label: 'Kiểm tra nguồn công bố' }],
+      actions: nextStepActions,
       pendingQuestion: null,
       suggestions: [],
       ttsShortText: cleanPlainCitizenText(summaryText),
@@ -739,7 +885,52 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
           if (rf.essentialCondition) essentialConditions.push(rf.essentialCondition);
         }
       }
-      const cleanLegacy = cleanPlainCitizenText(resolution.legacyDisplayText || resolution.rawAnswerText);
+      const isClarifyWithCands =
+        mode === 'NEED_PROCEDURE_CLARIFY' && Boolean(resolution.clarifyCandidates && resolution.clarifyCandidates.length >= 2);
+      if (isClarifyWithCands) {
+        const clarifyResult = buildClarifyAnswerFirst(
+          resolution.clarifyCandidates!,
+          resolution.catalogForDisplay ?? PUBLIC_CATALOG_FACTS,
+          resolution.activeWardName,
+          resolution.suggestions
+        );
+        return {
+          isCompactMode: false,
+          isPublicCatalogCard: false,
+          rawDecision,
+          mode,
+          procedureCode: null,
+          procedureName: null,
+          procedureKnown: false,
+          hideProcedureNameQuestion: true,
+          clarifyHeader: null,
+          summary: clarifyResult.summary,
+          essentialConditions: [],
+          details: null,
+          detailsButtonLabel: null,
+          documentsTruncatedInSummary: false,
+          sourceRefs: [],
+          actions: [],
+          pendingQuestion: null,
+          suggestions: clarifyResult.suggestions,
+          ttsShortText: clarifyResult.summary,
+          ttsFullText: clarifyResult.summary,
+          copyText: clarifyResult.summary,
+          blockedFields,
+          isOfflineLocalCatalog: resolution.isOfflineLocalCatalog,
+          offlineCatalogDate: resolution.offlineCatalogDate,
+          provenance: 'UNVERIFIED_HONEST',
+        };
+      }
+      const cleanedLegacyRaw = stripTrailingRelatedProceduresBlock(
+        cleanPlainCitizenText(resolution.legacyDisplayText || resolution.rawAnswerText),
+        false
+      );
+      const cleanLegacy = enforceSingleQuestionGuard(
+        cleanedLegacyRaw,
+        resolution.previousBotAskedQuestion,
+        false
+      );
       const safeFullText = [cleanLegacy, ...Array.from(new Set(essentialConditions))].filter(Boolean).join('\n\n');
       return {
         isCompactMode: false,
@@ -752,7 +943,7 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
         hideProcedureNameQuestion: resolution.hideProcedureNameQuestion,
         clarifyHeader:
           mode === 'NEED_PROCEDURE_CLARIFY'
-            ? resolution.legacyDisplayText
+            ? cleanLegacy
             : resolution.hideProcedureNameQuestion
               ? null
               : 'Bạn đang cần làm thủ tục nào?',
@@ -778,7 +969,46 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
 
   // Mode: NEED_PROCEDURE_CLARIFY
   if (mode === 'NEED_PROCEDURE_CLARIFY') {
-    const header = buildDefaultClarifyHeader(resolution);
+    if (resolution.clarifyCandidates && resolution.clarifyCandidates.length >= 2) {
+      const clarifyResult = buildClarifyAnswerFirst(
+        resolution.clarifyCandidates,
+        resolution.catalogForDisplay ?? PUBLIC_CATALOG_FACTS,
+        resolution.activeWardName,
+        resolution.suggestions
+      );
+      return {
+        isCompactMode: flags.compactDirectAnswerEnabled,
+        isPublicCatalogCard: false,
+        rawDecision,
+        mode,
+        procedureCode: null,
+        procedureName: null,
+        procedureKnown: false,
+        hideProcedureNameQuestion: true,
+        clarifyHeader: null,
+        summary: clarifyResult.summary,
+        essentialConditions: [],
+        details: null,
+        detailsButtonLabel: null,
+        documentsTruncatedInSummary: false,
+        sourceRefs: [],
+        actions: [],
+        pendingQuestion: null,
+        suggestions: clarifyResult.suggestions,
+        ttsShortText: clarifyResult.summary,
+        ttsFullText: clarifyResult.summary,
+        copyText: clarifyResult.summary,
+        blockedFields: [],
+        isOfflineLocalCatalog: false,
+        offlineCatalogDate: null,
+        provenance: 'UNVERIFIED_HONEST',
+      };
+    }
+    const header = enforceSingleQuestionGuard(
+      buildDefaultClarifyHeader(resolution),
+      resolution.previousBotAskedQuestion,
+      false
+    );
     return {
       isCompactMode: flags.compactDirectAnswerEnabled,
       isPublicCatalogCard: false,
@@ -796,7 +1026,7 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
       documentsTruncatedInSummary: false,
       sourceRefs: [],
       actions: [],
-      pendingQuestion: 'WHICH_PROCEDURE',
+      pendingQuestion: header.endsWith('?') ? 'WHICH_PROCEDURE' : null,
       suggestions: resolution.suggestions.slice(0, 4),
       ttsShortText: header,
       ttsFullText: header,
@@ -810,12 +1040,21 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
 
   // Mode: OVERVIEW_COMPACT
   if (mode === 'OVERVIEW_COMPACT' || mode === 'LEGACY_PASSTHROUGH') {
-    const summary = buildCompactOverviewSummary(resolution);
-    const details = sanitizeDetailsAgainstBlockedFields(
-      resolution.rawAnswerText || resolution.legacyDisplayText,
+    const rawOverview = stripStrayLeadingBullet(
+      stripTrailingRelatedProceduresBlock(buildCompactOverviewSummary(resolution), false)
+    );
+    const cappedOverview = capCoreSummaryToFiveLines(rawOverview);
+    const summary = enforceSingleQuestionGuard(
+      cappedOverview.core,
+      resolution.previousBotAskedQuestion,
+      false
+    );
+    const sanitizedBody = sanitizeDetailsAgainstBlockedFields(
+      stripTrailingRelatedProceduresBlock(resolution.rawAnswerText || resolution.legacyDisplayText, false),
       blockedFields,
       resolvedFields
     );
+    const details = sanitizedBody || cappedOverview.overflow || null;
     const actions: CompactAnswerAction[] = details
       ? [{ id: 'open-details', label: 'Xem chi tiết' }]
       : [];
@@ -896,7 +1135,16 @@ export function buildCompactChatAnswer(resolution: DirectAnswerResolution): Comp
   }
 
   const rawBodyForDetails =
-    rawDecision === 'ANSWER' && resolution.rawAnswerText ? resolution.rawAnswerText : '';
+    rawDecision === 'ANSWER' && resolution.rawAnswerText
+      ? stripTrailingRelatedProceduresBlock(resolution.rawAnswerText, false)
+      : '';
+  const cleanedSummaryBase = enforceSingleQuestionGuard(
+    stripStrayLeadingBullet(stripTrailingRelatedProceduresBlock(summary, false)),
+    resolution.previousBotAskedQuestion,
+    false
+  );
+  const capped = capCoreSummaryToFiveLines(cleanedSummaryBase);
+  summary = capped.core;
   const sanitizedDetails =
     rawBodyForDetails && rawDecision === 'ANSWER'
       ? sanitizeDetailsAgainstBlockedFields(rawBodyForDetails, blockedFields, resolvedFields)

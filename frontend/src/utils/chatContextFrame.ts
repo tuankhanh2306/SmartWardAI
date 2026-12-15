@@ -106,6 +106,7 @@ export function createEmptyChatContextFrame(wardScope?: string | null): ChatCont
     confirmedFacts: {},
     pendingQuestion: null,
     turnCount: 0,
+    lastBotAskedQuestion: false,
   };
 }
 
@@ -319,7 +320,10 @@ function detectLostPaperKind(qNoAccent: string): LostPaperKind | undefined {
   if (/\bban chinh\b/.test(qNoAccent) && !/\bban sao\b/.test(qNoAccent)) {
     return 'ORIGINAL';
   }
-  if (/\bban sao\b/.test(qNoAccent) && !/\bban chinh\b/.test(qNoAccent)) {
+  const isAskingChoiceAboutCopy =
+    /(?:lam lai|dang ky lai|cap lai)\s*(?:hay|hoac)\s*(?:xin\s*)?ban sao/.test(qNoAccent) ||
+    /ban sao\s*(?:hay|hoac)\s*(?:lam lai|dang ky lai|cap lai)/.test(qNoAccent);
+  if (/\bban sao\b/.test(qNoAccent) && !/\bban chinh\b/.test(qNoAccent) && !isAskingChoiceAboutCopy) {
     return 'COPY';
   }
   return undefined;
@@ -1091,6 +1095,18 @@ function mapRequestedFactToSectionId(fact: ChatRequestedFact): PostDecisionSecti
 }
 
 export function advanceContextOnUserInput(
+  inputFrame: ChatContextFrame,
+  rawInput: string,
+  wardScope?: string | null
+): ContextTurnResolution {
+  const result = advanceContextOnUserInputInternal(inputFrame, rawInput, wardScope);
+  return {
+    ...result,
+    previousBotAskedQuestion: Boolean(inputFrame.lastBotAskedQuestion),
+  };
+}
+
+function advanceContextOnUserInputInternal(
   inputFrame: ChatContextFrame,
   rawInput: string,
   wardScope?: string | null
@@ -2364,10 +2380,16 @@ export function updateContextAfterBotReply(
   const hasExplicitMismatch = Boolean(existingCode && inferredCode && existingCode !== inferredCode);
   const nextDoc = hasExplicitMismatch ? frame.documentInFocus : inferredDoc || frame.documentInFocus;
   const nextPending = inferPendingQuestionFromReply(reply);
+  const rawReplyText = (reply.display?.displayText || reply.answer || '').trim();
+  const askedQuestionInReply =
+    reply.askedQuestionInReply !== undefined
+      ? reply.askedQuestionInReply
+      : /[?？]["'”’)\]]*\s*$/.test(rawReplyText);
 
   return {
     ...frame,
     documentInFocus: nextDoc,
+    lastBotAskedQuestion: askedQuestionInReply,
     pendingQuestion:
       reply.pendingQuestion !== undefined
         ? reply.pendingQuestion

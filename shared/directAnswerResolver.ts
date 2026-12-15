@@ -38,6 +38,12 @@ import {
   resolveVerifiedFactLead,
   VERIFIED_LEGAL_DISCLAIMER,
 } from './verifiedFactLead';
+import {
+  detectFrustrationOrWaitingQuery,
+  extractOfficialVerifiedPointer,
+  isNoContextOrDeicticQuery,
+  type ClarifyCandidateInput,
+} from './answerFirstDisplay';
 
 export type FactProvenance =
   | 'RAG_VERIFIED'
@@ -59,9 +65,12 @@ export type FactBlockReason =
 export type AnswerResolutionMode =
   | 'SAFETY_BLOCKED'
   | 'EMERGENCY_SUPPORT'
+  | 'FRUSTRATION_WAIT_GUIDE'
+  | 'GREETING_GUIDE'
   | 'SCENARIO_GUIDANCE'
   | 'HITL_OR_ABSTAIN'
   | 'OUT_OF_SCOPE_WEATHER'
+  | 'NO_CONTEXT_GUIDE'
   | 'NEED_PROCEDURE_CLARIFY'
   | 'DIRECT_FACT_ANSWER'
   | 'DIRECT_UNVERIFIED_HONEST'
@@ -105,6 +114,10 @@ export interface DirectAnswerResolution {
   rawAnswerText: string;
   legacyDisplayText: string;
   disclaimer: string | null;
+  previousBotAskedQuestion?: boolean;
+  clarifyCandidates?: ClarifyCandidateInput[];
+  officialPointer?: { url: string; reviewedDate: string } | null;
+  catalogForDisplay?: Record<string, PublicCatalogProcedureFacts>;
 }
 
 export interface DirectAnswerResolverOptions {
@@ -813,10 +826,22 @@ export function resolveDirectAnswer(
     catalogProc?.procedureName ||
     null;
 
+  const distinctReplyCodes = Array.from(
+    new Set(
+      (reply?.citations || [])
+        .map((c) => c.procedureCode?.trim().toUpperCase())
+        .filter((c): c is string => Boolean(c))
+    )
+  );
+  const isMultiCandidateClarify =
+    rawDecision === 'CLARIFY' &&
+    (reply?.abstentionReason === 'NEEDS_CONFIRMATION_CONFUSABLE_PAIR' || distinctReplyCodes.length >= 2);
+
   const procedureKnown = Boolean(
     normalizedCode &&
       !parsedIntent.isMultiProcedureQuery &&
-      parsedIntent.explicitProcedure.matchKind !== 'AMBIGUOUS'
+      parsedIntent.explicitProcedure.matchKind !== 'AMBIGUOUS' &&
+      !isMultiCandidateClarify
   );
 
   const requestedFields: VerifiedFactFieldKey[] =
@@ -861,7 +886,17 @@ export function resolveDirectAnswer(
     };
   }
 
-  if (postPresentation.displayTextOverride && /(HỖ TRỢ KHẨN CẤP|113|114|115)/.test(postPresentation.displayTextOverride)) {
+  const isEmergencyFromOverride = Boolean(
+    !postPresentation.scenarioMatched &&
+      postPresentation.displayTextOverride &&
+      /HỖ TRỢ KHẨN CẤP|\b(?:113|114|115)\b/.test(postPresentation.displayTextOverride)
+  );
+  const isEmergencyFromReply = Boolean(
+    !postPresentation.scenarioMatched &&
+      !procedureKnown &&
+      /HỖ TRỢ KHẨN CẤP|\b(?:113|114|115)\b/.test(rawAnswerText || legacyDisplayText)
+  );
+  if (isEmergencyFromOverride || isEmergencyFromReply) {
     return {
       mode: 'EMERGENCY_SUPPORT',
       rawDecision,
@@ -888,6 +923,69 @@ export function resolveDirectAnswer(
       rawAnswerText,
       legacyDisplayText,
       disclaimer: null,
+      previousBotAskedQuestion: Boolean(resolution.previousBotAskedQuestion),
+    };
+  }
+
+  if (detectFrustrationOrWaitingQuery(parsedIntent.qNoAccent)) {
+    return {
+      mode: 'FRUSTRATION_WAIT_GUIDE',
+      rawDecision,
+      flags,
+      parsedIntent,
+      resolution,
+      postPresentation,
+      procedureCode: null,
+      procedureName: null,
+      procedureKnown: false,
+      hideProcedureNameQuestion: true,
+      requestedFields: [],
+      resolvedFields: [],
+      blockedFields: [],
+      blockReasons: {},
+      suppressUnverifiedInDetails: false,
+      isOfflineLocalCatalog: Boolean(options.isOffline),
+      offlineCatalogDate: null,
+      activeWardScope,
+      activeWardName,
+      preferredSectionId: null,
+      pendingQuestion: null,
+      suggestions: [],
+      rawAnswerText,
+      legacyDisplayText,
+      disclaimer: null,
+      previousBotAskedQuestion: Boolean(resolution.previousBotAskedQuestion),
+    };
+  }
+
+  if (resolution.contextResetReason === 'SMALL_TALK' && !procedureKnown) {
+    return {
+      mode: 'GREETING_GUIDE',
+      rawDecision,
+      flags,
+      parsedIntent,
+      resolution,
+      postPresentation,
+      procedureCode: null,
+      procedureName: null,
+      procedureKnown: false,
+      hideProcedureNameQuestion: true,
+      requestedFields: [],
+      resolvedFields: [],
+      blockedFields: [],
+      blockReasons: {},
+      suppressUnverifiedInDetails: false,
+      isOfflineLocalCatalog: Boolean(options.isOffline),
+      offlineCatalogDate: null,
+      activeWardScope,
+      activeWardName,
+      preferredSectionId: null,
+      pendingQuestion: null,
+      suggestions: reply?.suggestions ?? [],
+      rawAnswerText,
+      legacyDisplayText,
+      disclaimer: null,
+      previousBotAskedQuestion: Boolean(resolution.previousBotAskedQuestion),
     };
   }
 
@@ -897,8 +995,7 @@ export function resolveDirectAnswer(
     );
   const isScopeRedirect =
     Boolean(reply?.abstentionReason?.startsWith('SCOPE_ROUTER_REDIRECT:')) ||
-    resolution.contextResetReason === 'OUT_OF_SCOPE' ||
-    resolution.contextResetReason === 'SMALL_TALK';
+    resolution.contextResetReason === 'OUT_OF_SCOPE';
   if ((isWeatherQuery || isScopeRedirect) && (!reply || reply.abstained || rawDecision === 'ABSTAIN' || rawDecision === 'CLARIFY')) {
     return {
       mode: 'OUT_OF_SCOPE_WEATHER',
@@ -926,6 +1023,7 @@ export function resolveDirectAnswer(
       rawAnswerText,
       legacyDisplayText,
       disclaimer: null,
+      previousBotAskedQuestion: Boolean(resolution.previousBotAskedQuestion),
     };
   }
 
@@ -956,10 +1054,23 @@ export function resolveDirectAnswer(
       rawAnswerText,
       legacyDisplayText,
       disclaimer,
+      previousBotAskedQuestion: Boolean(resolution.previousBotAskedQuestion),
     };
   }
 
-  if (rawDecision === 'HITL' || reply?.hitlQueued || (rawDecision === 'ABSTAIN' && !procedureKnown)) {
+  const rawNoAcc = stripVietnameseAccents(rawAnswerText);
+  const isGenericNoContextOfflineAbstain =
+    rawDecision === 'ABSTAIN' &&
+    !reply?.hitlQueued &&
+    !procedureKnown &&
+    isNoContextOrDeicticQuery(parsedIntent.qNoAccent, false, requestedFields) &&
+    !/(chua du can cu|khong du can cu|ngoai pham vi|chuyen can bo|khong co quyen)/i.test(rawNoAcc);
+
+  if (
+    rawDecision === 'HITL' ||
+    reply?.hitlQueued ||
+    (rawDecision === 'ABSTAIN' && !procedureKnown && !isGenericNoContextOfflineAbstain)
+  ) {
     return {
       mode: 'HITL_OR_ABSTAIN',
       rawDecision,
@@ -986,10 +1097,69 @@ export function resolveDirectAnswer(
       rawAnswerText,
       legacyDisplayText,
       disclaimer: null,
+      previousBotAskedQuestion: Boolean(resolution.previousBotAskedQuestion),
     };
   }
 
   if (!procedureKnown || parsedIntent.explicitProcedure.matchKind === 'AMBIGUOUS') {
+    const clarifyCandidates: ClarifyCandidateInput[] = [];
+    const seenCand = new Set<string>();
+    for (const cit of reply?.citations || []) {
+      const code = cit.procedureCode?.trim().toUpperCase();
+      if (!code || seenCand.has(code)) continue;
+      seenCand.add(code);
+      clarifyCandidates.push({
+        procedureCode: code,
+        procedureName: cit.procedureName || catalog[code]?.procedureName || code,
+        content: cit.content || null,
+      });
+    }
+    for (const mc of parsedIntent.explicitProcedure.matchedCodes || []) {
+      const code = mc.trim().toUpperCase();
+      if (!code || seenCand.has(code)) continue;
+      seenCand.add(code);
+      clarifyCandidates.push({
+        procedureCode: code,
+        procedureName: catalog[code]?.procedureName || code,
+      });
+    }
+
+    const noContextFallback =
+      clarifyCandidates.length < 2 &&
+      parsedIntent.explicitProcedure.matchKind !== 'AMBIGUOUS' &&
+      isNoContextOrDeicticQuery(parsedIntent.qNoAccent, false, requestedFields);
+
+    if (noContextFallback) {
+      return {
+        mode: 'NO_CONTEXT_GUIDE',
+        rawDecision,
+        flags,
+        parsedIntent,
+        resolution,
+        postPresentation,
+        procedureCode: null,
+        procedureName: null,
+        procedureKnown: false,
+        hideProcedureNameQuestion: true,
+        requestedFields,
+        resolvedFields: [],
+        blockedFields: [],
+        blockReasons: {},
+        suppressUnverifiedInDetails: false,
+        isOfflineLocalCatalog: Boolean(options.isOffline),
+        offlineCatalogDate: null,
+        activeWardScope,
+        activeWardName,
+        preferredSectionId: postPresentation.preferredSectionId,
+        pendingQuestion: null,
+        suggestions: postPresentation.overrideSuggestions ?? reply?.suggestions ?? [],
+        rawAnswerText,
+        legacyDisplayText,
+        disclaimer: null,
+        previousBotAskedQuestion: Boolean(resolution.previousBotAskedQuestion),
+      };
+    }
+
     return {
       mode: 'NEED_PROCEDURE_CLARIFY',
       rawDecision,
@@ -1011,11 +1181,14 @@ export function resolveDirectAnswer(
       activeWardScope,
       activeWardName,
       preferredSectionId: postPresentation.preferredSectionId,
-      pendingQuestion: 'WHICH_PROCEDURE',
+      pendingQuestion: clarifyCandidates.length >= 2 ? null : 'WHICH_PROCEDURE',
       suggestions: postPresentation.overrideSuggestions ?? reply?.suggestions ?? [],
       rawAnswerText,
       legacyDisplayText,
       disclaimer: null,
+      previousBotAskedQuestion: Boolean(resolution.previousBotAskedQuestion),
+      clarifyCandidates,
+      catalogForDisplay: catalog,
     };
   }
 
@@ -1052,6 +1225,8 @@ export function resolveDirectAnswer(
       rawAnswerText,
       legacyDisplayText,
       disclaimer,
+      previousBotAskedQuestion: Boolean(resolution.previousBotAskedQuestion),
+      officialPointer: extractOfficialVerifiedPointer(catalogProc),
     };
   }
 
@@ -1147,5 +1322,7 @@ export function resolveDirectAnswer(
     rawAnswerText,
     legacyDisplayText,
     disclaimer,
+    previousBotAskedQuestion: Boolean(resolution.previousBotAskedQuestion),
+    officialPointer: extractOfficialVerifiedPointer(catalogProc, requestedFields[0]),
   };
 }

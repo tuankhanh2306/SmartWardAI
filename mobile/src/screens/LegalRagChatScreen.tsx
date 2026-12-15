@@ -58,11 +58,13 @@ import {
   type ChatScrollState,
 } from '../core/chatScrollController';
 import { buildCompactChatAnswer } from '../core/compactChatAnswer';
+import { detectFrustrationOrWaitingQuery } from '../core/answerFirstDisplay';
 import {
   getDirectAnswerFlagsKey,
   resolveDirectAnswerFlags,
 } from '../core/directAnswerFlags';
 import { resolveDirectAnswer } from '../core/directAnswerResolver';
+import { stripVietnameseAccents } from '../core/chatContextTypes';
 import { PUBLIC_CATALOG_VERSION } from '../core/publicCatalogFacts';
 import { splitSearchMatch } from '../core/searchMatch';
 import { normalizeVietnameseText } from '../core/angiangWards';
@@ -426,6 +428,7 @@ export const LegalRagChatScreen: React.FC = () => {
         contextFrameRef.current = updateContextAfterBotReply(contextFrameRef.current, {
           ...presentedResp,
           scenarioMatched: Boolean(directRes.postPresentation.scenarioMatched),
+          askedQuestionInReply: /[?？]["'”’)\]]*\s*$/.test(compactAnswer.summary),
           ...(directRes.postPresentation.pendingQuestionSignal !== undefined
             ? { pendingQuestion: directRes.postPresentation.pendingQuestionSignal }
             : {}),
@@ -449,9 +452,10 @@ export const LegalRagChatScreen: React.FC = () => {
       // Fast Path A: Greeting, small-talk, or standalone vague queries without active context
       const allowVagueFastPath =
         !turnResolution.nextFrame.documentInFocus && !turnResolution.justConfirmedRegistrationYear;
+      const isFrustrationFastPath = detectFrustrationOrWaitingQuery(stripVietnameseAccents(outboundQ));
       if (
         !options?.forceOnline &&
-        (isGreetingOrSmallTalk(outboundQ) || (allowVagueFastPath && isShortOrVagueQuery(outboundQ)))
+        (isFrustrationFastPath || isGreetingOrSmallTalk(outboundQ) || (allowVagueFastPath && isShortOrVagueQuery(outboundQ)))
       ) {
         const offlineResp = evaluateOfflineLegalRag(
           outboundQ,

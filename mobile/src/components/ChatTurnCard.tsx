@@ -156,7 +156,14 @@ export const ChatTurnCard: React.FC<ChatTurnCardProps> = React.memo(
 
     const response = turn.response;
     const compact = turn.compactAnswer;
-    const useCompact = Boolean(compact && (compact.isCompactMode || compact.isPublicCatalogCard));
+    const isAnswerFirstMode = Boolean(
+      compact &&
+        (compact.mode === 'FRUSTRATION_WAIT_GUIDE' ||
+          compact.mode === 'NO_CONTEXT_GUIDE' ||
+          compact.mode === 'GREETING_GUIDE' ||
+          (compact.mode === 'NEED_PROCEDURE_CLARIFY' && compact.hideProcedureNameQuestion))
+    );
+    const useCompact = Boolean(compact && (compact.isCompactMode || compact.isPublicCatalogCard || isAnswerFirstMode));
 
     const resolvedDisplay = resolveChatDisplay(response);
     const isWarningTone =
@@ -204,7 +211,11 @@ export const ChatTurnCard: React.FC<ChatTurnCardProps> = React.memo(
 
       const ttsText = ttsFullMode ? compact.ttsFullText : compact.ttsShortText;
       const showProcedureClarifyChips =
-        compact.mode === 'NEED_PROCEDURE_CLARIFY' && compact.suggestions.length > 0;
+        (compact.mode === 'NEED_PROCEDURE_CLARIFY' ||
+          compact.mode === 'NO_CONTEXT_GUIDE' ||
+          compact.mode === 'GREETING_GUIDE' ||
+          compact.mode === 'FRUSTRATION_WAIT_GUIDE') &&
+        compact.suggestions.length > 0;
 
       return (
         <View style={styles.compactWrap}>
