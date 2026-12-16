@@ -1147,8 +1147,15 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
       {/* ========================================================================= */}
       {/* 6. PROGRESSIVE DISCLOSURE MODAL: HITL REVIEW & APPROVAL                   */}
       {/* ========================================================================= */}
-      {selectedHitlItem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4 animate-fadeIn">
+      {selectedHitlItem && (() => {
+        const isReadOnlyApproved = selectedHitlItem.status === 'APPROVED';
+        return (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="hitl-drawer-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4 animate-fadeIn"
+        >
           <div className="bg-white max-w-2xl w-full rounded-3xl shadow-2xl border border-[#CBD5E1] overflow-hidden flex flex-col animate-scaleUp">
             {/* Modal Header */}
             <div className="px-6 py-4 bg-[#F8FAFC] border-b border-[#E2E8F0] flex items-center justify-between">
@@ -1157,9 +1164,18 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                   <BrainCircuit className="w-5 h-5 text-[#38BDF8]" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-sm sm:text-base text-[#0F2942]">
-                    Duyệt Nội Dung Hướng Dẫn: {selectedHitlItem.id}
-                  </h3>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 id="hitl-drawer-title" className="font-bold text-sm sm:text-base text-[#0F2942]">
+                      {isReadOnlyApproved
+                        ? `Xem lại nội dung đã duyệt: ${selectedHitlItem.id}`
+                        : `Duyệt Nội Dung Hướng Dẫn: ${selectedHitlItem.id}`}
+                    </h3>
+                    {isReadOnlyApproved && (
+                      <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                        Chỉ đọc • Đã duyệt
+                      </span>
+                    )}
+                  </div>
                   <span className="text-xs text-[#64748B]">
                     Thủ tục liên quan: {selectedHitlItem.candidateProcedureName}
                   </span>
@@ -1168,6 +1184,7 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
 
               <button
                 type="button"
+                aria-label="Đóng"
                 onClick={() => setSelectedHitlItem(null)}
                 className="p-1.5 rounded-xl text-[#64748B] hover:text-[#0F172A] hover:bg-[#E2E8F0] cursor-pointer"
               >
@@ -1188,43 +1205,67 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                   <BookOpen className="w-4 h-4 shrink-0" />
                   <span>Căn cứ pháp lý gợi ý: {selectedHitlItem.legalReference} ({selectedHitlItem.candidateProcedureName})</span>
                 </div>
+                {isReadOnlyApproved && (
+                  <div className="mt-2 pt-2 border-t border-[#E2E8F0] text-xs text-emerald-800 font-medium">
+                    Người duyệt: <strong>{selectedHitlItem.resolvedBy || 'Cán bộ Một cửa'}</strong>
+                    {selectedHitlItem.resolvedByBadgeId ? ` (${selectedHitlItem.resolvedByBadgeId})` : ''}
+                    {selectedHitlItem.resolvedAt ? ` • Thời gian: ${selectedHitlItem.resolvedAt}` : ''}
+                  </div>
+                )}
               </div>
 
               <div className="flex flex-col gap-1.5">
                 <label className="text-xs font-bold text-[#0F2942] flex items-center justify-between">
                   <span className="flex items-center gap-1.5">
                     <Sparkles className="w-4 h-4 text-[#0F766E]" />
-                    Nội dung trả lời chuẩn hóa (Cán bộ có thể chỉnh sửa trực tiếp trước khi duyệt):
+                    {isReadOnlyApproved
+                      ? 'Nội dung trả lời đã phê duyệt (chế độ chỉ đọc):'
+                      : 'Nội dung trả lời chuẩn hóa (Cán bộ có thể chỉnh sửa trực tiếp trước khi duyệt):'}
                   </span>
                 </label>
                 <textarea
                   rows={6}
-                  value={draftAnswers[selectedHitlItem.id] ?? selectedHitlItem.suggestedAnswer}
-                  onChange={(e) =>
+                  readOnly={isReadOnlyApproved}
+                  aria-readonly={isReadOnlyApproved}
+                  value={
+                    isReadOnlyApproved
+                      ? selectedHitlItem.suggestedAnswer
+                      : (draftAnswers[selectedHitlItem.id] ?? selectedHitlItem.suggestedAnswer)
+                  }
+                  onChange={(e) => {
+                    if (isReadOnlyApproved) return;
                     setDraftAnswers((prev) => ({
                       ...prev,
                       [selectedHitlItem.id]: e.target.value,
-                    }))
-                  }
-                  className="w-full rounded-xl border border-[#CBD5E1] bg-white p-3.5 text-xs sm:text-sm text-[#0F172A] leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#0F2942]"
+                    }));
+                  }}
+                  className={`w-full rounded-xl border border-[#CBD5E1] p-3.5 text-xs sm:text-sm text-[#0F172A] leading-relaxed focus:outline-none ${
+                    isReadOnlyApproved ? 'bg-slate-50 cursor-default' : 'bg-white focus:ring-2 focus:ring-[#0F2942]'
+                  }`}
                 />
               </div>
             </div>
 
             {/* Modal Footer */}
             <div className="px-6 py-4 bg-[#F8FAFC] border-t border-[#E2E8F0] flex items-center justify-between gap-3">
-              <button
-                type="button"
-                onClick={() =>
-                  setDraftAnswers((prev) => ({
-                    ...prev,
-                    [selectedHitlItem.id]: selectedHitlItem.suggestedAnswer,
-                  }))
-                }
-                className="px-3.5 py-2 rounded-xl border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-xs font-bold text-[#475569] transition cursor-pointer"
-              >
-                Khôi phục bản nháp AI
-              </button>
+              {!isReadOnlyApproved ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setDraftAnswers((prev) => ({
+                      ...prev,
+                      [selectedHitlItem.id]: selectedHitlItem.suggestedAnswer,
+                    }))
+                  }
+                  className="px-3.5 py-2 rounded-xl border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-xs font-bold text-[#475569] transition cursor-pointer"
+                >
+                  Khôi phục bản nháp AI
+                </button>
+              ) : (
+                <span className="text-xs text-slate-500">
+                  Bản đã duyệt không thể chỉnh sửa lại trên giao diện này.
+                </span>
+              )}
 
               <div className="flex items-center gap-2">
                 <button
@@ -1234,24 +1275,27 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                 >
                   Đóng
                 </button>
-                <button
-                  type="button"
-                  disabled={resolvingId === selectedHitlItem.id}
-                  onClick={() => handleApproveHitl(selectedHitlItem)}
-                  className="px-4 py-2 rounded-xl bg-[#0F2942] hover:bg-[#1E3A5F] text-white text-xs font-bold transition active:scale-95 cursor-pointer flex items-center gap-1.5 shadow-sm"
-                >
-                  <CheckCircle2 className="w-4 h-4 text-[#38BDF8]" />
-                  <span>
-                    {resolvingId === selectedHitlItem.id
-                      ? 'Đang lưu...'
-                      : 'Phê Duyệt Hướng Dẫn'}
-                  </span>
-                </button>
+                {!isReadOnlyApproved && (
+                  <button
+                    type="button"
+                    disabled={resolvingId === selectedHitlItem.id}
+                    onClick={() => handleApproveHitl(selectedHitlItem)}
+                    className="px-4 py-2 rounded-xl bg-[#0F2942] hover:bg-[#1E3A5F] text-white text-xs font-bold transition active:scale-95 cursor-pointer flex items-center gap-1.5 shadow-sm disabled:opacity-60"
+                  >
+                    <CheckCircle2 className="w-4 h-4 text-[#38BDF8]" />
+                    <span>
+                      {resolvingId === selectedHitlItem.id
+                        ? 'Đang lưu...'
+                        : 'Phê Duyệt Hướng Dẫn'}
+                    </span>
+                  </button>
+                )}
               </div>
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {selectedDossier && (
         <dialog

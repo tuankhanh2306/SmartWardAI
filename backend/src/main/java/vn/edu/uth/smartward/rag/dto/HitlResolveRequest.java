@@ -18,4 +18,10 @@ public class HitlResolveRequest {
     private String approvedAnswer;
 
     private String officerName;
+
+    private Long expectedVersion;
+
+    public HitlResolveRequest(String approvedAnswer, String officerName) {
+        this(approvedAnswer, officerName, null);
+    }
 }

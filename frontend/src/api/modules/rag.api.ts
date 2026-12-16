@@ -226,13 +226,16 @@ export const askLegalRag = async (
         const qNorm = cleanQuery.trim().toLowerCase();
         const rawNorm = query.trim().toLowerCase();
         const matchedApproved = hitlList.find(
-          (item) =>
-            item.status === 'APPROVED' &&
-            item.suggestedAnswer &&
-            (item.query.trim().toLowerCase() === qNorm ||
-              item.query.trim().toLowerCase() === rawNorm ||
-              (qNorm.length >= 12 && item.query.toLowerCase().includes(qNorm)) ||
-              (item.query.length >= 12 && qNorm.includes(item.query.trim().toLowerCase())))
+          (item) => {
+            if (item.status !== 'APPROVED' || !item.suggestedAnswer) return false;
+            const sameWard =
+              !item.wardName ||
+              item.wardName.trim().toLowerCase().includes(currentWardName.toLowerCase()) ||
+              currentWardName.toLowerCase().includes(item.wardName.trim().toLowerCase());
+            if (!sameWard) return false;
+            const itemQ = item.query.trim().toLowerCase();
+            return itemQ === qNorm || itemQ === rawNorm;
+          }
         );
         if (matchedApproved) {
           return {
@@ -246,7 +249,7 @@ export const askLegalRag = async (
             citations: [
               {
                 chunkCode: matchedApproved.candidateChunkCode || 'HITL-VERIFIED',
-                procedureCode: matchedApproved.candidateChunkCode || 'TTHC-UBND',
+                procedureCode: matchedApproved.candidateProcedureCode || matchedApproved.candidateChunkCode || 'TTHC-UBND',
                 procedureName: matchedApproved.candidateProcedureName || 'Hướng dẫn nghiệp vụ Một cửa',
                 title: `Đã xác thực bởi ${matchedApproved.resolvedBy || 'Cán bộ Một cửa'} (${matchedApproved.wardName})`,
                 legalReference: matchedApproved.legalReference || 'Quy định pháp luật hiện hành',
@@ -667,15 +670,20 @@ export const submitRagFeedback = async (query: string, useful: boolean, comments
 export interface HitlGrayZoneItem {
   id: string;
   query: string;
+  wardCode?: string | null;
   wardName: string;
   similarityScore: number;
   candidateChunkCode: string;
+  candidateProcedureCode?: string | null;
   candidateProcedureName: string;
   legalReference: string;
   suggestedAnswer: string;
   status: 'PENDING' | 'APPROVED';
   createdAt: string;
   resolvedBy?: string | null;
+  resolvedByBadgeId?: string | null;
+  resolvedAt?: string | null;
+  version?: number | null;
 }
 
 export const getHitlQueue = async (): Promise<HitlGrayZoneItem[]> => {
@@ -687,12 +695,13 @@ export const getHitlQueue = async (): Promise<HitlGrayZoneItem[]> => {
 export const resolveHitlItem = async (
   id: string,
   approvedAnswer: string,
-  officerName: string
+  expectedVersion?: number | null
 ): Promise<HitlGrayZoneItem> => {
-  const resp = await api.post<any>(`/rag/hitl-queue/${encodeURIComponent(id)}/resolve`, {
-    approvedAnswer,
-    officerName,
-  });
+  const payload: { approvedAnswer: string; expectedVersion?: number } = { approvedAnswer };
+  if (typeof expectedVersion === 'number' && Number.isFinite(expectedVersion)) {
+    payload.expectedVersion = expectedVersion;
+  }
+  const resp = await api.post<any>(`/rag/hitl-queue/${encodeURIComponent(id)}/resolve`, payload);
   return (resp.data?.data ? resp.data.data : resp.data) as HitlGrayZoneItem;
 };
 

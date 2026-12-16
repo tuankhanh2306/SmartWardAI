@@ -11,7 +11,14 @@ public interface HitlGrayZoneRepository extends JpaRepository<HitlGrayZoneItem, 
 
     boolean existsByQueryIgnoreCase(String query);
 
+    boolean existsByQueryIgnoreCaseAndWardCodeIgnoreCase(String query, String wardCode);
+
     List<HitlGrayZoneItem> findAllByOrderByCreatedAtTsDesc();
 
+    List<HitlGrayZoneItem> findByWardCodeIgnoreCaseOrderByCreatedAtTsDesc(String wardCode);
+
     Optional<HitlGrayZoneItem> findFirstByQueryIgnoreCaseAndStatusOrderByCreatedAtTsDesc(String query, String status);
+
+    Optional<HitlGrayZoneItem> findFirstByQueryIgnoreCaseAndWardCodeIgnoreCaseAndStatusOrderByCreatedAtTsDesc(
+            String query, String wardCode, String status);
 }

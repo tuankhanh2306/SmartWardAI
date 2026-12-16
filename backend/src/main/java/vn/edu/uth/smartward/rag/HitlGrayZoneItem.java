@@ -26,6 +26,9 @@ public class HitlGrayZoneItem {
     @Column(name = "query", nullable = false, columnDefinition = "TEXT")
     private String query;
 
+    @Column(name = "ward_code", length = 64)
+    private String wardCode;
+
     @Column(name = "ward_name", nullable = false, length = 120)
     private String wardName;
 
@@ -34,6 +37,9 @@ public class HitlGrayZoneItem {
 
     @Column(name = "candidate_chunk_code", length = 120)
     private String candidateChunkCode;
+
+    @Column(name = "candidate_procedure_code", length = 64)
+    private String candidateProcedureCode;
 
     @Column(name = "candidate_procedure_name", columnDefinition = "TEXT")
     private String candidateProcedureName;
@@ -53,6 +59,17 @@ public class HitlGrayZoneItem {
 
     @Column(name = "resolved_by", length = 120)
     private String resolvedBy;
+
+    @Column(name = "resolved_by_badge_id", length = 64)
+    private String resolvedByBadgeId;
+
+    @Column(name = "resolved_at")
+    private Instant resolvedAt;
+
+    @Version
+    @Column(name = "version", nullable = false)
+    @Builder.Default
+    private Long version = 0L;
 
     @CreationTimestamp
     @Column(name = "created_at_ts", nullable = false, updatable = false)

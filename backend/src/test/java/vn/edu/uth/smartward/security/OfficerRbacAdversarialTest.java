@@ -149,7 +149,15 @@ class OfficerRbacAdversarialTest {
         String token = "Bearer " + officerAuthService.authenticate(
                 officer.getBadgeId(), TEST_OFFICER_PIN, officer.getWardCode()).token();
         String answer = "Nội dung hướng dẫn đã xác minh";
-        when(ragQueryService.resolveHitlItem("HITL-AG-001", answer, officer.getFullName()))
+        when(ragQueryService.resolveHitlItem(
+                eq("HITL-AG-001"),
+                eq(answer),
+                isNull(),
+                argThat(p -> p != null
+                        && "CC-AG-TTHC".equals(p.badgeId())
+                        && "AG_P_LONGXUYEN".equals(p.wardCode())),
+                anyString(),
+                any()))
                 .thenReturn(HitlGrayZoneItemDto.builder().id("HITL-AG-001").status("APPROVED").build());
 
         mockMvc.perform(get("/api/v1/rag/hitl-queue").header("Authorization", token))
@@ -318,7 +326,7 @@ class OfficerRbacAdversarialTest {
                     .andExpect(jsonPath("$.data.status").value("APPROVED"));
 
             // HITL queue
-            when(ragQueryService.getHitlQueue()).thenReturn(List.of(
+            when(ragQueryService.getHitlQueue(any(OfficerAuthService.OfficerPrincipal.class))).thenReturn(List.of(
                     HitlGrayZoneItemDto.builder()
                             .id("HITL-AG-001")
                             .query("Câu hỏi vùng xám")

@@ -389,54 +389,87 @@ export const PerWardDashboard: React.FC = () => {
 
   // HITL Gray-Zone Queue State & Spatial Warm-up State
   const [hitlItems, setHitlItems] = useState<HitlGrayZoneItem[]>([]);
+  const [hitlStatusFilter, setHitlStatusFilter] = useState<'PENDING' | 'APPROVED' | 'ALL'>('PENDING');
+  const [hitlLoading, setHitlLoading] = useState<boolean>(false);
+  const [hitlError, setHitlError] = useState<string | null>(null);
   const [draftAnswers, setDraftAnswers] = useState<Record<string, string>>({});
   const [resolvingId, setResolvingId] = useState<string | null>(null);
   const [geoSyncing, setGeoSyncing] = useState<boolean>(false);
   const [toastBanner, setToastBanner] = useState<string | null>(null);
 
+  const loadHitlQueue = async (preserveError = false) => {
+    if (!isDossierWorkspace) return;
+    setHitlLoading(true);
+    if (!preserveError) {
+      setHitlError(null);
+    }
+    try {
+      const items = await getHitlQueue();
+      setHitlItems(items);
+      setDraftAnswers((prev) => {
+        const next = { ...prev };
+        items.forEach((it) => {
+          if (it.status === 'APPROVED' || next[it.id] === undefined) {
+            next[it.id] = it.suggestedAnswer;
+          }
+        });
+        return next;
+      });
+      setSelectedHitlItem((prev) =>
+        prev ? items.find((it) => it.id === prev.id) ?? prev : null
+      );
+    } catch (err: any) {
+      const status = err?.response?.status;
+      setHitlError(
+        status === 403
+          ? 'Tài khoản hiện tại không có quyền truy cập hàng đợi câu hỏi của bàn hồ sơ.'
+          : err?.response?.data?.message || 'Không thể tải danh sách câu hỏi cần rà soát. Vui lòng thử tải lại.'
+      );
+    } finally {
+      setHitlLoading(false);
+    }
+  };
+
   useEffect(() => {
     if (!isDossierWorkspace) return;
-    let mounted = true;
-    getHitlQueue()
-      .then((items) => {
-        if (!mounted) return;
-        setHitlItems(items);
-        const initialDrafts: Record<string, string> = {};
-        items.forEach((it) => {
-          initialDrafts[it.id] = it.suggestedAnswer;
-        });
-        setDraftAnswers(initialDrafts);
-      })
-      .catch(() => {
-        if (mounted) setHitlItems([]);
-      });
-    return () => {
-      mounted = false;
-    };
+    void loadHitlQueue();
   }, [isDossierWorkspace, officerProfile.badgeId]);
 
   const handleApproveHitl = async (item: HitlGrayZoneItem) => {
-    if (!isDossierWorkspace) return;
+    if (!isDossierWorkspace || resolvingId || item.status === 'APPROVED') return;
     const editedAnswer = (draftAnswers[item.id] ?? item.suggestedAnswer).trim();
     if (!editedAnswer) return;
     setResolvingId(item.id);
+    setHitlError(null);
     try {
-      const updated = await resolveHitlItem(
-        item.id,
-        editedAnswer,
-        `Công chức Tư pháp - Hộ tịch (${ward.name})`
-      );
+      const updated = await resolveHitlItem(item.id, editedAnswer, item.version);
       setHitlItems((prev) =>
         prev.map((it) => (it.id === item.id ? { ...it, ...updated, status: 'APPROVED' } : it))
       );
       setToastBanner(
         `Đã phê duyệt nội dung hướng dẫn cho câu hỏi ${item.id} và cập nhật vào hệ thống giải đáp tự động.`
       );
-      // Close detail modal after approval
       setSelectedHitlItem(null);
       setTimeout(() => setToastBanner(null), 5000);
-    } catch {
-      setToastBanner(`Không thể phê duyệt HITL ${item.id} do lỗi kết nối máy chủ.`);
+    } catch (err: any) {
+      const status = err?.response?.status;
+      if (status === 409) {
+        const msg =
+          err?.response?.data?.message ||
+          `Câu hỏi ${item.id} vừa được cán bộ khác duyệt đồng thời. Danh sách đang được tải lại.`;
+        setHitlError(msg);
+        setToastBanner(msg);
+        setSelectedHitlItem(null);
+        await loadHitlQueue(true);
+      } else if (status === 403) {
+        const msg = `Không có quyền phê duyệt câu hỏi ${item.id} (khác địa bàn hoặc sai bàn nghiệp vụ).`;
+        setHitlError(msg);
+        setToastBanner(msg);
+      } else {
+        const msg = err?.response?.data?.message || `Không thể phê duyệt HITL ${item.id} do lỗi kết nối máy chủ.`;
+        setHitlError(msg);
+        setToastBanner(msg);
+      }
       setTimeout(() => setToastBanner(null), 5000);
     } finally {
       setResolvingId(null);
@@ -2215,7 +2248,17 @@ export const PerWardDashboard: React.FC = () => {
         {/* ========================================================================= */}
         {/* MODULE 2: CITIZEN QUESTION REVIEW & APPROVAL                              */}
         {/* ========================================================================= */}
-        {isDossierWorkspace && activeTab === 'HITL' && (
+        {isDossierWorkspace && activeTab === 'HITL' && (() => {
+          const pendingItems = hitlItems.filter((it) => it.status === 'PENDING');
+          const approvedItems = hitlItems.filter((it) => it.status === 'APPROVED');
+          const visibleHitlItems =
+            hitlStatusFilter === 'PENDING'
+              ? pendingItems
+              : hitlStatusFilter === 'APPROVED'
+              ? approvedItems
+              : hitlItems;
+
+          return (
           <div className="bg-white rounded-2xl border-2 border-slate-200 shadow-sm p-5 sm:p-7 flex flex-col gap-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200">
               <div>
@@ -2224,17 +2267,73 @@ export const PerWardDashboard: React.FC = () => {
                   <span>Câu hỏi cần rà soát</span>
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-600 mt-1 font-medium">
-                  Trường hợp công dân hỏi chi tiết riêng biệt cần cán bộ Một cửa xác nhận nội dung tư vấn.
+                  Phạm vi địa bàn: <strong>{ward.name}</strong> • Câu đã duyệt chỉ mở chế độ xem lại, không ghi đè.
                 </p>
               </div>
-              <span className="px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-extrabold bg-amber-100 text-amber-900 border border-amber-300 self-start sm:self-auto">
-                {pendingHitlCount} câu chờ duyệt
-              </span>
+              <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                <span className="px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-extrabold bg-amber-100 text-amber-900 border border-amber-300">
+                  {pendingHitlCount} câu chờ duyệt
+                </span>
+                <span className="px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                  {approvedItems.length} đã duyệt
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void loadHitlQueue()}
+                  disabled={hitlLoading}
+                  className="px-3 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${hitlLoading ? 'animate-spin' : ''}`} />
+                  <span>Tải lại</span>
+                </button>
+              </div>
             </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {(
+                [
+                  { key: 'PENDING', label: `Chờ duyệt (${pendingItems.length})` },
+                  { key: 'APPROVED', label: `Đã duyệt (${approvedItems.length})` },
+                  { key: 'ALL', label: `Tất cả (${hitlItems.length})` },
+                ] as const
+              ).map((tabOption) => {
+                const active = hitlStatusFilter === tabOption.key;
+                return (
+                  <button
+                    key={tabOption.key}
+                    type="button"
+                    onClick={() => setHitlStatusFilter(tabOption.key)}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold border transition cursor-pointer ${
+                      active
+                        ? 'bg-[#0F2942] text-white border-[#0F2942]'
+                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    {tabOption.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {hitlError && (
+              <div
+                role="alert"
+                className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs sm:text-sm text-rose-900 flex items-center justify-between gap-3"
+              >
+                <span>{hitlError}</span>
+                <button
+                  type="button"
+                  onClick={() => void loadHitlQueue()}
+                  className="px-3 py-1.5 rounded-lg bg-rose-700 text-white text-xs font-bold shrink-0 cursor-pointer"
+                >
+                  Thử lại
+                </button>
+              </div>
+            )}
 
             {/* List of Items */}
             <div className="grid grid-cols-1 gap-3.5">
-              {hitlItems.map((item) => {
+              {visibleHitlItems.map((item) => {
                 const isApproved = item.status === 'APPROVED';
                 return (
                   <div
@@ -2260,6 +2359,7 @@ export const PerWardDashboard: React.FC = () => {
                       </p>
                       <span className="text-xs text-slate-500 font-medium">
                         Gửi lúc: {item.createdAt} • Địa bàn: {item.wardName}
+                        {isApproved && item.resolvedBy ? ` • Đã duyệt bởi: ${item.resolvedBy}` : ''}
                       </span>
                     </div>
 
@@ -2287,14 +2387,17 @@ export const PerWardDashboard: React.FC = () => {
                 );
               })}
 
-              {hitlItems.length === 0 && (
+              {!hitlLoading && visibleHitlItems.length === 0 && (
                 <div className="p-10 text-center text-slate-500 text-base font-medium">
-                  Hiện không có câu hỏi nào đang chờ cán bộ giải đáp.
+                  {hitlStatusFilter === 'PENDING'
+                    ? 'Hiện không có câu hỏi nào đang chờ cán bộ giải đáp trong địa bàn.'
+                    : 'Không có mục nào trong bộ lọc hiện tại.'}
                 </div>
               )}
             </div>
           </div>
-        )}
+          );
+        })()}
 
         {/* ========================================================================= */}
         {/* MODULE 3: UNIFIED DOSSIER AUDIT WORKSPACE (SƠ DUYỆT TẬP TRUNG TẠI CHỖ)    */}

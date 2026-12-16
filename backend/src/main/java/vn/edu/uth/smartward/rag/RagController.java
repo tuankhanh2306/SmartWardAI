@@ -95,29 +95,32 @@ public class RagController {
     @GetMapping("/hitl-queue")
     @Operation(
             summary = "Danh sách câu hỏi vùng xám (0.42 <= S_max < 0.78) chờ cán bộ Tư pháp - Hộ tịch duyệt (Human-in-the-Loop)",
-            description = "Lấy hàng đợi các câu hỏi có điểm tương đồng nằm trong vùng xám để cán bộ chỉnh sửa hoặc phê duyệt nạp vào bộ nhớ đệm Redis."
+            description = "Lấy hàng đợi các câu hỏi có điểm tương đồng nằm trong vùng xám thuộc địa bàn được phân công để cán bộ chỉnh sửa hoặc phê duyệt nạp vào bộ nhớ đệm Redis."
     )
     public ResponseEntity<ApiResponse<List<HitlGrayZoneItemDto>>> getHitlQueue(HttpServletRequest httpRequest) {
-        requireHitlReviewer(httpRequest);
-        return ResponseEntity.ok(ApiResponse.ok(ragQueryService.getHitlQueue()));
+        OfficerAuthService.OfficerPrincipal principal = requireHitlReviewer(httpRequest);
+        return ResponseEntity.ok(ApiResponse.ok(ragQueryService.getHitlQueue(principal)));
     }
 
     @PostMapping("/hitl-queue/{id}/resolve")
     @Operation(
             summary = "Cán bộ phê duyệt câu trả lời vùng xám và nạp trực tiếp vào bộ nhớ đệm Redis RAG",
-            description = "Cập nhật trạng thái APPROVED cho câu hỏi vùng xám và lưu câu trả lời chính thống vào Redis QueryCacheService (TTL 24 giờ)."
+            description = "Cập nhật trạng thái APPROVED cho câu hỏi vùng xám thuộc địa bàn cán bộ và lưu câu trả lời chính thống vào Redis QueryCacheService theo địa bàn (TTL 24 giờ)."
     )
     public ResponseEntity<ApiResponse<HitlGrayZoneItemDto>> resolveHitlItem(
             @PathVariable("id") String id,
             @Valid @RequestBody HitlResolveRequest request,
             HttpServletRequest httpRequest) {
         OfficerAuthService.OfficerPrincipal principal = requireHitlReviewer(httpRequest);
-        String effectiveOfficerName = principal.fullName();
-        log.info("Officer '{}' resolving HITL gray-zone item '{}'", effectiveOfficerName, id);
+        log.info("Officer '{}' (ward='{}') resolving HITL gray-zone item '{}'",
+                principal.badgeId(), principal.wardCode(), id);
         HitlGrayZoneItemDto resolved = ragQueryService.resolveHitlItem(
                 id,
                 request.getApprovedAnswer(),
-                effectiveOfficerName
+                request.getExpectedVersion(),
+                principal,
+                extractClientIp(httpRequest),
+                httpRequest.getHeader("User-Agent")
         );
         return ResponseEntity.ok(ApiResponse.ok(resolved));
     }

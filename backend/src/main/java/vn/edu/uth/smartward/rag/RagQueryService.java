@@ -7,6 +7,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import vn.edu.uth.smartward.ai.AiModelClient;
 import vn.edu.uth.smartward.ai.GeminiAiClient;
+import vn.edu.uth.smartward.audit.AuditService;
 import vn.edu.uth.smartward.common.BusinessException;
 import vn.edu.uth.smartward.common.ErrorCode;
 import vn.edu.uth.smartward.common.QueryCacheService;
@@ -17,6 +18,7 @@ import vn.edu.uth.smartward.rag.dto.HitlGrayZoneItemDto;
 import vn.edu.uth.smartward.rag.dto.LegalCitationDto;
 import vn.edu.uth.smartward.rag.dto.RagAskRequest;
 import vn.edu.uth.smartward.rag.dto.RagAskResponse;
+import vn.edu.uth.smartward.security.OfficerAuthService;
 
 import java.util.*;
 
@@ -62,6 +64,9 @@ public class RagQueryService {
 
     @Autowired(required = false)
     private ChatAnswerLayer chatAnswerLayer;
+
+    @Autowired(required = false)
+    private AuditService auditService;
 
     void setChatAnswerLayer(ChatAnswerLayer chatAnswerLayer) {
         this.chatAnswerLayer = chatAnswerLayer;
@@ -123,14 +128,19 @@ public class RagQueryService {
                 }
             }
         }
+        boolean resolvedFromHistory = !effectiveQuery.equals(rawQuery);
         if (cachedOpt.isPresent()) {
             RagAskResponse cached = cachedOpt.get();
-            ChatAnswerOrigin priorOrigin = cached.getDisplay() != null ? cached.getDisplay().getAnswerOrigin() : null;
-            cached.setCached(true);
-            cached.setResponseTimeMs(System.currentTimeMillis() - startTime);
-            ChatDisplayContractMapper.enrich(cached, false, priorOrigin);
-            logRagTiming(rawQuery, rewriteMs, 0, 0, 0, 0, startTime, "CACHE_HIT");
-            return cached;
+            boolean skipDisallowedHitlCache = RagHitlQueueManager.HITL_APPROVED_REUSE_MARKER.equals(cached.getAbstentionReason())
+                    && !RagHitlQueueManager.isEligibleForReuse(rawQuery, resolvedFromHistory);
+            if (!skipDisallowedHitlCache) {
+                ChatAnswerOrigin priorOrigin = cached.getDisplay() != null ? cached.getDisplay().getAnswerOrigin() : null;
+                cached.setCached(true);
+                cached.setResponseTimeMs(System.currentTimeMillis() - startTime);
+                ChatDisplayContractMapper.enrich(cached, false, priorOrigin);
+                logRagTiming(rawQuery, rewriteMs, 0, 0, 0, 0, startTime, "CACHE_HIT");
+                return cached;
+            }
         }
 
         if (isProcedureListQuery(rawQuery)) {
@@ -184,7 +194,6 @@ public class RagQueryService {
             logRagTiming(rawQuery, rewriteMs, 0, 0, 0, 0, startTime, "CLARIFY_AMBIGUOUS");
             return ambiguousResp;
         }
-        boolean resolvedFromHistory = !effectiveQuery.equals(rawQuery);
         if (!resolvedFromHistory && RagIntentAndContextResolver.isShortOrVagueQuery(rawQuery)) {
             RagAskResponse clarifyResp = ChatDisplayContractMapper.enrich(
                     RagConversationalResponseBuilder.buildShortOrVagueClarificationResponse(
@@ -293,7 +302,7 @@ public class RagQueryService {
 
         if (candidateChunks.isEmpty() || maxSimilarity < threshold) {
             RagAskResponse abstentionResp = buildAndCacheAbstention(
-                    rawQuery, candidateChunks, maxSimilarity, threshold, thetaLower, resolvedWard, baseCacheKey,
+                    rawQuery, resolvedFromHistory, candidateChunks, maxSimilarity, threshold, thetaLower, resolvedWard, baseCacheKey,
                     request.getIdempotencyKey(), startTime);
             String outcome = abstentionResp.isNeedsClarification()
                     ? "CLARIFY_NEAR_TIE"
@@ -648,7 +657,7 @@ public class RagQueryService {
         return reranked;
     }
 
-    private RagAskResponse buildAndCacheAbstention(String rawQuery, List<LegalChunkMatch> candidateChunks,
+    private RagAskResponse buildAndCacheAbstention(String rawQuery, boolean resolvedFromHistory, List<LegalChunkMatch> candidateChunks,
                                                    double maxSimilarity, double threshold, double thetaLower,
                                                    WardOfficeInfo ward, String cacheKey, String idempotencyKey, long startTime) {
         boolean hasExternalAuth = RagIntentAndContextResolver.hasExternalAuthorityKeyword(rawQuery);
@@ -706,12 +715,12 @@ public class RagQueryService {
 
         if (!hasExternalAuth) {
             Optional<RagAskResponse> approvedFallbackOpt =
-                    hitlQueueManager.findApprovedHitlResponse(hitlRepository, rawQuery, threshold, startTime);
+                    hitlQueueManager.findApprovedHitlResponse(hitlRepository, rawQuery, ward.wardCode(), threshold, startTime, resolvedFromHistory);
             if (approvedFallbackOpt.isPresent()) {
                 RagAskResponse approvedResp = approvedFallbackOpt.get();
                 queryCacheService.putResponse(cacheKey, approvedResp, 86400);
-                log.info("[HITL_DB_FALLBACK] Rehydrated APPROVED HITL answer from PostgreSQL and warmed Redis 24h for query ({}).",
-                        RagPromptAndCitationHelper.summarizeQueryForTimingLog(rawQuery));
+                log.info("[HITL_DB_FALLBACK] Rehydrated APPROVED HITL answer from PostgreSQL and warmed Redis 24h for query ({}) ward={}.",
+                        RagPromptAndCitationHelper.summarizeQueryForTimingLog(rawQuery), ward.wardCode());
                 return approvedResp;
             }
             LegalChunkMatch topCandidate = candidateChunks.isEmpty() ? null : candidateChunks.get(0);
@@ -723,7 +732,7 @@ public class RagQueryService {
                     maxSimilarity, thetaLower);
             abstentionAnswer = RagPromptAndCitationHelper.resolveBelowFloorHitlMessage(rawQuery, ward.wardName(), ward.officeAddress());
             hitlDbPersisted = hitlQueueManager.enqueueGrayZoneItem(
-                    hitlRepository, rawQuery, ward.wardName(), maxSimilarity, topCandidate, abstentionAnswer, idempotencyKey);
+                    hitlRepository, rawQuery, ward.wardCode(), ward.wardName(), maxSimilarity, topCandidate, abstentionAnswer, idempotencyKey);
             hitlQueued = true;
         } else {
             reason = String.format(Locale.US,
@@ -950,5 +959,17 @@ public class RagQueryService {
     String mapProcedureCodeToName(String code) { return RagIntentAndContextResolver.mapProcedureCodeToName(code); }
     List<String> generateProcedureSuggestions(List<LegalChunkMatch> chunks) { return RagIntentAndContextResolver.generateProcedureSuggestions(chunks); }
     public List<HitlGrayZoneItemDto> getHitlQueue() { return hitlQueueManager.getHitlQueue(hitlRepository); }
-    public HitlGrayZoneItemDto resolveHitlItem(String id, String approvedAnswer, String officerName) { return hitlQueueManager.resolveHitlItem(hitlRepository, queryCacheService, defaultThreshold, id, approvedAnswer, officerName); }
+    public List<HitlGrayZoneItemDto> getHitlQueue(OfficerAuthService.OfficerPrincipal principal) {
+        return hitlQueueManager.getHitlQueue(hitlRepository, principal);
+    }
+    public HitlGrayZoneItemDto resolveHitlItem(String id, String approvedAnswer, String officerName) {
+        return hitlQueueManager.resolveHitlItem(hitlRepository, queryCacheService, defaultThreshold, id, approvedAnswer, officerName);
+    }
+    public HitlGrayZoneItemDto resolveHitlItem(String id, String approvedAnswer, Long expectedVersion,
+                                               OfficerAuthService.OfficerPrincipal principal,
+                                               String clientIp, String userAgent) {
+        return hitlQueueManager.resolveHitlItem(
+                hitlRepository, queryCacheService, auditService, defaultThreshold,
+                id, approvedAnswer, expectedVersion, principal, null, clientIp, userAgent);
+    }
 }

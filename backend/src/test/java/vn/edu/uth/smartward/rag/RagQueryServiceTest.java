@@ -528,7 +528,11 @@ class RagQueryServiceTest {
         assertEquals("APPROVED", resolved.getStatus());
         assertEquals("Đ/c Nguyễn Văn Hòa", resolved.getResolvedBy());
         assertEquals(approvedText, resolved.getSuggestedAnswer());
-        verify(queryCacheService).putResponse(eq(targetQuery), any(RagAskResponse.class), eq(86400L));
+        verify(queryCacheService).putResponse(
+                eq(targetQuery + "::" + queue.get(0).getWardName()),
+                any(RagAskResponse.class),
+                eq(86400L));
+        verify(queryCacheService, never()).putResponse(eq(targetQuery), any(RagAskResponse.class), eq(86400L));
     }
 
     private LegalChunkMatch createMockChunkMatch(String code, String procName, String title, String content, String legalRef, double score) {
