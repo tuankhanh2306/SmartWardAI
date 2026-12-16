@@ -609,11 +609,63 @@ class RagGrayZoneUxTest {
         assertEquals("TAX", RagScopeRouter.route("Đăng ký xuất hóa đơn điện tử từ máy tính tiền ở cơ quan thuế nào?").map(RagScopeRouter.ScopeRouteResult::topicKey).orElse(null));
         assertEquals("CIVIL_ENFORCEMENT", RagScopeRouter.route("Yêu cầu cơ quan thi hành án dân sự xác minh tài sản ở đâu?").map(RagScopeRouter.ScopeRouteResult::topicKey).orElse(null));
         assertEquals("NOTARY_REAL_ESTATE", RagScopeRouter.route("Công chứng hợp đồng chuyển nhượng đất và mua bán nhà ở tại xã được không?").map(RagScopeRouter.ScopeRouteResult::topicKey).orElse(null));
+        assertEquals("INTELLECTUAL_PROPERTY", RagScopeRouter.route("Đăng ký bảo hộ nhãn hiệu logo thương hiệu độc quyền tại Cục Sở hữu trí tuệ nộp thế nào?").map(RagScopeRouter.ScopeRouteResult::topicKey).orElse(null));
 
-        // Preserve legitimate commune procedures mentioning VNeID / di sản / sao y
+        // Preserve legitimate commune procedures mentioning VNeID / di sản / sao y / hưu trí xã hội
         assertTrue(RagScopeRouter.route("Đăng ký khai sinh trực tuyến qua VNeID cần giấy tờ gì?").isEmpty());
         assertTrue(RagScopeRouter.route("Chứng thực văn bản phân chia di sản thừa kế ở UBND xã").isEmpty());
         assertTrue(RagScopeRouter.route("Chứng thực bản sao hợp đồng mua bán nhà từ bản chính").isEmpty());
+        assertTrue(RagScopeRouter.route("Trợ cấp hưu trí xã hội cho người cao tuổi nộp hồ sơ ở đâu?").isEmpty());
+    }
+
+    @Test
+    @DisplayName("HTRAP-30 trademark query must not match TTHC-BT-01 in RagHybridFallbackMatcher while preserving pension social allowance")
+    void hybridFallbackMatcher_shouldNotMatchIntellectualPropertyToSocialPension_whileKeepingBt01() {
+        AdminProcedureRepository mockProcRepo = mock(AdminProcedureRepository.class);
+        LegalChunkRepository mockChunkRepo = mock(LegalChunkRepository.class);
+
+        List<LegalChunkMatch> htrap30 = RagHybridFallbackMatcher.tryHybridProcedureKeywordMatch(
+                "Đăng ký bảo hộ nhãn hiệu logo thương hiệu độc quyền tại Cục Sở hữu trí tuệ nộp thế nào?",
+                mockProcRepo,
+                mockChunkRepo,
+                false,
+                "AG_P_RACHGIA"
+        );
+        assertTrue(htrap30.isEmpty(), "HTRAP-30 must not trigger TTHC-BT-01 via substring 'huu tri'");
+        verifyNoInteractions(mockProcRepo, mockChunkRepo);
+
+        AdminProcedure bt01 = AdminProcedure.builder()
+                .id(401L)
+                .procedureCode("TTHC-BT-01")
+                .procedureName("Thực hiện trợ cấp xã hội hằng tháng")
+                .status("ACTIVE")
+                .build();
+        when(mockProcRepo.findByProcedureCode("TTHC-BT-01")).thenReturn(Optional.of(bt01));
+        LegalChunk btChunk = LegalChunk.builder()
+                .id(4001L)
+                .procedure(bt01)
+                .chunkCode("TTHC-BT-01_C1")
+                .chunkType("OVERVIEW")
+                .title("Trợ cấp xã hội hằng tháng")
+                .content("Đối tượng hưởng trợ cấp hưu trí xã hội từ đủ 75 tuổi trở lên.")
+                .legalReference("NĐ 335/2026/NĐ-CP")
+                .status("ACTIVE")
+                .visibilityScope("PUBLIC")
+                .effectiveDate(java.time.LocalDate.of(2026, 1, 1))
+                .build();
+        when(mockChunkRepo.findScopedActiveChunksByProcedureId(eq(401L), eq(false), eq("AG_P_RACHGIA")))
+                .thenReturn(List.of(btChunk));
+        when(mockChunkRepo.findByProcedureId(401L)).thenReturn(List.of(btChunk));
+
+        List<LegalChunkMatch> validBt = RagHybridFallbackMatcher.tryHybridProcedureKeywordMatch(
+                "Thủ tục hưởng trợ cấp hưu trí xã hội cho bà 76 tuổi không có lương hưu",
+                mockProcRepo,
+                mockChunkRepo,
+                false,
+                "AG_P_RACHGIA"
+        );
+        assertFalse(validBt.isEmpty());
+        assertEquals("TTHC-BT-01", validBt.get(0).getProcedureCode());
     }
 
     @Test

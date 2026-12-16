@@ -229,6 +229,14 @@ final class RagHybridFallbackMatcher {
                 || norm.contains("that nghiep")
                 || norm.contains("thai san")
                 || norm.contains("om dau");
+        boolean isIpOos = norm.contains("so huu tri tue")
+                || norm.contains("cuc so huu")
+                || norm.contains("bao ho nhan hieu")
+                || norm.contains("nhan hieu")
+                || norm.contains("thuong hieu doc quyen")
+                || norm.contains("ban quyen")
+                || norm.contains("sang che")
+                || norm.contains("kieu dang cong nghiep");
 
         if (norm.contains("khai sinh") || norm.contains("chung sinh") || norm.contains("sinh con") || norm.contains("moi sinh")) {
             return new HybridMatchSpec(List.of("TTHC-HT-01"), false);
@@ -251,7 +259,7 @@ final class RagHybridFallbackMatcher {
         } else if (!isInsuranceOos && (norm.contains("co so tro giup") || norm.contains("vao co so")
                 || norm.contains("nuoi duong tap trung") || norm.contains("dac biet kho khan"))) {
             return new HybridMatchSpec(List.of("TTHC-BT-03", "TTHC-BT-01"), false);
-        } else if (!isInsuranceOos && (norm.contains("tien gia") || norm.contains("tro cap nguoi cao tuoi")
+        } else if (!isInsuranceOos && !isIpOos && (norm.contains("tien gia") || norm.contains("tro cap nguoi cao tuoi")
                 || norm.contains("tro cap xa hoi") || norm.contains("tro cap hang thang")
                 || norm.contains("tro cap huu tri") || norm.contains("huu tri")
                 || norm.contains("nguoi khuyet tat") || norm.contains("nhan tien")

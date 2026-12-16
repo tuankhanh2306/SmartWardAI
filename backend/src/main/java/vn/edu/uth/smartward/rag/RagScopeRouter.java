@@ -185,6 +185,22 @@ public final class RagScopeRouter {
                     "Hợp đồng chuyển nhượng, mua bán, thế chấp quyền sử dụng đất và nhà ở thuộc thẩm quyền công chứng của Tổ chức hành nghề công chứng, tách biệt với chứng thực di sản/di chúc tại UBND xã.");
         }
 
+        // 14. Sở hữu trí tuệ / Nhãn hiệu / Bản quyền (HTRAP-30 — Cục Sở hữu trí tuệ / Cục Bản quyền tác giả)
+        boolean isIntellectualProperty = unaccent.contains("so huu tri tue")
+                || unaccent.contains("cuc so huu")
+                || unaccent.contains("bao ho nhan hieu")
+                || unaccent.contains("dang ky nhan hieu")
+                || unaccent.contains("nhan hieu doc quyen")
+                || unaccent.contains("thuong hieu doc quyen")
+                || unaccent.contains("logo thuong hieu doc quyen")
+                || unaccent.contains("ban quyen tac gia")
+                || unaccent.contains("dang ky sang che");
+        if (isIntellectualProperty) {
+            return build("INTELLECTUAL_PROPERTY",
+                    "Cục Sở hữu trí tuệ (Bộ Khoa học và Công nghệ) hoặc Cục Bản quyền tác giả",
+                    "Đăng ký bảo hộ nhãn hiệu, thương hiệu độc quyền, sáng chế hoặc quyền tác giả thuộc thẩm quyền cơ quan quản lý sở hữu trí tuệ ở trung ương, không thuộc phạm vi giải quyết của UBND cấp xã/phường.");
+        }
+
         return Optional.empty();
     }
 
