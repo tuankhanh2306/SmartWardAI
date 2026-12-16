@@ -46,6 +46,8 @@ smartward:
   chat:
     llm-answer:
       enabled: ${SMARTWARD_CHAT_LLM_ANSWER_ENABLED:false}
+  agent:
+    llm-planner-enabled: ${SMARTWARD_AGENT_LLM_PLANNER_ENABLED:true}
   rag:
     default-threshold: ${RAG_DEFAULT_THRESHOLD:0.78}
     theta-lower: ${RAG_THETA_LOWER:0.42}
@@ -80,6 +82,7 @@ smartward:
     default-similarity-threshold: ${TRIAGE_DEFAULT_SIMILARITY_THRESHOLD:0.82}
     active-window-hours: ${TRIAGE_ACTIVE_WINDOW_HOURS:72}
   ai:
+    local-only: ${SMARTWARD_AI_LOCAL_ONLY:false}
     embedding-provider: ${EMBEDDING_PROVIDER:sidecar}
     gemini:
       api-key: ${GEMINI_API_KEY:mock-key-for-local-testing}

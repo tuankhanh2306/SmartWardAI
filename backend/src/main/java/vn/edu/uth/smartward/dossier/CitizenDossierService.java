@@ -797,6 +797,24 @@ public class CitizenDossierService {
                 .toList();
     }
 
+    public CitizenDossier requireOfficerWorkspaceDossier(String code, OfficerAuthService.OfficerPrincipal principal) {
+        if (principal == null) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED, "Vui lòng đăng nhập cán bộ.");
+        }
+        vn.edu.uth.smartward.security.OfficerDeskAuthorization.requireDossierDesk(principal);
+        CitizenDossier dossier = dossierRepository.findByDossierCodeIgnoreCase(code)
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "Không tìm thấy hồ sơ."));
+        if (principal.wardCode() == null || principal.wardCode().isBlank()
+                || !principal.wardCode().equalsIgnoreCase(dossier.getWardCode()) || isExternalDossier(dossier)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "Bạn không có quyền xử lý hồ sơ này.");
+        }
+        return dossier;
+    }
+
+    public boolean containsAttachment(CitizenDossier dossier, String reference) {
+        return reference != null && deserializeStringList(dossier.getVaultDocIds()).contains(reference);
+    }
+
     private boolean isExternalDossier(CitizenDossier dossier) {
         if (dossier == null) return false;
         String channel = dossier.getRoutingChannel() != null ? dossier.getRoutingChannel().trim().toUpperCase() : "";

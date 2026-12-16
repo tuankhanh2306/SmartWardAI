@@ -1,5 +1,31 @@
 import { api } from './http';
 
+export interface DossierReviewDraft {
+  note: string;
+  attachmentIndex?: number | null;
+  revision: number;
+  savedAt?: string | null;
+}
+
+export const getDossierReviewDraft = async (code: string): Promise<DossierReviewDraft> => {
+  const result = await api.get(`/dossiers/officer/${encodeURIComponent(code)}/draft`);
+  return result.data.data;
+};
+
+export const saveDossierReviewDraft = async (
+  code: string, draft: Omit<DossierReviewDraft, 'savedAt'> & { dossierUpdatedAt?: string | null },
+): Promise<DossierReviewDraft> => {
+  const result = await api.put(`/dossiers/officer/${encodeURIComponent(code)}/draft`, draft);
+  return result.data.data;
+};
+
+export const readOfficerDossierAttachment = async (code: string, reference: string): Promise<Blob> => {
+  const result = await api.post(`/dossiers/officer/${encodeURIComponent(code)}/attachment-preview`, { reference }, {
+    responseType: 'blob',
+  });
+  return result.data;
+};
+
 // ============================================================================
 // 1.1 Citizen Dossier Database API Models (Milestone 4 - F10, F11)
 // ============================================================================

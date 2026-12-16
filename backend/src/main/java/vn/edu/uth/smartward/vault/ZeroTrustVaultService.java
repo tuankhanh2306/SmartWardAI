@@ -410,6 +410,29 @@ public class ZeroTrustVaultService {
         }
     }
 
+    public byte[] readDossierAttachment(String dossierCode, String reference, OfficerAuthService.OfficerPrincipal principal) {
+        if (principal == null) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED, "Vui lòng đăng nhập cán bộ.");
+        }
+        OfficerDeskAuthorization.requireDossierDesk(principal);
+        if (reference == null || !reference.matches("(DOC_|OTT_)[A-Za-z0-9_-]{1,90}")) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST, "Mã tài liệu không hợp lệ.");
+        }
+        Optional<VaultDocument> match = reference.startsWith("DOC_")
+                ? documentRepository.findByDocumentCode(reference)
+                : documentRepository.findByOneTimeToken(sha256Hex(reference));
+        VaultDocument document = match.orElseThrow(() -> new BusinessException(
+                ErrorCode.TOKEN_EXPIRED_OR_CONSUMED, "Tài liệu đã hết thời hạn lưu hoặc không còn trong kho."));
+        if (!dossierCode.equals(document.getDossierCode()) || principal.wardCode() == null
+                || !principal.wardCode().equalsIgnoreCase(document.getWardCode())) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "Tài liệu không thuộc hồ sơ được phân công.");
+        }
+        if (document.getExpiresAt() == null || !document.getExpiresAt().isAfter(OffsetDateTime.now())) {
+            throw new BusinessException(ErrorCode.TOKEN_EXPIRED_OR_CONSUMED, "Tài liệu đã hết thời hạn lưu.");
+        }
+        return decryptAesGcm(downloadFromMinio(document.getMinioObjectPath()));
+    }
+
     private void verifyOfficerWardOwnership(VaultDocument document,
                                             String cleanToken,
                                             OfficerAuthService.OfficerPrincipal principal) {

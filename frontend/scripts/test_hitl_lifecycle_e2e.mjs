@@ -123,6 +123,8 @@ async function main() {
 
   let resolvePayloads = [];
   let forceNext403 = false;
+  let reviewDraft = { note: '', attachmentIndex: null, revision: 0 };
+  let previews = 0;
 
   try {
     const context = await browser.newContext({ viewport: { width: 1366, height: 900 } });
@@ -157,6 +159,27 @@ async function main() {
       const p = url.pathname;
       const method = route.request().method();
 
+      if (p.endsWith('/dossiers/officer/list')) {
+        return route.fulfill({ json: { success: true, data: [{
+          id: 1, dossierCode: 'HS-FIXTURE-RG', procedureCode: 'TTHC-HT-01', procedureName: 'Đăng ký khai sinh',
+          wardCode: 'AG_P_RACHGIA', citizenCccd: '000000000001', citizenName: 'Hồ sơ kiểm thử',
+          status: 'PENDING', formData: {}, vaultDocIds: ['DOC_FIXTURE'],
+          createdAt: '2026-12-16T00:00:00Z', updatedAt: '2026-12-16T00:00:00Z',
+        }] } });
+      }
+      if (p.endsWith('/HS-FIXTURE-RG/attachment-preview') && method === 'POST') {
+        assert(route.request().postDataJSON().reference === 'DOC_FIXTURE', 'Preview uses the selected document');
+        previews += 1;
+        return route.fulfill({ contentType: 'image/png', body: Buffer.from(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2XsAAAAASUVORK5CYII=', 'base64') });
+      }
+      if (p.endsWith('/HS-FIXTURE-RG/draft')) {
+        if (method === 'PUT') {
+          const { note, attachmentIndex } = route.request().postDataJSON();
+          reviewDraft = { note, attachmentIndex, revision: 1, savedAt: '2026-12-16T00:01:00Z' };
+        }
+        return route.fulfill({ json: { success: true, data: reviewDraft } });
+      }
       if (p.endsWith('/auth/officer/me')) {
         return route.fulfill({
           status: 200,
@@ -308,6 +331,28 @@ async function main() {
     await page.getByText('Đã duyệt (3)').waitFor();
 
     console.log('✓ PASS: All 5 Playwright HITL lifecycle & RBAC UX checks passed.');
+    await page.goto(`${baseUrl}/officer/ward/AG_P_RACHGIA?tab=FORMS`);
+    await page.getByRole('heading', { name: 'Bàn cán bộ', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Trợ lý AI', exact: true }).click();
+    await page.getByRole('heading', { name: 'Trợ lý AI', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Đóng trợ lý AI cán bộ' }).click();
+    await page.getByRole('button', { name: 'Mở hồ sơ', exact: true }).click();
+    for (let i = 0; i < 3; i += 1) {
+      await page.getByRole('button', { name: /Mở tài liệu|Mở lại trang đã xem/ }).click();
+      await page.getByRole('button', { name: 'Đóng ngay' }).click();
+    }
+    await page.getByLabel('Hướng dẫn bổ sung cho người dân').fill('Ghi chú kiểm thử');
+    await page.getByRole('button', { name: 'Lưu nháp' }).click();
+    await page.getByText(/Lưu lúc/).waitFor();
+    await page.reload();
+    await page.getByRole('button', { name: 'Mở hồ sơ', exact: true }).click();
+    await page.getByRole('button', { name: 'Mở lại trang đã xem' }).waitFor();
+    assert(await page.getByLabel('Hướng dẫn bổ sung cho người dân').inputValue() === 'Ghi chú kiểm thử',
+      'Saved note is restored after reload');
+    assert(previews === 3, 'The document can be opened three times');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole('heading', { name: 'Bàn cán bộ', exact: true }).waitFor();
+    console.log('✓ PASS: Officer UI, three attachment previews and saved draft restored after reload.');
   } finally {
     await browser.close();
     server.close();

@@ -170,7 +170,10 @@ public class VaultController {
                 principal.wardCode());
 
         byte[] decryptedBytes = vaultService.consumeOneTimeDocument(token, principal);
+        return inlineDocument(decryptedBytes);
+    }
 
+    public static ResponseEntity<byte[]> inlineDocument(byte[] decryptedBytes) {
         MediaType mediaType = MediaType.IMAGE_PNG;
         String filename = "vault_document.png";
 

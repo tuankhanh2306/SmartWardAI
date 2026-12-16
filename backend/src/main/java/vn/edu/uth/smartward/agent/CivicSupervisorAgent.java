@@ -74,6 +74,10 @@ public class CivicSupervisorAgent {
 
     @Value("${smartward.agent.llm-planner-enabled:true}")
     private boolean llmPlannerEnabled = true;
+    @Value("${smartward.ai.local-only:false}")
+    private boolean localOnly;
+    @Autowired(required = false)
+    private vn.edu.uth.smartward.ward.WardContactDirectory wardContacts;
 
     @Autowired
     public CivicSupervisorAgent(ToolRegistry toolRegistry,
@@ -180,6 +184,17 @@ public class CivicSupervisorAgent {
                     .totalLatencyMs(latency)
                     .disclaimer(AGENT_DISCLAIMER)
                     .build(), false, false, false);
+        }
+
+        if (role == AgentRole.CITIZEN && wardContacts != null) {
+            var contactAnswer = wardContacts.answerContactQuestion(ctx.wardCode(), message);
+            if (contactAnswer.isPresent()) {
+                return ChatDisplayContractMapper.enrich(AgentChatResponse.builder()
+                        .answer(contactAnswer.get()).role(role.name())
+                        .steps(List.of()).actionCards(List.of()).citations(List.of())
+                        .abstained(false).totalLatencyMs(System.currentTimeMillis() - startMs)
+                        .build(), false, false, false);
+            }
         }
 
         // Explicit RBAC guard when CITIZEN asks strictly for officer/admin internal ward operational analytics
@@ -486,7 +501,7 @@ public class CivicSupervisorAgent {
 
     private List<PlannedToolCall> buildExecutionPlan(AgentExecutionContext ctx, boolean[] plannerLlmCalled) {
         List<PlannedToolCall> deterministic = buildDeterministicPlan(ctx);
-        if (!llmPlannerEnabled || aiModelClient == null || aiModelClient instanceof DeterministicMockAiClient) {
+        if (localOnly || !llmPlannerEnabled || aiModelClient == null || aiModelClient instanceof DeterministicMockAiClient) {
             return deterministic;
         }
         // Skip LLM planner entirely for greetings, ambiguous consultation, short/vague queries,

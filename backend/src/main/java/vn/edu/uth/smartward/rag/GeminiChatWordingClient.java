@@ -32,6 +32,8 @@ public class GeminiChatWordingClient implements ChatWordingClient {
 
     private final ObjectMapper objectMapper;
     private final String apiKey;
+    @Value("${smartward.ai.local-only:false}")
+    private boolean localOnly;
     private final String chatModel;
     private final int thinkingBudget;
     private final long configuredBudgetMs;
@@ -74,7 +76,7 @@ public class GeminiChatWordingClient implements ChatWordingClient {
 
     @Override
     public boolean isAvailable() {
-        return !apiKey.isBlank()
+        return !localOnly && !apiKey.isBlank()
                 && !"mock-key-for-local-testing".equalsIgnoreCase(apiKey);
     }
 

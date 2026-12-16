@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { loadWardContacts, type WardContactEntry } from '../api/modules/wardContacts.api';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -100,6 +101,18 @@ export const EmergencyHelpPage: React.FC = () => {
   );
 
   const activeWardName = nearest.detectedWard.wardName || currentWard.name;
+  const contactWard = nearest.detectedWard.wardCode;
+  const [wardContacts, setWardContacts] = useState<{ ward: string; entries: WardContactEntry[] } | null>(null);
+  useEffect(() => {
+    if (contactWard !== 'AG_P_RACHGIA') return;
+    const request = new AbortController();
+    loadWardContacts(contactWard, request.signal).then((entries) => {
+      if (!request.signal.aborted) setWardContacts({ ward: contactWard, entries });
+    }).catch(() => {
+      if (!request.signal.aborted) setWardContacts(null);
+    });
+    return () => { request.abort(); setWardContacts(null); };
+  }, [contactWard]);
 
   const handleCopyNumber = async (num: string) => {
     try {
@@ -305,7 +318,24 @@ export const EmergencyHelpPage: React.FC = () => {
           })}
         </section>
 
-        {/* TIER 2: Nearest Verified Medical, Police & Rescue Agencies by GPS / Ward */}
+        {contactWard === 'AG_P_RACHGIA' ? (
+          <section className="rounded-xl border bg-white p-4">
+            <h2 className="mb-2 font-bold">Liên hệ tại {activeWardName}</h2>
+            {wardContacts?.ward === contactWard && wardContacts.entries.length > 0 ? (
+              <ul className="grid gap-3 md:grid-cols-3">
+                {wardContacts.entries.map(({ category, contact, updatedBy, updatedAt }) => (
+                  <li key={category} className="rounded-lg border p-3 text-sm">
+                    <p className="font-semibold">{contact.unit}</p>
+                    {contact.address && <p>{contact.address}</p>}
+                    <a className="font-bold underline" href={`tel:${contact.phone}`}>{contact.phone}</a>
+                    <p className="mt-2 text-xs">Nguồn <a className="underline" href={contact.sourceUrl}>{contact.source}</a></p>
+                    <p className="text-xs">Cập nhật bởi {updatedBy} · {new Date(updatedAt).toLocaleDateString('vi-VN')}</p>
+                  </li>
+                ))}
+              </ul>
+            ) : <p className="text-sm">Chưa có danh bạ địa phương khả dụng. Dùng đầu số toàn quốc ở trên khi cần.</p>}
+          </section>
+        ) : (
         <section
           aria-label="Cơ quan Y tế, Công an và Cứu hộ gần khu vực nhất"
           className="p-5 sm:p-6 rounded-2xl bg-white border border-[#CBD5E1] shadow-xs flex flex-col gap-4"
@@ -518,6 +548,7 @@ export const EmergencyHelpPage: React.FC = () => {
           </div>
         </section>
 
+        )}
         {/* Secondary Separate Track: Accident caused by pothole / infrastructure */}
         <section className="p-5 sm:p-6 rounded-2xl bg-white border border-[#CBD5E1] shadow-xs flex flex-col gap-3.5">
           <div className="flex items-start gap-3">

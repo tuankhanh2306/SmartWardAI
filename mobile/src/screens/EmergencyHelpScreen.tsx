@@ -7,6 +7,7 @@
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
+import { loadWardContacts, type WardContactEntry } from '../api/wardContacts';
 import {
   ActivityIndicator,
   Linking,
@@ -140,6 +141,18 @@ export const EmergencyHelpScreen: React.FC<EmergencyHelpScreenProps> = ({
   );
 
   const activeWardName = nearest.detectedWard.wardName || currentWard.name;
+  const contactWard = nearest.detectedWard.wardCode;
+  const [wardContacts, setWardContacts] = useState<{ ward: string; entries: WardContactEntry[] } | null>(null);
+  useEffect(() => {
+    if (contactWard !== 'AG_P_RACHGIA') return;
+    const request = new AbortController();
+    loadWardContacts(contactWard, request.signal).then((entries) => {
+      if (!request.signal.aborted) setWardContacts({ ward: contactWard, entries });
+    }).catch(() => {
+      if (!request.signal.aborted) setWardContacts(null);
+    });
+    return () => { request.abort(); setWardContacts(null); };
+  }, [contactWard]);
 
   const handleRequestGpsNearest = async () => {
     setLocatingGps(true);
@@ -332,7 +345,28 @@ export const EmergencyHelpScreen: React.FC<EmergencyHelpScreenProps> = ({
         })}
       </View>
 
-      {/* TIER 2: Nearest Verified Medical, Police, and Rescue Cards */}
+      {contactWard === 'AG_P_RACHGIA' ? (
+        <View style={styles.heroCard}>
+          <Text style={styles.heroTitle}>Liên hệ tại {activeWardName}</Text>
+          {wardContacts?.ward === contactWard && wardContacts.entries.length > 0
+            ? wardContacts.entries.map(({ category, contact, updatedBy, updatedAt }) => (
+              <View key={category} style={{ paddingVertical: 8 }}>
+                <Text>{contact.unit}</Text>
+                {contact.address ? <Text>{contact.address}</Text> : null}
+                <Pressable accessibilityRole="button" onPress={() => void handleDial(contact.phone)}>
+                  <Text style={{ color: COLORS.citizenCrimson, fontWeight: '700' }}>{contact.phone}</Text>
+                </Pressable>
+                <Text style={styles.cardSourceText} accessibilityRole="link"
+                  onPress={() => { void Linking.openURL(contact.sourceUrl).catch(() => undefined); }}>
+                  Nguồn {contact.source}
+                </Text>
+                <Text style={styles.cardSourceText}>Cập nhật bởi {updatedBy} · {new Date(updatedAt).toLocaleDateString('vi-VN')}</Text>
+              </View>
+            ))
+            : <Text>Chưa có danh bạ địa phương khả dụng. Dùng đầu số toàn quốc ở trên khi cần.</Text>}
+        </View>
+      ) : (
+      <>
       <View style={styles.sectionHeader}>
         <Building2 size={16} color={COLORS.citizenCrimson} />
         <Text style={[styles.sectionTitle, typography.bodyBold]}>
@@ -527,6 +561,8 @@ export const EmergencyHelpScreen: React.FC<EmergencyHelpScreenProps> = ({
         </Text>
       </View>
 
+      </>
+      )}
       {/* Separate Track: Report Pothole to UBND after safety */}
       <View style={styles.potholeCard}>
         <View style={styles.potholeHeader}>

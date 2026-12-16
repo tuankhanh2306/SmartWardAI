@@ -160,7 +160,7 @@ export const AgentActionCards: React.FC<AgentActionCardsProps> = ({
                   {payload.crossWardBlocked && (
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-bold">
                       <ShieldAlert className="w-3 h-3" />
-                      Khóa địa bàn SEC-09
+                      Chỉ hiển thị địa bàn phụ trách
                     </span>
                   )}
                 </div>
@@ -169,6 +169,18 @@ export const AgentActionCards: React.FC<AgentActionCardsProps> = ({
                     <div className="text-base font-extrabold text-[#0F2942]">{sla.totalDossiers ?? 0}</div>
                     <div className="text-[10px] text-slate-500 font-semibold">Tổng hồ sơ</div>
                   </div>
+                  {typeof sla.activeCount === 'number' && (
+                    <div className="rounded-lg bg-white p-2">
+                      <strong>{sla.activeCount}</strong>
+                      <div className="text-[10px] text-slate-600">Đang xử lý</div>
+                    </div>
+                  )}
+                  {typeof sla.needsSupplementCount === 'number' && (
+                    <div className="rounded-lg bg-white p-2">
+                      <strong>{sla.needsSupplementCount}</strong>
+                      <div className="text-[10px] text-slate-600">Cần bổ sung</div>
+                    </div>
+                  )}
                   <div className="p-2 rounded-lg bg-red-50 border border-red-200">
                     <div className="text-base font-extrabold text-red-700">{sla.overdueSlaCount ?? 0}</div>
                     <div className="text-[10px] text-red-700 font-semibold">Quá hạn SLA</div>

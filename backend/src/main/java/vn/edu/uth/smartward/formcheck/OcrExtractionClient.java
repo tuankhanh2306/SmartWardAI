@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import org.springframework.beans.factory.annotation.Value;
 import vn.edu.uth.smartward.ai.AiModelClient;
 import vn.edu.uth.smartward.formcheck.dto.ExtractedFormFields;
 
@@ -28,6 +29,8 @@ public class OcrExtractionClient {
 
     private final AiModelClient aiModelClient;
     private final ObjectMapper objectMapper;
+    @Value("${smartward.ai.local-only:false}")
+    private boolean localOnly;
 
     public ExtractedFormFields extractFields(byte[] imageBytes, String mimeType) {
         return extractFields(imageBytes, mimeType, null);
@@ -39,6 +42,9 @@ public class OcrExtractionClient {
      * unreadable/unidentified images with 0 fields as a blank official template.
      */
     public ExtractedFormFields extractFields(byte[] imageBytes, String mimeType, String expectedFormType) {
+        if (localOnly) {
+            return unavailableFields("Chế độ nội bộ chưa có OCR máy chủ. Vui lòng nhập thông tin và kiểm tra tờ khai.");
+        }
         log.info("Performing Vision OCR extraction on image (size={} bytes, mimeType={}, expected={})",
                 imageBytes != null ? imageBytes.length : 0, mimeType, expectedFormType);
 

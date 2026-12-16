@@ -126,13 +126,9 @@ export const Header: React.FC = () => {
     },
   ];
 
-  const { canUseDossierDesk, canUseIncidentDesk } = getOfficerDeskAccess(officerProfile.deskScope);
+  const { canUseDossierDesk } = getOfficerDeskAccess(officerProfile.deskScope);
   const officerWorkspacePath = `/officer/ward/${assignedOfficerWardCode}`;
-  const officerWorkspaceLabel =
-    canUseDossierDesk && canUseIncidentDesk ? 'Bàn cán bộ'
-      : canUseDossierDesk ? 'Bàn Hồ sơ TTHC'
-      : canUseIncidentDesk ? 'Bàn Sự cố địa bàn'
-      : 'Bàn cán bộ';
+  const officerWorkspaceLabel = 'Bàn cán bộ';
 
   const officerNavLinks = [
     {

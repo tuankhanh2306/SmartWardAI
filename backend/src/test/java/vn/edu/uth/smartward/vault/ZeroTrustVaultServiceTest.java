@@ -36,6 +36,29 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class ZeroTrustVaultServiceTest {
 
+    @Test
+    void assignedOfficerCanReopenAStoredAttachmentThreeTimesWithoutRefreshingTheOldLink() throws Exception {
+        byte[] plaintext = "fixture".getBytes(StandardCharsets.UTF_8);
+        byte[] ciphertext = vaultService.encryptAesGcm(plaintext);
+        VaultDocument doc = VaultDocument.builder().documentCode("DOC_FIXTURE").dossierCode("HS-FIXTURE")
+                .wardCode("AG_P_RACHGIA").minioObjectPath("fixture.enc").isViewed(true)
+                .expiresAt(OffsetDateTime.now().plusHours(1)).build();
+        when(documentRepository.findByDocumentCode("DOC_FIXTURE")).thenReturn(Optional.of(doc));
+        when(minioClient.getObject(any(GetObjectArgs.class))).thenAnswer(call -> new GetObjectResponse(
+                null, "smartward-vault", null, "fixture.enc", new ByteArrayInputStream(ciphertext)));
+        var officer = new vn.edu.uth.smartward.security.OfficerAuthService.OfficerPrincipal(
+                "FIXTURE", "Fixture", "AG_P_RACHGIA", "OFFICER", "fixture-jti", 0);
+        for (int count = 0; count < 3; count++) {
+            assertArrayEquals(plaintext, vaultService.readDossierAttachment("HS-FIXTURE", "DOC_FIXTURE", officer));
+        }
+        assertEquals(ErrorCode.FORBIDDEN, assertThrows(BusinessException.class,
+                () -> vaultService.readDossierAttachment("HS-OTHER", "DOC_FIXTURE", officer)).getErrorCode());
+        doc.setExpiresAt(OffsetDateTime.now().minusSeconds(1));
+        assertEquals(ErrorCode.TOKEN_EXPIRED_OR_CONSUMED, assertThrows(BusinessException.class,
+                () -> vaultService.readDossierAttachment("HS-FIXTURE", "DOC_FIXTURE", officer)).getErrorCode());
+        verifyNoInteractions(stringRedisTemplate);
+    }
+
     @Mock
     private MinioClient minioClient;
 

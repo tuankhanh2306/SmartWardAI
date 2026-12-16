@@ -3,7 +3,8 @@ param(
   [string]$Command = "",
   [int]$HostPort = 18094,
   [string]$LlmAnswerEnabled = "false",
-  [string]$RunLabel = "isolated-bench"
+  [string]$RunLabel = "isolated-bench",
+  [switch]$LocalOnly
 )
 
 $ErrorActionPreference = "Stop"
@@ -13,6 +14,9 @@ if ([string]::IsNullOrWhiteSpace($Command)) {
 }
 if (-not (Test-Path $JarPath)) {
   throw "ABORTED: JarPath not found: $JarPath"
+}
+if ($LocalOnly -and $LlmAnswerEnabled -eq "true") {
+  throw "LocalOnly requires LlmAnswerEnabled=false."
 }
 
 $runId = (Get-Date).ToUniversalTime().ToString("yyyyMMddHHmmss") + "-" + ([guid]::NewGuid().ToString("N").Substring(0, 6))
@@ -33,9 +37,12 @@ $tmpEnv = [System.IO.Path]::GetTempFileName()
 $jarHash = (Get-FileHash $JarPath -Algorithm SHA256).Hash
 
 try {
+  $networkOptions = @()
+  if ($LocalOnly) { $networkOptions += "--internal" }
   # 1. Create air-gapped per-run bridge network (NEVER attached to smartwardai_smartward-internal)
   docker network create `
     --driver bridge `
+    @networkOptions `
     --label "smartward.project=smartward-bench" `
     --label "smartward.bench.run=$runId" `
     --label "smartward.bench.label=$RunLabel" `
@@ -132,6 +139,7 @@ try {
     "JWT_REVOCATION_FAIL_CLOSED=true"
     "SMARTWARD_AGENT_LLM_PLANNER_ENABLED=false"
     "SMARTWARD_CHAT_LLM_ANSWER_ENABLED=$LlmAnswerEnabled"
+    "SMARTWARD_AI_LOCAL_ONLY=$($LocalOnly.IsPresent.ToString().ToLowerInvariant())"
     "GEMINI_MODEL=gemini-3.5-flash-lite"
     "RAG_DEFAULT_THRESHOLD=0.78"
     "RAG_THETA_LOWER=0.42"
@@ -174,7 +182,13 @@ try {
   for ($i = 0; $i -lt 120; $i++) {
     Start-Sleep -Seconds 2
     try {
-      $health = Invoke-RestMethod -Uri $healthUrl -Method GET -TimeoutSec 3 -UseBasicParsing
+      if ($LocalOnly) {
+        $internalHealth = docker exec $benchSidecar curl -fsS --max-time 3 "http://${benchApi}:8080/api/v1/health" 2>$null
+        if ($LASTEXITCODE -ne 0) { continue }
+        $health = $internalHealth | ConvertFrom-Json
+      } else {
+        $health = Invoke-RestMethod -Uri $healthUrl -Method GET -TimeoutSec 3 -UseBasicParsing
+      }
       $hData = $health.data
       $ragIdx = $hData.ragIndex
       if ($ragIdx -and ($ragIdx.status -eq "ERROR" -or $ragIdx.status -eq "DEGRADED" -or $ragIdx.hasError -eq $true)) {
@@ -223,6 +237,7 @@ try {
 
   $env:M2_API_BASE_URL = "http://127.0.0.1:${HostPort}"
   $env:VERIFY_CONTAINER = $benchApi
+  $env:VERIFY_SIDECAR_CONTAINER = $benchSidecar
   $env:BENCH_RUN_ID = $runId
   $env:R2_JAR_SHA256 = $jarHash
   Invoke-Expression $Command

@@ -4,18 +4,16 @@ import { askOfficerAgent, type AgentChatResponse } from '../api/client';
 import { AgentActionCards } from './AgentActionCards';
 
 interface OfficerAgentPanelProps {
-  wardName: string;
   wardCode: string;
   onClose: () => void;
 }
 
 const OFFICER_QUICK_PROMPTS = [
-  'Tuần này xã mình có bao nhiêu hồ sơ sắp quá hạn SLA và cụm sự cố nào tồn đọng?',
-  'Thủ tục nào đang tồn đọng hoặc trả bổ sung nhiều nhất tại địa bàn?',
+  { label: 'Hồ sơ sắp quá hạn', question: 'Tuần này có bao nhiêu hồ sơ sắp quá hạn SLA?' },
+  { label: 'Thủ tục tồn đọng', question: 'Thủ tục nào đang tồn đọng nhiều nhất tại địa bàn?' },
 ];
 
 export const OfficerAgentPanel: React.FC<OfficerAgentPanelProps> = ({
-  wardName,
   wardCode,
   onClose,
 }) => {
@@ -50,11 +48,8 @@ export const OfficerAgentPanel: React.FC<OfficerAgentPanelProps> = ({
             </div>
             <div className="min-w-0">
               <h3 className="text-sm font-extrabold text-[#0F2942] truncate">
-                Trợ lý AI Vận hành — UBND {wardName} ({wardCode})
+                Trợ lý AI
               </h3>
-              <p className="text-[11px] text-slate-500">
-                Thống kê SLA hồ sơ, thủ tục tồn đọng &amp; cụm sự cố theo địa bàn phân công (SEC-09)
-              </p>
             </div>
           </div>
           <button
@@ -68,16 +63,16 @@ export const OfficerAgentPanel: React.FC<OfficerAgentPanelProps> = ({
         </div>
 
         <div className="flex flex-wrap gap-1.5">
-          {OFFICER_QUICK_PROMPTS.map((q) => (
+          {OFFICER_QUICK_PROMPTS.map(({ label, question }) => (
             <button
-              key={q}
+              key={label}
               type="button"
               disabled={loading}
-              onClick={() => void handleSend(q)}
+              onClick={() => void handleSend(question)}
               className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition cursor-pointer disabled:opacity-50 text-left"
             >
               <Sparkles className="w-3 h-3 text-[#00796B] shrink-0" />
-              <span>{q}</span>
+              <span>{label}</span>
             </button>
           ))}
         </div>
@@ -93,7 +88,7 @@ export const OfficerAgentPanel: React.FC<OfficerAgentPanelProps> = ({
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Hỏi nhanh thống kê SLA, hồ sơ trả bổ sung, hoặc quy định nghiệp vụ..."
+            placeholder="Nhập câu hỏi"
             className="flex-1 min-w-0 px-3.5 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#0F2942]"
           />
           <button
@@ -114,10 +109,15 @@ export const OfficerAgentPanel: React.FC<OfficerAgentPanelProps> = ({
 
         {result && (
           <div className="p-3.5 rounded-xl bg-slate-50/80 border border-slate-200">
-            <p className="text-xs sm:text-sm text-slate-800 whitespace-pre-wrap leading-relaxed">
-              {result.answer}
-            </p>
-            <AgentActionCards steps={result.steps} cards={result.actionCards} />
+            {(!result.actionCards?.some((card) => card.type === 'WARD_ANALYTICS')
+              || !result.answer?.startsWith('Thống kê địa bàn')) && (
+              <p className="text-xs sm:text-sm text-slate-800 whitespace-pre-wrap leading-relaxed">
+                {result.answer?.replaceAll('**', '').replaceAll(wardCode, 'địa bàn phụ trách')}
+              </p>
+            )}
+            <AgentActionCards cards={result.actionCards?.map((card) => card.type === 'WARD_ANALYTICS'
+              ? { ...card, title: 'Thống kê' }
+              : card)} />
           </div>
         )}
       </div>

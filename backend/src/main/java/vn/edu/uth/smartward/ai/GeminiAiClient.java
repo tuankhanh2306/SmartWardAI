@@ -108,8 +108,11 @@ public class GeminiAiClient implements AiModelClient {
         this.objectMapper = objectMapper;
     }
 
+    @Value("${smartward.ai.local-only:false}")
+    private boolean localOnly;
+
     private boolean hasApiKey() {
-        if (apiKey == null) {
+        if (localOnly || apiKey == null) {
             return false;
         }
         String lower = apiKey.trim().toLowerCase(Locale.ROOT);
@@ -176,7 +179,7 @@ public class GeminiAiClient implements AiModelClient {
     }
 
     private boolean isSidecarEmbeddingActive() {
-        return embeddingProvider != null && "sidecar".equalsIgnoreCase(embeddingProvider.trim());
+        return localOnly || (embeddingProvider != null && "sidecar".equalsIgnoreCase(embeddingProvider.trim()));
     }
 
     @Override

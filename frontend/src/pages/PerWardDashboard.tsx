@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { WardContactsPanel } from '../features/officer-dashboard/WardContactsPanel';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useWard } from '../context/WardContext';
 import { OfficerDashboardDrawers } from '../features/officer-dashboard/OfficerDashboardDrawers';
@@ -25,8 +26,10 @@ import {
   updateLiveDossierStatus,
   updateLiveIncidentStatus,
   sendCitizenEmailNotification,
-  viewVaultDocument,
-  uploadVaultDocument,
+  readOfficerDossierAttachment,
+  getDossierReviewDraft,
+  saveDossierReviewDraft,
+  type DossierReviewDraft,
   getOfficerDossiers,
   reviewOfficerDossier,
   type HitlGrayZoneItem,
@@ -47,10 +50,8 @@ import {
   ChevronRight,
   Search,
   ExternalLink,
-  PhoneCall,
   Check,
   FileCheck2,
-  UserCheck,
 } from 'lucide-react';
 
 interface LocalIncident {
@@ -225,6 +226,7 @@ export const PerWardDashboard: React.FC = () => {
 
   // Progressive Disclosure: Drawer / Modal States (Only open when needed!)
   const [officerAgentOpen, setOfficerAgentOpen] = useState<boolean>(false);
+  const [wardContactsOpen, setWardContactsOpen] = useState(false);
   const [selectedIncident, setSelectedIncident] = useState<LocalIncident | null>(null);
   const [incidentDetailRefreshing, setIncidentDetailRefreshing] = useState<boolean>(false);
   const [urgentAlerts, setUrgentAlerts] = useState<UrgentIncidentAlert[]>([]);
@@ -232,146 +234,90 @@ export const PerWardDashboard: React.FC = () => {
   const [selectedHitlItem, setSelectedHitlItem] = useState<HitlGrayZoneItem | null>(null);
   const [selectedDossier, setSelectedDossier] = useState<QuickDossierItem | null>(null);
   const [vaultDocumentIsPdf, setVaultDocumentIsPdf] = useState(false);
-  const [showVaultScan, setShowVaultScan] = useState<boolean>(false);
-  const [vaultTokenConsumed, setVaultTokenConsumed] = useState<boolean>(false);
   const [vaultImageBlobUrl, setVaultImageBlobUrl] = useState<string | null>(null);
-  const [vaultLoading, setVaultLoading] = useState<boolean>(false);
+  const [vaultLoading, setVaultLoading] = useState(false);
   const [vaultError, setVaultError] = useState<string | null>(null);
-  const [vaultStatus, setVaultStatus] = useState<'IDLE' | 'LOADING' | 'VIEWING' | 'CONSUMED_410' | 'ERROR'>('IDLE');
-  const [consumedVaultTokens, setConsumedVaultTokens] = useState<Record<string, boolean>>({});
+  const [attachmentIndex, setAttachmentIndex] = useState<number | null>(null);
+  const [reviewDraft, setReviewDraft] = useState<DossierReviewDraft | null>(null);
+  const [draftSaving, setDraftSaving] = useState(false);
+  const [draftError, setDraftError] = useState<string | null>(null);
+  const workspaceRequest = useRef(0);
+  const [officerCustomNote, setOfficerCustomNote] = useState('');
+  const selectedDossierId = selectedDossier?.id;
 
-  // Reset Vault One-Time Token (OTT) state and cleanup blob URL whenever Officer switches selectedDossier
   useEffect(() => {
-    if (vaultImageBlobUrl) {
-      URL.revokeObjectURL(vaultImageBlobUrl);
-      setVaultImageBlobUrl(null);
-    }
+    const request = ++workspaceRequest.current;
+    setVaultImageBlobUrl(null);
     setVaultLoading(false);
     setVaultError(null);
-    setShowVaultScan(false);
-
-    if (selectedDossier) {
-      if (selectedDossier.vaultViewUsed) {
-        setVaultStatus('CONSUMED_410');
-        setVaultTokenConsumed(true);
-      } else {
-        setVaultStatus('IDLE');
-        setVaultTokenConsumed(false);
-      }
-    } else {
-      setVaultStatus('IDLE');
-      setVaultTokenConsumed(false);
+    setAttachmentIndex(null);
+    setReviewDraft(null);
+    setDraftSaving(false);
+    setDraftError(null);
+    setOfficerCustomNote('');
+    if (selectedDossierId && isDossierWorkspace && activeTab === 'FORMS') {
+      getDossierReviewDraft(selectedDossierId).then((draft) => {
+        if (request !== workspaceRequest.current) return;
+        setReviewDraft(draft);
+        setOfficerCustomNote(draft.note);
+        setAttachmentIndex(draft.attachmentIndex ?? null);
+      }).catch(() => {
+        if (request === workspaceRequest.current) setDraftError('Không tải được bản nháp. Hãy mở lại hồ sơ để thử lại.');
+      });
     }
-  }, [selectedDossier?.id]);
+    return () => { ++workspaceRequest.current; };
+  }, [selectedDossierId, isDossierWorkspace, activeTab, officerProfile.badgeId]);
 
-  const handleOpenVaultDocument = async (tokenOverride?: string) => {
-    if (!selectedDossier) return;
+  useEffect(() => () => {
+    if (vaultImageBlobUrl) URL.revokeObjectURL(vaultImageBlobUrl);
+  }, [vaultImageBlobUrl]);
 
-    let token = tokenOverride || selectedDossier.vaultToken || selectedDossier.details?.vaultToken;
-
-    // Fallback for legacy demo dossiers without any vault token
-    if (!token && !tokenOverride) {
-      try {
-        setVaultLoading(true);
-        const canvas = document.createElement('canvas');
-        canvas.width = 400;
-        canvas.height = 250;
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          ctx.fillStyle = '#f8fafc';
-          ctx.fillRect(0, 0, 400, 250);
-          ctx.fillStyle = '#0f2942';
-          ctx.font = 'bold 16px sans-serif';
-          ctx.fillText(`TỜ KHAI HÀNH CHÍNH - ${selectedDossier.formType}`, 20, 40);
-          ctx.font = '12px sans-serif';
-          ctx.fillText(`Họ tên: ${selectedDossier.citizenName}`, 20, 80);
-          ctx.fillText(`Số CCCD: ${selectedDossier.cccd}`, 20, 110);
-          ctx.fillText(`Mã hồ sơ: ${selectedDossier.id}`, 20, 140);
-          ctx.fillText(`UBND ${ward.name}`, 20, 170);
-        }
-        const blob = await new Promise<Blob>((resolve) => canvas.toBlob((b) => resolve(b || new Blob()), 'image/png'));
-        const formData = new FormData();
-        formData.append('file', blob, 'sample_dossier_scan.png');
-        formData.append('documentType', 'CIVIC_DOCUMENT');
-        const uploadRes = await uploadVaultDocument(formData);
-        token = uploadRes.oneTimeToken;
-        selectedDossier.vaultToken = token;
-      } catch (err: any) {
-        setVaultLoading(false);
-        setVaultStatus('ERROR');
-        setVaultError('Không thể tạo phiên xem bảo mật cho hồ sơ này.');
-        return;
-      }
-    }
-
-    if (!token) {
-      setVaultStatus('ERROR');
-      setVaultError('Trang đính kèm này không có mã xem 1 lần hợp lệ.');
-      return;
-    }
-
+  const handleOpenVaultDocument = async (reference?: string) => {
+    if (!selectedDossier || vaultLoading) return;
+    const token = reference || selectedDossier.vaultToken;
+    if (!token) return;
+    const request = workspaceRequest.current;
     setVaultLoading(true);
     setVaultError(null);
-
+    setVaultImageBlobUrl(null);
     try {
-      // Call GET /api/v1/vault/view/{token}
-      const imageBlob = await viewVaultDocument(token);
-
-      if (vaultImageBlobUrl) {
-        URL.revokeObjectURL(vaultImageBlobUrl);
-      }
-
-      // Create object URL displaying decrypted image with Java2D watermark
-      const objectUrl = URL.createObjectURL(imageBlob);
-      setVaultDocumentIsPdf(imageBlob.type === 'application/pdf');
-      setVaultImageBlobUrl(objectUrl);
-      setShowVaultScan(true);
-      setVaultStatus('VIEWING');
-      setConsumedVaultTokens((prev) => ({ ...prev, [token as string]: true }));
-      if (!tokenOverride || tokenOverride === selectedDossier.vaultToken) {
-        setVaultTokenConsumed(true);
-        selectedDossier.vaultViewUsed = true;
-      }
+      const blob = await readOfficerDossierAttachment(selectedDossier.id, token);
+      if (request !== workspaceRequest.current) return;
+      setVaultDocumentIsPdf(blob.type === 'application/pdf');
+      setVaultImageBlobUrl(URL.createObjectURL(blob));
+      const index = selectedDossier.attachments?.findIndex(
+        (item) => item.oneTimeToken === token || item.documentCode === token,
+      ) ?? -1;
+      setAttachmentIndex(index < 0 ? null : index);
     } catch (err: any) {
-      // Catch HTTP 410 GONE (Atomic Self-Destruction via Redis GETDEL)
-      if (err?.response?.status === 410 || err?.status === 410) {
-        setConsumedVaultTokens((prev) => ({ ...prev, [token as string]: true }));
-        setVaultStatus('CONSUMED_410');
-        if (!tokenOverride || tokenOverride === selectedDossier.vaultToken) {
-          setVaultTokenConsumed(true);
-        }
-        setShowVaultScan(false);
-        if (vaultImageBlobUrl) {
-          URL.revokeObjectURL(vaultImageBlobUrl);
-          setVaultImageBlobUrl(null);
-        }
-        setVaultError('Tài liệu bảo mật đã tự hủy sau 1 lần xem theo Luật Bảo vệ DLCN 91/2025/QH15 & NĐ 356/2025/NĐ-CP.');
-      } else {
-        setVaultStatus('ERROR');
-        setVaultError(err?.message || 'Không thể truy xuất tài liệu từ kho Zero-Trust.');
-      }
+      if (request !== workspaceRequest.current) return;
+      setVaultError(err?.response?.status === 410
+        ? 'Tệp đã hết thời hạn lưu hoặc không còn trong kho. Bạn có thể yêu cầu bổ sung nếu hồ sơ cho phép.'
+        : 'Không mở được tài liệu. Kiểm tra quyền truy cập hoặc thử lại.');
     } finally {
-      setVaultLoading(false);
+      if (request === workspaceRequest.current) setVaultLoading(false);
     }
   };
 
-  const handleCloseVaultDocument = () => {
-    if (vaultImageBlobUrl) {
-      URL.revokeObjectURL(vaultImageBlobUrl);
-      setVaultImageBlobUrl(null);
-    }
-    setShowVaultScan(false);
-    const hasRemainingUnread =
-      Array.isArray(selectedDossier?.attachments) &&
-      selectedDossier.attachments.some((att) => att.oneTimeToken && !consumedVaultTokens[att.oneTimeToken]);
-    if (hasRemainingUnread) {
-      setVaultStatus('IDLE');
-    } else {
-      setVaultStatus('CONSUMED_410');
-      setVaultTokenConsumed(true);
-      if (selectedDossier) {
-        selectedDossier.vaultViewUsed = true;
-      }
+  const handleSaveReviewDraft = async () => {
+    if (!selectedDossier || !reviewDraft || draftSaving) return;
+    const request = workspaceRequest.current;
+    setDraftSaving(true);
+    setDraftError(null);
+    try {
+      const draft = await saveDossierReviewDraft(selectedDossier.id, {
+        note: officerCustomNote,
+        attachmentIndex,
+        revision: reviewDraft.revision,
+        dossierUpdatedAt: selectedDossier.updatedAtIso,
+      });
+      if (request === workspaceRequest.current) setReviewDraft(draft);
+    } catch (err: any) {
+      if (request === workspaceRequest.current) setDraftError(err?.response?.status === 409
+        ? 'Hồ sơ hoặc bản nháp đã thay đổi. Sao lưu nội dung đang nhập trước khi tải lại danh sách.'
+        : 'Chưa lưu được bản nháp. Nội dung đang nhập vẫn được giữ.');
+    } finally {
+      if (request === workspaceRequest.current) setDraftSaving(false);
     }
   };
 
@@ -498,7 +444,6 @@ export const PerWardDashboard: React.FC = () => {
   const [dossierLoadError, setDossierLoadError] = useState(false);
   const [dossierLoading, setDossierLoading] = useState(false);
   const [dossierReload, setDossierReload] = useState(0);
-  const [officerCustomNote, setOfficerCustomNote] = useState('');
   const [dossierReviewSaving, setDossierReviewSaving] = useState(false);
   const [dossierReviewError, setDossierReviewError] = useState<string | null>(null);
 
@@ -1700,21 +1645,8 @@ export const PerWardDashboard: React.FC = () => {
           <div className="flex items-center gap-3">
             <div className="flex flex-col">
               <h1 className="text-xl font-bold sm:text-2xl">
-                {isDossierWorkspace ? 'Bàn Hồ sơ TTHC' : isIncidentWorkspace ? 'Bàn Sự cố địa bàn' : 'Bàn cán bộ'}
-                <span className="ml-2 text-base font-normal text-white/90">{ward.name}</span>
+                Bàn cán bộ
               </h1>
-              <div className="text-sm text-white/90 mt-2 flex flex-wrap items-center gap-3">
-                <span className="flex items-center gap-1.5 font-bold">
-                  <UserCheck className="w-4 h-4 text-[#FDE047]" />
-                  <span>{officerProfile.name}</span>
-                  <span className="text-white/75 font-normal">({officerProfile.title})</span>
-                </span>
-                <span className="hidden sm:inline text-white/40">•</span>
-                <span className="flex items-center gap-1.5">
-                  <PhoneCall className="w-4 h-4 text-[#FDE047]" />
-                  <span className="font-bold">{ward.phoneNumber}</span>
-                </span>
-              </div>
             </div>
           </div>
 
@@ -1787,10 +1719,17 @@ export const PerWardDashboard: React.FC = () => {
       {/* ========================================================================= */}
       {officerAgentOpen && (
         <OfficerAgentPanel
-          wardName={ward.name}
           wardCode={ward.code}
           onClose={() => setOfficerAgentOpen(false)}
         />
+      )}
+      {canUseIncidentDesk && ward.code === 'AG_P_RACHGIA' && (
+        wardContactsOpen ? <WardContactsPanel onClose={() => setWardContactsOpen(false)} /> : (
+          <div className="mx-auto mt-3 max-w-7xl px-4">
+            <button type="button" className="rounded-lg border bg-white px-3 py-2 text-sm"
+              onClick={() => setWardContactsOpen(true)}>Danh bạ địa bàn</button>
+          </div>
+        )
       )}
       {/* ========================================================================= */}
       {/* 3. TOAST NOTIFICATION BANNER                                              */}
@@ -2704,20 +2643,25 @@ export const PerWardDashboard: React.FC = () => {
         setDraftAnswers={setDraftAnswers}
         resolvingId={resolvingId}
         handleApproveHitl={handleApproveHitl}
-        selectedDossier={isDossierWorkspace ? selectedDossier : null}
+        selectedDossier={isDossierWorkspace && activeTab === 'FORMS' ? selectedDossier : null}
         setSelectedDossier={(dossier) => {
           setDossierReviewError(null);
           setSelectedDossier(dossier);
         }}
         dossierReviewSaving={dossierReviewSaving}
         dossierReviewError={dossierReviewError}
-        vaultStatus={vaultStatus}
-        vaultTokenConsumed={vaultTokenConsumed}
-        showVaultScan={showVaultScan}
+        showVaultScan={Boolean(vaultImageBlobUrl)}
         vaultLoading={vaultLoading}
-        handleCloseVaultDocument={handleCloseVaultDocument}
+        handleCloseVaultDocument={() => setVaultImageBlobUrl(null)}
         handleOpenVaultDocument={handleOpenVaultDocument}
-        consumedVaultTokens={consumedVaultTokens}
+        lastAttachmentReference={attachmentIndex != null
+          ? selectedDossier?.attachments?.[attachmentIndex]?.oneTimeToken || selectedDossier?.attachments?.[attachmentIndex]?.documentCode
+          : undefined}
+        draftSavedAt={reviewDraft?.savedAt}
+        draftError={draftError}
+        canSaveDraft={Boolean(reviewDraft) && !draftSaving}
+        draftSaving={draftSaving}
+        onSaveDraft={() => void handleSaveReviewDraft()}
         vaultImageBlobUrl={vaultImageBlobUrl}
         vaultDocumentIsPdf={vaultDocumentIsPdf}
         vaultError={vaultError}

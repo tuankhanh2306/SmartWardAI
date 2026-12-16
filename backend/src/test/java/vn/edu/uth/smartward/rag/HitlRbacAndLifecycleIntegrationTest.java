@@ -33,6 +33,7 @@ import java.util.Set;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -128,6 +129,55 @@ class HitlRbacAndLifecycleIntegrationTest {
         officer.setActive(true);
         officerRepository.save(officer);
         return "Bearer " + officerAuthService.authenticate(badgeId, testPin, wardCode).token();
+    }
+
+    @Test
+    void wardContactPublicationAndDossierDraftsUseIsolatedDatabase() throws Exception {
+        String incident = loginWithTestPin("IT-RG-CONTACT", "Fixture danh bạ", "AG_P_RACHGIA", OfficerDeskAuthorization.DESK_UBND_INCIDENT);
+        String outside = loginWithTestPin("IT-LX-CONTACT", "Fixture địa bàn khác", "AG_P_LONGXUYEN", OfficerDeskAuthorization.DESK_UBND_INCIDENT);
+        String dossierOfficer = loginWithTestPin("IT-RG-DRAFT", "Fixture hồ sơ", "AG_P_RACHGIA", OfficerDeskAuthorization.DESK_TTPVHCC_DOSSIER);
+        String colleague = loginWithTestPin("IT-RG-DRAFT-OTHER", "Fixture đồng nghiệp", "AG_P_RACHGIA", OfficerDeskAuthorization.DESK_TTPVHCC_DOSSIER);
+        String contact = "/api/v1/issues/officer/ward-contacts";
+        String publicContact = "/api/v1/wards/AG_P_RACHGIA/contacts";
+        mockMvc.perform(get(contact).header("Authorization", outside)).andExpect(status().isForbidden());
+        mockMvc.perform(get(contact).header("Authorization", dossierOfficer)).andExpect(status().isForbidden());
+        mockMvc.perform(put(contact + "/MEDICAL").header("Authorization", incident).contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"revision":0,"contact":{"unit":"Đầu mối y tế fixture","phone":"0000000001",
+                      "source":"Nguồn fixture","sourceUrl":"https://example.gov.vn/test","verifiedOn":"2026-01-01"}}
+                    """)).andExpect(status().isOk());
+        mockMvc.perform(get(publicContact)).andExpect(jsonPath("$.data.entries").isEmpty());
+        mockMvc.perform(put(contact + "/MEDICAL/publication").header("Authorization", incident).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"revision\":1,\"visible\":true}")).andExpect(status().isOk());
+        mockMvc.perform(get(publicContact)).andExpect(jsonPath("$.data.entries[0].contact.phone").value("0000000001"))
+                .andExpect(jsonPath("$.data.entries[0].updatedBy").isNotEmpty());
+        mockMvc.perform(post("/api/v1/agent/chat").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"message\":\"Số điện thoại trạm y tế?\",\"wardCode\":\"AG_P_RACHGIA\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.answer").value(org.hamcrest.Matchers.containsString("0000000001")));
+        mockMvc.perform(put(contact + "/MEDICAL/publication").header("Authorization", incident).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"revision\":2,\"visible\":false}")).andExpect(status().isOk());
+        mockMvc.perform(get(publicContact)).andExpect(jsonPath("$.data.entries").isEmpty());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM ward_contact_revisions WHERE ward_code = 'AG_P_RACHGIA'", Integer.class)).isEqualTo(3);
+
+        jdbc.update("""
+                INSERT INTO citizen_dossiers (dossier_code, procedure_code, ward_code, citizen_cccd, form_data)
+                VALUES ('HS-P4-FIXTURE', 'TTHC-HT-01', 'AG_P_RACHGIA', '000000000001', '{}'::jsonb)
+                """);
+        String draft = "/api/v1/dossiers/officer/HS-P4-FIXTURE/draft";
+        var updated = jdbc.queryForObject("SELECT updated_at FROM citizen_dossiers WHERE dossier_code='HS-P4-FIXTURE'",
+                java.time.OffsetDateTime.class);
+        String content = objectMapper.writeValueAsString(java.util.Map.of(
+                "dossierUpdatedAt", updated.toInstant().toString(), "note", "Ghi chú fixture", "attachmentIndex", 1, "revision", 0));
+        mockMvc.perform(put(draft).header("Authorization", dossierOfficer).contentType(MediaType.APPLICATION_JSON).content(content))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.revision").value(1));
+        mockMvc.perform(get(draft).header("Authorization", dossierOfficer)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.note").value("Ghi chú fixture")).andExpect(jsonPath("$.data.attachmentIndex").value(1));
+        mockMvc.perform(get(draft).header("Authorization", colleague)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.note").value(""));
+        mockMvc.perform(put(draft).header("Authorization", dossierOfficer).contentType(MediaType.APPLICATION_JSON).content(content))
+                .andExpect(status().isConflict());
+        assertThat(jdbc.queryForObject("SELECT status FROM citizen_dossiers WHERE dossier_code='HS-P4-FIXTURE'", String.class)).isEqualTo("PENDING");
     }
 
     @Test

@@ -66,13 +66,16 @@ export interface OfficerDashboardDrawersProps {
   handleApproveHitl: (item: HitlGrayZoneItem) => void;
   selectedDossier: any;
   setSelectedDossier: (v: any) => void;
-  vaultStatus: 'IDLE' | 'LOADING' | 'VIEWING' | 'CONSUMED_410' | 'ERROR';
-  vaultTokenConsumed: boolean;
   showVaultScan: boolean;
   vaultLoading: boolean;
   handleCloseVaultDocument: () => void;
   handleOpenVaultDocument: (tokenOverride?: string) => void;
-  consumedVaultTokens?: Record<string, boolean>;
+  lastAttachmentReference?: string;
+  draftSavedAt?: string | null;
+  draftError: string | null;
+  canSaveDraft: boolean;
+  draftSaving: boolean;
+  onSaveDraft: () => void;
   vaultImageBlobUrl: string | null;
   vaultDocumentIsPdf: boolean;
   vaultError: string | null;
@@ -132,8 +135,8 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
     onRefreshIncident, incidentRefreshing = false,
     selectedHitlItem, setSelectedHitlItem, draftAnswers, setDraftAnswers,
     resolvingId, handleApproveHitl, selectedDossier, setSelectedDossier,
-    vaultStatus, vaultTokenConsumed, showVaultScan, vaultLoading,
-    handleCloseVaultDocument, handleOpenVaultDocument, consumedVaultTokens = {}, vaultImageBlobUrl, vaultDocumentIsPdf,
+    showVaultScan, vaultLoading,
+    handleCloseVaultDocument, handleOpenVaultDocument, lastAttachmentReference, draftSavedAt, draftError, canSaveDraft, draftSaving, onSaveDraft, vaultImageBlobUrl, vaultDocumentIsPdf,
     vaultError, officerCustomNote, setOfficerCustomNote,
     handleApproveDossier, handleRequestSupplement, handleTransitionDossierStatus,
     dossierReviewSaving, dossierReviewError,
@@ -1402,52 +1405,12 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                 {!hasAttachments && <p className="text-sm text-slate-600">Hồ sơ chưa có giấy tờ đính kèm.</p>}
                 {hasAttachments && (
                   <div className="flex min-w-0 flex-col gap-3">
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-800 flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-2">
-                    <BookOpen className="w-4 h-4 text-[#0D9488] shrink-0" />
-                    <div className="flex flex-col">
-                      <span className="font-bold">Xem bản chụp bảo mật</span>
-                      <span className="text-[11px] text-[#0F766E]/80">
-                        {vaultStatus === 'CONSUMED_410' || (vaultTokenConsumed && !showVaultScan)
-                          ? 'Token xem 1 lần đã tự hủy vĩnh viễn trên Redis theo quy định bảo vệ dữ liệu cá nhân'
-                          : 'Bản chụp đính kèm chỉ mở được duy nhất 01 lần để bảo vệ dữ liệu cá nhân'}
-                      </span>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    disabled={vaultLoading || (vaultStatus === 'CONSUMED_410' && !showVaultScan)}
-                    onClick={() => {
-                      if (showVaultScan) {
-                        handleCloseVaultDocument();
-                      } else {
-                        handleOpenVaultDocument();
-                      }
-                    }}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition shrink-0 flex items-center gap-1.5 ${
-                      vaultStatus === 'CONSUMED_410' && !showVaultScan
-                        ? 'bg-[#E2E8F0] text-[#64748B] cursor-not-allowed'
-                        : vaultLoading
-                        ? 'bg-[#0F2942]/70 text-white cursor-wait'
-                        : 'bg-[#0F2942] hover:bg-[#1E3A5F] text-white cursor-pointer active:scale-95'
-                    }`}
-                  >
-                    {vaultLoading ? (
-                      <>
-                        <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#57DFFE]" />
-                        <span>Đang giải mã...</span>
-                      </>
-                    ) : showVaultScan ? (
-                      'Đóng bản chụp'
-                    ) : vaultStatus === 'CONSUMED_410' || vaultTokenConsumed ? (
-                      'Đã Tự Hủy (HTTP 410)'
-                    ) : (
-                      'Mở Bản Chụp (1 Lần)'
-                    )}
+                {!selectedDossier.attachments?.length && selectedDossier.vaultToken && (
+                  <button type="button" disabled={vaultLoading} onClick={() => handleOpenVaultDocument()}
+                    className="self-start rounded-lg border px-3 py-2 text-sm">
+                    Mở tài liệu
                   </button>
-                </div>
-
+                )}
                 {/* Labeled multi-attachment list grouped into Tệp ban đầu vs Tệp bổ sung */}
                 {Array.isArray(selectedDossier.attachments) && selectedDossier.attachments.length > 0 && (() => {
                   const allAttachments = selectedDossier.attachments as Array<any>;
@@ -1470,8 +1433,8 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                           {heading} ({items.length})
                         </span>
                         {items.map((att: any, idx: number) => {
-                          const token = att.oneTimeToken || '';
-                          const isUsed = Boolean(token && consumedVaultTokens[token]);
+                          const token = att.oneTimeToken || att.documentCode || '';
+                          const lastViewed = Boolean(token && lastAttachmentReference === token);
                           return (
                             <div
                               key={`${heading}_${att.documentCode || idx}_${idx}`}
@@ -1490,15 +1453,15 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                               </div>
                               <button
                                 type="button"
-                                disabled={vaultLoading || isUsed || !token}
+                                disabled={vaultLoading || !token}
                                 onClick={() => handleOpenVaultDocument(token)}
                                 className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold shrink-0 transition ${
-                                  isUsed || !token
+                                  !token
                                     ? 'bg-[#E2E8F0] text-[#64748B] cursor-not-allowed'
                                     : 'bg-[#0F2942] hover:bg-[#1E3A5F] text-white cursor-pointer'
                                 }`}
                               >
-                                {isUsed ? 'Đã xem (410 Gone)' : 'Mở trang (1 lần)'}
+                                {lastViewed ? 'Mở lại trang đã xem' : 'Mở tài liệu'}
                               </button>
                             </div>
                           );
@@ -1515,20 +1478,6 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                   );
                 })()}
 
-                {/* BANNER ĐỎ CẢNH BÁO TỰ HỦY TÀI LIỆU MỘT LẦN (HTTP 410 GONE) */}
-                {(vaultStatus === 'CONSUMED_410' || (vaultTokenConsumed && !showVaultScan)) && (
-                  <div className="p-3.5 rounded-xl bg-[#FEF2F2] border border-[#FECACA] flex items-start gap-2.5 text-xs text-[#991B1B] animate-fadeIn">
-                    <AlertTriangle className="w-4 h-4 text-[#DC2626] shrink-0 mt-0.5" />
-                    <div className="flex flex-col gap-0.5">
-                      <span className="font-bold">Mã xem tài liệu đã hết hiệu lực</span>
-                      <span className="text-[11px] text-[#B91C1C]">
-                        Tài liệu dùng mã xem một lần. Khi đã xem hoặc hết hạn, mã đó không thể dùng lại.
-                      </span>
-                    </div>
-                  </div>
-                )}
-
-                {/* KHUNG HIỂN THỊ HÌNH ẢNH THẬT ĐÃ GIẢI MÃ TỪ MINIO KÈM WATERMARK */}
                 {showVaultScan && vaultImageBlobUrl && (
                   <div ref={vaultPreview} className="relative p-3 rounded-2xl bg-[#0F172A] border-2 border-[#0F2942] shadow-2xl overflow-hidden select-none animate-fadeIn flex flex-col items-center">
                     <div className="w-full text-center text-xs text-white py-1.5 font-bold flex items-center justify-between px-2 bg-slate-800/80 rounded-t-xl mb-2">
@@ -1562,7 +1511,7 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
 
                     <div className="w-full text-center text-[11px] text-slate-300 py-2 mt-2 border-t border-slate-700/80 flex items-center justify-between px-2">
                       <span className="text-left text-slate-400">
-                        {vaultDocumentIsPdf ? 'Mã xem đã được sử dụng.' : 'Chỉ dùng để kiểm tra hồ sơ.'}
+                        Chỉ dùng để kiểm tra hồ sơ.
                       </span>
                       <button
                         type="button"
@@ -1576,7 +1525,7 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                 )}
 
                 {/* LỖI TRUY XUẤT NẾU CÓ */}
-                {vaultError && vaultStatus === 'ERROR' && (
+                {vaultError && (
                   <div className="p-3 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#DC2626] flex items-center gap-2">
                     <AlertCircle className="w-4 h-4 shrink-0" />
                     <span>{vaultError}</span>
@@ -1636,6 +1585,16 @@ export const OfficerDashboardDrawers: React.FC<OfficerDashboardDrawersProps> = (
                 </div>
               </div>
 
+              <div className="flex flex-wrap items-center gap-2">
+                <button type="button" disabled={!canSaveDraft || dossierReviewSaving} onClick={onSaveDraft}
+                  className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold disabled:opacity-50">
+                  {draftSaving ? 'Đang lưu…' : 'Lưu nháp'}
+                </button>
+                {draftSavedAt && <span role="status" className="text-xs text-slate-600">
+                  Lưu lúc {new Date(draftSavedAt).toLocaleString('vi-VN')}
+                </span>}
+              </div>
+              {draftError && <p role="alert" className="text-sm text-red-800">{draftError}</p>}
               {dossierReviewError && <p role="alert" className="text-sm text-red-800">{dossierReviewError}</p>}
 
               <button
