@@ -30,9 +30,11 @@ public final class RagIntentAndContextResolver {
             "kết hôn", "lấy vợ", "lấy chồng", "hôn thú", "đăng ký kết hôn",
             "khai tử", "chứng tử", "báo tử", "người mất",
             "thường trú", "tạm trú", "ct01", "cư trú", "nhập khẩu", "hộ khẩu",
+            "lưu trú", "tạm vắng", "ct07",
             "chứng thực", "sao y", "công chứng", "chữ ký",
             "độc thân", "tình trạng hôn nhân", "trích lục", "bảo trợ", "mai táng",
-            "trợ cấp", "hưu trí xã hội", "tiền già", "btxh"
+            "trợ cấp", "hưu trí xã hội", "tiền già", "btxh",
+            "đất đai", "sổ đỏ", "xây dựng", "môi trường", "người có công", "giám hộ", "nhận cha"
     );
 
     private static final List<String> PROCEDURE_LIST_PATTERNS = List.of(
@@ -246,6 +248,9 @@ public final class RagIntentAndContextResolver {
         for (int i = history.size() - 1; i >= Math.max(0, history.size() - 5); i--) {
             ConversationTurnDto turn = history.get(i);
             if (turn == null) continue;
+            if (isTopicResetOrOutOfScopeTurn(turn)) {
+                return rawQuery;
+            }
             if (turn.getProcedureCode() != null && !turn.getProcedureCode().isBlank()) {
                 String procName = mapProcedureCodeToName(turn.getProcedureCode());
                 if (procName != null) {
@@ -261,6 +266,22 @@ public final class RagIntentAndContextResolver {
         }
         return rawQuery;
     }
+
+    private static boolean isTopicResetOrOutOfScopeTurn(ConversationTurnDto turn) {
+        if (turn == null || turn.getContent() == null || turn.getContent().isBlank()) {
+            return false;
+        }
+        String lower = turn.getContent().toLowerCase(Locale.ROOT);
+        return lower.contains("không thuộc phạm vi hỗ trợ")
+                || lower.contains("không cung cấp thông tin dự báo thời tiết")
+                || lower.contains("không cung cấp thông tin bảo mật")
+                || lower.contains("chỉ hỗ trợ giải đáp và hướng dẫn các thủ tục hành chính công")
+                || lower.contains("nằm ngoài thẩm quyền")
+                || lower.contains("số liệu thống kê nội bộ");
+    }
+
+    private static final Pattern EXPLICIT_PROC_CODE_PATTERN =
+            Pattern.compile("\\b(TTHC-[A-Z]{2,3}-\\d{2})\\b", Pattern.CASE_INSENSITIVE);
 
     static boolean isFollowUpQuestion(String query) {
         if (query == null || query.isBlank()) return false;
@@ -282,35 +303,80 @@ public final class RagIntentAndContextResolver {
             return null;
         }
 
-        Matcher m = HEADER_PROCEDURE_PATTERN.matcher(text);
-        if (m.find()) {
-            String headerTitle = m.group(1).trim().toLowerCase();
-            if (headerTitle.contains("khai sinh")) return "Đăng ký khai sinh";
-            if (headerTitle.contains("kết hôn")) return "Đăng ký kết hôn";
-            if (headerTitle.contains("thường trú") || headerTitle.contains("cư trú")) return "Đăng ký thường trú (Mẫu CT01)";
-            if (headerTitle.contains("tạm trú")) return "Đăng ký tạm trú";
-            if (headerTitle.contains("khai tử")) return "Đăng ký khai tử";
-            if (headerTitle.contains("chứng thực") || headerTitle.contains("sao y")) return "Chứng thực sao y bản sao";
-            if (headerTitle.contains("hôn nhân") || headerTitle.contains("độc thân")) return "Cấp Giấy xác nhận tình trạng hôn nhân";
-            if (headerTitle.contains("trích lục")) return "Cấp bản sao trích lục hộ tịch";
-            if (headerTitle.contains("bảo trợ") || headerTitle.contains("người cao tuổi")) return "Trợ cấp bảo trợ xã hội";
+        Matcher codeMatcher = EXPLICIT_PROC_CODE_PATTERN.matcher(text);
+        if (codeMatcher.find()) {
+            String mappedByCode = mapProcedureCodeToName(codeMatcher.group(1));
+            if (mappedByCode != null) {
+                return mappedByCode;
+            }
         }
 
-        String lower = text.toLowerCase().replaceAll("\\(ví\\s*dụ:[^)]*\\)", "");
+        Matcher m = HEADER_PROCEDURE_PATTERN.matcher(text);
+        if (m.find()) {
+            String headerTitle = m.group(1).trim().toLowerCase(Locale.ROOT);
+            if (headerTitle.contains("khai tử") || headerTitle.contains("chứng tử")) {
+                return headerTitle.contains("liên thông")
+                        ? "Liên thông điện tử: Đăng ký khai tử, xóa đăng ký thường trú, giải quyết mai táng phí, tử tuất"
+                        : "Đăng ký khai tử";
+            }
+            if (headerTitle.contains("nhận cha") || headerTitle.contains("mẹ, con")) return "Đăng ký nhận cha, mẹ, con có yếu tố nước ngoài";
+            if (headerTitle.contains("khai sinh")) return "Đăng ký khai sinh";
+            if (headerTitle.contains("tình trạng hôn nhân") || headerTitle.contains("độc thân")) return "Cấp Giấy xác nhận tình trạng hôn nhân";
+            if (headerTitle.contains("kết hôn")) return "Đăng ký kết hôn";
+            if (headerTitle.contains("trích lục")) return "Cấp bản sao Trích lục hộ tịch, bản sao Giấy khai sinh";
+            if (headerTitle.contains("chứng thực chữ ký")) return "Chứng thực chữ ký trong các giấy tờ, văn bản";
+            if (headerTitle.contains("chứng thực") || headerTitle.contains("sao y")) return "Chứng thực sao y bản sao";
+            if (headerTitle.contains("tạm trú")) return "Đăng ký tạm trú";
+            if (headerTitle.contains("xác nhận thông tin về cư trú") || headerTitle.contains("ct07")) return "Xác nhận thông tin về cư trú (Mẫu CT07)";
+            if (headerTitle.contains("lưu trú")) return "Thông báo lưu trú";
+            if (headerTitle.contains("tạm vắng")) return "Khai báo tạm vắng";
+            if (headerTitle.contains("thường trú")) return "Đăng ký thường trú (Mẫu CT01)";
+            if (headerTitle.contains("mai táng")) return "Hỗ trợ chi phí mai táng cho đối tượng bảo trợ xã hội";
+            if (headerTitle.contains("bảo trợ") || headerTitle.contains("hưu trí xã hội") || headerTitle.contains("người cao tuổi")) return "Trợ cấp bảo trợ xã hội";
+            if (headerTitle.contains("xây dựng") || headerTitle.contains("khởi công")) return "Cấp giấy phép xây dựng mới đối với nhà ở riêng lẻ";
+            if (headerTitle.contains("đất đai") || headerTitle.contains("biến động quyền sử dụng đất")) return "Đăng ký đất đai, tài sản gắn liền với đất";
+        }
+
+        String lower = text.toLowerCase(Locale.ROOT)
+                .replaceAll("\\(ví\\s*dụ:[^)]*\\)", "")
+                .replaceAll("nơi\\s+cư\\s+trú(\\s+cuối\\s+cùng)?", "noi_cu_tru")
+                .replaceAll("đang\\s+cư\\s+trú", "dang_cu_tru")
+                .replaceAll("cư\\s+trú\\s+hợp\\s+pháp", "cu_tru_hop_phap")
+                .replaceAll("hộ\\s+gia\\s+đình\\s+cư\\s+trú", "ho_gia_dinh_cu_tru");
+
+        if (lower.contains("liên thông") && lower.contains("khai tử")) {
+            return "Liên thông điện tử: Đăng ký khai tử, xóa đăng ký thường trú, giải quyết mai táng phí, tử tuất";
+        }
+        if (lower.contains("khai tử") || lower.contains("chứng tử") || lower.contains("người mất") || lower.contains("người chết")) {
+            return "Đăng ký khai tử";
+        }
+        if (lower.contains("nhận cha, mẹ, con") || lower.contains("nhận cha mẹ con")) {
+            return "Đăng ký nhận cha, mẹ, con có yếu tố nước ngoài";
+        }
         if (lower.contains("khai sinh") || lower.contains("sinh con") || lower.contains("mới sinh")
                 || lower.contains("khai sanh") || lower.contains("sanh con") || lower.contains("mới sanh")) {
             return "Đăng ký khai sinh";
         }
+        if (lower.contains("chứng thực chữ ký")) return "Chứng thực chữ ký trong các giấy tờ, văn bản";
+        if (lower.contains("chứng thực") || lower.contains("sao y")) return "Chứng thực sao y bản sao";
+        if (lower.contains("độc thân") || lower.contains("tình trạng hôn nhân")) return "Cấp Giấy xác nhận tình trạng hôn nhân";
+        if (lower.contains("trích lục")) return "Cấp bản sao Trích lục hộ tịch, bản sao Giấy khai sinh";
         if (lower.contains("tạm trú")) return "Đăng ký tạm trú";
-        if (lower.contains("thường trú") || lower.contains("cư trú") || lower.contains("ct01")
-                || lower.contains("nhập khẩu") || lower.contains("hộ khẩu")) {
+        if (lower.contains("xác nhận thông tin về cư trú") || lower.contains("mẫu ct07") || lower.contains("ct07")) {
+            return "Xác nhận thông tin về cư trú (Mẫu CT07)";
+        }
+        if (lower.contains("thông báo lưu trú")) return "Thông báo lưu trú";
+        if (lower.contains("khai báo tạm vắng")) return "Khai báo tạm vắng";
+        if (lower.contains("thường trú") || lower.contains("ct01")
+                || lower.contains("nhập khẩu") || lower.contains("nhập hộ khẩu") || lower.contains("sổ hộ khẩu")) {
             return "Đăng ký thường trú (Mẫu CT01)";
         }
-        if (lower.contains("khai tử") || lower.contains("chứng tử") || lower.contains("người mất")) return "Đăng ký khai tử";
-        if (lower.contains("độc thân") || lower.contains("tình trạng hôn nhân")) return "Cấp Giấy xác nhận tình trạng hôn nhân";
-        if (lower.contains("trích lục")) return "Cấp bản sao trích lục hộ tịch";
-        if (lower.contains("bảo trợ") || lower.contains("tiền già") || lower.contains("người cao tuổi")) return "Trợ cấp bảo trợ xã hội";
-        if (lower.contains("chứng thực") || lower.contains("sao y")) return "Chứng thực sao y bản sao";
+        if (lower.contains("chi phí mai táng")) return "Hỗ trợ chi phí mai táng cho đối tượng bảo trợ xã hội";
+        if (lower.contains("cơ sở trợ giúp xã hội")) return "Tiếp nhận đối tượng bảo trợ xã hội vào cơ sở trợ giúp xã hội";
+        if (lower.contains("bảo trợ") || lower.contains("tiền già") || lower.contains("người cao tuổi")
+                || lower.contains("trợ cấp xã hội") || lower.contains("hưu trí xã hội")) {
+            return "Trợ cấp bảo trợ xã hội";
+        }
 
         String sanitizedForMarriage = lower
                 .replaceAll("giấy\\s+(?:chứng\\s+nhận\\s+)?kết\\s+hôn", "giay_to_khac")
@@ -324,18 +390,47 @@ public final class RagIntentAndContextResolver {
 
     static String mapProcedureCodeToName(String code) {
         if (code == null) return null;
-        return switch (code.trim().toUpperCase()) {
+        return switch (code.trim().toUpperCase(Locale.ROOT)) {
             case "TTHC-HT-01", "KS-01-DK" -> "Đăng ký khai sinh";
             case "TTHC-HT-02", "HT-02-DK" -> "Đăng ký kết hôn";
-            case "TTHC-HT-03", "TTHC-HT-11" -> "Cấp Giấy xác nhận tình trạng hôn nhân";
-            case "TTHC-HT-04" -> "Cấp bản sao trích lục hộ tịch";
-            case "TTHC-HT-05" -> "Đăng ký khai tử";
+            case "TTHC-HT-03" -> "Đăng ký khai tử có yếu tố nước ngoài tại khu vực biên giới";
+            case "TTHC-HT-04" -> "Cấp bản sao Trích lục hộ tịch, bản sao Giấy khai sinh";
+            case "TTHC-HT-05" -> "Đăng ký nhận cha, mẹ, con có yếu tố nước ngoài";
+            case "TTHC-HT-06" -> "Đăng ký giám hộ";
+            case "TTHC-HT-07" -> "Đăng ký chấm dứt giám hộ có yếu tố nước ngoài";
+            case "TTHC-HT-08" -> "Đăng ký lại khai sinh có yếu tố nước ngoài";
+            case "TTHC-HT-09" -> "Đăng ký lại kết hôn có yếu tố nước ngoài";
+            case "TTHC-HT-10" -> "Đăng ký lại khai tử có yếu tố nước ngoài";
+            case "TTHC-HT-11" -> "Cấp Giấy xác nhận tình trạng hôn nhân";
+            case "TTHC-HT-12" -> "Thay đổi, cải chính, bổ sung thông tin hộ tịch có yếu tố nước ngoài";
+            case "TTHC-HT-13" -> "Đăng ký khai tử";
             case "TTHC-CR-01", "CT-01" -> "Đăng ký thường trú (Mẫu CT01)";
+            case "TTHC-CR-02" -> "Liên thông điện tử: Đăng ký khai tử, xóa đăng ký thường trú, giải quyết mai táng phí, tử tuất";
             case "TTHC-CR-03" -> "Đăng ký tạm trú";
+            case "TTHC-CR-04" -> "Gia hạn tạm trú cho người nước ngoài";
+            case "TTHC-CR-06" -> "Thông báo lưu trú";
+            case "TTHC-CR-07" -> "Khai báo tạm vắng";
             case "TTHC-CR-08" -> "Xác nhận thông tin về cư trú (Mẫu CT07)";
-            case "TTHC-CR-04" -> "Khai báo tạm vắng và thông báo lưu trú";
+            case "TTHC-CR-09" -> "Xác nhận hộ gia đình đang gặp khó khăn về kinh tế";
+            case "TTHC-CR-10" -> "Xác nhận thông tin hộ tịch";
             case "TTHC-CT-01" -> "Chứng thực sao y bản sao";
+            case "TTHC-CT-02" -> "Chứng thực chữ ký trong các giấy tờ, văn bản";
+            case "TTHC-CT-04" -> "Chứng thực văn bản phân chia di sản";
+            case "TTHC-CT-05" -> "Ghi vào Sổ hộ tịch việc ly hôn giải quyết tại nước ngoài";
+            case "TTHC-CT-06" -> "Ghi vào Sổ hộ tịch việc hộ tịch khác tại nước ngoài";
+            case "TTHC-CT-07" -> "Chứng thực văn bản từ chối nhận di sản";
+            case "TTHC-CT-08" -> "Chứng thực di chúc";
             case "TTHC-BT-01" -> "Trợ cấp bảo trợ xã hội";
+            case "TTHC-BT-02" -> "Hỗ trợ chi phí mai táng cho đối tượng bảo trợ xã hội";
+            case "TTHC-BT-03" -> "Tiếp nhận đối tượng bảo trợ xã hội vào cơ sở trợ giúp xã hội";
+            case "TTHC-BT-04" -> "Hỗ trợ chi phí mai táng đối với đối tượng hưởng trợ cấp hưu trí xã hội";
+            case "TTHC-BT-05" -> "Hỗ trợ chi phí mai táng / Trợ cấp xã hội đột xuất";
+            case "TTHC-DC-01" -> "Đăng ký biến động quyền sử dụng đất";
+            case "TTHC-DC-02" -> "Đăng ký đất đai, tài sản gắn liền với đất, cấp Giấy chứng nhận lần đầu";
+            case "TTHC-MT-01" -> "Đăng ký môi trường cấp xã";
+            case "TTHC-NCC-01" -> "Giải quyết chế độ ưu đãi đối với Người có công với cách mạng";
+            case "TTHC-XD-01" -> "Cấp giấy phép xây dựng mới đối với nhà ở riêng lẻ";
+            case "TTHC-XD-02" -> "Thông báo khởi công xây dựng công trình nhà ở riêng lẻ";
             default -> null;
         };
     }
