@@ -106,6 +106,7 @@ class FullSpringContextSmokeTest {
     @MockBean private NotificationDeliveryLogRepository notificationDeliveryLogRepository;
     @MockBean private SigningDelegationRepository signingDelegationRepository;
     @MockBean private AgentTraceRepository agentTraceRepository;
+    @MockBean private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
     @MockBean private StringRedisTemplate stringRedisTemplate;
     @MockBean private RedisConnectionFactory redisConnectionFactory;
 
