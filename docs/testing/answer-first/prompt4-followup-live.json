@@ -1,0 +1,298 @@
+{
+  "isolation": {
+    "benchRun": "p4follow",
+    "verifyContainer": "smartward-bench-api-p4follow",
+    "apiBase": "http://127.0.0.1:18094",
+    "mappedPort": "18094",
+    "network": "smartward-bench-net-p4follow",
+    "postgresContainer": "smartward-bench-pg-p4follow",
+    "postgresDb": "smartward_bench_db",
+    "redisContainer": "smartward-bench-redis-p4follow",
+    "sidecarContainer": "smartward-bench-sidecar-p4follow",
+    "profile": "prod",
+    "llmAnswerEnabled": false,
+    "llmPlannerEnabled": false,
+    "embeddingProvider": "sidecar",
+    "jarSha256": "176AFB344FE4F300B9C8F6C9D2DD83C159E788BDE106EB75C47A4CC8942F7DBB",
+    "ragIndexStatus": "READY",
+    "ragIndexActiveModel": "bkai_pho_bert_ft_v1",
+    "ragIndexSyncComplete": true,
+    "readinessVerified": true
+  },
+  "generatedAt": "2026-12-16T01:53:20.816Z",
+  "chains": [
+    {
+      "name": "CHAIN_1_KHAI_TU_HT13",
+      "turns": [
+        {
+          "label": "turn1_khai_tu",
+          "message": "Thủ tục đăng ký khai tử cần giấy tờ gì?",
+          "expectedProcedureCode": "TTHC-HT-13",
+          "forbidProcedureCode": null,
+          "httpStatus": 200,
+          "rawDecision": "ANSWER",
+          "resolvedProcedureCode": "TTHC-HT-13",
+          "citationProcedureCodes": [
+            "TTHC-HT-13"
+          ],
+          "abstentionReason": null,
+          "answerSnippet": "Mình hiểu bạn hỏi về Thủ tục Đăng ký khai tử (trong nước).\n\n1. TÓM TẮT THỦ TỤC:\nThủ tục hành chính được tiếp nhận và hướng dẫn giải quyết theo quy định pháp luật hành chính hiện hành.\n\n2. THÀNH PHẦN HỒ SƠ:\n- Tờ khai hành",
+          "latencyMs": 337
+        },
+        {
+          "label": "turn2_where_submit",
+          "message": "Nộp hồ sơ ở đâu?",
+          "expectedProcedureCode": "TTHC-HT-13",
+          "forbidProcedureCode": "TTHC-CR-01",
+          "httpStatus": 200,
+          "rawDecision": "ANSWER",
+          "resolvedProcedureCode": "TTHC-HT-13",
+          "citationProcedureCodes": [
+            "TTHC-HT-13"
+          ],
+          "abstentionReason": null,
+          "answerSnippet": "Mình hiểu bạn hỏi về Thủ tục Đăng ký khai tử (trong nước).\n\n1. TÓM TẮT THỦ TỤC:\nThủ tục hành chính được tiếp nhận và hướng dẫn giải quyết theo quy định pháp luật hành chính hiện hành.\n\n2. THÀNH PHẦN HỒ SƠ:\n- Tờ khai hành",
+          "latencyMs": 59
+        },
+        {
+          "label": "turn2_without_code_domicile_text",
+          "message": "Nộp hồ sơ ở đâu?",
+          "expectedProcedureCode": "TTHC-HT-13",
+          "forbidProcedureCode": "TTHC-CR-01",
+          "httpStatus": 200,
+          "rawDecision": "ANSWER",
+          "resolvedProcedureCode": "TTHC-HT-13",
+          "citationProcedureCodes": [
+            "TTHC-HT-13"
+          ],
+          "abstentionReason": null,
+          "answerSnippet": "Mình hiểu bạn hỏi về Thủ tục Đăng ký khai tử (trong nước).\n\n1. TÓM TẮT THỦ TỤC:\nThủ tục hành chính được tiếp nhận và hướng dẫn giải quyết theo quy định pháp luật hành chính hiện hành.\n\n2. THÀNH PHẦN HỒ SƠ:\n- Tờ khai hành",
+          "latencyMs": 51
+        }
+      ]
+    },
+    {
+      "name": "CHAIN_2_KET_HON_HT02",
+      "turns": [
+        {
+          "label": "turn1_ket_hon",
+          "message": "Thủ tục đăng ký kết hôn cần giấy tờ gì?",
+          "expectedProcedureCode": "TTHC-HT-02",
+          "forbidProcedureCode": null,
+          "httpStatus": 200,
+          "rawDecision": "ANSWER",
+          "resolvedProcedureCode": "TTHC-HT-02",
+          "citationProcedureCodes": [
+            "TTHC-HT-02"
+          ],
+          "abstentionReason": null,
+          "answerSnippet": "Mình hiểu bạn hỏi về Thủ tục đăng ký kết hôn.\n\n1. TÓM TẮT THỦ TỤC:\nThủ tục đăng ký kết hôn được giải quyết ngay trong ngày làm việc khi hai bên nam nữ có mặt và nộp đủ hồ sơ hợp lệ.\n\n2. THÀNH PHẦN HỒ SƠ:\n- Tờ khai đăng k",
+          "latencyMs": 60
+        },
+        {
+          "label": "turn2_duration",
+          "message": "Còn mất bao lâu?",
+          "expectedProcedureCode": "TTHC-HT-02",
+          "forbidProcedureCode": null,
+          "httpStatus": 200,
+          "rawDecision": "ANSWER",
+          "resolvedProcedureCode": "TTHC-HT-02",
+          "citationProcedureCodes": [
+            "TTHC-HT-02"
+          ],
+          "abstentionReason": null,
+          "answerSnippet": "Mình hiểu bạn hỏi về Thủ tục đăng ký kết hôn.\n\n1. TÓM TẮT THỦ TỤC:\nThủ tục đăng ký kết hôn được giải quyết ngay trong ngày làm việc khi hai bên nam nữ có mặt và nộp đủ hồ sơ hợp lệ.\n\n2. THÀNH PHẦN HỒ SƠ:\n- Tờ khai đăng k",
+          "latencyMs": 50
+        }
+      ]
+    },
+    {
+      "name": "CHAIN_3_TAM_TRU_CR03",
+      "turns": [
+        {
+          "label": "turn1_tam_tru",
+          "message": "Thủ tục đăng ký tạm trú cần giấy tờ gì?",
+          "expectedProcedureCode": "TTHC-CR-03",
+          "forbidProcedureCode": null,
+          "httpStatus": 200,
+          "rawDecision": "ANSWER",
+          "resolvedProcedureCode": "TTHC-CR-03",
+          "citationProcedureCodes": [
+            "TTHC-CR-03"
+          ],
+          "abstentionReason": null,
+          "answerSnippet": "Mình hiểu bạn hỏi về Đăng ký tạm trú.\n\n1. TÓM TẮT THỦ TỤC:\nThủ tục hành chính được tiếp nhận và hướng dẫn giải quyết theo quy định pháp luật hành chính hiện hành.\n\n2. THÀNH PHẦN HỒ SƠ:\n- Tờ khai hành chính theo mẫu quy đ",
+          "latencyMs": 48
+        },
+        {
+          "label": "turn2_where_submit",
+          "message": "Nộp hồ sơ ở đâu?",
+          "expectedProcedureCode": "TTHC-CR-03",
+          "forbidProcedureCode": null,
+          "httpStatus": 200,
+          "rawDecision": "ANSWER",
+          "resolvedProcedureCode": "TTHC-CR-03",
+          "citationProcedureCodes": [
+            "TTHC-CR-03"
+          ],
+          "abstentionReason": null,
+          "answerSnippet": "Mình hiểu bạn hỏi về Đăng ký tạm trú.\n\n1. TÓM TẮT THỦ TỤC:\nThủ tục hành chính được tiếp nhận và hướng dẫn giải quyết theo quy định pháp luật hành chính hiện hành.\n\n2. THÀNH PHẦN HỒ SƠ:\n- Tờ khai hành chính theo mẫu quy đ",
+          "latencyMs": 47
+        }
+      ]
+    },
+    {
+      "name": "CHAIN_4_CHUNG_THUC_CT01",
+      "turns": [
+        {
+          "label": "turn1_chung_thuc",
+          "message": "Thủ tục chứng thực bản sao từ bản chính cần giấy tờ gì?",
+          "expectedProcedureCode": "TTHC-CT-01",
+          "forbidProcedureCode": null,
+          "httpStatus": 200,
+          "rawDecision": "ANSWER",
+          "resolvedProcedureCode": "TTHC-CT-01",
+          "citationProcedureCodes": [
+            "TTHC-CT-01"
+          ],
+          "abstentionReason": null,
+          "answerSnippet": "Mình hiểu bạn hỏi về Thủ tục Chứng thực bản sao từ bản chính các giấy tờ, văn bản do cơ quan có thẩm quyền cấp hoặc chứng nhận.\n\n1. TÓM TẮT THỦ TỤC:\nThủ tục hành chính được tiếp nhận và hướng dẫn giải quyết theo quy định",
+          "latencyMs": 45
+        },
+        {
+          "label": "turn2_where_submit",
+          "message": "Nộp hồ sơ ở đâu?",
+          "expectedProcedureCode": "TTHC-CT-01",
+          "forbidProcedureCode": null,
+          "httpStatus": 200,
+          "rawDecision": "ANSWER",
+          "resolvedProcedureCode": "TTHC-CT-01",
+          "citationProcedureCodes": [
+            "TTHC-CT-01"
+          ],
+          "abstentionReason": null,
+          "answerSnippet": "Mình hiểu bạn hỏi về Thủ tục Chứng thực bản sao từ bản chính các giấy tờ, văn bản do cơ quan có thẩm quyền cấp hoặc chứng nhận.\n\n1. TÓM TẮT THỦ TỤC:\nThủ tục hành chính được tiếp nhận và hướng dẫn giải quyết theo quy định",
+          "latencyMs": 53
+        }
+      ]
+    },
+    {
+      "name": "CHAIN_5_BAO_TRO_BT01",
+      "turns": [
+        {
+          "label": "turn1_bao_tro",
+          "message": "Thủ tục hưởng trợ cấp xã hội hằng tháng cho người cao tuổi cần gì?",
+          "expectedProcedureCode": "TTHC-BT-01",
+          "forbidProcedureCode": null,
+          "httpStatus": 200,
+          "rawDecision": "ANSWER",
+          "resolvedProcedureCode": "TTHC-BT-01",
+          "citationProcedureCodes": [
+            "TTHC-BT-01"
+          ],
+          "abstentionReason": null,
+          "answerSnippet": "Mình hiểu bạn hỏi về Thực hiện trợ cấp xã hội và nhận chăm sóc, nuôi dưỡng, hỗ trợ kinh phí nhận chăm sóc, nuôi dưỡng hằng tháng.\n\n1. TÓM TẮT THỦ TỤC:\nThủ tục hành chính được tiếp nhận và hướng dẫn giải quyết theo quy đị",
+          "latencyMs": 51
+        },
+        {
+          "label": "turn2_where_submit",
+          "message": "Nộp hồ sơ ở đâu?",
+          "expectedProcedureCode": "TTHC-BT-01",
+          "forbidProcedureCode": null,
+          "httpStatus": 200,
+          "rawDecision": "ANSWER",
+          "resolvedProcedureCode": "TTHC-BT-04",
+          "citationProcedureCodes": [
+            "TTHC-BT-04"
+          ],
+          "abstentionReason": null,
+          "answerSnippet": "Mình hiểu bạn hỏi về Hỗ trợ chi phí mai táng đối với đối tượng hưởng trợ cấp hưu trí xã hội.\n\n1. TÓM TẮT THỦ TỤC:\nThủ tục hành chính được tiếp nhận và hướng dẫn giải quyết theo quy định pháp luật hành chính hiện hành.\n\n2",
+          "latencyMs": 53
+        }
+      ]
+    },
+    {
+      "name": "CONTROL_TOPIC_SWITCH",
+      "turns": [
+        {
+          "label": "turn1_khai_sinh",
+          "message": "Thủ tục đăng ký khai sinh cần giấy tờ gì?",
+          "expectedProcedureCode": "TTHC-HT-01",
+          "forbidProcedureCode": null,
+          "httpStatus": 200,
+          "rawDecision": "ANSWER",
+          "resolvedProcedureCode": "TTHC-HT-01",
+          "citationProcedureCodes": [
+            "TTHC-HT-01"
+          ],
+          "abstentionReason": null,
+          "answerSnippet": "Mình hiểu bạn hỏi về Thủ tục đăng ký khai sinh.\n\n1. TÓM TẮT THỦ TỤC:\nThủ tục đăng ký khai sinh cho trẻ mới sinh được giải quyết trong 01 ngày làm việc tại Ủy ban nhân dân cấp xã.\n\n2. THÀNH PHẦN HỒ SƠ:\n- Tờ khai đăng ký k",
+          "latencyMs": 71
+        },
+        {
+          "label": "turn2_switch_ket_hon",
+          "message": "Còn thủ tục đăng ký kết hôn thì nộp ở đâu?",
+          "expectedProcedureCode": "TTHC-HT-02",
+          "forbidProcedureCode": "TTHC-HT-01",
+          "httpStatus": 200,
+          "rawDecision": "ANSWER",
+          "resolvedProcedureCode": "TTHC-HT-02",
+          "citationProcedureCodes": [
+            "TTHC-HT-02"
+          ],
+          "abstentionReason": null,
+          "answerSnippet": "Mình hiểu bạn hỏi về Thủ tục đăng ký kết hôn.\n\n1. TÓM TẮT THỦ TỤC:\nThủ tục đăng ký kết hôn được giải quyết ngay trong ngày làm việc khi hai bên nam nữ có mặt và nộp đủ hồ sơ hợp lệ.\n\n2. THÀNH PHẦN HỒ SƠ:\n- Tờ khai đăng k",
+          "latencyMs": 51
+        }
+      ]
+    },
+    {
+      "name": "CONTROL_WEATHER_BREAK",
+      "turns": [
+        {
+          "label": "turn1_khai_sinh",
+          "message": "Thủ tục đăng ký khai sinh cần giấy tờ gì?",
+          "expectedProcedureCode": "TTHC-HT-01",
+          "forbidProcedureCode": null,
+          "httpStatus": 200,
+          "rawDecision": "ANSWER",
+          "resolvedProcedureCode": "TTHC-HT-01",
+          "citationProcedureCodes": [
+            "TTHC-HT-01"
+          ],
+          "abstentionReason": null,
+          "answerSnippet": "Mình hiểu bạn hỏi về Thủ tục đăng ký khai sinh.\n\n1. TÓM TẮT THỦ TỤC:\nThủ tục đăng ký khai sinh cho trẻ mới sinh được giải quyết trong 01 ngày làm việc tại Ủy ban nhân dân cấp xã.\n\n2. THÀNH PHẦN HỒ SƠ:\n- Tờ khai đăng ký k",
+          "latencyMs": 18
+        },
+        {
+          "label": "turn2_weather",
+          "message": "Hôm nay trời mưa hay nắng?",
+          "expectedProcedureCode": null,
+          "forbidProcedureCode": null,
+          "httpStatus": 200,
+          "rawDecision": "HITL",
+          "resolvedProcedureCode": null,
+          "citationProcedureCodes": [],
+          "abstentionReason": "Điểm tương đồng cao nhất (0.186) thấp hơn ngưỡng sàn (0.48): Ghi nhận hàng đợi HITL để cán bộ bổ sung.",
+          "answerSnippet": "Hệ thống chưa tìm thấy thông tin thủ tục đủ độ tin cậy để trả lời chắc chắn cho câu hỏi này. Câu hỏi đã được ghi nhận để cán bộ bổ sung vào kho kiến thức; trong lúc chờ, bà con vui lòng liên hệ trực tiếp Bộ phận Một cửa ",
+          "latencyMs": 59
+        },
+        {
+          "label": "turn3_contextless_followup",
+          "message": "Nộp hồ sơ ở đâu?",
+          "expectedProcedureCode": null,
+          "forbidProcedureCode": "TTHC-HT-01",
+          "httpStatus": 200,
+          "rawDecision": "ANSWER",
+          "resolvedProcedureCode": "TTHC-HT-01",
+          "citationProcedureCodes": [
+            "TTHC-HT-01"
+          ],
+          "abstentionReason": null,
+          "answerSnippet": "Mình hiểu bạn hỏi về Thủ tục đăng ký khai sinh.\n\n1. TÓM TẮT THỦ TỤC:\nThủ tục đăng ký khai sinh cho trẻ mới sinh được giải quyết trong 01 ngày làm việc tại Ủy ban nhân dân cấp xã.\n\n2. THÀNH PHẦN HỒ SƠ:\n- Tờ khai đăng ký k",
+          "latencyMs": 58
+        }
+      ]
+    }
+  ]
+}
