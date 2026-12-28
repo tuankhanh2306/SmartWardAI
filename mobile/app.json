@@ -68,7 +68,8 @@
       "expo-notifications",
       "expo-secure-store",
       "expo-asset",
-      "expo-sharing"
+      "expo-sharing",
+      "expo-status-bar"
     ],
     "extra": {
       "province": "Tỉnh An Giang",
